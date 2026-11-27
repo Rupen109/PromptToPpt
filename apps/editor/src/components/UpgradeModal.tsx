@@ -150,7 +150,7 @@ export function UpgradeModal() {
             {testHint && <p className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-2 mt-4">{testModeHint()}</p>}
             {error && <p className="text-sm text-red-600 mt-4" role="alert">{error}</p>}
             <p className="text-xs text-slate-500 mt-4">
-              Secure payments by Razorpay (cards, UPI, netbanking). Cancel any time — you keep your plan until the period ends.
+              Secure payments by Razorpay{plans?.currency === 'INR' ? ': UPI (UPI AutoPay renews plans from your UPI app), cards or net banking' : ': any major international card'}. Cancel any time — you keep your plan until the period ends.
               {plans?.currency === 'INR' && ' Prices include applicable taxes.'}
             </p>
           </>

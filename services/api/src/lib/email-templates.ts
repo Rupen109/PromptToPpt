@@ -244,6 +244,23 @@ export function paymentFailed(o: { name: string; planId: string | null; amountMi
   }
 }
 
+export function planGranted(o: { name: string | null; planName: string; months: number; endsAt: Date | null; hasAccount: boolean; email: string }): Rendered {
+  const hi = o.name ? first(o.name) : 'there'
+  const length = `${o.months} month${o.months === 1 ? '' : 's'}`
+  const url = o.hasAccount ? `${app()}/` : `${site()}/signup?email=${encodeURIComponent(o.email)}`
+  const action = o.hasAccount ? 'Open SlidesDone' : 'Create your account'
+  const how = o.hasAccount ? `It is already on your account${o.endsAt ? ` until ${day(o.endsAt)}` : ''}: just log in.` : `Sign up with this e-mail address (${o.email}) and it is on your account straight away, for ${length} from that day.`
+  return {
+    subject: `You have SlidesDone ${o.planName} for ${length}`,
+    text: `Hi ${hi},\n\nYou have been given the SlidesDone ${o.planName} plan for ${length}, free of charge: all of its features and its monthly credits.\n\n${how}\n\n${url}\n\nNothing will be charged, and it ends by itself; you can choose a paid plan any time if you want to keep going.${sign}`,
+    html: shell({
+      preheader: `SlidesDone ${o.planName} for ${length}, free of charge.`,
+      body: h1(`You have SlidesDone ${o.planName}`) + p(`Hi ${esc(hi)}, you have been given the <strong>${esc(o.planName)}</strong> plan for <strong>${esc(length)}</strong>, free of charge: all of its features and its monthly credits.`) +
+        p(esc(how)) + button(action, url) + note('Nothing will be charged, and it ends by itself. You can choose a paid plan any time if you want to keep going.'),
+    }),
+  }
+}
+
 export function creditsToppedUp(o: { name: string; credits: number; amountMinor: number; currency: string; balance: number }): Rendered {
   const hi = first(o.name), amount = money(o.amountMinor, o.currency)
   const added = o.credits.toLocaleString('en-US'), left = o.balance.toLocaleString('en-US')

@@ -37,3 +37,5 @@ infra/tofu/*.tfplan
 
 # written before every build from git history (scripts/gen-page-dates.mjs)
 apps/web/lib/page-dates.generated.json
+# the IP-to-country database (downloaded: pnpm --filter @prompttoppt/api geoip:update; the API image fetches its own)
+services/api/data/

@@ -1,4 +1,5 @@
 import type { Context, MiddlewareHandler } from 'hono'
+import { hasPendingGrant } from '../billing/grants.ts'
 import { and, count, eq, gte, lt } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { db } from '../db/index.ts'
@@ -101,7 +102,8 @@ export const authGuard: MiddlewareHandler = async (c, next) => {
     }
     // QA is invite-only. Said here, plainly: Better Auth hides a refusal from its own hook behind a "check your email" reply (it never reveals which addresses exist),
     // so an uninvited tester would wait for a mail that never comes. The hook in auth.ts still refuses Google/Microsoft sign-ups, which do not pass this route.
-    if (!signupAllowed(email, env.SIGNUP_ALLOWED_EMAILS)) return c.json({ code: 'SIGNUP_INVITE_ONLY', message: 'Sign-up on this test site is by invitation only.' }, 403)
+    // an address the owner granted a plan to may sign up even while sign-up is invite-only (billing/grants.ts; the account hook in auth.ts checks the same)
+    if (!signupAllowed(email, env.SIGNUP_ALLOWED_EMAILS) && !(await hasPendingGrant(email))) return c.json({ code: 'SIGNUP_INVITE_ONLY', message: 'Sign-up on this test site is by invitation only.' }, 403)
     const slot = await reserve('signup', ip, canon)
     const [h, d, e] = await Promise.all([recent('signup', 'ip', ip, HOUR), recent('signup', 'ip', ip, DAY), recent('signup', 'subject', canon, DAY)]) // each includes this request
     if (h > L.signupIpHour) { await release(slot); return tooMany(c, 3600, 'Too many sign-ups from this network. Please try again in an hour.') }

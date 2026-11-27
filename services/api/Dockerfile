@@ -30,6 +30,9 @@ RUN mkdir -p /out/dist /out/drizzle \
  && find /out/node_modules/.pnpm -maxdepth 1 \( -name 'next@*' -o -name '@next+*' -o -name 'react@*' -o -name 'react-dom@*' -o -name 'scheduler@*' -o -name 'styled-jsx@*' -o -name 'client-only@*' \
       -o -name 'vite@*' -o -name 'rolldown@*' -o -name '@rolldown+*' -o -name 'lightningcss*' -o -name 'vue@*' -o -name '@vue+*' -o -name 'solid-js@*' -o -name '@vitest+*' \
       -o -name 'tsx@*' -o -name 'esbuild@*' -o -name '@esbuild+*' -o -name '@esbuild-kit+*' -o -name 'postcss@*' -o -name 'caniuse-lite@*' -o -name 'baseline-browser-mapping@*' \) -exec rm -rf {} +
+# The IP-to-country database (DB-IP lite, CC BY 4.0) that prices pages in ₹ or $ (src/lib/geo.ts): this month's release, or last month's. The build
+# fails without it rather than ship a server that shows every visitor the default currency.
+RUN node services/api/scripts/fetch-geoip.mjs /out/data/dbip-country-lite.mmdb
 # (why the find: better-auth lists next, react, vite, vue, solid-js, vitest ... as OPTIONAL peers and pnpm installs them anyway (auto-install-peers). The API imports none of
 # them, about 450 MB; the check at the end of this file proves everything dist imports still resolves. Structural fix to consider: auto-install-peers=false + a new lockfile.)
 
@@ -42,7 +45,7 @@ COPY --from=build /out .
 # Build-time proof (the build fails instead of the first deploy): Node is new enough, sharp loads on this libc, every package dist imports resolves.
 COPY services/api/scripts/docker-check.mjs ./docker-check.mjs
 RUN node docker-check.mjs && rm docker-check.mjs \
- && test -f dist/index.js -a -f dist/worker.js -a -f dist/parse-worker.js -a -f dist/migrate.js -a -f drizzle/meta/_journal.json
+ && test -f dist/index.js -a -f dist/worker.js -a -f dist/parse-worker.js -a -f dist/migrate.js -a -f dist/review-account.js -a -f drizzle/meta/_journal.json -a -f data/dbip-country-lite.mmdb
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s CMD wget -qO- http://127.0.0.1:4000/health || exit 1

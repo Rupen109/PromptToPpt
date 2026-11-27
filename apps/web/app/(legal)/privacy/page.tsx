@@ -40,7 +40,7 @@ export default function Page() {
         <li><strong>Use of the service.</strong> A ledger of credits and AI use (which model, how much work, the cost to us), generation jobs, and plan limits.</li>
         <li><strong>Payments.</strong> Your plan, amounts, currency, payment and subscription ids and status from Razorpay. We choose Indian rupees or US dollars from the country your request appears to come from. We do not store card or UPI details.</li>
         <li><strong>Support.</strong> Messages and attachments you send us, with your e-mail and, if you were signed in, your account.</li>
-        <li><strong>Technical data.</strong> Your IP address and browser details are used to limit abuse (rate limits, sign-up and sign-in attempt limits, admin audit records, support messages) and appear in server logs.</li>
+        <li><strong>Technical data.</strong> Your IP address and browser details are used to limit abuse (rate limits, sign-up and sign-in attempt limits, admin audit records, support messages) and appear in server logs. Your IP address is also used to show prices in your country&apos;s currency (Indian rupees in India, US dollars elsewhere): the country is looked up on our own server in a copy of DB-IP&apos;s database, and the address is not sent anywhere for this.</li>
         <li><strong>Viewers of shared presentations.</strong> If you share a link, we count visits to it for you (see section 6). We do not store viewers’ IP addresses or browser text.</li>
         <li><strong>Website analytics.</strong> Only if you accept analytics cookies (see the <Link href="/cookies">Cookie notice</Link>).</li>
       </ul>

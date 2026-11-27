@@ -33,8 +33,9 @@ export function addMonthsUtc(start: Date, n: number): Date {
  *   so a customer who paid for 12 months gets 12 monthly allowances, not one allowance for the whole year. The access period (when the plan
  *   ends) is still the whole year (`livePlanFor` compares against `currentPeriodEnd`).
  */
-export function periodFor(sub: { currentPeriodStart: Date; currentPeriodEnd: Date; interval?: string } | null, now = new Date()): Period {
-  if (sub && sub.interval === 'year') {
+export function periodFor(sub: { currentPeriodStart: Date; currentPeriodEnd: Date; interval?: string; provider?: string } | null, now = new Date()): Period {
+  // a yearly plan, and an owner grant of several months (billing/grants.ts), renew their credits every month
+  if (sub && (sub.interval === 'year' || sub.provider === 'grant')) {
     let n = 0
     while (n < 11 && addMonthsUtc(sub.currentPeriodStart, n + 1) <= now) n++
     const start = addMonthsUtc(sub.currentPeriodStart, n)

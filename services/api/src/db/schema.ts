@@ -508,6 +508,31 @@ export const creditTopUp = pgTable(
   (t) => [uniqueIndex('credit_top_up_order_uq').on(t.provider, t.providerOrderId), index('credit_top_up_user_idx').on(t.userId, t.createdAt)],
 )
 
+/**
+ * A paid plan given by the owner (no payment): to an existing account at once, or waiting for the e-mail address to sign up. While it runs, the person's
+ * `subscription` row is provider 'grant' with this row's id as providerRef; the plan's credits renew every month (billing/entitlements.ts periodFor).
+ * It ends by itself after `months`, or when revoked. A grant never replaces a running paid subscription.
+ */
+export const planGrant = pgTable(
+  'plan_grant',
+  {
+    id: text('id').primaryKey(),
+    /** lower-cased; matched on sign-up when the person has no account yet */
+    email: text('email').notNull(),
+    planId: text('plan_id').notNull(),
+    months: integer('months').notNull(),
+    note: text('note'),
+    grantedBy: text('granted_by').notNull(),
+    /** set when the grant is applied to an account */
+    userId: text('user_id'),
+    startsAt: timestamp('starts_at'),
+    endsAt: timestamp('ends_at'),
+    revokedAt: timestamp('revoked_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('plan_grant_email_idx').on(t.email), index('plan_grant_created_idx').on(t.createdAt)],
+)
+
 export const creditBalance = pgTable(
   'credit_balance',
   {

@@ -6,7 +6,8 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { db } from './db/index.ts'
 import * as schema from './db/schema.ts'
 import { env, isProd } from './env.ts'
-import { countryFromHeaders } from './lib/country.ts'
+import { applyPendingGrant, hasPendingGrant } from './billing/grants.ts'
+import { visitorCountry } from './lib/country.ts'
 import * as mail from './lib/email-templates.ts'
 import { sendMail } from './lib/mailer.ts'
 import { canonicalEmail, signupAllowed } from './security/email.ts'
@@ -103,8 +104,9 @@ export const auth = betterAuth({
         // Record the signup country from our edge header (analytics + pricing display). Null if unknown.
         before: async (user, ctx) => {
           // QA is invite-only (its AI runs on a free daily allowance): an address not on SIGNUP_ALLOWED_EMAILS cannot make an account, by password or Google/Microsoft
-          if (!signupAllowed(user.email, env.SIGNUP_ALLOWED_EMAILS)) throw new APIError('FORBIDDEN', { message: 'Sign-up on this test site is by invitation only.' })
-          const country = ctx?.request ? countryFromHeaders(ctx.request.headers) : null
+          // an address the owner granted a plan to may sign up even while sign-up is invite-only (billing/grants.ts)
+          if (!signupAllowed(user.email, env.SIGNUP_ALLOWED_EMAILS) && !(await hasPendingGrant(user.email))) throw new APIError('FORBIDDEN', { message: 'Sign-up on this test site is by invitation only.' })
+          const country = ctx?.request ? visitorCountry(ctx.request.headers) : null
           // One mailbox = one account, whichever way it arrives (password sign-up or Google): `a+1@gmail.com` cannot farm a second allowance.
           const emailCanonical = canonicalEmail(user.email)
           const [existing] = await db.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.emailCanonical, emailCanonical)).limit(1)
@@ -113,6 +115,8 @@ export const auth = betterAuth({
         },
         // Google / Microsoft sign-ups arrive already verified (no confirmation mail, so no "afterEmailVerification"): welcome them here
         after: async (user) => {
+          // a plan the owner granted to this address before it had an account is put on it now (billing/grants.ts; never fails the sign-up)
+          await applyPendingGrant(user.id, user.email)
           if (user.emailVerified) void sendMail({ to: user.email, ...mail.welcome({ name: user.name }) }).catch((e) => console.error('[welcome mail]', (e as Error).message))
         },
       },

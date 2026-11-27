@@ -8,8 +8,9 @@ umask 077
 {
   echo "NODE_ENV=production"
   echo "PORT=4000"
-  # the live site before the public launch (owner, 2026-11-24): Razorpay TEST keys, so not "production" (which needs live keys); at launch: APP_ENV=production, live keys, a fresh database
-  echo "APP_ENV=staging"
+  # REAL payments since 2026-11-28 (owner): Razorpay LIVE keys from Parameter Store, which only start with APP_ENV=production (env.ts refuses live keys
+  # otherwise, and refuses test payments here). Before this the site ran "staging" with test keys.
+  echo "APP_ENV=production"
   echo "DOMAIN=$DOMAIN"
   echo "API_URL=https://api.$DOMAIN"
   echo "WEB_URL=https://$DOMAIN"
@@ -21,8 +22,8 @@ umask 077
   # the PAID key (a Google project with billing; Parameter Store GEMINI_API_KEY): every model and AI pictures; Google bills real use. IS_QA=true would pick a free key.
   echo "IS_QA=false"
   echo "COOKIE_PREFIX=slidesdone"
-  # sign-up stays invite-only until the public launch (test payments + the paid AI key): SIGNUP_ALLOWED_EMAILS (addresses and @domains, comma separated) is stored in
-  # Parameter Store and written below; remove it there to open sign-up
+  # sign-up is open to everyone since 2026-11-28 (owner): an invite list would again be SIGNUP_ALLOWED_EMAILS (addresses and @domains, comma separated) in
+  # Parameter Store, written below. People the owner grants a plan to may always sign up (services/api src/billing/grants.ts).
   echo "ASSET_STORAGE=s3"
   echo "ASSET_BUCKET=$ASSETS_BUCKET"
   echo "ASSET_REGION=$AWS_REGION"
@@ -31,6 +32,12 @@ umask 077
   aws ssm get-parameters-by-path --region "$AWS_REGION" --path "/prompttoppt/$ENVNAME/" --with-decryption --recursive --query 'Parameters[].[Name,Value]' --output text |
     while IFS=$'\t' read -r name value; do echo "${name##*/}=$value"; done
 } > .env.new
+# production takes real money and refuses to start with test keys: stop the deploy HERE (the running site is untouched) instead of restarting into an API
+# that cannot boot. Put the live keys in Parameter Store first (docs/DEPLOY_AWS_TEST.md, "Real payments").
+if grep -q '^APP_ENV=production$' .env.new && ! grep -q '^RAZORPAY_KEY_ID=rzp_live_' .env.new; then
+  echo "render-env: APP_ENV=production but RAZORPAY_KEY_ID in Parameter Store is not a live key (rzp_live_...). Nothing was changed." >&2
+  rm -f .env.new; exit 1
+fi
 mv .env.new .env
 PW="$(grep '^POSTGRES_PASSWORD=' .env | cut -d= -f2-)"
 [ -n "$PW" ] || { echo "POSTGRES_PASSWORD is missing in Parameter Store: run infra/scripts/put-secrets.sh first" >&2; exit 1; }

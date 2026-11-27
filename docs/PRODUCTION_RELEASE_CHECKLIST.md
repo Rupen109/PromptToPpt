@@ -74,6 +74,7 @@ Review it before every release; add a date and initials when an item is ticked o
 ## 3. Billing and plans (`docs/BILLING.md`, `docs/PRICING_MODEL.md`)
 
 - ☐ Razorpay **live** keys + live webhook + `RAZORPAY_WEBHOOK_SECRET`; `APP_ENV=production` with `rzp_live_` keys (boot refuses a mismatch). Recreate plans in live mode (clear `provider_price_id`, per BILLING.md).
+- ☐ **Real payments switch-over (2026-11-28):** live keys in Parameter Store, `RAZORPAY_INTERNATIONAL=true`, `BILLING_FORCE_CURRENCY` and `SIGNUP_ALLOWED_EMAILS` removed, live webhook + UPI AutoPay in the Razorpay dashboard, then deploy (`APP_ENV=production`). Steps: docs/DEPLOY_AWS_TEST.md, "Real payments".
 - ☐ **Razorpay review account** `razorpayreviewer@slidesdone.app` exists on the live site (password = `Razorpay_Test`): steps in docs/DEPLOY_AWS_TEST.md, "Review account for Razorpay". Give Razorpay the e-mail and that password for the international-payments review.
 - ☐ The live webhook must send **`order.paid` and `payment.captured`** as well as the subscription events: credit top-ups are one-off orders (docs/CREDIT_TOP_UPS.md). Buy one top-up in test mode and check the credits land once.
 - ☐ One real small live payment end to end: subscribe → credits granted → renewal → cancel → refund → access revoked.

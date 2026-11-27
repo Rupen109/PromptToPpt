@@ -90,7 +90,9 @@ export function PricingCards({ initial }: { initial: PlansResponse | null }) {
         })}
       </CardCarousel>
       <p className="mt-6 lg:mt-10 text-center text-sm text-[#475569]">New here? <a href="/signup" className="font-bold underline">Start free with 150 credits</a>. Free decks carry a watermark and cannot be exported or presented.</p>
-      <p className="mt-3 text-center text-sm text-[#475569]">Prices are billed {interval === 'year' ? 'annually' : 'monthly'} and may vary by country. Cancel any time.</p>
+      <p className="mt-3 text-center text-sm text-[#475569]">Prices are billed {interval === 'year' ? 'annually' : 'monthly'}. Cancel any time. {data.currency === 'INR' ? 'Pay with UPI (including UPI AutoPay for plans), cards or net banking.' : 'Pay with any major international card.'}</p>
+      {/* the currency follows the visitor's country, looked up on our own server (services/api src/lib/geo.ts); DB-IP's licence (CC BY 4.0) asks for this credit */}
+      <p className="mt-2 text-center text-xs text-[#64748b]">Prices are shown in {data.currency === 'INR' ? 'Indian rupees' : 'US dollars'} for your location (<a href="https://db-ip.com" className="underline" rel="noopener">IP geolocation by DB-IP</a>).</p>
     </>
   )
 }

@@ -53,3 +53,24 @@ Razorpay asks for a login to review the site. The account is made by the owner, 
    `cd /opt/slidesdone && docker compose --env-file .env --env-file images.env run --rm api node dist/review-account.js razorpayreviewer@slidesdone.app Razorpay_Test`
 5. Running step 4 again only resets the password. Locally: `pnpm --filter @prompttoppt/api review-account razorpayreviewer@slidesdone.app Razorpay_Test`.
 
+## Real payments (live since 2026-11-28)
+
+The live site runs `APP_ENV=production` (infra/compose/render-env.sh) with Razorpay **live** keys. Production refuses test keys and test payments, and
+`render-env.sh` stops a deploy *before* any restart if Parameter Store does not hold a live key id — the running site is never replaced by one that cannot start.
+
+**Secrets live only in Parameter Store** (`/prompttoppt/test/…`, encrypted). They never go into the code, the browser, a chat or a developer's `.env`:
+- `RAZORPAY_KEY_ID` (`rzp_live_…`; the only one the browser ever sees, by design: Razorpay's checkout needs it) and `RAZORPAY_KEY_SECRET`
+- `RAZORPAY_WEBHOOK_SECRET` — the same value goes into the Razorpay dashboard webhook (copy it with `aws ssm get-parameter --with-decryption … | pbcopy`; never print it)
+- `RAZORPAY_INTERNATIONAL=true` (USD for visitors outside India). There is no `BILLING_FORCE_CURRENCY` and no `SIGNUP_ALLOWED_EMAILS` (sign-up is open).
+
+**Razorpay dashboard (live mode):** a webhook to `https://api.slidesdone.app/api/v1/webhooks/razorpay` with the events `subscription.authenticated`,
+`subscription.activated`, `subscription.charged`, `subscription.pending`, `subscription.halted`, `subscription.cancelled`, `subscription.completed`,
+`subscription.updated`, `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`, `payment.dispute.created`; Subscriptions enabled; **UPI AutoPay**
+requested (so plans can renew over UPI); international payments enabled.
+
+**Currency:** there is no CDN, so the country comes from the visitor's IP as Caddy recorded it, looked up on the server in DB-IP's free country database
+(`services/api/src/lib/geo.ts`, fetched at image build by `scripts/fetch-geoip.mjs`; CC BY 4.0, credited on the pricing page). India → ₹ (UPI, cards,
+net banking); elsewhere → $ (international cards).
+
+**Owner-granted plans:** Owner dashboard → Granted plans (Pro / Gold / Premium for 1, 3, 6 or 12 months, by e-mail). See `services/api/src/billing/grants.ts`.
+

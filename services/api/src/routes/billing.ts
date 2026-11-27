@@ -15,7 +15,7 @@ import { db } from '../db/index.ts'
 import { plan, planPrice, subscription } from '../db/schema.ts'
 import { env } from '../env.ts'
 import { audit, ipOf } from '../lib/audit.ts'
-import { countryFromHeaders } from '../lib/country.ts'
+import { visitorCountry } from '../lib/country.ts'
 import { byUser, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
 
@@ -27,7 +27,7 @@ export const billing = new Hono<AppEnv>()
  * Payment authorisation must re-derive this server-side; this only decides what the pricing page displays.
  */
 export function detectCurrency(headers: Headers): { country: string | null; currency: Currency } {
-  const country = countryFromHeaders(headers)
+  const country = visitorCountry(headers)
   return { country, currency: env.BILLING_FORCE_CURRENCY ?? (country === 'IN' ? 'INR' : 'USD') }
 }
 

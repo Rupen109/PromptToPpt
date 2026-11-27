@@ -95,6 +95,8 @@ const schema = z
     /** TEST PAYMENTS: an in-process stand-in for Razorpay (no account, card or internet needed). Refused when APP_ENV=production. See billing/simulator.ts */
     PAYMENTS_SIMULATOR: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
     RAZORPAY_INTERNATIONAL: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+    /** the local IP-to-country database (DB-IP lite, src/lib/geo.ts); default data/dbip-country-lite.mmdb next to the app */
+    GEOIP_DB_PATH: z.string().optional(),
     /** dev/testing: bill in this currency regardless of the visitor's country */
     /** FX used ONLY for owner revenue-vs-cost reporting (provider costs are USD, Razorpay INR test payments are paise) */
     /** Google Cloud billing export in BigQuery, `project.dataset.gcp_billing_export_v1_XXXXXX` — enables the live "Google-billed" panel (see docs/GOOGLE_CLOUD_BILLING.md) */

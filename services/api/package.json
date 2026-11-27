@@ -23,7 +23,8 @@
     "billing:sync-plans": "tsx --env-file-if-exists=.env scripts/billing-sync-plans.ts",
     "pricing:model": "tsx --env-file-if-exists=.env scripts/pricing-model.ts",
     "email:preview": "tsx --env-file-if-exists=.env scripts/email-preview.ts",
-    "review-account": "tsx --env-file-if-exists=.env scripts/make-review-account.ts"
+    "review-account": "tsx --env-file-if-exists=.env scripts/make-review-account.ts",
+    "geoip:update": "node scripts/fetch-geoip.mjs data/dbip-country-lite.mmdb"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1145.0",
@@ -41,6 +42,7 @@
     "google-auth-library": "^11.1.0",
     "hono": "^4.13.19",
     "linkedom": "^0.18.13",
+    "maxmind": "^5.1.0",
     "nanoid": "^6.0.1",
     "pg": "^8.23.1",
     "pino": "^9.3.0",

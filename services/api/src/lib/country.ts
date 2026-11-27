@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { isIP } from 'node:net'
 import { env } from '../env.ts'
+import { countryForIp } from './geo.ts'
 
 /** True when the request provably came through our own edge: it carries the secret the CDN adds to every request it forwards (X-Origin-Verify). */
 export function fromOurEdge(headers: Headers): boolean {
@@ -33,4 +34,25 @@ export function viewerIpFromHeaders(headers: Headers): string | null {
   if (!raw) return null
   const ip = raw.slice(0, raw.lastIndexOf(':')).replace(/^\[|\]$/g, '')
   return isIP(ip) ? ip : null
+}
+
+/**
+ * The visitor's IP as our own proxy recorded it (the same trust rule as the rate limiter's clientIp): the edge's viewer address, or the
+ * X-Forwarded-For entry TRUSTED_PROXY_HOPS from the right — the hops before it are client-controlled and never used.
+ */
+export function trustedIpFromHeaders(headers: Headers): string | null {
+  const viewer = viewerIpFromHeaders(headers)
+  if (viewer) return viewer
+  if (env.TRUSTED_PROXY_HOPS <= 0) return null
+  const parts = (headers.get('x-forwarded-for') ?? '').split(',').map((p) => p.trim()).filter(Boolean)
+  const ip = parts[parts.length - env.TRUSTED_PROXY_HOPS]
+  return ip && isIP(ip) ? ip : null
+}
+
+/**
+ * The visitor's country: our edge's header when there is one, otherwise the trusted IP looked up in the local country database (src/lib/geo.ts).
+ * Neither can be chosen by the visitor, so the cheaper India price cannot be picked by sending a header.
+ */
+export function visitorCountry(headers: Headers): string | null {
+  return countryFromHeaders(headers) ?? countryForIp(trustedIpFromHeaders(headers))
 }
