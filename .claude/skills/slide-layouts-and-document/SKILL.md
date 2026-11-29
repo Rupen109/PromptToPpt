@@ -12,9 +12,12 @@ description: The presentation document model, semantic slide content, determinis
 
 ## Add a layout
 1. Add a variant to `slideContentSchema` (+ its id in `LAYOUT_IDS` if new). `GENERATABLE_LAYOUTS` derives automatically.
-2. Add a `case` in `composeSlide` (use `text()`, `rect()`, `grid()`, `titleBlock()` helpers; never magic-number the canvas — use `W/H/M`).
-3. Add a sample to `theme.test.ts` `SAMPLES` — the suite composes **every layout × every theme × every aspect ratio** and requires zero overflow/contrast errors.
-4. Teach prompts (`ai/prompts.ts` slides schema list) and `mock-model.ts` about it.
+2. Draw it: a slide type with several compositions goes in `VARIANTS` (`packages/theme/src/layout/variants.ts`: a `default` that works on every aspect, others with `fits`); a single-composition type gets a `case` in `composeSlide`. Use `text()`, `shape()`, `grid()`, `hug()`; never magic-number the canvas — use `W/H/M`; fills that carry text go through `solid()`.
+3. Add a worst-case sample (every field at its schema maximum, `at(n)`) to `packages/theme/src/samples.ts` — `theme.test.ts` and `variants.test.ts` compose **every layout/composition × every theme and design × every aspect ratio** and require zero overflow/contrast/off-slide errors.
+4. Teach prompts (`ai/prompts.ts` `LAYOUT_SHAPES` + usage line), the number policy (`generation/policy.ts`: NUMERIC/DATA layouts, `condense`), the assistant's layout guidance, `mock-model.ts`, and the editor (`PLACEHOLDER` in commands.ts, `LAYOUT_LABEL` in SlideRail).
+
+## Templates look different by composition
+A design picks compositions per slide type with `style.layouts` (designs.ts row `style: { layouts: { metrics: 'rings' } }`) and can carry its own sample deck (`sample: true` → `templates/template-samples.ts`; `free: true` makes a later-round design free). See docs/TEMPLATE_REDESIGN_PLAN.md "Round 3".
 5. Render support for any new element type in `apps/editor/src/components/slide/SlideCanvas.tsx` (and later the exporters).
 
 ## Rules

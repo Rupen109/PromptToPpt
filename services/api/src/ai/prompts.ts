@@ -97,8 +97,8 @@ export const outlinePrompt = (i: OutlineInput) => ({
 You are a presentation strategist. Produce the slide-by-slide outline for ONE coherent story (opening → body → close). ${DATA_RULES}
 Available layouts: ${GENERATABLE_LAYOUTS.join(', ')}.
 Rules: first slide layout "title"; last slide "thank-you" (or a closing "title-body"); vary layouts by content shape and NEVER use the same layout on more than two slides in a row (prefer process, timeline, comparison, matrix, agenda, architecture, roadmap or split-image-text over another plain title-body)
-(process/timeline for sequences, roadmap for phased plans over time, architecture for how a system fits together, comparison for two options, matrix for 2x2 frameworks/SWOT, agenda near the start of longer decks, team only when people are provided, case-study for a customer story, quote only with a real supplied quote, metrics/chart/big-number/case-study ONLY if real numbers exist).
-${i.allowNumericLayouts ? '' : 'No numeric data was supplied: do NOT use "metrics", "chart", "big-number" or "case-study".'}
+(process/timeline for sequences, roadmap for phased plans over time, architecture for how a system fits together, comparison for two options, swot for a strengths/weaknesses/opportunities/threats analysis, matrix for other 2x2 frameworks, pillars for the 3-4 ideas a strategy, a value set or a lesson rests on, funnel for stages that narrow (awareness to purchase, leads to won deals; a stage's value only when the figure was supplied), quiz for a knowledge check in a lesson or training deck (one question, 2-4 options, the right one's index; labels on a swot only when the deck is not in English), agenda near the start of longer decks, team only when people are provided, case-study for a customer story, quote only with a real supplied quote, metrics/chart/big-number/case-study/pricing ONLY if real numbers exist; pricing only with the prices the person gave).
+${i.allowNumericLayouts ? '' : 'No numeric data was supplied: do NOT use "metrics", "chart", "big-number", "case-study" or "pricing", and give a funnel no values.'}
 Make the deck one connected story: each slide follows from the last, titles state a point, one idea per slide, and the same kind of information uses the same layout. Do not specify colours, fonts or styling — the deck's theme handles them.
 Make it visual: when there are 6 or more slides, use "split-image-text" (needsVisual true) for at least two content slides, and use "quote" or "big-number" only if a real quote / real figure was supplied. Every slide's purpose and keyPoints must come from the user's own request and sources — never generic template filler.
 Story: follow this arc unless the user gave their own structure — ${i.analysis.category && STORY_ARCS[i.analysis.category] ? STORY_ARCS[i.analysis.category] : GENERIC_ARC}. If the request is a personal experience (internship, project, course) use: ${EXPERIENCE_ARC}.
@@ -236,7 +236,10 @@ export const LAYOUT_SHAPES = `- title / section-divider / thank-you: {layout,tit
 - agenda: {layout,title,items[3-8]:{label,detail?}}  - team: {layout,title,people[2-6]:{name,role,bio?}}
 - matrix: {layout,title,xLabel?,yLabel?,quadrants[exactly 4]:{heading,bullets[1-3]}}  - big-number: {layout,title?,value,label,context[0-3]}
 - roadmap: {layout,title,phases[3-5]:{label,heading,bullets[1-3]}}  - architecture: {layout,title,layers[2-4]:{name,items[2-5]},note?}
-- case-study: {layout,title,client?,challenge,approach[1-4],results[1-4],headline:{value,label}}`
+- case-study: {layout,title,client?,challenge,approach[1-4],results[1-4],headline:{value,label}}
+- funnel: {layout,title,stages[3-5]:{label,value?,detail?}}  - swot: {layout,title,strengths[1-3],weaknesses[1-3],opportunities[1-3],threats[1-3],labels?:{strengths,weaknesses,opportunities,threats}}
+- pricing: {layout,title,tiers[2-4]:{name,price,period?,features[1-5],featured?},note?}  - pillars: {layout,title,intro?,pillars[3-4]:{heading,detail}}
+- quiz: {layout,title,question,options[2-4],answer(0-based index of the right option),explanation?}`
 
 export const slidesPrompt = (i: SlidesInput) => ({
   system: `[task:slides]

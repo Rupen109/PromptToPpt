@@ -169,6 +169,11 @@ export function mockRespond(req: TextRequest): string {
           case 'quote': return { layout: 'quote', quote: 'Mock quote', attribution: 'Mock' }
           case 'metrics': return { ...base, metrics: [{ value: '1', label: 'One' }, { value: '2', label: 'Two' }] }
           case 'chart': return { ...base, chartType: 'bar', labels: ['A', 'B'], series: [{ name: 'S', values: [1, 2] }], takeaway: 'Mock takeaway' }
+          case 'funnel': return { ...base, stages: [1, 2, 3].map((k) => ({ label: `Stage ${k}`, detail: 'Mock detail' })) }
+          case 'swot': return { ...base, strengths: ['Mock strength'], weaknesses: ['Mock weakness'], opportunities: ['Mock opportunity'], threats: ['Mock threat'] }
+          case 'pricing': return { ...base, tiers: [{ name: 'Basic', price: '$10', features: ['Mock feature'] }, { name: 'Plus', price: '$20', features: ['Mock feature'], featured: true }] }
+          case 'pillars': return { ...base, pillars: [1, 2, 3].map((k) => ({ heading: `Pillar ${k}`, detail: 'Mock detail' })) }
+          case 'quiz': return { ...base, question: 'Mock question?', options: ['Option A', 'Option B', 'Option C'], answer: 1, explanation: 'Mock explanation' }
           default: return { ...base, layout: 'title-body', bullets: ['Point one', 'Point two', 'Point three'] }
         }
       }),

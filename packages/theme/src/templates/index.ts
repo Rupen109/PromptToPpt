@@ -3,5 +3,6 @@ export { DESIGNS, FREE_PER_CATEGORY, designById, type TemplateDesign } from './b
 export { FONT_PAIRS, MAX_WEIGHT, MOTIONS, type FontKey, type MotionKey } from './kits'
 export { SKELETONS } from './skeletons'
 export { AVAILABLE_PHOTOS } from './photos.generated'
-export { TEMPLATE_PHOTO_COUNT, composeDeck, pickDesign, templateContents, templatePhotoKey, templateSlides } from './deck'
+export { ALL_SAMPLE_DECKS, TEMPLATE_PHOTO_COUNT, composeDeck, pickDesign, templateContents, templatePhotoKey, templateSlides } from './deck'
+export { TEMPLATE_SAMPLES } from './template-samples'
 export * from './lab/index'

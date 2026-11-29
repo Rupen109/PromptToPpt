@@ -6,14 +6,14 @@ import { animationFor, card, cardBgHex, deco, grid, hug, onBg, pal, para, rect, 
 import { contrastRatio, hexToHsl, mix, readableOn } from '../color'
 
 type C<L extends SlideContent['layout']> = Extract<SlideContent, { layout: L }>
-const inner = (c: Ctx) => c.W - 2 * c.M
+export const inner = (c: Ctx) => c.W - 2 * c.M
 /** A tall canvas (the vertical 9:16 format): what a landscape slide puts side by side is stacked, and lists run in one column so they fill the height. */
-const portrait = (c: Ctx) => c.H >= c.W * 1.4
+export const portrait = (c: Ctx) => c.H >= c.W * 1.4
 
 /** Text colour for content sitting on a card (tinted cards change the background). */
-const cardText = (c: Ctx, tone: 'primary' | 'accent' | 'secondary' = 'primary') => readableOn(cardBgHex(c, tone), [pal(c).textPrimary, '#FFFFFF', '#111111'], 4.5)
-const cardMuted = (c: Ctx, tone: 'primary' | 'accent' | 'secondary' = 'primary') => readableOn(cardBgHex(c, tone), [pal(c).textSecondary, pal(c).textPrimary, '#FFFFFF', '#111111'], 4.5)
-const tones = ['primary', 'accent', 'secondary'] as const
+export const cardText = (c: Ctx, tone: 'primary' | 'accent' | 'secondary' = 'primary') => readableOn(cardBgHex(c, tone), [pal(c).textPrimary, '#FFFFFF', '#111111'], 4.5)
+export const cardMuted = (c: Ctx, tone: 'primary' | 'accent' | 'secondary' = 'primary') => readableOn(cardBgHex(c, tone), [pal(c).textSecondary, pal(c).textPrimary, '#FFFFFF', '#111111'], 4.5)
+export const tones = ['primary', 'accent', 'secondary'] as const
 
 /**
  * Colours for a progression (roadmap phases, architecture layers, process steps).
@@ -28,6 +28,8 @@ export function huesClash(primary: string, accent: string): boolean {
   return Math.min(d, 360 - d) > 50
 }
 const clashes = (c: Ctx) => huesClash(pal(c).primary, pal(c).accent)
+/** A person's initials for an avatar: the first letters of the words that start with a letter ("Clara, 34" → "C", "Mei Ling Tan" → "ML"); "?" when there is none. */
+export const initialsOf = (name: string) => name.split(/\s+/).filter((w) => /^\p{L}/u.test(w)).map((w) => [...w][0]!).slice(0, 2).join('').toUpperCase() || '?'
 export function stepFill(c: Ctx, i: number, n: number): string {
   const k = pal(c)
   const t = n <= 1 ? 0 : i / (n - 1)
@@ -291,7 +293,7 @@ export function team(c: Ctx, s: C<'team'>) {
     const tone = tones[i % 3]!
     const pad = card(c, x, cy, g.cw, g2.ch, { tone: tone === 'secondary' ? 'primary' : tone })
     const d = Math.min(150, g2.ch * 0.3, g.cw - 2 * pad)
-    const initials = p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
+    const initials = initialsOf(p.name)
     let bg = mix(k[tone], c.bodyBg, 0.2)
     // A mid-tone avatar can't carry readable initials: darken until white text passes.
     for (let n = 0; n < 8 && contrastRatio('#FFFFFF', bg) < 4.5 && contrastRatio('#0B0F1A', bg) < 4.5; n++) bg = mix(bg, '#000000', 0.12)
@@ -354,7 +356,7 @@ export function bigNumber(c: Ctx, s: C<'big-number'>) {
     const w = inner(c) - leftW - 56
     const ch = Math.min(c.bottom - y, H * 0.7)
     const pad = card(c, x, y + ((c.bottom - y) - ch) / 2, w, ch, { tone: 'accent' })
-    text(c, 'body', s.context.map((b) => para(b, 'bullet')), x + pad, y + ((c.bottom - y) - ch) / 2 + 32, w - 2 * pad, ch - 64, 30, { min: 18, color: cardText(c, 'accent'), byParagraph: true, valign: 'middle' })
+    text(c, 'body', s.context.map((b) => para(b, 'bullet')), x + pad, y + ((c.bottom - y) - ch) / 2 + 32, w - 2 * pad, ch - 64, 30, { min: 15, color: cardText(c, 'accent'), byParagraph: true, valign: 'middle' })
   }
 }
 
@@ -531,11 +533,11 @@ export { decor, deco }
 
 // ── editorial looks (heading-left split lists, chevron process rows, wash stat cards, hub diagrams, corner stat) ────────────
 // Opt-in per design (`style.diagram === 'editorial'`). They only apply on wide canvases and fall back to the classic look otherwise.
-const wideCtx = (c: Ctx) => c.W >= c.H * 1.6
+export const wideCtx = (c: Ctx) => c.W >= c.H * 1.6
 export const editorial = (c: Ctx) => c.style.diagram === 'editorial' && wideCtx(c)
-const hairline = (c: Ctx) => mix(pal(c).textSecondary, c.bodyBg, 0.78)
+export const hairline = (c: Ctx) => mix(pal(c).textSecondary, c.bodyBg, 0.78)
 /** An accent that is actually visible as text/ornament on the slide body. */
-const visible = (c: Ctx) => [pal(c).accent, pal(c).primary, pal(c).secondary].find((x) => contrastRatio(x, c.bodyBg) >= 3) ?? pal(c).textPrimary
+export const visible = (c: Ctx) => [pal(c).accent, pal(c).primary, pal(c).secondary].find((x) => contrastRatio(x, c.bodyBg) >= 3) ?? pal(c).textPrimary
 
 /** Heading on the left, a vertical divider, numbered items on the right. */
 export function agendaSplit(c: Ctx, s: C<'agenda'>) {
@@ -610,7 +612,10 @@ export function matrixHub(c: Ctx, s: C<'matrix'>) {
   const sat = 92
   shape(c, k.primary, cx - hub / 2, cy - hub / 2, hub, hub, { shape: 'ellipse', animate: 'card' })
   const label = s.xLabel ?? s.yLabel
-  if (label) text(c, 'heading', [para(label)], cx - hub / 2 + 14, cy - hub / 2, hub - 28, hub, 30, { color: onBg(c, k.primary), align: 'center', valign: 'middle', min: 14, animate: false })
+  // the label's longest word must fit the hub's width on one line (a word is never broken in two)
+  const longest = label ? Math.max(...label.split(/\s+/).map((w) => w.length)) : 1
+  const hubSize = Math.max(14, Math.min(30, Math.floor((hub - 40) / (longest * 0.72 * (c.style.uppercaseHeadings ? 1.2 : 1)))))
+  if (label) text(c, 'heading', [para(label)], cx - hub / 2 + 14, cy - hub / 2, hub - 28, hub, hubSize, { color: onBg(c, k.primary), align: 'center', valign: 'middle', min: 12, animate: false })
   const spots: [number, number, 'n' | 'e' | 's' | 'w'][] = [[0, -R, 'n'], [dx, 0, 'e'], [0, R, 's'], [-dx, 0, 'w']]
   s.quadrants.forEach((q, i) => {
     const [sx, sy, side] = spots[i]!

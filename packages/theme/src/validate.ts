@@ -25,7 +25,7 @@ export function effectiveBackground(slide: Slide, theme: Theme, el: SlideElement
   const cx = el.x + el.width / 2
   const cy = el.y + el.height / 2
   const under = slide.elements
-    .filter((s): s is Extract<SlideElement, { type: 'shape' }> => s.type === 'shape' && s.fill !== 'none' && (s.shape === 'rect' || s.shape === 'ellipse' || s.shape === 'chevron' || s.shape === 'triangle') && s.zIndex < el.zIndex)
+    .filter((s): s is Extract<SlideElement, { type: 'shape' }> => s.type === 'shape' && s.fill !== 'none' && (s.shape === 'rect' || s.shape === 'ellipse' || s.shape === 'chevron' || s.shape === 'triangle' || s.shape === 'polygon') && s.zIndex < el.zIndex)
     .filter((s) => !(s.decorative && (Math.min(s.width, s.height) < 8 || s.width * s.height < 90_000))) // small ornaments (lines, ticks, dots, confetti) do not change the colour text is read against; big decorative panels still do (title slides paint their ground with them)
     .filter((s) => cx >= s.x && cx <= s.x + s.width && cy >= s.y && cy <= s.y + s.height)
     .sort((a, b) => a.zIndex - b.zIndex)

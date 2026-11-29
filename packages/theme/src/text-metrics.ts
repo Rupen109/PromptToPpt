@@ -1,4 +1,4 @@
-import { textBaseWeight, type TextElement, type Theme } from '@prompttoppt/validation'
+import { bulletIndent, textBaseWeight, type TextElement, type Theme } from '@prompttoppt/validation'
 import { FONT_ADVANCES, GLYPHS, WEIGHTS } from './font-widths'
 
 /**
@@ -14,7 +14,6 @@ export const FONT_WIDTH: Record<string, number> = {
 }
 const DEFAULT_WIDTH = 0.58
 const LINE_H_DEFAULT = 1.3
-const LIST_INDENT = 0.9 // × fontSize
 
 export interface MetricOpts {
   font?: string | undefined
@@ -24,14 +23,16 @@ export interface MetricOpts {
   lineHeight?: number | undefined
   /** the gap between paragraphs, in multiples of the size (the slide draws `paraGap ?? 0.5`) */
   paraGap?: number | undefined
+  /** the bullet symbol of list paragraphs (wide symbols take more room: bulletIndent) */
+  bullet?: string | undefined
   /** the weight the text is drawn at (bold text is wider); default 400 */
   weight?: number | undefined
 }
 
 const HEADING_ROLES = new Set<TextElement['role']>(['title', 'heading', 'metric', 'subtitle'])
 /** Metric options for an element, derived the same way the renderer picks fonts — so estimator and renderer agree. */
-export function metricOptsFor(el: Pick<TextElement, 'role' | 'uppercase' | 'letterSpacing' | 'lineHeight'> & { weight?: number | undefined; paraGap?: number | undefined }, theme: Pick<Theme, 'fonts'>): MetricOpts {
-  return { font: HEADING_ROLES.has(el.role) ? theme.fonts.heading : theme.fonts.body, uppercase: el.uppercase, tracking: el.letterSpacing, lineHeight: el.lineHeight, paraGap: el.paraGap, weight: textBaseWeight(el) }
+export function metricOptsFor(el: Pick<TextElement, 'role' | 'uppercase' | 'letterSpacing' | 'lineHeight'> & { weight?: number | undefined; paraGap?: number | undefined; bullet?: string | undefined }, theme: Pick<Theme, 'fonts'>): MetricOpts {
+  return { font: HEADING_ROLES.has(el.role) ? theme.fonts.heading : theme.fonts.body, uppercase: el.uppercase, tracking: el.letterSpacing, lineHeight: el.lineHeight, paraGap: el.paraGap, weight: textBaseWeight(el), bullet: el.bullet }
 }
 
 const GLYPH_INDEX = new Map([...GLYPHS].map((ch, i) => [ch, i]))
@@ -87,7 +88,7 @@ export function estimateTextHeight(paragraphs: TextElement['paragraphs'], fontSi
   let h = 0
   paragraphs.forEach((p, i) => {
     const text = p.runs.map((r) => r.text).join('')
-    const w = p.list ? width - fontSize * LIST_INDENT : width
+    const w = p.list ? width - fontSize * (p.list === 'bullet' ? bulletIndent(o.bullet) : 0.9) : width
     h += estimateLines(text, fontSize, w, o) * fontSize * lh
     if (i < paragraphs.length - 1) h += fontSize * (o.paraGap ?? 0.5) // the box's own gap, as the slide draws it
   })

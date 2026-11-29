@@ -104,11 +104,11 @@ export default async function () {
     const before = await p.locator('main').innerText()
     const priceOf = () => p.locator('main').innerText().then((t) => (t.match(/[₹$]\s?[\d,.]+/g) ?? []).join(','))
     const priceBefore = await priceOf()
-    await p.getByRole('button', { name: /Monthly/ }).first().click(); await settle(400) // annual is the default
+    await p.getByRole('button', { name: /Annual/ }).first().click(); await settle(400) // monthly is the default
     const after = await p.locator('main').innerText()
     expect(before !== after || priceBefore !== await priceOf(), 'toggle changed nothing')
     expect(priceBefore !== await priceOf(), `prices identical (${priceBefore})`)
-    expect(await p.getByRole('button', { name: /Monthly/ }).first().getAttribute('aria-pressed') === 'true', 'aria-pressed not set')
+    expect(await p.getByRole('button', { name: /Annual/ }).first().getAttribute('aria-pressed') === 'true', 'aria-pressed not set')
   })
   await s.check('pricing: plan buttons point to signup / billing', p, async () => {
     const hrefs = await p.$$eval('a', (as) => as.map((a) => a.getAttribute('href')))
@@ -129,11 +129,15 @@ export default async function () {
 
   await p.goto(WEB + '/templates', { waitUntil: 'networkidle' })
   await s.check('templates: category tabs filter, search filters, card opens detail page', p, async () => {
-    const all = await p.locator('a[aria-label*="—"]').count()
-    expect(all >= 100, `only ${all} templates listed`)
-    await p.getByRole('tab', { name: /Pitch/ }).click(); await settle(500)
-    const n = await p.locator('a[aria-label*="—"]').count()
-    expect(n >= 1 && n < all, `category filter: ${n}/${all}`)
+    // the gallery shows 12 templates a page (paging itself: suite 105)
+    const labels = () => p.locator('a[aria-label*="—"]').evaluateAll((as) => as.map((a) => a.getAttribute('aria-label') ?? ''))
+    const all = await labels()
+    expect(all.length === 12, `${all.length} templates on the first page`)
+    // ("All" starts with the Pitch templates, so a different category shows the filter working)
+    await p.getByRole('tab', { name: /Sales/ }).click(); await settle(500)
+    const sales = await labels()
+    expect(sales.length >= 1 && sales[0].startsWith('Closer') && sales.join() !== all.join(), `category filter: ${sales.slice(0, 3).join(' | ')}`)
+    await p.getByRole('tab', { name: /^All/ }).click(); await settle(400)
     await p.getByLabel('Search templates').fill('zzzznothing'); await settle(400)
     expect(await p.locator('a[aria-label*="—"]').count() === 0, 'search did not filter')
     await p.getByLabel('Search templates').fill('launchpad'); await settle(500)

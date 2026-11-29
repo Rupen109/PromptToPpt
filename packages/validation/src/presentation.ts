@@ -49,6 +49,12 @@ export const LAYOUT_IDS = [
   'team',
   'matrix',
   'big-number',
+  // category slide types: a sales / marketing funnel, a SWOT analysis, pricing tiers, three or four pillars, a knowledge check (a question with options)
+  'funnel',
+  'swot',
+  'pricing',
+  'pillars',
+  'quiz',
   'morph',
   'morph-template',
   'blank',
@@ -192,6 +198,8 @@ export const DECOR_STYLES = [
   'rules', 'hazard',
 ] as const
 export const BULLET_GLYPHS = ['•', '–', '▪', '✓', '→', '●'] as const
+/** how far a list paragraph's words start from its bullet, × the text size: a wide symbol (✓ → ●) needs more room than a dot, or it touches the first word. The slide and the text fitter both use this. */
+export const bulletIndent = (glyph?: string) => (glyph === '✓' || glyph === '→' || glyph === '●' ? 1.3 : 0.9)
 
 export const themeStyleSchema = z.object({
   title: z.enum(TITLE_STYLES).default('bar'),
@@ -202,6 +210,12 @@ export const themeStyleSchema = z.object({
   photo: z.enum(PHOTO_STYLES).default('none'),
   /** how diagrams and lists are drawn: `editorial` = split lists with dividers, chevron process rows, wash stat cards, hub diagrams */
   diagram: z.enum(['classic', 'editorial']).default('classic'),
+  /**
+   * The composition this design draws each slide type in, by layout id (`{ metrics: 'rings', process: 'ladder' }`): how a template looks different from another one beyond its
+   * colours. A name the engine does not know, or one that does not fit the slide (a narrow canvas, too many items), falls back to the slide type's usual composition.
+   * See packages/theme/src/layout/variants.ts for the names.
+   */
+  layouts: z.record(z.string().max(24), z.string().max(24)).optional(),
   bullet: z.enum(BULLET_GLYPHS).default('•'),
   footer: z.enum(['none', 'number', 'brand']).default('none'),
   /** the words at the bottom left of every slide when the footer shows the deck title (the person's own text instead of the deck's title) */
@@ -670,6 +684,50 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
     value: short(16),
     label: short(80),
     context: z.array(short(120)).max(3).default([]),
+    ...common,
+  }),
+  /** stages from widest to narrowest (awareness → purchase, leads → won deals); a value only when the person supplied the figure */
+  z.object({
+    layout: z.literal('funnel'),
+    title: short(90),
+    stages: z.array(z.object({ label: short(40), value: short(16).optional(), detail: short(110).optional() })).min(3).max(5),
+    ...common,
+  }),
+  z.object({
+    layout: z.literal('swot'),
+    title: short(80),
+    strengths: z.array(short(90)).min(1).max(3),
+    weaknesses: z.array(short(90)).min(1).max(3),
+    opportunities: z.array(short(90)).min(1).max(3),
+    threats: z.array(short(90)).min(1).max(3),
+    /** the four headings in the deck's language (left out in English: Strengths, Weaknesses, Opportunities, Threats) */
+    labels: z.object({ strengths: short(30), weaknesses: short(30), opportunities: short(30), threats: short(30) }).optional(),
+    ...common,
+  }),
+  /** plans side by side; `featured` marks the one to recommend */
+  z.object({
+    layout: z.literal('pricing'),
+    title: short(90),
+    tiers: z.array(z.object({ name: short(30), price: short(20), period: short(24).optional(), features: z.array(short(70)).min(1).max(5), featured: z.boolean().optional() })).min(2).max(4),
+    note: short(160).optional(),
+    ...common,
+  }),
+  /** three or four ideas that hold the subject up (strategic pillars, values, a lesson's key concepts) */
+  z.object({
+    layout: z.literal('pillars'),
+    title: short(90),
+    intro: short(180).optional(),
+    pillars: z.array(z.object({ heading: short(40), detail: short(140) })).min(3).max(4),
+    ...common,
+  }),
+  /** a knowledge check: one question, its options, and which one is right (0-based; an index past the options marks none) */
+  z.object({
+    layout: z.literal('quiz'),
+    title: short(90),
+    question: short(200),
+    options: z.array(short(90)).min(2).max(4),
+    answer: z.number().int().min(0).max(3),
+    explanation: short(200).optional(),
     ...common,
   }),
 ])

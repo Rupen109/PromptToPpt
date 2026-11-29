@@ -1,4 +1,4 @@
-import { CATEGORIES, DESIGNS, SKELETONS, type CategoryId } from '@prompttoppt/theme'
+import { CATEGORIES, DESIGNS, templateContents, type CategoryId } from '@prompttoppt/theme'
 import { TemplatesSectionClient, type TemplateCardData, type TemplateFilter } from './TemplatesSectionClient'
 
 const pick = (cat: CategoryId, ...idx: number[]) => idx.map((i) => DESIGNS.filter((d) => d.category === cat)[i]!.id)
@@ -16,7 +16,7 @@ export function TemplatesSection() {
   for (const id of new Set(FILTERS.flatMap((f) => f.ids))) {
     const d = DESIGNS.find((x) => x.id === id)!
     const cat = CATEGORIES.find((c) => c.id === d.category)!
-    cards[id] = { id, name: d.name, tagline: d.tagline, category: cat.name, blurb: cat.blurb, slides: SKELETONS[d.category].length }
+    cards[id] = { id, name: d.name, tagline: d.tagline, category: cat.name, blurb: cat.blurb, slides: templateContents(d.id)!.length }
   }
   return <TemplatesSectionClient filters={FILTERS} cards={cards} />
 }

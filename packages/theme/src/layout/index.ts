@@ -12,10 +12,11 @@ import { MORPH_TRANSITION, morphSlide, named } from './morph'
 import { IMAGE_BG_LAYOUTS, photoSlide } from './photo'
 import { PHOTO_LAYOUTS, groundOf, photoNumber, photoQuote, photoTitle, type Photo } from './photoKit'
 import { titleSlide } from './title'
+import { drawVariant } from './variants'
 
 export type { IdGen } from './primitives'
 
-type Composed = Pick<Slide, 'layoutId' | 'background' | 'elements' | 'speakerNotes' | 'sources' | 'content' | 'transition'>
+type Composed = Pick<Slide, 'layoutId' | 'background' | 'elements' | 'speakerNotes' | 'sources' | 'content' | 'transition' | 'effects'>
 
 /**
  * Semantic content → positioned elements, in the template's style. Pure and deterministic (given idGen): the model never
@@ -96,23 +97,15 @@ export function composeSlide(content: SlideContent, theme: Theme, aspect: Aspect
   } else {
     background = bodyBackground(c, content.layout)
     decor(c, false, COVER_ONLY_DECOR.has(c.style.decor) ? 'none' : c.style.decor)
-    switch (content.layout) {
-      case 'title-body': L.titleBody(c, content); break
-      case 'split-image-text': L.splitImageText(c, content); break
-      case 'quote': L.quote(c, content); break
-      case 'metrics': (L.editorial(c) ? L.metricsWash : L.metrics)(c, content); break
-      case 'process':
-      case 'timeline': (L.editorial(c) && content.steps.length <= 5 ? L.stepsChevrons : L.steps)(c, content); break
-      case 'comparison': L.comparison(c, content); break
-      case 'chart': L.chart(c, content); break
-      case 'table': L.table(c, content); break
-      case 'agenda': (L.editorial(c) ? L.agendaSplit : L.agenda)(c, content); break
-      case 'team': L.team(c, content); break
-      case 'matrix': (L.editorial(c) ? L.matrixHub : L.matrix)(c, content); break
-      case 'big-number': (L.editorial(c) ? L.bigNumberCorner : L.bigNumber)(c, content); break
-      case 'roadmap': L.roadmap(c, content); break
-      case 'architecture': L.architecture(c, content); break
-      case 'case-study': L.caseStudy(c, content); break
+    // slide types with several compositions draw the one the design names (layout/variants.ts); the rest have one composition each
+    if (!drawVariant(c, content)) {
+      switch (content.layout) {
+        case 'title-body': L.titleBody(c, content); break
+        case 'split-image-text': L.splitImageText(c, content); break
+        case 'table': L.table(c, content); break
+        case 'architecture': L.architecture(c, content); break
+        case 'case-study': L.caseStudy(c, content); break
+      }
     }
   }
 
@@ -126,6 +119,7 @@ export function composeSlide(content: SlideContent, theme: Theme, aspect: Aspect
     sources: content.sources,
     content,
     ...(tr !== 'none' && theme.motion ? { transition: { type: tr, duration: 500 } } : {}),
+    ...(c.effects?.length ? { effects: c.effects } : {}),
   }
 }
 
@@ -162,3 +156,4 @@ export { MORPH_TRANSITION } from './morph'
 export { PHOTO_LAYOUTS, type Photo } from './photoKit'
 export { brandLogoElements } from './brand'
 export { CANVAS, header, rect, text, para, IMAGE_BG_LAYOUTS }
+export { VARIANTS, VARIANT_NAMES, type VariantLayout } from './variants'

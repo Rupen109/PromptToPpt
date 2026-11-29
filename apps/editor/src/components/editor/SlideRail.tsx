@@ -15,7 +15,7 @@ import { ContextMenu, type MenuItem } from './ContextMenu'
 
 /** the designed layouts the PowerPoint set already covers (they would only be listed twice) */
 const PLACEHOLDER_ALREADY = new Set<LayoutId>(['title', 'section-divider', 'comparison'])
-const LAYOUT_LABEL: Partial<Record<LayoutId, string>> = { 'title-body': 'Designed bullets', 'split-image-text': 'Image + text', comparison: 'Comparison', process: 'Process', timeline: 'Timeline', quote: 'Quote', table: 'Table', 'section-divider': 'Section divider', title: 'Title', 'thank-you': 'Thank you', agenda: 'Agenda', team: 'Team', matrix: '2×2 matrix', roadmap: 'Roadmap', architecture: 'Architecture', 'case-study': 'Case study', 'big-number': 'Big number' }
+const LAYOUT_LABEL: Partial<Record<LayoutId, string>> = { 'title-body': 'Designed bullets', 'split-image-text': 'Image + text', comparison: 'Comparison', process: 'Process', timeline: 'Timeline', quote: 'Quote', table: 'Table', 'section-divider': 'Section divider', title: 'Title', 'thank-you': 'Thank you', agenda: 'Agenda', team: 'Team', matrix: '2×2 matrix', funnel: 'Funnel', swot: 'SWOT', pricing: 'Pricing', pillars: 'Pillars', quiz: 'Knowledge check', roadmap: 'Roadmap', architecture: 'Architecture', 'case-study': 'Case study', 'big-number': 'Big number' }
 
 /** A small speech bubble with the number of open comment threads on this slide (a red dot when some are unread). */
 function Bubble({ slideId, index }: { slideId: string; index: number }) {

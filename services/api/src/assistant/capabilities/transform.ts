@@ -132,7 +132,7 @@ const TEXT_RULES = `Return {"slides":[{"slideId":"<id>","content":{...}}]}: one 
 - input.speakerNotesWords, when given: write "speakerNotes" of about that many words, as natural speech (what the presenter says, not the slide read aloud).
 - input.problems, when present, lists what was wrong with your previous answer: fix exactly that.`
 const LAYOUT_RULES = `Return {"slides":[{"slideId":"<id>","content":{...}}]}: every slide in input.slides re-fitted into a DIFFERENT layout from its current one (input.slides[].layout), toward input.goal as input.brief and input.slides[].note say.
-- Use input.slides[].layout_to when given; otherwise choose the layout that suits the words: steps → process, timeline or roadmap; two sides → comparison; key figures → metrics or big-number; a statement → quote or big-number.
+- Use input.slides[].layout_to when given; otherwise choose the layout that suits the words: steps → process, timeline or roadmap; two sides → comparison; key figures → metrics or big-number; a statement → quote or big-number; stages that narrow → funnel; strengths, weaknesses, opportunities and threats → swot; three or four core ideas → pillars; plans with their prices → pricing; a question to check understanding → quiz.
 - Keep the slide's own words and EVERY figure in input.slides[].mustKeepFigures; never invent figures, names or claims.
 - input.problems, when present, lists what was wrong with your previous answer: fix exactly that.
 Layout JSON shapes:

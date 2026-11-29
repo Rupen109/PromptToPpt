@@ -189,3 +189,37 @@ New engine options (additive; nothing existing changes):
 Light/dark balance is now "within one of half and half" per category (Pitch / Sales / Marketing / Education 8 + 7, Business & Strategy 9 + 8; the other five categories stay 6 + 6). The reference templates were only visible for Education (the MagicSlides dashboard needs a login), so the other four categories follow the same editorial language rather than specific reference slides.
 
 Checked: all 137 designs compose with no overflow or contrast errors (theme tests), contact sheets reviewed for each new design.
+
+## Round 3 — templates that differ by how their slides are BUILT (2026-11-29)
+
+Owner: "we have templates but everything in the same slides layout" — 3 new templates each in Business & Strategy, Pitch, Education, Sales and Marketing, with layouts that suit the category, light and dark mixed. Cause found: one composition per slide type and one sample deck per category (W4 and W5 above were never built), so Round 2 changed only colour, type and ornament. Structure approved by the owner before building:
+
+1. **Several compositions per slide type, chosen per design** — `style.layouts` (`{ metrics: 'rings', process: 'ladder' }`), drawn by `packages/theme/src/layout/variants.ts`. A composition that does not fit a slide (narrow canvas, too many items) falls back to the slide type's default. `style.diagram: 'editorial'` still works (it maps to the editorial set).
+
+   | Slide type | Compositions |
+   |---|---|
+   | metrics | default cards · wash · rings · strip (scoreboard) · hero (one big + list) |
+   | process / timeline | default cards · chevrons · ladder · zigzag |
+   | comparison | default columns · versus (two coloured halves, "vs" disc) |
+   | agenda | default list · split · tiles |
+   | matrix | default grid · hub |
+   | big-number | default · corner · banner |
+   | quote | default · marks |
+   | roadmap | default chevrons · track |
+   | team | default cards · circles |
+   | chart | default · wide |
+   | funnel *(new)* | default trapezoids · bars |
+   | swot *(new)* | default 2×2 grid · letters |
+   | pricing *(new)* | default cards (rows on square/tall slides) · columns |
+   | pillars *(new)* | default cards · temple |
+   | quiz *(new)* | default grid · panel — the right answer is revealed on the presenter's click (slide effects, every plan) |
+
+2. **Five new slide types** in the schema, the AI prompts (with the same "real numbers only" rules: pricing needs the person's prices, funnel figures are checked like chart figures), the assistant's layout guidance, the editor's insert list and slide rail.
+3. **A sample deck per template** (`templates/template-samples.ts`) for the new 15, written for each template's compositions; their fictional names are on the "sample words must never ship" list (services/api generation/quality.ts uses `ALL_SAMPLE_DECKS`).
+4. **15 templates** (catalogue 137 → 152): Keystone (free), Graphite Council, Walnut Study · Runway (free), Afterglow, Series B Noir · Clear Proposal (free), Night Shift, Ember · Spotlight (free), Neon Night, Velvet · Lesson Plan (free), Night Class, Lecture Hall. One light + two dark per category (each category is now within one of half-and-half); the light one is free for Starter (`free: true`), so these five categories have 4 free templates.
+
+Engine fixes found on the way (structural, not template-specific): the contrast check now treats polygon shapes as backgrounds; the bullet indent depends on the symbol (✓ → ● need more room, `bulletIndent`) in the renderer AND the text fitter (the fitter did not know the bullet before); avatar initials use only words that start with a letter; the hub label's longest word never breaks.
+
+Checks: theme 1,031 tests (every composition × every design × every aspect: overflow, contrast, nothing off the slide); e2e 105 (browser-measured text fit, all templates), 121 (free template opens as its own deck, Pro locked + refused by the server, quiz reveal on click while presenting), 122 (real model: the AI uses the new slide types where the words ask for them).
+
+**Next (owner: "new 15 now, older later"):** give the existing 137 templates their own `layouts` and sample decks, category by category, each reviewed with screenshots.

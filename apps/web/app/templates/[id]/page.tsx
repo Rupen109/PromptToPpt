@@ -7,7 +7,7 @@ import { ORG_ID, breadcrumbLd, fit, firstFit, withShare } from '@/lib/seo'
 import { SITE_URL } from '@/lib/env'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { CATEGORIES, DESIGNS, SKELETONS, designById, isDark, slideTitle } from '@prompttoppt/theme'
+import { CATEGORIES, DESIGNS, designById, isDark, slideTitle, templateContents } from '@prompttoppt/theme'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { Card } from '@/components/ui/Card'
@@ -25,11 +25,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if (!d) return {}
   const cat = categoryOf(d.category)
   return withShare({
-    // "Free" only on the templates that are free (3 per category); a Pro template is never called free
+    // "Free" only on the templates that are free (the first 3 per category, and the ones marked free); a Pro template is never called free
     title: d.premium
       ? firstFit([`${d.name}: ${cat.name} presentation template`, `${d.name}: ${cat.name} template`, `${d.name} presentation template`], 47)
       : firstFit([`Free ${d.name}: ${cat.name} presentation template`, `Free ${d.name} ${cat.name} template`, `Free ${d.name} presentation template`, `Free ${d.name} template`], 47),
-    description: fit(`${d.tagline}. A ready-made ${SKELETONS[d.category].length}-slide ${cat.name.toLowerCase()} deck with animated transitions. Open it in the editor and make it yours.`, 155),
+    description: fit(`${d.tagline}. A ready-made ${templateContents(d.id)!.length}-slide ${cat.name.toLowerCase()} deck with animated transitions. Open it in the editor and make it yours.`, 155),
     alternates: { canonical: `/templates/${d.id}` },
   })
 }
@@ -39,7 +39,7 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
   const d = designById(id)
   if (!d) notFound()
   const cat = categoryOf(d.category)
-  const slides = SKELETONS[d.category]
+  const slides = templateContents(d.id)!
   const related = DESIGNS.filter((x) => x.category === d.category && x.id !== d.id).slice(0, 3)
   const motion = d.theme.motion
   return (

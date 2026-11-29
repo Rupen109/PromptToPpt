@@ -1,19 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { ASPECT_RATIOS, presentationSchema, themeSchema, type Presentation } from '@prompttoppt/validation'
+import { ASPECT_RATIOS, presentationSchema, slideContentSchema, themeSchema, type Presentation } from '@prompttoppt/validation'
 import { applyValidation, composeSlide } from '../index'
 import { contrastRatio } from '../color'
 import { SAMPLES } from '../samples'
 import { CATEGORIES } from './categories'
 import { DESIGNS } from './build'
+import { templateSlides } from './deck'
+import { TEMPLATE_SAMPLES } from './template-samples'
 import { FONT_PAIRS } from './kits'
 import { FONT_WIDTH } from '../text-metrics'
 import { SUPPORTED_FONTS } from '../themes'
 
 describe('template design catalogue', () => {
-  /** Pitch, Sales, Marketing and Education each gained 3 editorial designs, Business & Strategy gained 3 on top of its 14. */
-  const COUNTS: Record<string, number> = { pitch: 15, sales: 15, marketing: 15, education: 15, strategy: 17 }
-  it('has the expected number of designs per category (12 each, 15 in Pitch / Sales / Marketing / Education, 17 in Business & Strategy): 137 total', () => {
-    expect(DESIGNS).toHaveLength(137)
+  /** Pitch, Sales, Marketing and Education each gained 3 editorial designs (round 2) and 3 layout designs (round 3); Business & Strategy gained the same on top of its 14. */
+  const COUNTS: Record<string, number> = { pitch: 18, sales: 18, marketing: 18, education: 18, strategy: 20 }
+  it('has the expected number of designs per category (12 each, 18 in Pitch / Sales / Marketing / Education, 20 in Business & Strategy): 152 total', () => {
+    expect(DESIGNS).toHaveLength(152)
     for (const c of CATEGORIES) expect(DESIGNS.filter((d) => d.category === c.id), c.id).toHaveLength(COUNTS[c.id] ?? 12)
   })
 
@@ -27,19 +29,55 @@ describe('template design catalogue', () => {
   })
 
   it('ids and names are unique; no two designs are the same look (kit + colours + fonts + motion + mode + signature style)', () => {
-    expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(137)
-    expect(new Set(DESIGNS.map((d) => `${d.category}/${d.name}`)).size).toBe(137)
+    expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(152)
+    expect(new Set(DESIGNS.map((d) => `${d.category}/${d.name}`)).size).toBe(152)
     const looks = new Set(DESIGNS.map((d) => [d.kit, d.theme.colors.primary, d.theme.colors.accent, d.theme.fonts.heading, d.motion, d.theme.colors.background, JSON.stringify(d.theme.style)].join('|')))
-    expect(looks.size).toBe(137)
+    expect(looks.size).toBe(152)
     // visual diversity across the whole catalogue, not just uniqueness
     expect(new Set(DESIGNS.map((d) => d.kit)).size).toBeGreaterThanOrEqual(22)
     expect(new Set(DESIGNS.map((d) => d.theme.fonts.heading)).size).toBeGreaterThanOrEqual(18)
     expect(new Set(DESIGNS.map((d) => d.theme.colors.primary)).size).toBeGreaterThanOrEqual(70)
   })
 
-  it('Starter gets exactly 3 designs per category; the rest are premium', () => {
-    for (const c of CATEGORIES) expect(DESIGNS.filter((d) => d.category === c.id && !d.premium)).toHaveLength(3)
+  it('Starter gets the first 3 designs of every category, plus one of each later round of three (round 3: the light one); the rest are premium', () => {
+    for (const c of CATEGORIES) expect(DESIGNS.filter((d) => d.category === c.id && !d.premium), c.id).toHaveLength(COUNTS[c.id] ? 4 : 3)
+    for (const d of DESIGNS.filter((x) => !x.premium && x.index >= 3)) expect(d.look.mode, d.id).toBe('light')
   })
+
+  it('a design with its own sample deck has one: valid, built from the slide types its compositions are for, and different from its neighbours', () => {
+    const own = DESIGNS.filter((d) => d.ownSample)
+    expect(own).toHaveLength(15)
+    for (const d of own) {
+      const deck = TEMPLATE_SAMPLES[d.id]
+      expect(deck, d.id).toBeDefined()
+      for (const sl of deck!) expect(slideContentSchema.safeParse(sl).success, `${d.id}: ${sl.layout}`).toBe(true)
+      expect(deck![0]!.layout, d.id).toBe('title')
+      expect(deck!.at(-1)!.layout, d.id).toBe('thank-you')
+      // at least three of its slides are drawn in a composition the design chose (that is what makes it look different)
+      const chosen = new Set(Object.keys(d.theme.style?.layouts ?? {}))
+      expect(deck!.filter((sl) => chosen.has(sl.layout)).length, d.id).toBeGreaterThanOrEqual(3)
+    }
+    // within a category no two of these decks tell their story with the same sequence of slide types
+    for (const c of CATEGORIES) {
+      const seqs = own.filter((d) => d.category === c.id).map((d) => TEMPLATE_SAMPLES[d.id]!.map((x) => x.layout).join(','))
+      expect(new Set(seqs).size, c.id).toBe(seqs.length)
+    }
+    for (const id of Object.keys(TEMPLATE_SAMPLES)) expect(own.some((d) => d.id === id), `${id} has no design`).toBe(true)
+  })
+
+  for (const d of DESIGNS.filter((x) => x.ownSample)) {
+    it(`${d.id}: its own sample deck composes clean at every aspect ratio, with pictures`, () => {
+      for (const aspect of ASPECT_RATIOS) {
+        let n = 0
+        const slides = templateSlides(d.id, aspect, () => `e${n++}`, 'https://example.test/assets')!.slides
+        const doc: Presentation = { schemaVersion: 1, id: 'p', title: 'T', aspectRatio: aspect, language: 'en', theme: d.theme, sources: [], slides: slides.map((sl, i) => ({ id: `s${i}`, locked: false, validation: { status: 'pending' as const, issues: [] }, ...sl })) }
+        const parsed = presentationSchema.safeParse(doc)
+        expect(parsed.success, JSON.stringify(parsed.error?.issues.slice(0, 2))).toBe(true)
+        const bad = applyValidation(doc).report.slides.flatMap((s) => s.issues.map((i) => ({ ...i, layout: doc.slides.find((x) => x.id === s.slideId)!.layoutId }))).filter((i) => i.severity === 'error' || i.code === 'contrast')
+        expect(bad, `${d.id} @ ${aspect}: ${JSON.stringify(bad.slice(0, 3))}`).toEqual([])
+      }
+    })
+  }
 
   it('every font is metric-known and listed as supported (so overflow checks and the font picker agree)', () => {
     for (const [h, b] of Object.values(FONT_PAIRS)) for (const f of [h, b]) {

@@ -5,12 +5,17 @@ import { CATEGORIES } from './categories'
 import { DESIGNS, designById, type TemplateDesign } from './build'
 import { AVAILABLE_PHOTOS } from './photos.generated'
 import { SKELETONS } from './skeletons'
+import { TEMPLATE_SAMPLES } from './template-samples'
 
-/** The starter slide contents for a design (shared per category; the DESIGN is what differs). */
+/** A design's sample deck: its own when it has one (template-samples.ts), else its category's (skeletons.ts). */
+const contentsOf = (d: TemplateDesign): SlideContent[] => (d.ownSample ? TEMPLATE_SAMPLES[d.id] : undefined) ?? SKELETONS[d.category]
+/** The starter slide contents for a design. */
 export const templateContents = (designId: string): SlideContent[] | null => {
   const d = designById(designId)
-  return d ? SKELETONS[d.category] : null
+  return d ? contentsOf(d) : null
 }
+/** Every sample deck the catalogue ships (category decks and templates' own): its words must never end up in a person's deck. */
+export const ALL_SAMPLE_DECKS: SlideContent[][] = [...Object.values(SKELETONS), ...Object.values(TEMPLATE_SAMPLES)]
 
 /**
  * Shared photography: sixteen pictures per category (`<category>-1…16.jpg`). Each slide kind draws from the pictures that fit its
@@ -86,5 +91,5 @@ export function pickDesign(category: string | undefined, premiumAllowed: boolean
 export function templateSlides(designId: string, aspect: AspectRatio, idGen: IdGen, assetBase?: string) {
   const d = designById(designId)
   if (!d) return null
-  return { theme: d.theme, slides: composeDeck(SKELETONS[d.category], d, aspect, idGen, assetBase), title: `${d.name} — ${d.category}` }
+  return { theme: d.theme, slides: composeDeck(contentsOf(d), d, aspect, idGen, assetBase), title: `${d.name} — ${d.category}` }
 }

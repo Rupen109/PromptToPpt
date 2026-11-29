@@ -369,6 +369,11 @@ const PLACEHOLDER: Partial<Record<LayoutId, SlideContent>> = {
   architecture: { layout: 'architecture', title: 'How it fits together', layers: [{ name: 'Experience', items: ['App', 'Web'] }, { name: 'Platform', items: ['API', 'Workers', 'Data'] }], speakerNotes: '', sources: [] },
   'case-study': { layout: 'case-study', title: 'Customer story', client: 'Client name', challenge: 'What problem did they face?', approach: ['What we did'], results: ['What changed'], headline: { value: '2x', label: 'Headline result' }, speakerNotes: '', sources: [] },
   'big-number': { layout: 'big-number', title: 'The headline', value: '100%', label: 'What this number means', context: ['Supporting context'], speakerNotes: '', sources: [] },
+  funnel: { layout: 'funnel', title: 'Our funnel', stages: ['Awareness', 'Interest', 'Decision', 'Purchase'].map((label) => ({ label, detail: 'What happens at this stage' })), speakerNotes: '', sources: [] },
+  swot: { layout: 'swot', title: 'SWOT analysis', strengths: ['A strength'], weaknesses: ['A weakness'], opportunities: ['An opportunity'], threats: ['A threat'], speakerNotes: '', sources: [] },
+  pricing: { layout: 'pricing', title: 'Plans and pricing', tiers: [{ name: 'Basic', price: 'Price', period: 'per month', features: ['What is included'] }, { name: 'Pro', price: 'Price', period: 'per month', features: ['What is included'], featured: true }, { name: 'Team', price: 'Price', period: 'per month', features: ['What is included'] }], speakerNotes: '', sources: [] },
+  pillars: { layout: 'pillars', title: 'Our pillars', pillars: [1, 2, 3].map((n) => ({ heading: `Pillar ${n}`, detail: 'What this pillar stands for' })), speakerNotes: '', sources: [] },
+  quiz: { layout: 'quiz', title: 'Check your understanding', question: 'Write the question here', options: ['First option', 'Second option', 'Third option', 'Fourth option'], answer: 0, explanation: 'Why this is the right answer', speakerNotes: '', sources: [] },
 }
 /** Layouts a user can insert with placeholder content. (chart/metrics need real data, so they're not offered blank.) */
 export const INSERTABLE_LAYOUTS = Object.keys(PLACEHOLDER) as LayoutId[]

@@ -1,4 +1,4 @@
-import { CANVAS, themeStyleSchema, motionSchema, type Animation, type AspectRatio, type SlideElement, type TextElement, type Theme, type ThemeStyle, type Motion } from '@prompttoppt/validation'
+import { CANVAS, themeStyleSchema, motionSchema, type Animation, type AspectRatio, type Effect, type SlideElement, type TextElement, type Theme, type ThemeStyle, type Motion } from '@prompttoppt/validation'
 import { blend, contrastRatio, isDark, luminance, mix, readableOn } from '../color'
 import { estimateTextHeight, fitFontSize, metricOptsFor } from '../text-metrics'
 
@@ -51,6 +51,8 @@ export interface Ctx {
   variant?: number
   /** draw ornaments above the slide's picture instead of behind everything (covers) */
   decoTop?: boolean
+  /** click effects the composition adds (a knowledge check reveals its answer on the presenter's click) */
+  effects?: Effect[]
 }
 
 export function makeCtx(theme: Theme, aspect: AspectRatio, id: IdGen): Ctx {
@@ -143,7 +145,7 @@ const roleWeight = (c: Ctx, role: TextElement['role']) => (role === 'title' ? c.
 export function textNeed(c: Ctx, role: TextElement['role'], paragraphs: Para, width: number, size: number): number {
   const s = scaledSize(role, size)
   const weight = roleWeight(c, role)
-  const proto = { role, uppercase: HEADINGS.has(role) && role !== 'metric' ? c.style.uppercaseHeadings : false, letterSpacing: role === 'title' || role === 'heading' ? c.style.headingTracking : 0, ...(weight ? { weight } : {}) }
+  const proto = { role, uppercase: HEADINGS.has(role) && role !== 'metric' ? c.style.uppercaseHeadings : false, letterSpacing: role === 'title' || role === 'heading' ? c.style.headingTracking : 0, bullet: c.style.bullet, ...(weight ? { weight } : {}) }
   return estimateTextHeight(paragraphs, s, width, metricOptsFor(proto as TextElement, c.theme))
 }
 /**
@@ -162,7 +164,7 @@ export function text(c: Ctx, role: TextElement['role'], paragraphs: Para, x: num
   const tracking = o.tracking ?? (role === 'title' || role === 'heading' ? c.style.headingTracking : 0)
   const weight = o.weight ?? roleWeight(c, role)
   // measured at the weight it is drawn at (bold figures and headings are wider than body text)
-  const proto = { role, uppercase, letterSpacing: tracking, lineHeight: o.lineHeight, ...(weight ? { weight } : {}) }
+  const proto = { role, uppercase, letterSpacing: tracking, lineHeight: o.lineHeight, bullet: o.bullet ?? c.style.bullet, ...(weight ? { weight } : {}) }
   // the smallest size the fitter may shrink to: what the layout asked for, else the role's floor from the scale. Text that still does not fit is flagged `small_text` by the
   // validator, and the generator then shortens that slide's words instead of living with tiny type.
   const floor = Math.min(size, o.min ?? TYPE_FLOOR[role] ?? Math.round(size * 0.5))
@@ -181,7 +183,9 @@ export function text(c: Ctx, role: TextElement['role'], paragraphs: Para, x: num
 type ShapeFill = 'surface' | 'primary' | 'secondary' | 'accent' | 'background' | 'text' | 'onPrimary' | 'none' | (string & {})
 export interface ShapeOpts {
   radius?: number | undefined
-  shape?: 'rect' | 'ellipse' | 'ring' | 'triangle' | 'chevron' | 'line'
+  shape?: 'rect' | 'ellipse' | 'ring' | 'triangle' | 'chevron' | 'line' | 'polygon'
+  /** polygon corners as fractions of the box (0-1) */
+  points?: [number, number][] | undefined
   opacity?: number | undefined
   rotation?: number
   gradient?: { from: string; to: string; angle?: number } | undefined
@@ -198,6 +202,7 @@ export function shape(c: Ctx, fill: ShapeFill, x: number, y: number, w: number, 
     type: 'shape', ...b, ...(o.z !== undefined ? { zIndex: o.z } : {}), rotation: o.rotation ?? 0, opacity: o.opacity ?? 1,
     shape: o.shape ?? 'rect', fill: fill as never, radius: o.radius ?? 0,
     ...(o.gradient ? { gradient: { from: o.gradient.from, to: o.gradient.to, angle: o.gradient.angle ?? 135 } } : {}),
+    ...(o.points ? { points: o.points } : {}),
     ...(o.stroke ? { stroke: o.stroke as never, strokeWidth: o.strokeWidth ?? 3 } : {}),
     ...(o.decorative ? { decorative: true, locked: true } : {}),
     ...(anim ? { animation: anim } : {}),

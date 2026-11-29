@@ -30,8 +30,8 @@ export function resolveSlideCount(a: PromptAnalysis, direction?: Direction, requ
   return Math.min(planMax, MAX_SLIDES, Math.max(3, Math.round(n)))
 }
 
-/** Numeric layouts (metrics / chart / big-number / case-study headline) are only allowed when real numbers exist in the request or sources. */
-const NUMERIC_LAYOUTS = new Set(['chart', 'metrics', 'big-number', 'case-study'])
+/** Numeric layouts (metrics / chart / big-number / case-study headline / pricing) are only allowed when real numbers exist in the request or sources. */
+const NUMERIC_LAYOUTS = new Set(['chart', 'metrics', 'big-number', 'case-study', 'pricing'])
 /** Mentions of the deck's own size/length ("8 slides", "10 minutes") are instructions, not data — they must not unlock numeric layouts. */
 const stripInstructionNumbers = (t: string) => t.replace(/\b\d+\s*(?:-|–)?\s*(?:slides?|pages?|minutes?|mins?|hours?|words?|bullets?|points?)\b/gi, ' ').replace(/\b(?:slide|page)s?\s*\d+\b/gi, ' ')
 export const hasNumbers = (userPrompt: string, sourceTexts: string[]) => /\d/.test(stripInstructionNumbers(userPrompt)) || sourceTexts.some((t) => /\d/.test(t))
@@ -45,7 +45,7 @@ export const hasNumbers = (userPrompt: string, sourceTexts: string[]) => /\d/.te
 const DIGITS: Record<string, string> = Object.fromEntries([...'०१२३४५६७८९'].map((d, i) => [d, String(i)]).concat([...'٠١٢٣٤٥٦٧٨٩'].map((d, i) => [d, String(i)])))
 const asciiDigits = (t: string) => t.replace(/[०-९٠-٩]/g, (d) => DIGITS[d] ?? d)
 const tokensOf = (t: string): string[] => (asciiDigits(t).replace(/(\d),(\d{3})/g, '$1$2').match(/\d+(?:\.\d+)?%?/g) ?? []).map((x) => x.replace(/%$/, '')).map((x) => (x.includes('.') ? x.replace(/0+$/, '').replace(/\.$/, '') : x.replace(/^0+(?=\d)/, '')))
-const DATA_LAYOUTS = new Set(['chart', 'table', 'metrics', 'big-number', 'case-study'])
+const DATA_LAYOUTS = new Set(['chart', 'table', 'metrics', 'big-number', 'case-study', 'pricing', 'funnel'])
 const SKIP_KEYS = new Set(['layout', 'title', 'speakerNotes', 'sources', 'imageUrl', 'imageAlt', 'imagePrompt', 'imageAttribution', 'unit', 'chartType'])
 const leaves = (v: unknown, key = ''): string[] => (SKIP_KEYS.has(key) ? [] : typeof v === 'number' ? [String(v)] : typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap((x) => leaves(x, key)) : v && typeof v === 'object' ? Object.entries(v as Record<string, unknown>).flatMap(([k, x]) => leaves(x, k)) : [])
 /** The figures a text contains, in the same form `figuresNotInSources` compares them (so "what was kept / dropped" is judged the same way "what was invented" is), limited to figures worth reporting. */
@@ -127,9 +127,12 @@ function sanitizeContentInner(c: SlideContent, knownIds: Set<string>, allowNumer
     // Defence in depth: the outline guard should already have prevented this. Keep the words, drop the invented numbers.
     const title = ('title' in c && c.title) || 'Key points'
     const bullets =
-      c.layout === 'chart' ? [c.takeaway] : c.layout === 'metrics' ? c.metrics.map((m) => m.label) : c.layout === 'big-number' ? [c.label, ...c.context] : c.layout === 'case-study' ? [c.challenge, ...c.approach, ...c.results] : ['']
+      c.layout === 'chart' ? [c.takeaway] : c.layout === 'metrics' ? c.metrics.map((m) => m.label) : c.layout === 'big-number' ? [c.label, ...c.context] : c.layout === 'case-study' ? [c.challenge, ...c.approach, ...c.results]
+        : c.layout === 'pricing' ? c.tiers.map((t) => `${t.name}: ${t.features.join(', ')}`) : ['']
     return { layout: 'title-body', title, bullets: bullets.map((b) => b.slice(0, 180)).filter(Boolean).slice(0, 6), speakerNotes: c.speakerNotes, sources }
   }
+  // a funnel keeps its stages without real figures: the words stay, the invented numbers go
+  if (!allowNumeric && c.layout === 'funnel') return { ...c, stages: c.stages.map(({ value: _v, ...st }) => st), sources }
   return { ...c, sources }
 }
 
@@ -148,6 +151,11 @@ export function condense(c: SlideContent): SlideContent {
     case 'architecture': return { ...c, layers: c.layers.map((l) => ({ name: cut(l.name, 28), items: l.items.slice(0, 4).map((i) => cut(i, 26)) })) }
     case 'case-study': return { ...c, challenge: cut(c.challenge, 150), approach: c.approach.slice(0, 3).map((b) => cut(b, 80)), results: c.results.slice(0, 3).map((b) => cut(b, 80)) }
     case 'big-number': return { ...c, context: c.context.slice(0, 2).map((b) => cut(b, 90)) }
+    case 'funnel': return { ...c, stages: c.stages.map((st) => ({ label: cut(st.label, 28), ...(st.value ? { value: st.value } : {}), ...(st.detail ? { detail: cut(st.detail, 70) } : {}) })) }
+    case 'swot': return { ...c, strengths: c.strengths.slice(0, 2).map((b) => cut(b, 60)), weaknesses: c.weaknesses.slice(0, 2).map((b) => cut(b, 60)), opportunities: c.opportunities.slice(0, 2).map((b) => cut(b, 60)), threats: c.threats.slice(0, 2).map((b) => cut(b, 60)) }
+    case 'pricing': return { ...c, tiers: c.tiers.map((t) => ({ ...t, features: t.features.slice(0, 3).map((f) => cut(f, 44)) })) }
+    case 'pillars': { const { intro: _i, ...rest } = c; return { ...rest, pillars: c.pillars.map((p) => ({ heading: cut(p.heading, 28), detail: cut(p.detail, 90) })) } }
+    case 'quiz': { const { explanation, ...rest } = c; return { ...rest, question: cut(c.question, 140), options: c.options.map((o) => cut(o, 60)), ...(explanation ? { explanation: cut(explanation, 120) } : {}) } }
     // a Morph slide that still does not fit: a shorter title and no subtitle or kicker. The cards are never touched: they are the same cards on every slide, and a card cut short on one slide would no longer be the same card.
     case 'morph': { const { subtitle: _s, kicker: _k, ...rest } = c; return { ...rest, title: cut(c.title, c.scene === 'quote' ? 140 : 70) } }
     default: return c

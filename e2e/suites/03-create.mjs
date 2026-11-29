@@ -148,9 +148,9 @@ export default async function () {
   await s.check('templates: category tabs + search + empty state', p, async () => {
     await p.goto(EDITOR + '/templates', { waitUntil: 'networkidle' })
     const count = () => p.locator('ul > li button[aria-label*="—"]').count()
-    const all = await count(); expect(all === 137, `expected 137 templates, got ${all}`)
+    const all = await count(); expect(all === 152, `expected 152 templates, got ${all}`)
     await p.getByRole('tab', { name: 'Education' }).click(); await settle(400)
-    { const edu = await count(); expect(edu === 15, `category filter wrong: Education shows ${edu}`) }
+    { const edu = await count(); expect(edu === 18, `category filter wrong: Education shows ${edu}`) }
     await p.getByLabel('Search templates').fill('qqqq'); await settle(300)
     expect(/No templates match/.test(await p.locator('main').innerText()), 'empty state missing')
   })

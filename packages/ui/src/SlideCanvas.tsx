@@ -1,5 +1,5 @@
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { CANVAS, TEXT_ALIGN_CSS, chartLookOn, patternSvg, gradientCss, canRotate, clipPolygonCss, dashArray, textShadowCss, transformOf, isRunItalic, runWeight, textBaseWeight, cropImgCss, highlightText, cellSpans, alignOf, isCropped, pictureColorMatrix, colorMatrixValues, pictureFilterCss, pictureOutline, pictureShadowCss, pictureZoomCss, shapeDef, type Animation, type AspectRatio, type PictureCrop, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
+import { CANVAS, TEXT_ALIGN_CSS, bulletIndent, chartLookOn, patternSvg, gradientCss, canRotate, clipPolygonCss, dashArray, textShadowCss, transformOf, isRunItalic, runWeight, textBaseWeight, cropImgCss, highlightText, cellSpans, alignOf, isCropped, pictureColorMatrix, colorMatrixValues, pictureFilterCss, pictureOutline, pictureShadowCss, pictureZoomCss, shapeDef, type Animation, type AspectRatio, type PictureCrop, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
 import { resolveColor, slideBase, slideTheme } from '@prompttoppt/theme'
 import { MOTION_CSS } from './animations.css'
 import { Chart } from './charts'
@@ -130,7 +130,7 @@ export function ElementView({ el: given, theme, slide, play = false, fx }: { el:
       return wrap(
         <div style={style} data-pt-text={el.role} {...(el.animation && play ? { 'data-pt-anim': '' } : {})}>
           {el.paragraphs.map((p, i) => (
-            <div key={i} {...(byP ? { 'data-pt-anim': '' } : {})} {...(fx?.parts ? { 'data-pt-part': 'p' } : {})} style={{ marginBottom: i < el.paragraphs.length - 1 ? el.fontSize * (el.paraGap ?? 0.5) : 0, unicodeBidi: 'plaintext', paddingInlineStart: p.list && p.runs.some((r) => r.text !== '') ? el.fontSize * 0.9 : 0, position: 'relative', // each paragraph reads in the direction of its own first strong letter
+            <div key={i} {...(byP ? { 'data-pt-anim': '' } : {})} {...(fx?.parts ? { 'data-pt-part': 'p' } : {})} style={{ marginBottom: i < el.paragraphs.length - 1 ? el.fontSize * (el.paraGap ?? 0.5) : 0, unicodeBidi: 'plaintext', paddingInlineStart: p.list && p.runs.some((r) => r.text !== '') ? el.fontSize * (p.list === 'bullet' ? bulletIndent(el.bullet) : 0.9) : 0, position: 'relative', // each paragraph reads in the direction of its own first strong letter
           ...(byP ? anim(el.animation, true, i * (el.animation?.stagger ?? 100)) : {}) }}>
               {p.list && p.runs.some((r) => r.text !== '') /* an empty line draws no bullet or number (PowerPoint does the same), so a new slide's empty text box shows nothing */ && <span style={{ position: 'absolute', insetInlineStart: 0 }}>{p.list === 'bullet' ? el.bullet : `${i + 1}.`}</span>}
               {p.runs.map((r, k) => {

@@ -13,8 +13,10 @@ export interface TemplateDesign {
   index: number
   /** which of the category's photos this design starts from. Defaults to `index`; fixed per design so re-ordering the list never changes a template's pictures */
   photoSeed: number
-  /** Starter gets the first 3 designs of every category; the rest need `premiumTemplates` (Pro+). */
+  /** Starter gets the first 3 designs of every category, plus any marked free; the rest need `premiumTemplates` (Pro+). */
   premium: boolean
+  /** has its own sample deck (TEMPLATE_SAMPLES), built in its own layouts, instead of the category's shared one */
+  ownSample: boolean
   kit: string
   motion: string
   theme: Theme
@@ -48,7 +50,7 @@ export const DESIGNS: TemplateDesign[] = CATEGORIES.flatMap((cat) =>
       motion: { ...MOTIONS[motion] } as Theme['motion'],
     }
     const look: TemplateDesign['look'] = { mode, ...(bg.startsWith('#') ? { ground: bg } : bg !== '-' ? { bg: bg as 'white' | 'warm' | 'cool' | 'sun' } : {}) }
-    return { id, name, category: cat.id, tagline, index, photoSeed: extra?.seed ?? index, premium: index >= FREE_PER_CATEGORY, kit, motion, theme, look }
+    return { id, name, category: cat.id, tagline, index, photoSeed: extra?.seed ?? index, premium: index >= FREE_PER_CATEGORY && !extra?.free, ownSample: !!extra?.sample, kit, motion, theme, look }
   }),
 )
 

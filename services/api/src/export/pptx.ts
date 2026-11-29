@@ -167,6 +167,13 @@ function addShape(pptx: PptxGenJS, slide: PptxGenJS.Slide, el: Extract<SlideElem
   if (el.shape === 'ellipse') { slide.addShape(T.ellipse, { ...pos, fill, line }); return }
   if (el.shape === 'triangle') { slide.addShape(T.triangle, { ...pos, fill, line }); return }
   if (el.shape === 'chevron') { slide.addShape(T.chevron, { ...pos, fill, line }); return }
+  if (el.shape === 'polygon' && el.points && el.points.length >= 3) {
+    // a free polygon (a funnel stage's trapezoid, a shape from an imported file): its corners are fractions of the box, as the slide draws them
+    const points: Array<Record<string, unknown>> = el.points.map(([x, y], i) => ({ x: x * pos.w, y: y * pos.h, ...(i === 0 ? { moveTo: true } : {}) }))
+    points.push({ close: true })
+    slide.addShape('custGeom' as never, { ...pos, fill, line, points } as never)
+    return
+  }
   const def = shapeDef(el.shape)
   if (def) {
     // library shape: the outline flattened into a free-form PowerPoint shape (every contour, so holes in frames and signs survive)

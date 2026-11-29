@@ -5,7 +5,7 @@ import type { Metadata } from 'next'
 import { fit, firstFit, withShare } from '@/lib/seo'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { CATEGORIES, DESIGNS, SKELETONS } from '@prompttoppt/theme'
+import { CATEGORIES, DESIGNS, templateContents } from '@prompttoppt/theme'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { Button } from '@/components/ui/Button'
@@ -37,7 +37,9 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const cat = CATEGORIES.find((c) => c.id === l.category)!
   const designs = DESIGNS.filter((d) => d.category === l.category)
   const free = designs.filter((d) => !d.premium).length
-  const slides = SKELETONS[l.category].length
+  // templates with their own sample deck differ in length: say the range
+  const counts = designs.map((d) => templateContents(d.id)!.length)
+  const slides = Math.min(...counts) === Math.max(...counts) ? String(counts[0]) : `${Math.min(...counts)}–${Math.max(...counts)}`
   const others = LANDINGS.filter((x) => x.slug !== l.slug)
   const ld = [
     { '@context': 'https://schema.org', '@type': 'ItemList', name: `${l.keyword}`, ...modified(`/free-templates/${l.slug}`), alternateName: l.also, itemListElement: designs.map((d, i) => ({ '@type': 'ListItem', position: i + 1, name: d.name, url: `${SITE_URL}/templates/${d.id}` })) },
