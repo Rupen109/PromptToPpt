@@ -79,7 +79,7 @@ export function PricingCards({ initial }: { initial: PlansResponse | null }) {
           const href = plan.id === 'starter' ? '/signup' : current ? `${EDITOR_URL}/billing` : `${EDITOR_URL}/billing?plan=${plan.id}&interval=${interval}`
           const free = plan.id === 'starter'
           return (
-            <Card key={plan.id} tone={c.tone} shadow={popular ? 'lg' : 'md'} index={i} wrapperClassName={popular ? 'h-full lg:h-auto lg:-mt-4' : 'h-full'} className={`relative p-8 flex flex-col h-full ${current ? 'outline outline-4 outline-offset-4 outline-[#15803d]' : ''}`}>
+            <Card key={plan.id} tone={c.tone} shadow={popular ? 'lg' : 'md'} index={i} wrapperClassName={popular ? 'h-full lg:h-auto lg:-mt-4' : 'h-full'} className="relative p-8 flex flex-col h-full">
               {current && <span data-testid="current-plan-badge" className={`absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap bg-[#15803d] text-white border-2 border-foreground rounded-full px-4 py-1.5 font-heading font-extrabold text-xs uppercase ${HARD.sm}`}>Current plan</span>}
               {popular && !current && sub === null && <span className={`absolute -top-4 left-1/2 -translate-x-1/2 bg-accent text-white border-2 border-foreground rounded-full px-4 py-1.5 font-heading font-extrabold text-xs uppercase ${HARD.sm}`}>Most popular</span>}
               <div className={`font-heading font-extrabold text-xs uppercase tracking-[0.6px] leading-4 mt-1 ${c.labelColor}`}>{c.label}</div>

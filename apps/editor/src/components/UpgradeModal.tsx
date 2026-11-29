@@ -141,7 +141,7 @@ export function UpgradeModal() {
                 const standing = planStanding(p.id, interval, sub)
                 const current = standing === 'current'
                 return (
-                  <div key={p.id} data-plan={p.id} data-standing={standing} className={`relative rounded-xl p-4 flex flex-col gap-2 ${current ? 'border-2 border-green-700 bg-green-50/40' : 'border border-border'}`}>
+                  <div key={p.id} data-plan={p.id} data-standing={standing} className="relative rounded-xl border border-border p-4 flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
                       <div className="font-heading font-bold text-lg">{p.name}</div>
                       {current && <span className="rounded-full bg-green-700 px-2.5 py-0.5 text-xs font-bold text-white">Current plan</span>}
