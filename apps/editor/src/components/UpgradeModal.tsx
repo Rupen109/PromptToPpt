@@ -1,6 +1,6 @@
 import { CalendarClock, Check, Coins, Layers, Sparkles, X } from '@prompttoppt/ui/icons'
 import { useEffect, useState } from 'react'
-import { formatMoney, planHighlights, priceFor, type BillingInterval, type PlansResponse, type TopUpOffer } from '@prompttoppt/api-client'
+import { currentPlanNote, formatMoney, planActionLabel, planHighlights, planStanding, priceFor, type BillingInterval, type PlansResponse, type SubscriptionSummary, type TopUpOffer } from '@prompttoppt/api-client'
 import type { PaidPlanId, PlanId } from '@prompttoppt/validation'
 import { api } from '@/lib/api'
 import { buyCredits, checkoutErrorMessage, setSimulatorMode, subscribe, testModeHint } from '@/lib/checkout'
@@ -20,6 +20,8 @@ export function UpgradeModal() {
   const [toppingUp, setToppingUp] = useState(false)
   const [toppedUp, setToppedUp] = useState<{ credits: number; balance: number } | null>(null)
   const [testHint, setTestHint] = useState(false)
+  /** the person's running paid plan (null = free plan): marks "Current plan" and turns the other cards into upgrade / switch */
+  const [sub, setSub] = useState<SubscriptionSummary | null>(null)
   const close = () => {
     setError(null)
     setPaid(null)
@@ -29,7 +31,10 @@ export function UpgradeModal() {
 
   useEffect(() => {
     if (upgrade.open && !plans) api.plans().then(setPlans).catch(() => {})
-    if (upgrade.open) void api.billing().then((b) => { setSimulatorMode(!!b.simulator); setTestHint(b.testMode) }).catch(() => {})
+    if (upgrade.open) void api.billing().then((b) => {
+      setSimulatorMode(!!b.simulator); setTestHint(b.testMode); setSub(b.subscription)
+      if (b.subscription && b.subscription.provider !== 'grant') setInterval(b.subscription.interval) // open on the billing period they pay
+    }).catch(() => {})
     // a paid plan that has run out can buy its own credits again instead of moving up a plan
     if (upgrade.open) void api.topUpOffer().then(setTopUp).catch(() => setTopUp(null))
   }, [upgrade.open, plans])
@@ -71,7 +76,7 @@ export function UpgradeModal() {
       <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Upgrade your plan" className={`bg-white rounded-2xl w-full ${paid ? 'max-w-md p-0 overflow-hidden' : 'max-w-5xl p-6 overflow-y-auto'} shadow-xl max-h-[90vh] outline-none`}>
         {!paid && (
           <div className="flex items-start justify-between mb-1">
-            <h2 className="font-heading font-bold text-2xl">Upgrade to continue</h2>
+            <h2 className="font-heading font-bold text-2xl">{upgrade.code ? 'Upgrade to continue' : sub ? 'Change your plan' : 'Choose a plan'}</h2>
             <button onClick={close} aria-label="Close" className="text-slate-500 hover:text-slate-800 text-2xl leading-none"><X aria-hidden size={24} /></button>
           </div>
         )}
@@ -133,15 +138,21 @@ export function UpgradeModal() {
               {choices.map((p) => {
                 const price = priceFor(p, interval)
                 const h = planHighlights(p, p.id === 'gold' ? plans?.plans.find((x) => x.id === 'pro') : p.id === 'premium' ? plans?.plans.find((x) => x.id === 'gold') : undefined)
-                const current = ent?.plan.id === p.id
+                const standing = planStanding(p.id, interval, sub)
+                const current = standing === 'current'
                 return (
-                  <div key={p.id} className="border border-border rounded-xl p-4 flex flex-col gap-2">
-                    <div className="font-heading font-bold text-lg">{p.name}</div>
+                  <div key={p.id} data-plan={p.id} data-standing={standing} className={`relative rounded-xl p-4 flex flex-col gap-2 ${current ? 'border-2 border-green-700 bg-green-50/40' : 'border border-border'}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-heading font-bold text-lg">{p.name}</div>
+                      {current && <span className="rounded-full bg-green-700 px-2.5 py-0.5 text-xs font-bold text-white">Current plan</span>}
+                    </div>
                     {price && <div><span className="text-3xl font-extrabold">{price.text}</span><span className="text-slate-500"> /mo</span><div className="text-xs text-slate-500">{price.billed}</div></div>}
+                    {current && sub && <p className="text-xs font-semibold text-green-800">{currentPlanNote(sub)}</p>}
+                    {standing === 'other-interval' && sub && <p className="text-xs font-semibold text-slate-600">Your plan, billed {sub.interval === 'year' ? 'annually' : 'monthly'} now</p>}
                     {h.lead && <p className="mt-2 text-sm font-semibold text-slate-800">{h.lead}</p>}
                     <ul className="text-sm text-slate-700 space-y-1 my-2">{h.items.slice(0, 7).map((x) => <li key={x} className="flex items-start gap-1.5"><Check aria-hidden size={16} className="mt-0.5 shrink-0 text-primary" />{x}</li>)}</ul>
-                    <button onClick={() => void pay(p.id as PaidPlanId)} disabled={busy !== null} className="text-center bg-primary text-white rounded-lg py-2 text-sm font-semibold disabled:opacity-50">
-                      {busy === p.id ? 'Opening secure checkout…' : current ? `Switch ${p.name} billing` : `Subscribe to ${p.name}`}
+                    <button onClick={() => void pay(p.id as PaidPlanId)} disabled={busy !== null || current} className={`mt-auto text-center rounded-lg py-2 text-sm font-semibold ${current ? 'bg-white border border-green-700 text-green-800 cursor-default' : 'bg-primary text-white disabled:opacity-50'}`}>
+                      {busy === p.id ? 'Opening secure checkout…' : standing === 'none' ? `Subscribe to ${p.name}` : planActionLabel(p, standing, interval)}
                     </button>
                   </div>
                 )

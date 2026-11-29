@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlanView } from '@prompttoppt/validation'
-import { formatMoney, planHighlights, priceFor } from './plans'
+import { currentPlanNote, formatMoney, planActionLabel, planHighlights, planStanding, priceFor } from './plans'
 
 // the v5 plans (docs/PLANS_AND_FEATURES_V5.md), as the server sends them
 const base = { watermark: false, exportFormats: ['pdf', 'pptx', 'jpg'], aiEdits: true, advancedEditor: false, premiumTemplates: true, advancedSharing: true, modelTiers: ['starter'], brandKit: false, knowledgeBase: false, support: 'whatsapp', speed: 'fast', projects: true, askDeck: true, webData: 'wikipedia', livePreview: true, modelChoice: false, fixedModels: ['a'] } as unknown as PlanView['features']
@@ -48,5 +48,31 @@ describe('pricing copy is derived from plan data', () => {
   it('falls back to whichever interval exists', () => {
     const onlyYear = { ...pro, prices: [{ interval: 'year' as const, amountMinor: 14400, currency: 'USD' as const }] }
     expect(priceFor(onlyYear, 'month')?.text).toBe('$12')
+  })
+})
+
+describe('plan cards know the plan the person already has', () => {
+  const sub = (planId: 'pro' | 'gold' | 'premium', interval: 'month' | 'year', provider = 'razorpay') => ({ planId, interval, provider })
+  it('their own plan is "current" and never offered again; the other billing period is a switch', () => {
+    expect(planStanding('gold', 'month', sub('gold', 'month'))).toBe('current')
+    expect(planActionLabel(gold, 'current', 'month')).toBe('Your current plan')
+    expect(planStanding('gold', 'year', sub('gold', 'month'))).toBe('other-interval')
+    expect(planActionLabel(gold, 'other-interval', 'year')).toBe('Switch to annual billing')
+  })
+  it('a granted plan is current on both billing periods (it is not billed)', () => {
+    expect(planStanding('pro', 'month', sub('pro', 'month', 'grant'))).toBe('current')
+    expect(planStanding('pro', 'year', sub('pro', 'month', 'grant'))).toBe('current')
+  })
+  it('other plans say upgrade or switch; signed-out and free visitors see the usual offer', () => {
+    expect(planActionLabel(premium, planStanding('premium', 'month', sub('pro', 'month')), 'month')).toBe('Upgrade to Premium')
+    expect(planActionLabel(pro, planStanding('pro', 'month', sub('gold', 'year')), 'month')).toBe('Switch to Pro')
+    expect(planStanding('gold', 'month', null)).toBe('none')
+    expect(planActionLabel(gold, 'none', 'month')).toBe('Get Gold')
+  })
+  it('the note says when it renews, ends, or when a grant runs out', () => {
+    const end = '2026-12-12T10:00:00.000Z'
+    expect(currentPlanNote({ interval: 'month', provider: 'razorpay', currentPeriodEnd: end, cancelAtPeriodEnd: false })).toBe('Renews 12 Dec 2026')
+    expect(currentPlanNote({ interval: 'year', provider: 'razorpay', currentPeriodEnd: end, cancelAtPeriodEnd: true })).toBe('Ends 12 Dec 2026 (not renewing)')
+    expect(currentPlanNote({ interval: 'month', provider: 'grant', currentPeriodEnd: end, cancelAtPeriodEnd: true })).toBe('Granted until 12 Dec 2026')
   })
 })

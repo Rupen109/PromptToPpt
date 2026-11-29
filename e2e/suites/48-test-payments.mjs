@@ -25,9 +25,10 @@ export default async function () {
   }
 
   await s.check('the billing page says test payments are on, and offers no real card form', p, async () => {
-    await p.goto(EDITOR + '/billing', { waitUntil: 'networkidle' }); await settle(800)
-    const t = await p.locator('body').innerText()
-    expect(/Test payments are on: no real money, no card/.test(t), 'no test-payment notice')
+    await p.goto(EDITOR + '/billing', { waitUntil: 'networkidle' })
+    // the notice follows the billing answer, which can land after "network idle" on a cold first load: wait for it, not for a fixed pause
+    const shown = await p.getByText(/Test payments are on: no real money, no card/).first().waitFor({ timeout: 15000 }).then(() => true, () => false)
+    expect(shown, 'no test-payment notice')
     expect(await p.getByRole('region', { name: 'Test payment tools' }).count() === 1, 'test tools missing')
   })
 

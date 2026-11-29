@@ -1,4 +1,4 @@
-import type { PlanView } from '@prompttoppt/validation'
+import type { PlanView, SubscriptionSummary } from '@prompttoppt/validation'
 
 /** "$20", "₹1,499" — Intl handles grouping/symbols; amounts are stored in minor units. */
 export function formatMoney(amountMinor: number, currency: string): string {
@@ -68,4 +68,40 @@ export function planHighlights(plan: PlanView, previous?: PlanView): { lead: str
   // For higher tiers show only what's new (the page says "All <previous> features, plus:")
   const prev = new Set(planHighlights(previous).items)
   return { lead: `All ${previous.name} features, plus:`, items: items.filter((i) => !prev.has(i)) }
+}
+
+/**
+ * Where a plan card stands for the person looking at it, so every pricing surface (the website's pricing cards, the editor's upgrade window) says the same thing:
+ *  · `current`: the plan they have now (a granted plan counts whatever billing period is shown: it is not billed). Shown as "Current plan", never offered again.
+ *  · `other-interval`: their plan, billed the other way (monthly ↔ annual): offered as a billing switch, not as a new plan.
+ *  · `upgrade` / `downgrade`: another paid plan, above or below theirs.
+ *  · `none`: signed out or on the free plan: offered as usual.
+ * `sub` is GET /billing/subscription's `subscription` (null = no running paid plan). The server still refuses buying the plan you already have.
+ */
+export type PlanStanding = 'current' | 'other-interval' | 'upgrade' | 'downgrade' | 'none'
+const RANK: Record<string, number> = { starter: 0, pro: 1, gold: 2, premium: 3 }
+
+export function planStanding(planId: string, interval: BillingInterval, sub: Pick<SubscriptionSummary, 'planId' | 'interval' | 'provider'> | null | undefined): PlanStanding {
+  if (!sub) return 'none'
+  if (sub.planId === planId) return sub.provider === 'grant' || sub.interval === interval ? 'current' : 'other-interval'
+  return (RANK[planId] ?? 0) > (RANK[sub.planId] ?? 0) ? 'upgrade' : 'downgrade'
+}
+
+/** The button text for a plan card, from its standing ("Get Gold" when nobody is signed in). */
+export function planActionLabel(plan: Pick<PlanView, 'name'>, standing: PlanStanding, interval: BillingInterval): string {
+  switch (standing) {
+    case 'current': return 'Your current plan'
+    case 'other-interval': return `Switch to ${interval === 'year' ? 'annual' : 'monthly'} billing`
+    case 'upgrade': return `Upgrade to ${plan.name}`
+    case 'downgrade': return `Switch to ${plan.name}`
+    default: return `Get ${plan.name}`
+  }
+}
+
+/** One line under the current plan: when it renews or ends ("Renews 12 Dec 2026", "Ends 12 Dec 2026", "Granted until 12 Dec 2026"; the billing period is already under the price). */
+export function currentPlanNote(sub: Pick<SubscriptionSummary, 'interval' | 'provider' | 'currentPeriodEnd' | 'cancelAtPeriodEnd'>): string {
+  const when = new Date(sub.currentPeriodEnd).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  if (sub.provider === 'grant') return `Granted until ${when}`
+  if (sub.cancelAtPeriodEnd) return `Ends ${when} (not renewing)`
+  return `Renews ${when}`
 }

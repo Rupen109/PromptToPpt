@@ -2,9 +2,10 @@
 
 import { X } from '@prompttoppt/ui/icons'
 import { useEffect, useState } from 'react'
-import { planHighlights, priceFor, type BillingInterval, type PlansResponse } from '@prompttoppt/api-client'
+import { currentPlanNote, planActionLabel, planHighlights, planStanding, priceFor, type BillingInterval, type PlansResponse, type SubscriptionSummary } from '@prompttoppt/api-client'
 import { api } from '@/lib/api'
 import { EDITOR_URL } from '@/lib/env'
+import { useViewer } from '@/components/layout/AuthActions'
 import { Button } from '@/components/ui/Button'
 import { Card, type CardTone } from '@/components/ui/Card'
 import { CardCarousel } from '@/components/ui/Carousel'
@@ -27,15 +28,30 @@ const CARD: Record<'starter' | 'pro' | 'gold' | 'premium', { label: string; tone
 /**
  * Renders plans from the API (single source: the `plan`/`plan_price` tables) in the Figma card design. The server renders the
  * default (USD) for SEO; the browser then re-fetches so the API can localise to INR from its own country signal (never ours).
+ * A signed-in person sees their own plan marked "Current plan" (with when it renews or ends) and the other cards as upgrade / switch, the same rule as the
+ * editor's upgrade window (planStanding in packages/api-client src/plans.ts). Nothing is decided here: buying still goes through the server.
  */
 export function PricingCards({ initial }: { initial: PlansResponse | null }) {
   const [data, setData] = useState<PlansResponse | null>(initial)
   const [failed, setFailed] = useState(false)
   const [interval, setInterval] = useState<BillingInterval>('month')
+  const viewer = useViewer()
+  /** the signed-in person's running paid plan (null = none, or signed out) */
+  const [sub, setSub] = useState<SubscriptionSummary | null>(null)
 
   useEffect(() => {
     api.plans().then(setData).catch(() => !initial && setFailed(true))
   }, [initial])
+  useEffect(() => {
+    if (!viewer) return
+    let on = true
+    api.billing().then((b) => {
+      if (!on) return
+      setSub(b.subscription)
+      if (b.subscription && b.subscription.provider !== 'grant') setInterval(b.subscription.interval) // open on the billing period they pay
+    }).catch(() => {})
+    return () => { on = false }
+  }, [viewer])
 
   if (!data) return <p className="text-center text-slate-600 py-12">{failed ? 'Pricing is temporarily unavailable. Please try again shortly.' : 'Loading pricing…'}</p>
 
@@ -58,11 +74,14 @@ export function PricingCards({ initial }: { initial: PlansResponse | null }) {
           const price = priceFor(plan, interval)
           const h = planHighlights(plan, i > 0 ? order[i - 1] : undefined)
           const items = h.items.slice(0, 10)
-          const href = plan.id === 'starter' ? '/signup' : `${EDITOR_URL}/billing?plan=${plan.id}&interval=${interval}`
+          const standing = planStanding(plan.id, interval, sub)
+          const current = standing === 'current'
+          const href = plan.id === 'starter' ? '/signup' : current ? `${EDITOR_URL}/billing` : `${EDITOR_URL}/billing?plan=${plan.id}&interval=${interval}`
           const free = plan.id === 'starter'
           return (
-            <Card key={plan.id} tone={c.tone} shadow={popular ? 'lg' : 'md'} index={i} wrapperClassName={popular ? 'h-full lg:h-auto lg:-mt-4' : 'h-full'} className="relative p-8 flex flex-col h-full">
-              {popular && <span className={`absolute -top-4 left-1/2 -translate-x-1/2 bg-accent text-white border-2 border-foreground rounded-full px-4 py-1.5 font-heading font-extrabold text-xs uppercase ${HARD.sm}`}>Most popular</span>}
+            <Card key={plan.id} tone={c.tone} shadow={popular ? 'lg' : 'md'} index={i} wrapperClassName={popular ? 'h-full lg:h-auto lg:-mt-4' : 'h-full'} className={`relative p-8 flex flex-col h-full ${current ? 'outline outline-4 outline-offset-4 outline-[#15803d]' : ''}`}>
+              {current && <span data-testid="current-plan-badge" className={`absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap bg-[#15803d] text-white border-2 border-foreground rounded-full px-4 py-1.5 font-heading font-extrabold text-xs uppercase ${HARD.sm}`}>Current plan</span>}
+              {popular && !current && sub === null && <span className={`absolute -top-4 left-1/2 -translate-x-1/2 bg-accent text-white border-2 border-foreground rounded-full px-4 py-1.5 font-heading font-extrabold text-xs uppercase ${HARD.sm}`}>Most popular</span>}
               <div className={`font-heading font-extrabold text-xs uppercase tracking-[0.6px] leading-4 mt-1 ${c.labelColor}`}>{c.label}</div>
               <h3 className={`font-heading font-extrabold mt-2 text-foreground ${popular ? 'text-3xl leading-9' : 'text-2xl leading-8'}`}>{plan.name}</h3>
               <p className="text-sm leading-5 mt-3 min-h-10 text-[#475569]">{c.desc}</p>
@@ -74,6 +93,8 @@ export function PricingCards({ initial }: { initial: PlansResponse | null }) {
                     {!free && <div className="text-xs mt-2 text-[#475569]">{price.billed}</div>}
                   </>
                 ) : <span className="text-sm opacity-70">Not available in your currency yet</span>}
+                {current && sub && <p className="mt-3 text-sm font-bold text-[#15803d]">{currentPlanNote(sub)}</p>}
+                {standing === 'other-interval' && sub && <p className="mt-3 text-sm font-bold text-[#475569]">Your plan, billed {sub.interval === 'year' ? 'annually' : 'monthly'} now</p>}
               </div>
               {h.lead && <p className="mt-8 -mb-3 font-heading font-extrabold text-sm text-foreground">{h.lead}</p>}
               <ul className="mt-8 flex flex-col gap-3 flex-1">
@@ -84,7 +105,7 @@ export function PricingCards({ initial }: { initial: PlansResponse | null }) {
                   )
                 })}
               </ul>
-              <Button href={href} block size="md" variant={plan.id === 'gold' ? 'primary' : plan.id === 'pro' ? 'accent' : 'white'} className="mt-8">{free ? 'Start free now' : `Get ${plan.name}`}</Button>
+              <Button href={href} block size="md" variant={current ? 'white' : plan.id === 'gold' ? 'primary' : plan.id === 'pro' ? 'accent' : 'white'} className="mt-8" data-standing={standing}>{free ? 'Start free now' : current ? 'Manage your plan' : planActionLabel(plan, standing, interval)}</Button>
             </Card>
           )
         })}
