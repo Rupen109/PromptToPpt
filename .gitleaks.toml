@@ -14,6 +14,7 @@ regexes = [
   '''wrong-secret-wrong-secret-1234''',
   '''third-long-pass-3''',
   '''abcdefghijklmnopqrstuvwxyz123456''', # the made-up reset token of e2e suite 46
+  '''RAZORPAY_INTERNATIONAL=true''', # a setting name and "true" in docs/PRODUCTION_RELEASE_CHECKLIST.md (read as "keys …, <value>"); checked 2026-11-29
 ]
 # a Figma export: its image links are S3 URLs signed by Figma (Figma's own AWS key id, no secret, long expired); not a credential of ours
 paths = [
