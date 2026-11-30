@@ -52,7 +52,7 @@ export const api = {
   del: (A, path) => call(A, 'DELETE', path),
   /** multipart upload straight to the API */
   async upload(A, path, f, field = 'file') {
-    const r = await A.ctx.request.post(`${API}/api/v1${path}`, { headers: { Origin: WEB }, multipart: { [field]: f } })
+    const r = await A.ctx.request.post(`${API}/api/v1${path}`, { headers: { Origin: WEB }, multipart: { [field]: f }, timeout: 120_000 }) // (an AI read can take over 30 s now and then; the app itself waits for it)
     let body = null; try { body = await r.json() } catch { /* empty */ }
     return { status: r.status(), body, data: body?.data }
   },

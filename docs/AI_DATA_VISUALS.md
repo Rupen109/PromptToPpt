@@ -144,4 +144,20 @@ Proof:
 Not covered:
 - PDF tables (D5).
 - E-mail tables.
-- Reading a picture live (needs the AI; the parser of its output is unit-tested).
+- ~~Reading a picture live~~: done the same day, see below.
+
+**D2 follow-up, live picture reading with the real AI and credits: done 2026-11-30.**
+
+What changed:
+- The picture reader now also writes a chart's **printed** values as a table: the item column, then one column per series. Values are never estimated from bar heights, and no table is written when no values are printed.
+
+Proof (browser suite 34, real Gemini, 13/13):
+- A table picture is stored as a table with exact cells (Region / Units / Revenue (Cr)), column kinds and the "Cr" unit, with 4 credits charged.
+- A chart picture becomes Q1 12, Q2 18, Q3 27, Q4 31 (first column dates, the rest figures), with 4 credits charged.
+- A blank JPG or PNG is kept as a picture to show, with nothing invented about it.
+- A blank WebP is refused and refunded.
+
+Suite fixes:
+- It was out of date (credit wording folded away; blank PNG now kept).
+- It now waits out the 8-pictures-a-minute limit.
+- Its uploads wait up to 2 minutes: one AI read took 37 s. The app itself has no time limit on uploads, so a person just waits.

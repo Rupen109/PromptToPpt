@@ -29,7 +29,7 @@ export default async function () {
       await P.p.getByRole('button', { name: /Add files or links/ }).click()
       const dlg = P.p.getByRole('dialog', { name: 'Add sources' }); await dlg.waitFor()
       expect((await dlg.getByLabel('File').getAttribute('accept')).includes('.png'), 'picker does not offer pictures')
-      expect(/4 credits/.test(await dlg.innerText()), 'dialog does not say a picture costs 4 credits')
+      expect(/4 credits/.test(await dlg.textContent()), 'dialog does not say a picture costs 4 credits') // (in its folded "More about file types and credits" part)
       await dlg.getByLabel('File').setInputFiles(join(FX, 'notes.png'))
       await dlg.getByRole('button', { name: 'Add source' }).click()
       await dlg.waitFor({ state: 'detached', timeout: 90000 })
@@ -47,16 +47,35 @@ export default async function () {
       expect(invented.length === 0, `numbers not in the picture: ${invented}`)
     })
 
-    await s.check('B2 REAL AI: a table keeps every row and value', P.p, async () => {
+    const tablesOf = async (id) => { const r = await api.get(P, `/sources/${id}/tables`); return r.data ?? r.body?.data ?? [] }
+    const cells = (t) => [t.header, ...t.rows].map((r) => r.map((c) => String(c).trim()))
+
+    await s.check('B2 REAL AI: a table keeps every row and value, 4 credits spent, and is KEPT AS A TABLE (columns, figures, units) for charts made from it', P.p, async () => {
+      const before = balance()
       const r = await read('table.png'); expect(r.status === 201, `status ${r.status} ${JSON.stringify(r.body)}`)
+      const spent = before - balance(); expect(spent === 4, `expected 4 credits spent, got ${spent}`)
       const t = textOf(sources()[0]); const missing = has(t, 'North', 'South', 'West', '1,200', '1,900', '1,100', '24', '39', '23')
       expect(missing.length === 0, `table values missing: ${missing} — ${t.slice(0, 300)}`)
+      expect(r.body.data.tables >= 1, `no table kept: ${JSON.stringify(r.body.data)}`)
+      const [tb] = await tablesOf(r.body.data.id)
+      expect(!!tb, 'GET /sources/:id/tables returned nothing')
+      expect(tb.origin === 'picture', `origin ${tb.origin}`)
+      expect(JSON.stringify(cells(tb)) === JSON.stringify([['Region', 'Units', 'Revenue (Cr)'], ['North', '1,200', '24'], ['South', '1,900', '39'], ['West', '1,100', '23']]), `table cells: ${JSON.stringify(cells(tb))}`)
+      expect(JSON.stringify(tb.columns.map((c) => c.kind)) === JSON.stringify(['text', 'number', 'number']), `column kinds: ${JSON.stringify(tb.columns)}`)
+      expect(tb.columns[2].unit === 'Cr', `revenue unit: ${tb.columns[2].unit}`)
     })
 
-    await s.check('B2b REAL AI: a chart gives its title and every printed value', P.p, async () => {
+    await s.check('B2b REAL AI: a chart gives its title and every printed value, 4 credits spent, and its printed values are KEPT AS A TABLE (nothing estimated)', P.p, async () => {
+      const before = balance()
       const r = await read('chart.png'); expect(r.status === 201, `status ${r.status}`)
+      const spent = before - balance(); expect(spent === 4, `expected 4 credits spent, got ${spent}`)
       const t = textOf(sources()[0]); const missing = has(t, 'revenue', '12', '18', '27', '31')
       expect(missing.length === 0, `chart values missing: ${missing} — ${t.slice(0, 300)}`)
+      const [tb] = await tablesOf(r.body.data.id)
+      expect(!!tb, `no table kept from the chart: ${t.slice(0, 300)}`)
+      const rows = tb.rows.map((x) => [x[0].trim(), x.slice(1).map((c) => c.trim()).filter(Boolean).join('|')])
+      expect(JSON.stringify(rows) === JSON.stringify([['Q1', '12'], ['Q2', '18'], ['Q3', '27'], ['Q4', '31']]), `chart table: ${JSON.stringify(cells(tb))}`)
+      expect(tb.columns[0].kind === 'date' && tb.columns.slice(1).every((c) => c.kind === 'number'), `column kinds: ${JSON.stringify(tb.columns)}`)
     })
 
     await s.check('B3 REAL AI: a Hindi picture is transcribed in Hindi', P.p, async () => {
@@ -71,11 +90,15 @@ export default async function () {
       expect(/340/.test(t) && /5\.2/.test(t), `real facts missing: ${t.slice(0, 300)}`)
     })
 
-    await s.check('B5 REAL AI: a blank picture is refused plainly and refunded', P.p, async () => {
-      const before = balance(); const n = sources().length
+    await s.check('B5 REAL AI: a blank JPG/PNG is kept as a picture to show (nothing invented about it); a blank WebP (it cannot be shown on slides) is refused plainly and refunded', P.p, async () => {
       const r = await read('blank.png')
-      expect(r.status === 422, `status ${r.status} ${JSON.stringify(r.body?.error)}`)
-      expect(['NOTHING_READABLE'].includes(r.body?.error?.code) || /couldn.t|could not/i.test(r.body?.error?.message ?? ''), `message: ${r.body?.error?.message}`)
+      expect(r.status === 201, `blank PNG: status ${r.status} ${JSON.stringify(r.body?.error)}`)
+      const t = textOf(sources()[0])
+      expect(!/\d{2,}/.test(t), `numbers invented about a blank picture: ${t.slice(0, 200)}`)
+      const before = balance(); const n = sources().length
+      const w = await api.upload(P, '/sources/image', { name: 'blank.webp', mimeType: 'image/webp', buffer: readFileSync(join(FX, 'blank.webp')) })
+      expect(w.status === 422, `blank WebP: status ${w.status} ${JSON.stringify(w.body?.error)}`)
+      expect(['NOTHING_READABLE'].includes(w.body?.error?.code) || /couldn.t|could not/i.test(w.body?.error?.message ?? ''), `message: ${w.body?.error?.message}`)
       expect(balance() === before, `credits changed ${before} → ${balance()}`)
       expect(sources().length === n, 'a source was stored')
     })
@@ -86,6 +109,7 @@ export default async function () {
       expect(missing.length === 0, `missing: ${missing} — ${t.slice(0, 300)}`)
     })
 
+    await new Promise((r) => setTimeout(r, 61_000)) // (a person may add 8 pictures a minute: the checks above used 8, so the next one waits out the minute)
     await s.check('A2 Pasting a screenshot (⌘V) onto the prompt bar adds a picture chip', P.p, async () => {
       await P.p.goto(EDITOR + '/', { waitUntil: 'load' })
       const before = balance()
