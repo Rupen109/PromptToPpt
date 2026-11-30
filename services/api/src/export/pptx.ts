@@ -2,7 +2,7 @@ import sharp from 'sharp'
 import { xmlSafeFile } from './xml-safe.ts'
 import PptxGenJS from 'pptxgenjs'
 import { resolveColor, slideBase, slideTheme } from '@prompttoppt/theme'
-import { CANVAS, PICTURE_SHADOWS, patternSvg, pictureRadius, pptRoundAdj, TEXT_SHADOWS, flipOf, pptDash, pptLineMultiple, turnOf, canStack, chartColor, chartLookOn, chartShowsFigures, isRunBold, isRunItalic, deckChartColors, highlightText, cellSpans, alignOf, scatterXs, legendPlace, linearTrend, flattenShape, shapeDef, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
+import { CANVAS, PICTURE_SHADOWS, patternSvg, pictureRadius, pptRoundAdj, TEXT_SHADOWS, flipOf, pptDash, pptLineMultiple, turnOf, canGoHorizontal, canStack, chartColor, columnShares, chartLookOn, chartShowsFigures, isRunBold, isRunItalic, deckChartColors, highlightText, cellSpans, alignOf, scatterXs, legendPlace, linearTrend, flattenShape, shapeDef, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
 import { gradientPng, imageSize, parseColor } from './png.ts'
 import { roundPictures, type PictureRounding } from './picture-geometry.ts'
 import { inkStackedLabels } from './chart-labels.ts'
@@ -265,6 +265,9 @@ function addChartEl(slide: PptxGenJS.Slide, el: Extract<SlideElement, { type: 'c
     barGrouping: stacked === 'percent' ? 'percentStacked' : 'stacked', dataLabelPosition: 'ctr',
     ...(stacked === 'percent' ? { valAxisLabelFormatCode: '0%' } : {}),
   } : {}
+  // horizontal bars (chart-style.ts canGoHorizontal): PowerPoint's own sideways bars, the first item at the top as on the screen (categories reversed, the value axis kept at the bottom)
+  const sideways = !!el.horizontal && canGoHorizontal(el)
+  const sidewaysOpts = { barDir: 'bar', catAxisOrientation: 'maxMin', catAxisCrossesAt: 'max' }
   const common = {
     ...named(el), x: inch(el.x), y: inch(el.y), w: inch(el.width), h: inch(el.height),
     showLegend: place !== 'none', legendPos: place === 'right' ? 'r' : 'b', legendFontFace: font, legendFontSize: 12, legendColor: hex6(ink),
@@ -272,9 +275,9 @@ function addChartEl(slide: PptxGenJS.Slide, el: Extract<SlideElement, { type: 'c
     valAxisLabelFontFace: font, valAxisLabelFontSize: 12, valAxisLabelColor: hex6(ink),
     valGridLine: { color: hex6(mixHex(ink, behind, 0.8)), size: 0.5 }, catGridLine: { style: 'none' }, valAxisLineShow: false, catAxisLineColor: hex6(mixHex(ink, behind, 0.8)), // (as on the screen: grid lines, the bottom one the base line, no upright axis line)
     showValue: chartShowsFigures(el), dataLabelFontFace: font, dataLabelFontSize: 12, dataLabelColor: hex6(circular ? k.onPrimary : ink),
-    ...(el.chartType === 'bar' ? { barGapWidthPct: 60 } : {}), ...(stacked ? stackedOpts : {}), ...(el.unit ? { dataLabelFormatCode: `#,##0.##"${el.unit.replace(/"/g, '')}"` } : {}),
+    ...(el.chartType === 'bar' ? { barGapWidthPct: 60 } : {}), ...(sideways ? sidewaysOpts : {}), ...(stacked ? stackedOpts : {}), ...(el.unit ? { dataLabelFormatCode: `#,##0.##"${el.unit.replace(/"/g, '')}"` } : {}),
   } as PptxGenJS.IChartOpts
-  const trends = el.trendline && !circular && !stacked && !(el.chartType === 'scatter' && scatterXs(el.labels)) ? el.series.map((s, i) => ({ name: `${s.name || 'Series'} trend`, labels: el.labels, values: linearTrend(s.values.slice(0, el.labels.length)) ?? s.values, color: colorOf(i) })) : []
+  const trends = el.trendline && !circular && !stacked && !sideways && !(el.chartType === 'scatter' && scatterXs(el.labels)) ? el.series.map((s, i) => ({ name: `${s.name || 'Series'} trend`, labels: el.labels, values: linearTrend(s.values.slice(0, el.labels.length)) ?? s.values, color: colorOf(i) })) : []
   if (circular) { slide.addChart(type, data, { ...common, chartColors: el.labels.map((_, i) => colorOf(i)) }); return null }
   const seriesColors = el.series.map((_, i) => colorOf(i))
   // a SCATTER: PowerPoint's own XY chart (the labels are its x values: chart-style.ts scatterXs), points only; a trend line is PowerPoint's own trendline, added after (scatter-trend.ts).
@@ -282,7 +285,7 @@ function addChartEl(slide: PptxGenJS.Slide, el: Extract<SlideElement, { type: 'c
   const xs = type === 'scatter' ? scatterXs(el.labels) : null
   if (xs) {
     const xy = [{ name: 'X', values: xs }, ...el.series.map((s) => ({ name: s.name, values: s.values.slice(0, xs.length) }))]
-    slide.addChart('scatter' as PptxGenJS.CHART_NAME, xy as never, { ...common, chartColors: seriesColors, lineSize: 0, lineDataSymbol: 'circle', lineDataSymbolSize: 9, valAxisMinVal: 0 } as PptxGenJS.IChartOpts)
+    slide.addChart('scatter' as PptxGenJS.CHART_NAME, xy as never, { ...common, chartColors: seriesColors, lineSize: 0, lineDataSymbol: 'circle', lineDataSymbolSize: 9, ...(el.series.every((s) => s.values.every((v) => v >= 0)) ? { valAxisMinVal: 0 } : {}) } as PptxGenJS.IChartOpts)
     return el.trendline ? seriesColors : null
   }
   const drawn = (type === 'scatter' ? 'line' : type) as PptxGenJS.CHART_NAME
@@ -321,7 +324,7 @@ function addTableEl(slide: PptxGenJS.Slide, el: Extract<SlideElement, { type: 't
   // how the words sit in each cell: the same rule as the screen (alignOf: the cell's own setting, else header group centred, left, middle)
   const aligned = (tc: PptxGenJS.TableCell, r: number, c: number) => { const a = alignOf(el, r, c); return { ...tc, options: { ...tc.options, align: a.h, valign: a.v } } }
   const row = (r: number, texts: string[], head: boolean) => texts.flatMap((t, c) => { const sp = span(r, c); return sp.covered ? [] : [aligned(spanned(cell(t, head, head ? 0 : r, c), sp, head), r, c)] })
-  slide.addTable([row(-1, el.header, true), ...el.rows.map((r, i) => row(i, el.header.map((_, c) => r[c] ?? ''), false))], { ...named(el), x: inch(el.x), y: inch(el.y), w: inch(el.width) })
+  slide.addTable([row(-1, el.header, true), ...el.rows.map((r, i) => row(i, el.header.map((_, c) => r[c] ?? ''), false))], { ...named(el), x: inch(el.x), y: inch(el.y), w: inch(el.width), ...(el.columnWidths ? { colW: columnShares(el).map((f) => inch(el.width * f)) } : {}) })
 }
 
 const sortByZ = (els: SlideElement[]) => [...els].sort((a, b) => a.zIndex - b.zIndex)

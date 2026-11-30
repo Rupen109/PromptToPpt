@@ -76,6 +76,28 @@ export function stackLayout(series: { values: number[] }[], categories: number, 
   return { seg, max: mode === 'percent' ? 100 : Math.max(1, ...totals) * 1.1 }
 }
 
+/** bars drawn sideways: a bar chart only (long category names, rankings, many items). ONE rule for the screen, the PowerPoint file, the editor and the assistant. */
+export const canGoHorizontal = (c: { chartType: string }) => c.chartType === 'bar'
+
+/**
+ * The value axis of a bar, line, area or scatter chart: round steps (1, 2, 2.5 or 5 × a power of ten) from at or below the lowest figure (or 0) to at or above the highest
+ * (or 0), about four of them. 0 is always a step, so the zero line is a labelled grid line and negative figures hang below it instead of
+ * being cut off. ONE rule for the screen and the chart dialog (PowerPoint scales its own axis).
+ */
+export function valueScale(values: readonly number[]): { lo: number; hi: number; ticks: number[] } {
+  const finite = values.filter(Number.isFinite)
+  const min = Math.min(0, ...finite), max = Math.max(0, ...finite)
+  const top = max, bottom = min // (no extra headroom: the figures above the bars have their own room in the chart's padding)
+  const span = top - bottom || 1
+  const raw = span / 4, p = 10 ** Math.floor(Math.log10(raw))
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((x) => x >= raw - 1e-12)!
+  const lo = bottom < 0 ? Math.floor(bottom / step + 1e-9) * step : 0
+  const hi = top > 0 ? Math.ceil(top / step - 1e-9) * step : bottom < 0 ? 0 : step * 4
+  const ticks: number[] = []
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(Number(v.toPrecision(12)))
+  return { lo, hi: Math.max(hi, lo + step), ticks }
+}
+
 /** whether the figures show on a chart's marks: the person's choice, else on for pies and doughnuts and for charts of 8 items or fewer (the screen, the file, the dialog and the assistant) */
 export const chartShowsFigures = (c: { dataLabels?: boolean | undefined; chartType: string; labels: { length: number } }) => c.dataLabels ?? (c.chartType !== 'area' && (c.chartType === 'pie' || c.chartType === 'doughnut' || c.labels.length <= 8)) // (an area chart shows no figures unless asked: on stacked colour fields they only clutter, as PowerPoint's own default)
 

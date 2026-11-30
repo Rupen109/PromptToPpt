@@ -1,0 +1,108 @@
+# AI charts, tables and dashboards from data — plan (2026-11-30, APPROVED by the owner the same day)
+
+Goal: in Edit with AI, a person describes a chart, table, KPI cards or a dashboard. SlidesDone finds the real figures in their message, their slides, their files or a web page. It turns those figures into one checked dataset and builds **editable** charts and tables from it. If a figure is not in the sources, the AI does not make it up. It says what is missing.
+
+## 1. What exists today (checked in code)
+
+| Area | Today | Gap |
+|---|---|---|
+| Chart object | bar, line, area, scatter, pie, doughnut; up to 6 series × 24 labels; stacked / percent bars; colours, legend, figures, trend line | no horizontal bars, no negative values (axis starts at 0), no 3D, no source note |
+| Chart drawing | our own SVG (no chart library) | — |
+| PowerPoint export | **native editable charts** with their data workbook; native tables | the library can also write real 3D column charts (`bar3D`, rotation, perspective); we never use it |
+| Table object | header + up to 20 rows × 8 columns, fills, highlights, merges, alignment | no column widths |
+| Edit with AI | `add_chart` exists, but only with figures typed in the message; chart_from_table; many chart/table edits | **no add-table**, no KPI cards, no dashboard; the AI step that plans object changes never sees file, page or slide data |
+| Files | PDF, Word, PowerPoint, Excel, CSV, e-mail, web page, Google file, image, audio/video, Wikipedia, web search (Gold) | every reader flattens to text: spreadsheet rows become "a \| b \| c" lines, PDF/web tables are lost, PowerPoint tables/charts are not read; files are not kept, only text |
+| Figures guard | every number in a new chart must appear in the message or the sources | works on text only: no units, periods or source per value |
+| Citations | the deck stores sources per slide | never shown on the slide or in exports |
+
+## 2. The structure (one idea: **dataset first, pictures second**)
+
+```
+message / slides / files / web page
+        │  (1) READ: code where the structure is known, the model only for prose — every model number checked against its page
+        ▼
+  DATASETS  (columns with type + unit + period, rows, where each came from: file · sheet · page · slide · URL)
+        │  (2) SELECT: the model picks WHICH dataset, columns, rows, top-N, sum/average — code runs that query (the model never types the figures)
+        ▼
+  ONE CHECKED DATASET  → (3) VALIDATE in code: missing measure, mixed units/currencies/periods, duplicates, conflicts between sources
+        │
+        ├── chart(s)   (4) chart type: the person's choice if the data allows it, else a code rule (time→line, share of 100%→doughnut, …)
+        ├── table      (same dataset ⇒ chart and table can never disagree)
+        ├── KPI cards  (figures taken from the dataset: latest, change %, highest)
+        └── source note "Source: Annual Report 2025, p. 18" (a normal text box grouped with the chart, so it stays editable and exports everywhere)
+        │  (5) PLACE: a code layout engine; if it does not fit readably, it goes on a NEW slide after the current one, in the deck's design
+        ▼
+  editor applies everything as ONE undo step; the existing verifier checks the saved deck holds exactly the dataset's figures
+```
+
+Why this shape:
+- **Accuracy.** Spreadsheets, Word tables, PowerPoint tables and charts, and web-page tables are read by code exactly. The model chooses; code calculates. Only PDFs and prose need the model to read figures. Each figure it reads must quote its page, and code checks that the number really is on that page.
+- **One dataset, many visuals.** Every element made from one request is built from the same dataset. The dataset is stored in the deck with its sources, so "add a table of the same figures" later reuses it.
+- **Honest gaps.** Code compares what the person asked for with what the dataset has. "Profit" with only revenue in the files gives the answer "the reports have revenue but no profit — send profit figures, or shall I chart revenue instead?" No chart is made in that case.
+- **No patch work.** This adds new stages (read → select → validate → place) inside the existing assistant, built the same way as today's capabilities: a family, scenarios, a verifier and one undo step. Nothing is keyed on words.
+
+## 3. Genuine 3D
+
+- **What we do:** real 3D column charts, with categories across, series in depth and values up.
+- **In the editor:** we draw 3D geometry projected through a camera (rotation and perspective). The view can be turned with a drag.
+- **In PowerPoint:** the export is PowerPoint's own 3D chart, which stays editable and can be rotated there. PNG and PDF exports are pictures of the same view.
+- **Proof:** the export is opened in real PowerPoint before I call it done.
+- **Scope:** 3D column and 3D pie only, because those are the types PowerPoint and our renderer can both draw faithfully. No 3D line or area (they are hard to read). No new library: three.js could not export to PowerPoint.
+- **Readability:** 3D always shows the figures on the bars. When the data has more than 6 categories × 4 series, the answer explains that 3D would be unreadable and offers 2D grouped bars.
+
+## 4. Stages (each one built, tested and shown before the next)
+
+| # | Stage | Contents | Proof |
+|---|---|---|---|
+| D1 | Data model | `datasets` in the deck (columns, units, periods, sources per row); chart/table link `datasetId`; horizontal bars; negative values; table column widths (screen + PowerPoint) | schema + renderer + PowerPoint tests; real PowerPoint opens it |
+| D2 | Structured reading | Excel/CSV sheets, Word tables, PowerPoint tables + native charts (reusing the design importer's reader), web-page `<table>`s, image tables → stored tables; existing sources rebuilt from their text | reader tests on real files (multi-sheet, merged headers, %/currency, dates) |
+| D3 | "Visualise" capability | new assistant family: request → find datasets (message, slides, selected object, files, links) → select → validate → honest gaps; `add_table` op; chart-type rule | scenarios 1, 3, 5, 7, 10, 12 with the mock model |
+| D4 | Layout + dashboard | placement engine (chart+table side by side / stacked, KPI row + chart, 2 charts); new slide when it does not fit; KPI cards; source notes; one undo | scenarios 9 + screenshots in every aspect ratio |
+| D5 | PDF / prose / several sources | model reading with page quotes checked by code; matching companies/periods across reports; unit/currency normalisation; conflicts asked, never silently picked | scenarios 2, 8 on real annual-report PDFs |
+| D6 | 3D | §3 | scenario 6; real PowerPoint |
+| D7 | Ask mode | "which chart fits this data?" answered from the dataset, no change; Ask can attach a file | scenario 11 |
+| D8 | Real model | the 12 scenarios as a real-model e2e suite + browser run | run once with your OK (costs credits / key quota) |
+
+Website data (scenario 4) is covered by D2 (web tables) and D5 (web prose). It uses the existing safe page reader, so blocked or paywalled pages get a plain message and are never bypassed. Web *search* stays Gold-only at its current price.
+
+## 5. Not doing (and why)
+- **Radar, waterfall, treemap, histogram and combination charts.** The screen and PowerPoint cannot yet both draw them faithfully. Each one is its own small job later, if you want it.
+- **A slide "dashboard" layout inside every template.** Dashboards are placed objects on a slide, so they work with all 167 templates without changing them.
+- **Live link between chart and table after creation.** Editing one does not change the other. Both keep the dataset link, so "update the table from the chart" can be added later.
+
+## 6. Owner decisions (2026-11-30)
+
+Answered: **build now** (behind a flag), **credits as proposed**, **3D column + pie on every plan with Edit with AI**, **source note on by default**.
+
+The questions as asked:
+1. **Credits.** Proposed:
+   - A visual made from typed or slide figures costs one Edit with AI message, as today.
+   - Reading figures from a PDF or prose adds one write unit (one extra model call).
+   - Each new slide costs a write unit, as today.
+2. **3D scope.** 3D column and pie as in §3, on every plan that has Edit with AI?
+3. **Source note on the slide.** On by default when the figures come from a file or page (removable), or off by default?
+4. **Timing vs the 1 December launch.** This is a large build (D1–D8). I suggest building it after launch, stage by stage, behind a flag, and not touching what goes live.
+
+## 7. Build status
+
+**D1 data model: done 2026-11-30.**
+
+What was built:
+- `Presentation.datasets` (`datasetSchema`, packages/validation presentation.ts). It holds typed columns with units, rows where a missing figure is `null` (never 0), a period, its origin, sources and per-row sources, and estimated cells with the method used.
+- `datasetId` on charts and tables.
+- Charts:
+  - `horizontal` (sideways bars) on screen, in PowerPoint (`barDir=bar`, categories reversed so the first item is at the top), in the chart dialog ("Sideways bars") and in PowerPoint import.
+  - Negative figures: bars hang below a labelled zero line, and the figures stay clear of the item names.
+  - Round axis steps (`valueScale`), which every chart on screen now uses.
+- Tables: `columnWidths` on screen (colgroup) and in PowerPoint (`colW`).
+
+Rules:
+- Sideways bars carry no trend line, because PowerPoint cannot combine a line with sideways bars.
+- A scatter with a negative figure is no longer cut off at 0 in PowerPoint.
+
+Proof:
+- Unit tests: renderer, helpers, editor commands, PowerPoint XML, import round-trip, schema.
+- Browser suite 91: 9/9, including sideways bars.
+- Real PowerPoint opened the export without repair.
+
+Not proven: the sideways look *inside* PowerPoint. The scripting interface cannot export a picture, and Quick Look draws charts wrongly. Open one exported chart by hand once.

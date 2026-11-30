@@ -400,6 +400,10 @@ export const chartElementSchema = z.object({
   dataLabels: z.boolean().optional(),
   /** bars of several series on top of each other (`stacked`), or as shares of each category's total (`percent`); unset = side by side. Bar charts only (chart-style.ts) */
   stack: z.enum(['stacked', 'percent']).optional(),
+  /** bars drawn sideways (long names, rankings); bar charts only (chart-style.ts canGoHorizontal) */
+  horizontal: z.boolean().optional(),
+  /** the deck dataset (Presentation.datasets) this chart was made from: where its figures came from. The chart keeps its own copy of the figures, so editing either never changes the other */
+  datasetId: z.string().min(1).max(40).optional(),
 })
 
 export const tableElementSchema = z.object({
@@ -422,6 +426,10 @@ export const tableElementSchema = z.object({
   /** a cell's own alignment (table-merge.ts alignOf): row -1 = the header; h across, v up and down */
   aligns: z.array(z.object({ row: z.number().int().min(-1).max(19), column: z.number().int().min(0).max(7), h: z.enum(['left', 'center', 'right']).optional(), v: z.enum(['top', 'middle', 'bottom']).optional() })).max(200).optional(),
   borderColor: hex.optional(),
+  /** each column's share of the table's width (any positive numbers, read as proportions); unset or a different count = equal columns (table-style.ts columnShares) */
+  columnWidths: z.array(z.number().positive().max(100)).min(1).max(8).optional(),
+  /** the deck dataset (Presentation.datasets) this table was made from (see the chart's datasetId) */
+  datasetId: z.string().min(1).max(40).optional(),
 })
 
 export const diagramElementSchema = z.object({
@@ -522,6 +530,41 @@ export const sourceSchema = z.object({
 })
 export type Source = z.infer<typeof sourceSchema>
 
+// ─── Datasets ────────────────────────────────────────────────────────────────
+
+/**
+ * A dataset: the figures behind a chart or table the assistant made, with where each came from (docs/AI_DATA_VISUALS.md). Built by code from the person's words, their slides or
+ * their sources, checked before any chart or table is drawn from it; every chart and table made from it carries its `datasetId`, so one request's chart and table can never disagree.
+ * Columns hold one kind of value each: the first text or date column names the rows (categories), number columns are the series.
+ */
+export const DATASET_LIMITS = { columns: 24, rows: 200, sources: 12 } as const
+export const datasetColumnSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  kind: z.enum(['text', 'number', 'date']),
+  /** what a number column counts: "USD millions", "%", "people"; one unit per column, so figures in different units never share a column */
+  unit: z.string().max(24).optional(),
+})
+export const datasetSchema = z.object({
+  id: z.string().min(1).max(40),
+  title: z.string().trim().min(1).max(160),
+  columns: z.array(datasetColumnSchema).min(1).max(DATASET_LIMITS.columns),
+  /** one array per row, a value per column: a number in number columns, text otherwise; null = no figure in the sources (never shown as 0) */
+  rows: z.array(z.array(z.union([z.number(), z.string().max(200), z.null()]))).max(DATASET_LIMITS.rows),
+  /** the reporting period the figures share ("FY2024", "Jan–Dec 2025"), when the sources say so */
+  period: z.string().max(60).optional(),
+  /** where the figures came from: the person's own words, slides of this deck, or the deck's sources (with page / sheet / slide) */
+  origin: z.enum(['message', 'slides', 'sources', 'mixed']),
+  sources: z.array(sourceRefSchema).max(DATASET_LIMITS.sources).default([]),
+  /** for each row, which of `sources` it came from (index; -1 = the person's words); absent = all rows from all of them */
+  rowSources: z.array(z.number().int().min(-1).max(DATASET_LIMITS.sources - 1)).max(DATASET_LIMITS.rows).optional(),
+  /** cells the person asked to have ESTIMATED (never source figures), with how: shown as estimates wherever the dataset is used */
+  estimated: z.object({ cells: z.array(z.object({ row: z.number().int().min(0), column: z.number().int().min(0) })).max(400), method: z.string().max(200) }).optional(),
+  /** things to know about the figures (a currency converted, a period that differs between sources) */
+  notes: z.array(z.string().max(200)).max(6).optional(),
+})
+export type Dataset = z.infer<typeof datasetSchema>
+export type DatasetColumn = z.infer<typeof datasetColumnSchema>
+
 // ─── Presentation ────────────────────────────────────────────────────────────
 
 export const presentationSchema = z.object({
@@ -533,6 +576,8 @@ export const presentationSchema = z.object({
   theme: themeSchema,
   slides: z.array(slideSchema).min(1).max(60),
   sources: z.array(sourceSchema).default([]),
+  /** the figures behind charts and tables the assistant made (see datasetSchema); absent in decks made before datasets existed */
+  datasets: z.array(datasetSchema).max(40).optional(),
   /** the uploaded design (a person's own PowerPoint, "Use a file's design") this deck was made in, so the editor can offer its layouts. A reference only: the deck holds its own copies of the slides, so it works the same if the design is deleted. */
   templateId: z.string().min(1).max(40).optional(),
 })

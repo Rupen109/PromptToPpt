@@ -41,4 +41,12 @@ describe('PowerPoint export of merged table cells', () => {
     expect(rows[1]![1]).toMatch(/algn="r"/); expect(rows[1]![1]).toMatch(/anchor="b"/)
     expect(rows[1]![0]).toMatch(/anchor="ctr"/); expect(rows[1]![0]).not.toMatch(/algn="r"/)
   })
+  it('column widths: each column\'s share of the table\'s width, as on screen; none set = equal columns', async () => {
+    const cols = (x: string) => [...x.matchAll(/<a:gridCol w="(\d+)"/g)].map((m) => Number(m[1]))
+    const set = cols(await slideXml({ columnWidths: [4, 2, 2, 2] }))
+    expect(set).toHaveLength(4)
+    expect(set[0]! / set[1]!).toBeCloseTo(2, 1)
+    const even = cols(await slideXml({}))
+    expect(Math.max(...even) - Math.min(...even)).toBeLessThan(2)
+  })
 })

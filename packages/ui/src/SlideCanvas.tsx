@@ -1,5 +1,5 @@
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { CANVAS, TEXT_ALIGN_CSS, bulletIndent, chartLookOn, patternSvg, gradientCss, canRotate, clipPolygonCss, dashArray, textShadowCss, transformOf, isRunItalic, runWeight, textBaseWeight, cropImgCss, highlightText, cellSpans, alignOf, isCropped, pictureColorMatrix, colorMatrixValues, pictureFilterCss, pictureOutline, pictureShadowCss, pictureZoomCss, shapeDef, type Animation, type AspectRatio, type PictureCrop, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
+import { CANVAS, TEXT_ALIGN_CSS, columnShares, bulletIndent, chartLookOn, patternSvg, gradientCss, canRotate, clipPolygonCss, dashArray, textShadowCss, transformOf, isRunItalic, runWeight, textBaseWeight, cropImgCss, highlightText, cellSpans, alignOf, isCropped, pictureColorMatrix, colorMatrixValues, pictureFilterCss, pictureOutline, pictureShadowCss, pictureZoomCss, shapeDef, type Animation, type AspectRatio, type PictureCrop, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
 import { resolveColor, slideBase, slideTheme } from '@prompttoppt/theme'
 import { MOTION_CSS } from './animations.css'
 import { Chart } from './charts'
@@ -234,7 +234,7 @@ export function ElementView({ el: given, theme, slide, play = false, fx }: { el:
     }
     case 'chart': {
       const chartOn = chartLookOn(slideBase(theme, slide).colors, slide) // (the slide's own colours and backdrop: chart-style.ts)
-      return wrap(<div {...(el.animation && play ? { 'data-pt-anim': '' } : {})} style={{ ...base, ...a() }}><Chart chartType={el.chartType} labels={el.labels} series={el.series} unit={el.unit} width={el.width} height={el.height} theme={{ ...st, colors: chartOn.colors as Theme["colors"] }} backdrop={chartOn.backdrop} colors={el.colors} legend={el.legend} trendline={el.trendline} dataLabels={el.dataLabels} stack={el.stack} /></div>)
+      return wrap(<div {...(el.animation && play ? { 'data-pt-anim': '' } : {})} style={{ ...base, ...a() }}><Chart chartType={el.chartType} labels={el.labels} series={el.series} unit={el.unit} width={el.width} height={el.height} theme={{ ...st, colors: chartOn.colors as Theme["colors"] }} backdrop={chartOn.backdrop} colors={el.colors} legend={el.legend} trendline={el.trendline} dataLabels={el.dataLabels} stack={el.stack} horizontal={el.horizontal} /></div>)
     }
     case 'table': {
       const tk = (el.fontSize ?? 30) / 30
@@ -244,7 +244,8 @@ export function ElementView({ el: given, theme, slide, play = false, fx }: { el:
       const spanAttrs = (sp: { rows: number; columns: number }) => ({ ...(sp.rows > 1 ? { rowSpan: sp.rows } : {}), ...(sp.columns > 1 ? { colSpan: sp.columns } : {}) })
       return wrap(
         <div {...(el.animation && play ? { 'data-pt-anim': '' } : {})} style={{ ...base, fontFamily: st.fonts.body, fontSize: el.fontSize ?? 30, ...a() }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', color: el.textColor ?? colors['textPrimary'] }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', color: el.textColor ?? colors['textPrimary'], ...(el.columnWidths ? { tableLayout: 'fixed' as const } : {}) }}>
+            {el.columnWidths && <colgroup>{columnShares(el).map((w, i) => <col key={i} style={{ width: `${w * 100}%` }} />)}</colgroup>}
             <thead><tr>{el.header.map((h, i) => { const sp = span(-1, i); if (sp.covered) return null; return <th key={i} {...spanAttrs(sp)} style={{ background: el.headerFill === 'none' ? 'transparent' : el.headerFill ?? colors['primary'], color: el.headerColor ?? colors['onPrimary'], textAlign: alignOf(el, -1, i).h, verticalAlign: alignOf(el, -1, i).v, padding: `${Math.round(16 * tk)}px ${Math.round(20 * tk)}px`, fontFamily: st.fonts.heading, ...border }}>{h || '\u00A0'}</th> })}</tr></thead>
             <tbody>{el.rows.map((r, ri) => <tr key={ri} style={{ background: rowBg(ri) }}>{r.map((c, ci) => { const sp = span(ri, ci); if (sp.covered) return null; const hl = el.highlights?.find((h) => h.row === ri && h.column === ci); return <td key={ci} {...spanAttrs(sp)} style={{ textAlign: alignOf(el, ri, ci).h, verticalAlign: alignOf(el, ri, ci).v, padding: `${Math.round(14 * tk)}px ${Math.round(20 * tk)}px`, ...(sp.rows > 1 ? { background: rowBg(ri) } : {}), ...border, ...(hl ? { background: hl.fill, color: highlightText(hl.fill), fontWeight: 700 } : {}) }}>{c || '\u00A0'}</td> })}</tr>)}</tbody>
           </table>

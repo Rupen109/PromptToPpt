@@ -1,4 +1,4 @@
-import { canStack, chartColor, chartInk, chartPalette, chartShowsFigures, legendPlace, highlightText, linearFitXY, linearTrend, scatterXs, stackLayout, type ChartType, type LegendPlace, type Theme } from '@prompttoppt/validation'
+import { canGoHorizontal, canStack, chartColor, chartInk, chartPalette, chartShowsFigures, legendPlace, highlightText, linearFitXY, linearTrend, scatterXs, stackLayout, valueScale, type ChartType, type LegendPlace, type Theme } from '@prompttoppt/validation'
 
 type ChartProps = {
   chartType: ChartType; labels: string[]; series: { name: string; values: number[] }[]; unit?: string | undefined; width: number; height: number; theme: Theme
@@ -8,6 +8,8 @@ type ChartProps = {
   backdrop?: readonly string[] | undefined
   /** bars on top of each other, or as shares of 100% (bar charts with two series or more) */
   stack?: 'stacked' | 'percent' | undefined
+  /** bars drawn sideways (bar charts only: chart-style.ts canGoHorizontal) */
+  horizontal?: boolean | undefined
 }
 
 /** legend entries laid out in rows that fit `maxWidth` (each entry: a swatch and its text) */
@@ -24,7 +26,7 @@ function legendRows(items: string[], maxWidth: number, charW = 13): { x: number;
 }
 
 /** SVG charts (themed): the colour of each series or slice, the legend, a trend line and the figures on the marks are the person's choices (chart-style.ts), the rest follows the deck. */
-export function Chart({ chartType, labels, series, unit, width: W, height: H, theme, colors, legend, trendline, dataLabels: figures, stack, backdrop: given }: ChartProps) {
+export function Chart({ chartType, labels, series, unit, width: W, height: H, theme, colors, legend, trendline, dataLabels: figures, stack, horizontal, backdrop: given }: ChartProps) {
   const dataLabels = chartShowsFigures({ dataLabels: figures, chartType, labels })
   const backdrop = given ?? [theme.colors.background]
   const deck = chartPalette(theme.colors, backdrop)
@@ -82,14 +84,77 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
   const rightW = place === 'right' ? Math.min(W * 0.35, 60 + Math.max(...names.map((n) => n.length)) * 13) : 0
   const rows = place === 'bottom' ? legendRows(names, W - 100) : []
   const bottomH = rows.length ? rows.at(-1)!.y + 44 : 0
-  const pad = { l: 70, r: 20 + rightW, t: 20 + (dataLabels ? 22 : 0), b: 60 + bottomH }
+  // stacked bars (chart-style.ts): the scale fits the biggest total, or 0-100 for shares; otherwise from the lowest figure (or 0) to the highest, so negative figures hang below the zero line
+  const stacked = stack && canStack({ chartType, series }) ? stackLayout(series, labels.length, stack) : null
+  const scale = stacked ? (stack === 'percent' ? { lo: 0, hi: 100, ticks: [0, 25, 50, 75, 100] } : valueScale(stacked.seg.at(-1)!.map((g) => g.y1))) : valueScale(series.flatMap((s) => s.values.slice(0, labels.length)))
+  const { lo, hi } = scale
+  const span = hi - lo || 1
+  const step = scale.ticks.length > 1 ? scale.ticks[1]! - scale.ticks[0]! : 1
+  const decimals = Math.max(0, Math.min(3, -Math.floor(Math.log10(step) + 1e-9)))
+  const axisFmt = (v: number) => (stack === 'percent' && stacked ? `${Math.round(v)}%` : `${Number(v.toFixed(decimals))}`)
+  const sideways = !!horizontal && canGoHorizontal({ chartType })
+
+  if (sideways) {
+    // horizontal bars: the items down the left (first at the top, as a ranking reads; the file does the same), the figures along the bottom; no trend line (PowerPoint cannot draw one over sideways bars)
+    const labelW = Math.min(W * 0.35, 24 + Math.max(...labels.map((l) => l.length)) * 13)
+    const pad = { l: labelW + 16 + (dataLabels && !stacked && lo < 0 ? 70 : 0), r: 20 + rightW + (dataLabels && !stacked ? 80 : 0), t: 16, b: 56 + bottomH } // (room for the figures beside the bars at either end)
+    const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b
+    const gh = ih / labels.length
+    const x = (v: number) => pad.l + ((v - lo) / span) * iw
+    return (
+      <svg width={W} height={H}>
+        {scale.ticks.map((t) => (
+          <g key={t}>
+            <line x1={x(t)} x2={x(t)} y1={pad.t} y2={pad.t + ih} stroke={text} strokeOpacity={Math.abs(t) < 1e-9 && lo < 0 ? 0.6 : 0.2} />
+            <text x={x(t)} y={pad.t + ih + 34} textAnchor="middle" {...font}>{axisFmt(t)}</text>
+          </g>
+        ))}
+        {labels.map((l, i) => <text key={l + i} x={pad.l - 12} y={pad.t + gh * i + gh / 2 + 8} textAnchor="end" {...font}>{l}</text>)}
+        {stacked
+          ? stacked.seg.map((segs, si) => segs.map((g, i) => {
+              const bh = gh * 0.6, y0 = pad.t + gh * i + gh * 0.2, left = x(g.y0), w = x(g.y1) - x(g.y0)
+              return (
+                <g key={`${si}-${i}`}>
+                  {w > 0 && <rect x={left} y={y0} width={w} height={bh} fill={color(si)} />}
+                  {dataLabels && w >= 60 && <text x={left + w / 2} y={y0 + bh / 2 + 7} textAnchor="middle" {...font} fontSize={20} fill={highlightText(color(si))}>{fmt(g.v)}</text>}
+                </g>
+              )
+            }))
+          : series.map((s, si) => {
+              const bh = (gh * 0.7) / series.length
+              return s.values.slice(0, labels.length).map((v, i) => {
+                const y0 = pad.t + gh * i + gh * 0.15 + bh * si, a = x(Math.min(0, v)), b = x(Math.max(0, v))
+                return (
+                  <g key={`${si}-${i}`}>
+                    <rect x={a} y={y0} width={b - a} height={Math.max(1, bh - 4)} rx={4} fill={color(si)} />
+                    {/* a negative figure goes inside the end of its bar when it fits, else beside it (the chart keeps room on the left for that) */}
+                    {dataLabels && (v < 0 && b - a >= 70
+                      ? <text x={a + 10} y={y0 + (bh - 4) / 2 + 7} textAnchor="start" {...font} fontSize={20} fill={highlightText(color(si))}>{fmt(v)}</text>
+                      : <text x={v < 0 ? a - 8 : b + 8} y={y0 + (bh - 4) / 2 + 7} textAnchor={v < 0 ? 'end' : 'start'} {...font} fontSize={20}>{fmt(v)}</text>)}
+                  </g>
+                )
+              })
+            })}
+        {place === 'bottom' && names.map((n, si) => (
+          <g key={n + si} transform={`translate(${pad.l + rows[si]!.x}, ${H - bottomH + 4 + rows[si]!.y})`}>
+            <rect width={22} height={22} rx={4} fill={color(si)} />
+            <text x={34} y={19} {...font}>{n}</text>
+          </g>
+        ))}
+        {place === 'right' && names.map((n, si) => (
+          <g key={n + si} transform={`translate(${W - rightW + 20}, ${pad.t + si * 44})`}>
+            <rect width={22} height={22} rx={4} fill={color(si)} />
+            <text x={34} y={19} {...font}>{n}</text>
+          </g>
+        ))}
+      </svg>
+    )
+  }
+
+  const pad = { l: 70, r: 20 + rightW, t: 20 + (dataLabels ? 22 : 0), b: 60 + bottomH + (dataLabels && lo < 0 && chartType !== 'bar' ? 30 : 0) } // (figures under the lowest points need room above the item names)
   const iw = W - pad.l - pad.r
   const ih = H - pad.t - pad.b
-  // stacked bars (chart-style.ts): the scale fits the biggest total, or 0-100 for shares
-  const stacked = stack && canStack({ chartType, series }) ? stackLayout(series, labels.length, stack) : null
-  const max = stacked ? stacked.max : Math.max(1, ...series.flatMap((s) => s.values)) * 1.1
-  const axisFmt = (v: number) => (stack === 'percent' && stacked ? `${Math.round(v)}%` : `${Math.round(v)}`)
-  const y = (v: number) => pad.t + ih - (v / max) * ih
+  const y = (v: number) => pad.t + ih - ((v - lo) / span) * ih
   const gw = iw / labels.length
   // a scatter's x axis is numeric (its labels read as numbers: chart-style.ts scatterXs); labels that are not numbers draw it as a line chart instead
   const xs = chartType === 'scatter' ? scatterXs(labels) : null
@@ -99,12 +164,13 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
   const xTicks = xs ? [0, 0.25, 0.5, 0.75, 1].map((t) => xLo + (xHi - xLo) * t) : []
   return (
     <svg width={W} height={H}>
-      {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+      {scale.ticks.map((t) => (
         <g key={t}>
-          <line x1={pad.l} x2={W - pad.r} y1={y(max * t)} y2={y(max * t)} stroke={text} strokeOpacity={0.2} />
-          <text x={pad.l - 10} y={y(max * t) + 8} textAnchor="end" {...font}>{axisFmt(max * t)}</text>
+          <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke={text} strokeOpacity={0.2} />
+          <text x={pad.l - 10} y={y(t) + 8} textAnchor="end" {...font}>{axisFmt(t)}</text>
         </g>
       ))}
+      {lo < 0 && <line data-zero="" x1={pad.l} x2={W - pad.r} y1={y(0)} y2={y(0)} stroke={text} strokeOpacity={0.6} strokeWidth={2} />}
       {xs
         ? xTicks.map((v, i) => <text key={`x${i}`} x={pad.l + ((v - x0) / (x1 - x0)) * iw} y={H - 20 - bottomH} textAnchor="middle" {...font}>{Number(v.toFixed(2))}</text>)
         : labels.map((l, i) => <text key={l + i} x={pad.l + gw * i + gw / 2} y={H - 20 - bottomH} textAnchor="middle" {...font}>{l}</text>)}
@@ -122,12 +188,17 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
         : chartType === 'bar'
         ? series.map((s, si) => {
             const bw = (gw * 0.7) / series.length
-            return s.values.slice(0, labels.length).map((v, i) => (
-              <g key={`${si}-${i}`}>
-                <rect x={pad.l + gw * i + gw * 0.15 + bw * si} y={y(v)} width={bw - 4} height={pad.t + ih - y(v)} rx={4} fill={color(si)} />
-                {dataLabels && <text x={pad.l + gw * i + gw * 0.15 + bw * si + (bw - 4) / 2} y={y(v) - 8} textAnchor="middle" {...font} fontSize={20}>{fmt(v)}</text>}
-              </g>
-            ))
+            return s.values.slice(0, labels.length).map((v, i) => {
+              // a bar grows up from the zero line, or (a negative figure) hangs down from it
+              const top = y(Math.max(0, v)), h = y(Math.min(0, v)) - top
+              return (
+                <g key={`${si}-${i}`}>
+                  <rect x={pad.l + gw * i + gw * 0.15 + bw * si} y={top} width={bw - 4} height={h} rx={4} fill={color(si)} />
+                  {/* a negative figure goes inside the end of its bar (below it would sit on the item names), or just above the zero line when the bar is too short */}
+                  {dataLabels && <text x={pad.l + gw * i + gw * 0.15 + bw * si + (bw - 4) / 2} y={v >= 0 ? top - 8 : h >= 34 ? top + h - 10 : top - 8} textAnchor="middle" {...font} fontSize={20} {...(v < 0 && h >= 34 ? { fill: highlightText(color(si)) } : {})}>{fmt(v)}</text>}
+                </g>
+              )
+            })
           })
         : xs
         ? series.map((s, si) => (
@@ -140,10 +211,10 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
             const pts = s.values.slice(0, labels.length).map((v, i) => `${px(i)},${y(v)}`)
             return (
               <g key={si}>
-                {/* an area chart: the same line, with the space under it filled (see-through, so overlapping series stay visible) */}
+                {/* an area chart: the same line, with the space between it and the zero line filled (see-through, so overlapping series stay visible) */}
                 {chartType === 'area' && pts.length > 1 && <polygon data-area="" fill={color(si)} fillOpacity={0.35} points={[`${px(0)},${y(0)}`, ...pts, `${px(pts.length - 1)},${y(0)}`].join(' ')} />}
                 <polyline fill="none" stroke={color(si)} strokeWidth={5} points={pts.join(' ')} />
-                {dataLabels && s.values.slice(0, labels.length).map((v, i) => <text key={i} x={px(i)} y={y(v) - 14} textAnchor="middle" {...font} fontSize={20}>{fmt(v)}</text>)}
+                {dataLabels && s.values.slice(0, labels.length).map((v, i) => <text key={i} x={px(i)} y={v < 0 ? y(v) + 32 : y(v) - 14} textAnchor="middle" {...font} fontSize={20}>{fmt(v)}</text>)}
               </g>
             )
           })}

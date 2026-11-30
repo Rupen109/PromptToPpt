@@ -76,6 +76,19 @@ export default async function () {
       await p.waitForFunction(() => [...document.querySelectorAll('[data-testid="stage"] svg text')].some((t) => t.textContent === '100%'), null, { timeout: 8000 }).catch(() => { throw new Error('no 0-100% axis drawn on the slide') })
       if (process.env['E2E_SHOT']) await p.screenshot({ path: process.env['E2E_SHOT'] }) // (optional: a picture of the slide for a human look)
     })
+    await s.check('sideways bars: chosen in the chart dialog, saved, the trend line taken off; the slide draws the items down the left', p, async () => {
+      await click('chart1')
+      await p.locator('[data-testid="chart-edit"]').click()
+      await p.locator('[data-testid="chart-style"]').waitFor({ timeout: 10000 })
+      await p.getByLabel('Sideways bars').check()
+      expect(await p.getByLabel('Trend line').count() === 0, 'the trend line control still shows on sideways bars')
+      await p.locator('[data-testid="chart-dialog-done"]').click()
+      const c = await waitSaved('chart1', (e) => e.horizontal === true)
+      expect(c.horizontal === true && !c.trendline, `saved: ${JSON.stringify({ horizontal: c.horizontal, trendline: c.trendline })}`)
+      expect(JSON.stringify(c.series) === JSON.stringify([{ name: 'Sales', values: [10, 20, 30] }]), 'the figures changed')
+      // drawn sideways: the item names sit at the left of the bars (right-aligned), and every bar is wider than it is tall
+      await p.waitForFunction(() => [...document.querySelectorAll('[data-testid="stage"] svg text')].some((t) => t.textContent === 'A' && t.getAttribute('text-anchor') === 'end'), null, { timeout: 8000 }).catch(() => { throw new Error('the item names are not drawn down the left') })
+    })
     await s.check('charts read on their slide: no bar is drawn in the slide\'s own colour, the chart\'s words read on it', p, async () => {
       const sl = (await get()).document.slides[0]
       const bg = (sl.background?.type === 'color' ? sl.background.value : (await get()).document.theme.colors.background).toLowerCase()

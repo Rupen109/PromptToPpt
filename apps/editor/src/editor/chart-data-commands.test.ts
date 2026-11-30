@@ -48,7 +48,7 @@ describe('chart data commands', () => {
 })
 
 describe('chart style commands (colours, legend, trend line, figures)', () => {
-  const style = () => c() as unknown as { colors?: string[]; legend?: string; trendline?: boolean; dataLabels?: boolean; stack?: string }
+  const style = () => c() as unknown as { colors?: string[]; legend?: string; trendline?: boolean; dataLabels?: boolean; stack?: string; horizontal?: boolean }
   const deck = ['#111111', '#222222', '#333333', '#444444']
   it('the first colour choice makes every colour explicit (the others do not move); later choices change only theirs; reset goes back to the deck', () => {
     apply((d) => { T.addChartSeries(d, 's0', 'c1') })
@@ -89,6 +89,18 @@ describe('chart style commands (colours, legend, trend line, figures)', () => {
     useDoc.getState().load(mk(chart({ chartType: 'line', series: [{ name: 'A', values: [1, 2] }, { name: 'B', values: [3, 4] }] })), 1)
     apply((d) => T.setChartStack(d, 's0', 'c1', 'stacked'))
     expect(style().stack).toBeUndefined()
+    expect(presentationSchema.safeParse(doc()).success).toBe(true)
+  })
+  it('bars go sideways (bar charts only); sideways takes the trend line off and refuses a new one; another chart type drops it', () => {
+    apply((d) => T.setChartTrendline(d, 's0', 'c1', true))
+    apply((d) => T.setChartHorizontal(d, 's0', 'c1', true))
+    expect(style()).toMatchObject({ horizontal: true }); expect(style().trendline).toBeUndefined()
+    apply((d) => T.setChartTrendline(d, 's0', 'c1', true))
+    expect(style().trendline).toBeUndefined()
+    apply((d) => { T.setChartType(d, 's0', 'c1', 'line') })
+    expect(style().horizontal).toBeUndefined()
+    apply((d) => T.setChartHorizontal(d, 's0', 'c1', true))
+    expect(style().horizontal).toBeUndefined() // a line chart cannot go sideways
     expect(presentationSchema.safeParse(doc()).success).toBe(true)
   })
   it('a locked chart refuses every style change', () => {

@@ -339,6 +339,20 @@ describe('tables, charts, SmartArt', () => {
     const sc = charts.find((c) => c.chartType === 'scatter')!
     expect(sc.labels).toEqual(['1.5', '3', '7']); expect(sc.trendline).toBe(true)
   })
+  it('sideways bars round-trip through our own PowerPoint file: still sideways, items in the same order (first at the top)', async () => {
+    const { buildPptx } = await import('../export/pptx.ts')
+    const { elementSchema } = await import('@prompttoppt/validation')
+    const el = elementSchema.parse({ type: 'chart', id: 'h', x: 100, y: 100, width: 900, height: 500, chartType: 'bar', horizontal: true, labels: ['North', 'South', 'East'], series: [{ name: 'Sales', values: [30, 20, 10] }] })
+    const deck = { schemaVersion: 1, id: 'p', title: 'T', aspectRatio: '16:9', language: 'en', theme: (await import('@prompttoppt/theme')).getTheme('cobalt'), sources: [], slides: [{ id: 's', layout: 'blank', elements: [el] }] } as never
+    const t = await imp(new Uint8Array(await buildPptx(deck, async () => null)))
+    expect(els(t).find((e) => e.type === 'chart')).toMatchObject({ chartType: 'bar', horizontal: true, labels: ['North', 'South', 'East'], series: [{ values: [30, 20, 10] }] })
+  })
+  it('a sideways bar chart from PowerPoint (first item drawn at the bottom there) comes in sideways with its items read bottom-up', async () => {
+    const chart = `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:barChart><c:barDir val="bar"/><c:ser><c:tx><c:strRef><c:strCache><c:pt idx="0"><c:v>Revenue</c:v></c:pt></c:strCache></c:strRef></c:tx><c:cat><c:strRef><c:strCache><c:pt idx="0"><c:v>Q1</c:v></c:pt><c:pt idx="1"><c:v>Q2</c:v></c:pt></c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache><c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>25</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser></c:barChart><c:catAx><c:scaling><c:orientation val="minMax"/></c:scaling></c:catAx></c:plotArea></c:chart></c:chartSpace>`
+    const frame = `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="2" name="Chart"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${100 * E}" y="${100 * E}"/><a:ext cx="${400 * E}" cy="${250 * E}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId6"/></a:graphicData></a:graphic></p:graphicFrame>`
+    const t = await imp(miniPptx({ size: wide, slides: [frame], slideRels: { 0: [{ id: 'rId6', type: 'chart', target: '../charts/chart1.xml' }] }, extraFiles: { 'ppt/charts/chart1.xml': chart } }))
+    expect(els(t)[0]).toMatchObject({ type: 'chart', chartType: 'bar', horizontal: true, labels: ['Q2', 'Q1'], series: [{ name: 'Revenue', values: [25, 10] }] })
+  })
   it('imports a bar chart as a chart element', async () => {
     const chart = `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:barChart><c:ser><c:tx><c:strRef><c:strCache><c:pt idx="0"><c:v>Revenue</c:v></c:pt></c:strCache></c:strRef></c:tx><c:cat><c:strRef><c:strCache><c:pt idx="0"><c:v>Q1</c:v></c:pt><c:pt idx="1"><c:v>Q2</c:v></c:pt></c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache><c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>25</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser></c:barChart></c:plotArea></c:chart></c:chartSpace>`
     const frame = `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="2" name="Chart"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${100 * E}" y="${100 * E}"/><a:ext cx="${400 * E}" cy="${250 * E}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId6"/></a:graphicData></a:graphic></p:graphicFrame>`

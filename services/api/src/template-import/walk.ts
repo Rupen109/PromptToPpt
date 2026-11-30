@@ -424,7 +424,14 @@ function chartElement(chartRoot: XNode, pl: Placed, c: Ctx): Emitted | null {
   // labels that are not numbers cannot be a scatter's x values: it comes in as a line chart (the screen and the file would draw it so anyway)
   const chartType: ChartType = scatter && !scatterXs(labels) ? 'line' : found.t
   const trendline = sers.some((x) => !!kid(x, 'trendline'))
-  return { el: { type: 'chart' as const, id: id(c), ...box, chartType, labels, series, ...(trendline ? { trendline: true } : {}) } as SlideElement, origin: c.origin, kind: 'chart' }
+  // sideways bars (barDir "bar"): kept sideways. We always draw the first item at the top; PowerPoint's default draws it at the bottom, so unless the file already reverses its
+  // categories (orientation maxMin) the items are read bottom-up, and the chart looks the same as in the file
+  const sideways = found.t === 'bar' && kid(found.node, 'barDir')?.a['val'] === 'bar'
+  const reversed = at(at(kid(plot, 'catAx'), 'scaling'), 'orientation')?.a['val'] === 'maxMin'
+  const flip = sideways && !reversed
+  const outLabels = flip ? [...labels].reverse() : labels
+  const outSeries = flip ? series.map((s) => ({ ...s, values: [...s.values].reverse() })) : series
+  return { el: { type: 'chart' as const, id: id(c), ...box, chartType, labels: outLabels, series: outSeries, ...(sideways ? { horizontal: true } : {}), ...(trendline && !sideways ? { trendline: true } : {}) } as SlideElement, origin: c.origin, kind: 'chart' }
 }
 
 /** The editor element(s) for one shape-tree child (and, recursively, a group's children). */

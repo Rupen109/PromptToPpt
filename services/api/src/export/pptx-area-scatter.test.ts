@@ -30,4 +30,15 @@ describe('PowerPoint export of area and scatter charts', () => {
     expect(plain).toContain('<c:scatterChart>'); expect(plain).not.toContain('<c:trendline>')
     expect(text).toContain('<c:lineChart>')
   })
+  it('sideways bars are PowerPoint\'s own bar chart drawn sideways, first item at the top (categories reversed, value axis kept at the bottom), no trend line', async () => {
+    const [side, up] = await chartsOf([{ chartType: 'bar', horizontal: true, trendline: true }, { chartType: 'bar' }])
+    expect(side).toContain('<c:barDir val="bar"/>'); expect(side).toContain('<c:orientation val="maxMin"/>'); expect(side).toContain('<c:crosses val="max"/>')
+    expect(side).not.toContain('<c:lineChart>')
+    expect(up).toContain('<c:barDir val="col"/>')
+  })
+  it('a scatter with a negative figure is not cut off at zero', async () => {
+    const [pos, neg] = await chartsOf([{ chartType: 'scatter' }, { chartType: 'scatter', series: [{ name: 'S', values: [5, -3, 8] }] }])
+    expect(pos).toMatch(/<c:min val="0"\/>/)
+    expect(neg).not.toMatch(/<c:min val="0"\/>/)
+  })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canStack, chartColor, chartInk, chartLookOn, chartPalette, slideBackdrop, chartShowsFigures, legendPlace, linearTrend, stackLayout } from '@prompttoppt/validation'
+import { presentationSchema, canGoHorizontal, columnShares, valueScale, canStack, chartColor, chartInk, chartLookOn, chartPalette, slideBackdrop, chartShowsFigures, legendPlace, linearTrend, stackLayout } from '@prompttoppt/validation'
 
 describe('chart style helpers', () => {
   it('uses the chosen colour, else the deck colour (wrapping round)', () => {
@@ -94,5 +94,38 @@ describe('table number formats and highlights', () => {
     expect(slideBackdrop({ background: { type: 'image', value: 'https://x' } }, deckC)).toEqual(['#FFFFFF'])
     const look = chartLookOn(deckC, { themeOverrides: { background: '#0B3DD0', textSecondary: undefined } })
     expect(look.backdrop).toEqual(['#0B3DD0']); expect(look.palette[0]).toBe('#FF5A1F')
+  })
+  it('the value axis has round steps from the lowest figure (or 0) to the highest (or 0); 0 is always a step, negative figures get room below it', () => {
+    expect(valueScale([10, 20])).toEqual({ lo: 0, hi: 20, ticks: [0, 5, 10, 15, 20] })
+    expect(valueScale([10, 20, 30, 40]).ticks).toEqual([0, 10, 20, 30, 40]) // no empty step above the top figure
+    expect(valueScale([12, 19, 15, 24]).ticks).toEqual([0, 10, 20, 30])
+    const n = valueScale([12, -8, 20, -3])
+    expect(n.ticks).toContain(0); expect(n.lo).toBeLessThanOrEqual(-8); expect(n.hi).toBeGreaterThanOrEqual(20)
+    expect(n.ticks).toEqual([-10, 0, 10, 20])
+    expect(valueScale([-5, -1]).hi).toBe(0)
+    expect(valueScale([]).ticks.length).toBeGreaterThan(1) // nothing to show: still a usable axis
+    expect(valueScale([0.2]).ticks).toEqual([0, 0.05, 0.1, 0.15, 0.2])
+    for (const vs of [[3, 7, 1250], [-0.4, 0.9], [99, 101], [1e6, 2.5e6]]) {
+      const sc = valueScale(vs)
+      expect(sc.ticks.length, vs.join()).toBeGreaterThanOrEqual(2); expect(sc.ticks.length, vs.join()).toBeLessThanOrEqual(9)
+      expect(Math.min(...vs, 0)).toBeGreaterThanOrEqual(sc.lo); expect(Math.max(...vs, 0)).toBeLessThanOrEqual(sc.hi)
+    }
+  })
+  it('only bar charts go sideways; table columns share the width as set, else equally', () => {
+    expect(canGoHorizontal({ chartType: 'bar' })).toBe(true)
+    expect(canGoHorizontal({ chartType: 'line' })).toBe(false)
+    expect(columnShares({ header: ['a', 'b'] })).toEqual([0.5, 0.5])
+    expect(columnShares({ header: ['a', 'b', 'c'], columnWidths: [2, 1, 1] })).toEqual([0.5, 0.25, 0.25])
+    expect(columnShares({ header: ['a', 'b'], columnWidths: [2, 1, 1] })).toEqual([0.5, 0.5]) // a different count is ignored
+  })
+  it('a deck can hold datasets (figures with units, a period, sources per row, missing figures as null), and charts and tables can name the one they came from', () => {
+    const theme = { id: 't', name: 'T', colors: { primary: '#111111', secondary: '#222222', accent: '#333333', background: '#ffffff', surface: '#f5f5f5', textPrimary: '#000000', textSecondary: '#555555', onPrimary: '#ffffff' }, fonts: { heading: 'Inter', body: 'Inter' }, radius: 8 }
+    const doc = { schemaVersion: 1, id: 'p', title: 'T', aspectRatio: '16:9', language: 'en', theme, sources: [{ id: 'src1', type: 'xlsx', title: 'Sales.xlsx' }],
+      datasets: [{ id: 'd1', title: 'Revenue by year', columns: [{ name: 'Year', kind: 'text' }, { name: 'Revenue', kind: 'number', unit: 'USD millions' }], rows: [['2023', 100], ['2024', null]], period: 'FY', origin: 'sources', sources: [{ sourceId: 'src1', locator: 'Sheet1 (rows 2–3)' }], rowSources: [0, 0] }],
+      slides: [{ id: 's', layoutId: 'blank', elements: [{ type: 'chart', id: 'c', x: 0, y: 0, width: 800, height: 400, zIndex: 1, chartType: 'bar', labels: ['2023'], series: [{ name: 'Revenue', values: [100] }], datasetId: 'd1' }, { type: 'table', id: 't', x: 0, y: 500, width: 800, height: 200, zIndex: 2, header: ['Year', 'Revenue'], rows: [['2023', '100']], columnWidths: [1, 2], datasetId: 'd1' }] }] }
+    const r = presentationSchema.safeParse(doc)
+    expect(r.success, JSON.stringify(r.error?.issues.slice(0, 3))).toBe(true)
+    const noDatasets = presentationSchema.safeParse({ ...doc, datasets: undefined })
+    expect(noDatasets.success).toBe(true) // decks from before datasets still load
   })
 })

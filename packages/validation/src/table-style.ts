@@ -31,3 +31,12 @@ export const cellNumber = (text: string): number | null => {
   const m = text.replace(/,/g, '').match(/-?\d+(?:\.\d+)?/)
   return m ? Number(m[0]) : null
 }
+
+/** each column's share of a table's width (adds up to 1): the table's own `columnWidths` when there is one per column, else equal columns. ONE rule for the screen and the PowerPoint file. */
+export function columnShares(t: { header: readonly unknown[]; columnWidths?: readonly number[] | undefined }): number[] {
+  const n = t.header.length
+  const w = t.columnWidths
+  if (!w || w.length !== n || !w.every((x) => Number.isFinite(x) && x > 0)) return Array.from({ length: n }, () => 1 / n)
+  const sum = w.reduce((a, b) => a + b, 0)
+  return w.map((x) => x / sum)
+}

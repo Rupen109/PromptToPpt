@@ -7,6 +7,8 @@ const walk = (n: unknown, out: N[] = []): N[] => { if (n && typeof n === 'object
 const base = { labels: ['A', 'B', 'C'], series: [{ name: 'Sales', values: [10, 20, 30] }], width: 800, height: 500, theme }
 const tree = (o: object) => walk(Chart({ chartType: 'bar', ...base, ...o } as never))
 const texts = (o: object) => tree(o).filter((n) => n.type === 'text').map((n) => String(n.props.children))
+/** the figures drawn on the marks (size 20; the axis numbers are size 24) */
+const figs = (o: object) => tree(o).filter((n) => n.type === 'text' && n.props['fontSize'] === 20).map((n) => String(n.props.children))
 const fills = (o: object) => tree(o).filter((n) => n.type === 'rect' || n.type === 'path').map((n) => n.props['fill'])
 
 describe('a chart draws the person\'s style choices', () => {
@@ -14,10 +16,10 @@ describe('a chart draws the person\'s style choices', () => {
     expect(fills({})).toContain('#111111')
     expect(texts({})).not.toContain('Sales')
     expect(tree({}).some((n) => 'data-trend' in n.props)).toBe(false)
-    expect(texts({})).toContain('10')
+    expect(figs({})).toContain('10')
     const nine = { labels: 'ABCDEFGHI'.split(''), series: [{ name: 'Sales', values: [11, 2, 3, 4, 5, 6, 7, 8, 9] }] }
-    expect(texts(nine)).not.toContain('11')
-    expect(texts({ dataLabels: false })).not.toContain('10')
+    expect(figs(nine)).not.toContain('11')
+    expect(figs({ dataLabels: false })).not.toContain('10')
   })
   it('stacked bars: one bar per item, segments on top of each other, a 0-100% axis for shares, no trend line', () => {
     const two = { legend: 'none', series: [{ name: 'Sales', values: [10, 20, 30] }, { name: 'Costs', values: [30, 20, 10] }] }
@@ -68,5 +70,34 @@ describe('area and scatter charts on screen', () => {
     expect(sc.some((n) => n.type === 'line' && 'data-trend' in n.props)).toBe(true)
     // labels that are not numbers: drawn as a line chart (the file does the same)
     expect(tree({ chartType: 'scatter' }).some((n) => n.type === 'circle')).toBe(false)
+  })
+  it('negative figures: bars hang down from a zero line, the axis reaches below 0, and the figure sits under its bar', () => {
+    const neg = { series: [{ name: 'Profit', values: [10, -20, 30] }] }
+    const bars = tree(neg).filter((n) => n.type === 'rect' && Number(n.props['height']) > 0)
+    expect(bars).toHaveLength(3)
+    expect(tree(neg).some((n) => 'data-zero' in n.props)).toBe(true)
+    expect(texts(neg).some((t) => t.startsWith('-'))).toBe(true) // an axis tick below zero
+    const zeroY = Number(tree(neg).find((n) => 'data-zero' in n.props)!.props['y1'])
+    const down = bars[1]!.props
+    expect(Number(down['y'])).toBeCloseTo(zeroY, 5) // the negative bar starts at the zero line…
+    expect(Number(down['y']) + Number(down['height'])).toBeGreaterThan(zeroY) // …and goes down
+    expect(Number(bars[0]!.props['y']) + Number(bars[0]!.props['height'])).toBeCloseTo(zeroY, 5) // a positive bar ends on it
+    expect(tree({}).some((n) => 'data-zero' in n.props)).toBe(false) // all positive: no extra line
+  })
+  it('sideways bars: items down the left (first at the top), bars across from the zero line, no trend line; only for bar charts', () => {
+    const side = tree({ horizontal: true, trendline: true })
+    const bars = side.filter((n) => n.type === 'rect' && Number(n.props['width']) > 0)
+    expect(bars).toHaveLength(3)
+    const lefts = new Set(bars.map((b) => Number(b.props['x']).toFixed(3)))
+    expect(lefts.size).toBe(1) // every bar starts at the same zero line
+    const widths = bars.map((b) => Number(b.props['width']))
+    expect(widths[0]!).toBeLessThan(widths[2]!) // 10 < 30
+    expect(Number(bars[0]!.props['y'])).toBeLessThan(Number(bars[2]!.props['y'])) // A on top
+    const label = side.find((n) => n.type === 'text' && n.props.children === 'A')!
+    expect(label.props['textAnchor']).toBe('end')
+    expect(side.some((n) => 'data-trend' in n.props)).toBe(false)
+    expect(tree({ chartType: 'line', horizontal: true }).some((n) => n.type === 'polyline')).toBe(true) // a line chart ignores it
+    const stackedSide = tree({ horizontal: true, stack: 'stacked', legend: 'none', series: [{ name: 'A', values: [1, 2, 3] }, { name: 'B', values: [3, 2, 1] }] }).filter((n) => n.type === 'rect' && Number(n.props['width']) > 0)
+    expect(new Set(stackedSide.map((b) => b.props['y'])).size).toBe(3) // the two series share each bar
   })
 })
