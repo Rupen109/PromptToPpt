@@ -102,6 +102,8 @@ export const draftAttachment = pgTable(
     title: text('title').notNull(),
     url: text('url'),
     parts: jsonb('parts').$type<{ locator: string | null; text: string }[]>().notNull(),
+    /** the tables found in it (sources/tables.ts), carried over to the real source when the visitor signs up */
+    tables: jsonb('tables').$type<{ locator: string; title: string; header: string[]; rows: string[][] }[]>(),
     chars: integer('chars').notNull(),
     draftId: text('draft_id').references(() => promptDraft.id, { onDelete: 'cascade' }),
     sourceId: text('source_id'),
@@ -308,6 +310,8 @@ export const sourceDocument = pgTable(
     url: text('url'),
     status: text('status').notNull().default('ready'), // ready | failed
     error: text('error'),
+    /** how its tables were read (source_table): 0 = before tables were kept (rebuilt from the text on first use where the text allows: sheets, Word tables, pictures), 1 = by the file's reader */
+    tablesVersion: integer('tables_version').notNull().default(0),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (t) => [index('source_user_idx').on(t.userId)],
@@ -324,6 +328,28 @@ export const sourceChunk = pgTable(
     text: text('text').notNull(),
   },
   (t) => [index('source_chunk_idx').on(t.sourceId, t.ordinal)],
+)
+
+/**
+ * The tables found in a source, kept as rows and columns (docs/AI_DATA_VISUALS.md, stage D2): a sheet's blocks, Word tables, PowerPoint tables and the figures of its native
+ * charts, web-page tables, tables read off a picture. Cells are the source's own text; `columns` says what each holds (figures with a unit, dates, words: validation figures.ts).
+ */
+export const sourceTable = pgTable(
+  'source_table',
+  {
+    id: text('id').primaryKey(),
+    sourceId: text('source_id').notNull().references(() => sourceDocument.id, { onDelete: 'cascade' }),
+    ordinal: integer('ordinal').notNull(),
+    /** where a person finds it: "Sales (rows 1–41)", "slide 4 (chart)", "table 2" */
+    locator: text('locator').notNull(),
+    title: text('title').notNull(),
+    header: jsonb('header').$type<string[]>().notNull(),
+    rows: jsonb('rows').$type<string[][]>().notNull(),
+    columns: jsonb('columns').$type<{ name: string; kind: 'text' | 'number' | 'date'; unit?: string | undefined }[]>().notNull(),
+    /** how it was read: `file` = from the file's own structure; `text` = rebuilt from the kept text (older sources); `picture` = written out by the picture reader */
+    origin: text('origin').notNull().default('file'),
+  },
+  (t) => [index('source_table_idx').on(t.sourceId, t.ordinal)],
 )
 
 // ─── Plans, subscriptions, credits (spec §15) — configuration lives in the DB, not in code ─────────

@@ -2,6 +2,7 @@ import { SOURCE_MAX_BYTES } from '@prompttoppt/validation/source-limits' // (its
 import type { Extracted } from './extract.ts'
 import { SourceError } from './errors.ts'
 import { MAX_ROWS, newBudget, sheetParts, type SheetRows } from './table.ts'
+import { capTables, tablesFromSheet } from './tables.ts'
 import { decodeXml, readZip, utf8 } from './zip.ts'
 
 /**
@@ -102,5 +103,6 @@ export function fromXlsx(bytes: Uint8Array, filename: string): Extracted {
   const budget = newBudget()
   const parts = sheets.flatMap((sh) => sheetParts(sh, budget))
   if (parts.length === 0) throw new SourceError(sheets.length === 0 && hidden > 0 ? 'Every sheet in that workbook is hidden, so there is nothing to read' : 'No data found in that spreadsheet (it may be empty, or hold only charts and pictures)')
-  return { title: filename.replace(/\.(xlsx|xlsm)$/i, '').slice(0, 200) || 'Spreadsheet', parts }
+  const tables = capTables(sheets.flatMap((sh) => tablesFromSheet(sh.name, sh.rows)))
+  return { title: filename.replace(/\.(xlsx|xlsm)$/i, '').slice(0, 200) || 'Spreadsheet', parts, ...(tables.length ? { tables } : {}) }
 }

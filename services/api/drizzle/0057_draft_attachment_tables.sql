@@ -1,0 +1,1 @@
+ALTER TABLE "draft_attachment" ADD COLUMN "tables" jsonb;

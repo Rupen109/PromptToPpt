@@ -53,7 +53,7 @@ export async function storeAttachment(kind: SourceType, ex: Extracted, url?: str
   const id = nanoid(24)
   const chars = ex.parts.reduce((n, p) => n + p.text.length, 0)
   await db.delete(draftAttachment).where(lt(draftAttachment.expiresAt, new Date())) // opportunistic purge of expired rows
-  await db.insert(draftAttachment).values({ id, kind, title: ex.title, url: url ?? null, parts: ex.parts, chars, expiresAt: new Date(Date.now() + ATTACHMENT_TTL_MS) })
+  await db.insert(draftAttachment).values({ id, kind, title: ex.title, url: url ?? null, parts: ex.parts, ...(ex.tables?.length ? { tables: ex.tables } : {}), chars, expiresAt: new Date(Date.now() + ATTACHMENT_TTL_MS) })
   return { id, kind, title: ex.title, chars }
 }
 
@@ -114,7 +114,7 @@ async function materialise(draftId: string, userId: string) {
       out.push({ id: a.sourceId, type: a.kind, title: a.title, chunks: 0 })
       continue
     }
-    const saved = await saveSource(userId, a.kind as SourceType, { title: a.title, parts: a.parts }, a.url ?? undefined)
+    const saved = await saveSource(userId, a.kind as SourceType, { title: a.title, parts: a.parts, ...(a.tables?.length ? { tables: a.tables } : {}) }, a.url ?? undefined)
     const [won] = await db.update(draftAttachment).set({ sourceId: saved.id }).where(and(eq(draftAttachment.id, a.id), isNull(draftAttachment.sourceId))).returning({ id: draftAttachment.id })
     if (won) out.push(saved)
     else out.push({ id: (await db.select({ s: draftAttachment.sourceId }).from(draftAttachment).where(eq(draftAttachment.id, a.id)))[0]!.s!, type: a.kind, title: a.title, chunks: 0 })

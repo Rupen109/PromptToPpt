@@ -15,6 +15,8 @@ import { busyAnswer, uploadGate } from '../middleware/upload-gate.ts'
 import { readLink } from '../sources/link.ts'
 import { assetUrl, storeAsset } from '../brand/assets.ts'
 import { saveSource } from '../sources/store.ts'
+import { capTables, tablesFromPipes } from '../sources/tables.ts'
+import { sourceTables } from '../sources/source-tables.ts'
 import { canonicalYouTubeUrl, fromTranscript, youtubeId } from '../sources/transcript.ts'
 import { MEDIA_MAX_BYTES, MediaError, inspectMedia, mediaBlocks, mediaReadOutput, mediaReadPrompt } from '../sources/media-read.ts'
 import { IMAGE_MAX_BYTES, ImageError, imageReadOutput, imageReadPrompt, inspectImage } from '../sources/image-read.ts'
@@ -182,7 +184,9 @@ sources.post('/image', uploadGate, rateLimit({ windowMs: 60_000, max: 8, key: by
     // The picture itself is kept (PNG or JPEG) so a deck can SHOW it (the person's own product in a template), not only read it; it also appears in their Media library
     let pictureUrl: string | undefined
     if (info.mime !== 'image/webp') { try { pictureUrl = assetUrl(await storeAsset(userId, 'brand', Buffer.from(bytes), info.mime, title)) } catch (e) { console.error('[image-keep]', (e as Error).message) } }
-    const saved = await saveSource(userId, 'image', fromText(title, out.text), pictureUrl)
+    // a table the picture shows is written out by the reader as "a | b | c" lines (image-read.ts): kept as a table too, marked as read off a picture
+    const pictureTables = capTables(tablesFromPipes(out.text, 'picture', title))
+    const saved = await saveSource(userId, 'image', { ...fromText(title, out.text), ...(pictureTables.length ? { tables: pictureTables } : {}) }, pictureUrl)
     return c.json({ success: true, data: { ...saved, creditsCharged: price } }, 201)
   } catch (e) {
     await refundCredits(userId, 'read_image', ref)
@@ -227,6 +231,19 @@ sources.post('/media', uploadGate, rateLimit({ windowMs: 60_000, max: 4, key: by
     console.error('[media-read]', e)
     return fail(c, 422, 'PARSE_FAILED', 'I could not transcribe that recording. You were not charged.')
   }
+})
+
+/**
+ * The tables found in one of the person's sources (sheets, Word and PowerPoint tables, chart figures, web-page tables, tables in a picture), each with what its columns hold.
+ * Rows come back up to 50 per table with the full count, so a long sheet is not sent whole.
+ */
+sources.get('/:id/tables', async (c) => {
+  const userId = c.get('session')!.user.id
+  const id = c.req.param('id')
+  const [own] = await db.select({ id: sourceDocument.id }).from(sourceDocument).where(and(eq(sourceDocument.id, id), eq(sourceDocument.userId, userId)))
+  if (!own) return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Source not found' } }, 404)
+  const tables = await sourceTables(userId, [id])
+  return c.json({ success: true, data: tables.map((t) => ({ id: t.id, locator: t.locator, title: t.title, origin: t.origin, header: t.header, columns: t.columns, rowCount: t.rows.length, rows: t.rows.slice(0, 50) })) })
 })
 
 sources.delete('/:id', async (c) => {

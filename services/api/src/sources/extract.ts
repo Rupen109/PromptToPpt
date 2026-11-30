@@ -11,6 +11,7 @@ import { clean, MAX_TEXT_CHARS } from './limits.ts'
 import { fromTranscript } from './transcript.ts'
 import { XLSX_MAX_BYTES, fromXlsx } from './xlsx.ts'
 import { isEncryptedOffice, isOle, isZip, zipNames } from './zip.ts'
+import { capTables, tableFromChartXml, tablesFromHtml, tablesFromSlideXml, type RawTable } from './tables.ts'
 import { assertPublicUrl, BlockedUrlError, safeFetch } from './ssrf.ts'
 
 export interface Extracted {
@@ -19,6 +20,8 @@ export interface Extracted {
   parts: { locator: string | null; text: string }[]
   /** set when the text came from a Google document: what kind of file it was exported as (decides the icon) */
   kind?: 'docx' | 'xlsx' | 'pptx'
+  /** the tables found in it, kept as rows and columns (tables.ts): sheets, Word tables, PowerPoint tables and chart figures, web-page tables */
+  tables?: RawTable[]
 }
 
 /** What to tell a person when a website refuses or fails: plain words and a way forward (many news sites block automated readers on purpose). */
@@ -64,7 +67,10 @@ export function fromHtml(html: string, url: string): Extracted {
   const article = new Readability(document as never).parse() // main content, not nav/ads
   const text = clean(article?.textContent ?? document.body?.textContent ?? '')
   if (text.length < 80) throw new Error('Could not find readable content on that page')
-  return { title: (article?.title || document.title || new URL(url).hostname).slice(0, 200), parts: [{ locator: null, text: text.slice(0, MAX_TEXT_CHARS) }] }
+  // the page's tables, from the main content only (Readability's choice: menus, adverts and footers are not read as data)
+  const main = article?.content ? (parseHTML(`<!doctype html><html><body>${article.content}</body></html>`).document as never) : null
+  const tables = main ? capTables(tablesFromHtml(main)) : []
+  return { title: (article?.title || document.title || new URL(url).hostname).slice(0, 200), parts: [{ locator: null, text: text.slice(0, MAX_TEXT_CHARS) }], ...(tables.length ? { tables } : {}) }
 }
 
 type FetchLike = (url: string, init: { redirect: 'manual'; signal: AbortSignal; headers: Record<string, string> }) => Promise<Response>
@@ -157,14 +163,15 @@ export function fromPptx(bytes: Uint8Array, filename: string): Extracted {
   let entries: Record<string, Uint8Array>
   // Zip-bomb guard: besides the per-entry cap, the TOTAL that would be inflated and the NUMBER of entries are capped (a 15 MB file of many 8 MB entries
   // would otherwise inflate to gigabytes of memory in the API process).
-  let total = 0, count = 0, bomb = false
+  let total = 0, count = 0, extra = 0, bomb = false
   try {
     entries = unzipSync(new Uint8Array(bytes), {
       filter: (f) => {
-        if (!/^ppt\/(slides\/slide\d+|notesSlides\/notesSlide\d+)\.xml$/.test(f.name)) return false
+        if (!/^ppt\/(slides\/slide\d+|notesSlides\/notesSlide\d+|charts\/chart\d+)\.xml$/.test(f.name) && !/^ppt\/slides\/_rels\/slide\d+\.xml\.rels$/.test(f.name)) return false // (charts and slide links: a chart's own figures are read as a table)
         total += f.originalSize
-        count++
-        if (f.originalSize > MAX_ENTRY_BYTES || total > MAX_TOTAL_INFLATED || count > 2 * PPTX_MAX_SLIDES + 10) { bomb = true; return false }
+        // slides and notes keep their own cap; charts and slide links are counted apart (a deck can have a chart and a link file per slide), so neither can be used to pass the other
+        if (/^ppt\/(slides|notesSlides)\/[a-zA-Z]+\d+\.xml$/.test(f.name)) count++; else extra++
+        if (f.originalSize > MAX_ENTRY_BYTES || total > MAX_TOTAL_INFLATED || count > 2 * PPTX_MAX_SLIDES + 10 || extra > 3 * PPTX_MAX_SLIDES + 10) { bomb = true; return false }
         return true
       },
     })
@@ -173,7 +180,7 @@ export function fromPptx(bytes: Uint8Array, filename: string): Extracted {
   }
   if (bomb) throw new Error('That PowerPoint file is too large or unusual to read')
   const num = (name: string) => Number(/(\d+)\.xml$/.exec(name)?.[1] ?? 0)
-  const slides = Object.keys(entries).filter((n) => n.startsWith('ppt/slides/')).sort((a, b) => num(a) - num(b))
+  const slides = Object.keys(entries).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => num(a) - num(b))
   if (slides.length === 0) throw new Error('No slides found in that PowerPoint file')
   if (slides.length > PPTX_MAX_SLIDES) throw new Error(`That presentation has too many slides (max ${PPTX_MAX_SLIDES})`)
   const dec = new TextDecoder()
@@ -190,7 +197,20 @@ export function fromPptx(bytes: Uint8Array, filename: string): Extracted {
     budget -= text.length
   }
   if (parts.length === 0) throw new Error('No text found in that PowerPoint file (it may contain only images)')
-  return { title: filename.replace(/\.pptx?$/i, '').slice(0, 200) || 'Presentation', parts }
+  // its tables and the figures of its native charts, slide by slide (a chart is found through the slide's links: ../charts/chartN.xml)
+  const tables: RawTable[] = []
+  for (const name of slides) {
+    const n = num(name)
+    tables.push(...tablesFromSlideXml(dec.decode(entries[name]!), n))
+    const rels = entries[`ppt/slides/_rels/slide${n}.xml.rels`]
+    for (const m of rels ? dec.decode(rels).matchAll(/Target="(?:\.\.\/|\/ppt\/)charts\/(chart\d+\.xml)"/g) : []) {
+      const x = entries[`ppt/charts/${m[1]}`]
+      const t = x ? tableFromChartXml(dec.decode(x), n) : null
+      if (t) tables.push(t)
+    }
+  }
+  const kept = capTables(tables)
+  return { title: filename.replace(/\.pptx?$/i, '').slice(0, 200) || 'Presentation', parts, ...(kept.length ? { tables: kept } : {}) }
 }
 
 /** Plain text / Markdown. Rejects anything that looks binary. */

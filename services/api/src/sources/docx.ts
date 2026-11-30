@@ -3,6 +3,7 @@ import type { Extracted } from './extract.ts'
 import { SourceError } from './errors.ts'
 import { clean, MAX_TEXT_CHARS } from './limits.ts'
 import { decodeXml, readZip, utf8 } from './zip.ts'
+import { capTables, tidy, type RawTable } from './tables.ts'
 
 /**
  * Word (.docx / .docm): a zip of XML. Reads body text in reading order — headings, paragraphs, lists, tables (a row is `cell | cell`), text boxes
@@ -139,7 +140,9 @@ export function fromDocx(bytes: Uint8Array, filename: string): Extracted {
   let loc: string | null = null, lines: string[] = []
   const flush = () => { const t = clean(lines.join('\n')); if (t) parts.push({ locator: loc, text: t }); lines = [] }
   let produced = 0
+  const tables: (RawTable | null)[] = []
   for (const b of blocks) {
+    if (b.kind === 'table' && b.rows.length >= 2) tables.push(tidy({ locator: `${loc ? `${loc} — ` : ''}table ${tables.length + 1}`, title: loc ?? `table ${tables.length + 1}`, header: b.rows[0]!, rows: b.rows.slice(1) }))
     if (produced > MAX_TEXT_CHARS * 1.5) break // far more than will ever be kept: do not build the rest
     produced += b.kind === 'table' ? b.rows.length * 20 : b.text.length
     if (b.kind === 'heading') {
@@ -160,5 +163,6 @@ export function fromDocx(bytes: Uint8Array, filename: string): Extracted {
   const core = z['docProps/core.xml'] ? decodeXml(/<dc:title>([\s\S]*?)<\/dc:title>/.exec(utf8(z['docProps/core.xml']))?.[1] ?? '').trim() : ''
   const firstHeading = blocks.find((b) => b.kind === 'heading')
   const title = (core && !/^(untitled|document\d*|microsoft word.*)$/i.test(core) ? core : firstHeading && firstHeading.kind === 'heading' ? firstHeading.text : '') || filename.replace(/\.(docx|docm)$/i, '')
-  return { title: title.slice(0, 200) || 'Word document', parts: capped }
+  const kept = capTables(tables)
+  return { title: title.slice(0, 200) || 'Word document', parts: capped, ...(kept.length ? { tables: kept } : {}) }
 }

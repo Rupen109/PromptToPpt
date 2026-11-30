@@ -106,3 +106,42 @@ Proof:
 - Real PowerPoint opened the export without repair.
 
 Not proven: the sideways look *inside* PowerPoint. The scripting interface cannot export a picture, and Quick Look draws charts wrongly. Open one exported chart by hand once.
+
+**D2 structured reading: done 2026-11-30.**
+
+How tables are read and kept:
+- Every reader now also returns its **tables as rows and columns** (`services/api/src/sources/tables.ts`, pure, runs in the file worker).
+  - Excel: each block on a sheet, split at empty rows or row-number gaps, with the sheet's own row numbers; a title line above a block is not taken as its header.
+  - CSV.
+  - Word tables, located by section.
+  - PowerPoint tables, plus the figures cached inside native charts; a missing point stays empty.
+  - Web-page tables from the main content only, so menus and adverts are left out; a merged header is named across its columns; a table without a caption is named by the heading above it.
+  - Tables a picture shows (the picture reader's "a | b" lines).
+- They are stored in `source_table` (migration 0056), with each column's kind and unit worked out by `profileColumns` (packages/validation `figures.ts`).
+
+Figure reading (`parseFigure`):
+- Reads plain figures, currencies, percentages, accounting negatives and units.
+- Never scales a value, and never guesses: "12,5", "40-50" and "about 40" are not figures.
+- A gap stays `null`.
+- One word in a figure column makes the column text.
+
+Older sources:
+- Spreadsheets, Word files and pictures are rebuilt from their kept text on first use, once (`tables_version`).
+- That is exact for a sheet holding one table; two blocks on one sheet come back joined.
+- Older web pages and PowerPoints cannot be rebuilt. Adding them again reads their tables.
+
+Other changes:
+- Landing-page attachments keep their tables through sign-up (migration 0057).
+- `GET /sources/:id/tables` returns a source's tables.
+- PowerPoint zip-bomb caps: slides and notes keep their own cap; charts and links are counted apart.
+- The drizzle snapshot was stale (hand-written earlier migrations); it is now in sync, so `db:generate` produces only real changes.
+
+Proof:
+- `tables.test.ts`: 13 tests, plus every source reader test (188).
+- All API tests: 1,720.
+- Live server: a real xlsx (2 blocks), a CSV, and a real Wikipedia page (11 tables, revenue read as figures in "USD M").
+
+Not covered:
+- PDF tables (D5).
+- E-mail tables.
+- Reading a picture live (needs the AI; the parser of its output is unit-tested).

@@ -2,6 +2,7 @@ import { SOURCE_MAX_BYTES } from '@prompttoppt/validation/source-limits' // (its
 import type { Extracted } from './extract.ts'
 import { SourceError } from './errors.ts'
 import { MAX_ROWS, newBudget, sheetParts } from './table.ts'
+import { capTables, tablesFromSheet } from './tables.ts'
 
 /** CSV / TSV: comma, semicolon, tab or pipe; quotes and line breaks inside quotes; BOM, UTF-16 (Excel's "Unicode text") and Windows-1252 files. */
 export const CSV_MAX_BYTES = SOURCE_MAX_BYTES.csv // packages/validation/src/source-limits.ts
@@ -53,5 +54,6 @@ export function fromCsv(bytes: Uint8Array, filename: string): Extracted {
   const parts = sheetParts({ name, rows: read.map((cells, k) => ({ n: k + 1, cells })), omittedRows: more || rows.length > MAX_ROWS ? 1 : 0 }, newBudget())
   if (parts.length === 0) throw new SourceError('No data found in that spreadsheet')
   if (more || rows.length > MAX_ROWS) parts[parts.length - 1]!.text = parts[parts.length - 1]!.text.replace(/\n\(… 1 more rows were not read\)$/, `\n(… more rows were not read; the first ${MAX_ROWS} are included)`)
-  return { title: name, parts }
+  const tables = capTables(tablesFromSheet(name, read.map((cells, k) => ({ n: k + 1, cells }))))
+  return { title: name, parts, ...(tables.length ? { tables } : {}) }
 }
