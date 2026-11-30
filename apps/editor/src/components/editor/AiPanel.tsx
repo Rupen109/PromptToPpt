@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, isGateError, type AiImageProposal, type ModelOption, type SourceSummary } from '@prompttoppt/api-client'
 import { SourcesDialog } from '@/components/SourcesDialog'
 import { AskDeck } from '@/components/editor/AskDeck'
-import { QUICK_EDITS, type QuickEditId, ASSIST_LIMITS, clip, clipConversation, clipRecent, compactSlides, findUrls, type Presentation, type Restructure, type Slide } from '@prompttoppt/validation'
+import { LAYOUT_IDS, QUICK_EDITS, type QuickEditId, ASSIST_LIMITS, clip, clipConversation, clipRecent, compactSlides, findUrls, type Presentation, type Restructure, type Slide } from '@prompttoppt/validation'
 import { applyAssistVerified, type AssistAnswer } from '@/editor/assist-apply'
 import * as C from '@/editor/commands'
 import { useDoc } from '@/editor/store'
@@ -191,7 +191,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       await onBeforeSend().catch(() => {}) // the server reads the saved deck, so save what's on screen first
       const requestId = crypto.randomUUID()
       stopFollow = followProgress(presentationId, requestId, setStage)
-      const res = await api.aiAssist(presentationId, { instruction: t, ...(quick ? { scope: 'slide' as const, slideId: slide.id, quick } : { scope }), activeSlideId: slide.id, selection: { slideIds: [slide.id], elementIds: useUi.getState().selection.slice(0, 200) }, requestId, ...(attached.length ? { sourceIds: attached.map((a) => a.id) } : {}), ...(undoStack().length ? { recent: clipRecent([...undoStack()].reverse().map((u) => ({ theme: !!u.theme, slideIds: C.undoSlideIds(u), summary: u.summary }))) } : {}), conversation: conversationOf(msgs), ...(confirm ? { confirm } : {}) })
+      const res = await api.aiAssist(presentationId, { instruction: t, ...(quick ? { scope: 'slide' as const, slideId: slide.id, quick } : { scope }), activeSlideId: slide.id, selection: { slideIds: [slide.id], elementIds: useUi.getState().selection.slice(0, 200) }, requestId, ...(attached.length ? { sourceIds: attached.map((a) => a.id) } : {}), ...(undoStack().length ? { recent: clipRecent([...undoStack()].reverse().map((u) => ({ theme: !!u.theme, slideIds: C.undoSlideIds(u), summary: u.summary }))) } : {}), conversation: conversationOf(msgs), canDraw: LAYOUT_IDS, ...(confirm ? { confirm } : {}) })
       setAttached([])
       if (res.sources?.length) apply('Attach sources', (d) => C.addSources(d, res.sources!))
       let undoInfo: { undo?: string; revertedUndo?: string[] } = {}

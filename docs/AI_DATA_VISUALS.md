@@ -203,3 +203,31 @@ Still to do from the plan:
 - D6: true 3D.
 - D7: Ask mode recommendations.
 - "this_slide" placement: today a new slide after the current one, said as such.
+
+**Blank-slide failure, fixed 2026-11-30 (owner: "it gives blank page").**
+
+What happened:
+- The owner's editor tab was opened before the data slide existed. Its old code had no composer for `data`, so it drew only the background shapes and saved the slides blank.
+- The editor's check and the server's settlement both judged a new slide by its existence, so the reply said "Done" and the owner was charged.
+
+Fixes (structural, for every future slide type and every deploy):
+1. **Checks:** `undrawn` (theme assist `evaluate.ts`) makes a new slide done only when it is drawn from its content. It needs real objects, and a chart, table or data slide must carry its chart or table with the same figures. The editor's check and the server's settlement share it, so a blank slide is failed and refunded.
+2. **Handshake:** the editor sends `canDraw` (its own `LAYOUT_IDS`). The server never sends a slide kind the page cannot draw; a page without `canDraw` is treated as older (`LAYOUTS_BEFORE_DATA_SLIDES`). That page is told to reload, with nothing changed and nothing charged.
+3. **Repair on open:** a slide holding its content but drawn blank is drawn again from its content when the deck opens, and saved. The owner's slides 9 and 10 are repaired when they reload.
+
+Proof:
+- `drawn.test.ts`.
+- Suite 123 checks 4 (outdated page told to reload, no charge) and 5 (blank data slide redrawn on open): 5/5 with the real model.
+
+## 8. Next: plan for "charts and tables from my data", covering every prompt
+
+| # | Gap | Today | Plan |
+|---|---|---|---|
+| P1 | **Real-prompt coverage** | 3 real phrasings tested | ~30 real phrasings as a real-model suite: the spec's 12 scenarios plus Hinglish, typos and "same as before" follow-ups. Measure routing (visual vs add_slide vs element) and fix by structure, never by keyword rules |
+| P2 | **On THIS slide** ("add a chart to this slide") | goes on a new slide after it, said as such | place the chart or table into the current slide's free space (`freeSpot`, as `add_chart` does); a new slide only when it would not be readable |
+| P3 | **PDFs and prose** ("revenue grew from 100 to 150") | PDF text has no tables | the model reads candidate tables from page text and must quote the page; code checks every number against that page (D5) |
+| P4 | **Several sources compared** (3 annual reports) | one table per chart | one dataset from several tables, with companies and periods matched by code, units normalised, conflicts asked (D5) |
+| P5 | **Change a chart made from data** ("add the expenses too") | chart edits accept only typed figures | read the figures from the chart's own dataset (`datasetId`) |
+| P6 | **Ask mode** ("which chart fits this data?") | Ask cannot see attached tables | answer from the same tables, no change (D7) |
+| P7 | **3D** | said as not available | true 3D column and pie (D6) |
+| P8 | **Waiting and duplicates** | no progress line for this step; the same link attached twice appears twice | progress lines "Reading the page…" and "Choosing the figures…"; an attached link already in the deck is not added again |

@@ -3,7 +3,8 @@ import { AlertTriangle, Ban, ChevronDown, ChevronRight, Home, Lock, MessageSquar
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, isGateError } from '@prompttoppt/api-client'
-import { describeSlides, type ExportFormat } from '@prompttoppt/validation'
+import { describeSlides, type ExportFormat, type SlideContent } from '@prompttoppt/validation'
+import { undrawn } from '@prompttoppt/theme'
 import { ExportMenu } from '@/components/editor/ExportMenu'
 import { QuickEditsButton } from '@/components/editor/QuickEditsMenu'
 import { AiPanel } from '@/components/editor/AiPanel'
@@ -133,6 +134,9 @@ export function EditorPage() {
       setRole(p.role ?? 'owner')
       useUi.setState({ canExport: (p.role ?? 'owner') === 'owner' }) // only the owner exports (the slide menu offers "Download this slide" to the owner only)
       useDoc.getState().load(p.document, p.revision)
+      // a slide that holds its content but was drawn blank (a page left open across an update could not draw its kind, and saved it so) is drawn again from its content
+      const blank = p.role === 'viewer' ? [] : p.document.slides.filter((s) => s.content && undrawn(s))
+      if (blank.length) useDoc.getState().apply('Redraw slides', (d) => { for (const s of blank) C.replaceContent(d, s.id, s.content as SlideContent, true) })
       // ?open=share / ?open=export: the slideshow's Share and Download buttons land here with that window open (the owner's only, like the buttons themselves)
       const open = new URLSearchParams(window.location.search).get('open')
       if ((p.role ?? 'owner') === 'owner' && (open === 'share' || open === 'export')) {

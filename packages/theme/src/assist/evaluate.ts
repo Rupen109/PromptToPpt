@@ -33,6 +33,25 @@ export function contains(want: unknown, got: unknown): boolean {
   return Object.entries(want as Record<string, unknown>).every(([k, v]) => contains(v, (got as Record<string, unknown>)[k]))
 }
 
+/**
+ * Why a slide built from content is NOT drawn from it (null = it is): nothing but its background shapes, or a chart / table / data slide without its chart or table, or with other
+ * figures than its content holds. One rule for the editor's check and the server's settlement.
+ */
+export function undrawn(s: Presentation['slides'][number]): string | null {
+  const c = s.content as Record<string, unknown> | undefined
+  if (!c || s.manual) return null
+  const real = s.elements.filter((x) => !x.decorative)
+  if (!real.length) return `slide ${s.id} holds its content but nothing is drawn on it`
+  const chart = (c['layout'] === 'data' ? c['chart'] : c['layout'] === 'chart' ? c : undefined) as { labels?: string[]; series?: { values: number[] }[] } | undefined
+  const table = (c['layout'] === 'data' ? c['table'] : c['layout'] === 'table' ? c : undefined) as { header?: string[] } | undefined
+  if (chart?.labels) {
+    const el = real.find((x) => x.type === 'chart') as { labels: string[]; series: { values: number[] }[] } | undefined
+    if (!el) return `slide ${s.id} should show a chart and has none`
+    if (JSON.stringify(el.series.map((x) => x.values)) !== JSON.stringify(chart.series?.map((x) => x.values))) return `slide ${s.id}'s chart does not show the figures it was made from`
+  }
+  if (table?.header && !real.some((x) => x.type === 'table')) return `slide ${s.id} should show a table and has none`
+  return null
+}
 const ok = (e: Expectation, evidence: string[], extra: Partial<Check> = {}): Check => ({ key: e.key, kind: e.kind, status: 'done', evidence, ...extra })
 /** Whether a slide already arrives as the spec says: the type, and each option the spec names. */
 export const transitionMatches = (t: Slide['transition'] | undefined, to: TransitionSpec): boolean => (t?.type ?? 'none') === to.type && (to.duration === undefined || t?.duration === to.duration) && (to.direction === undefined || t?.direction === to.direction) && (to.advanceAfter === undefined || t?.advanceAfter === to.advanceAfter)
@@ -61,7 +80,11 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
     }
     case 'addition': {
       const s = slideOf(doc, e.id)
-      return s ? ok(e, [`slide ${e.id} exists (${s.layoutId})`], { slideId: e.id }) : no(e, 'missing_slide', { slideId: e.id })
+      if (!s) return no(e, 'missing_slide', { slideId: e.id })
+      // a new slide is done only when it is DRAWN from what it holds: an editor that cannot draw its kind (an older page left open across an update) leaves only its
+      // background, and that is not done, whatever exists in the deck
+      const blank = undrawn(s)
+      return blank ? { ...no(e, 'not_applied', { slideId: e.id }), evidence: [blank] } : ok(e, [`slide ${e.id} exists (${s.layoutId}) and is drawn`], { slideId: e.id })
     }
     case 'background': {
       const s = slideOf(doc, e.slideId)

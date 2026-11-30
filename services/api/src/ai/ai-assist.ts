@@ -32,6 +32,8 @@ export const aiAssistInput = z.object({
   selection: z.object({ slideIds: z.array(z.string().max(64)).max(50).default([]), elementIds: z.array(z.string().max(64)).max(200).default([]) }).optional(),
   /** a quick edit from the editor's menu (packages/validation quick-edits.ts): the server runs its one fixed task on the slide on screen; any `confirm` sent with it is ignored */
   quick: z.enum(QUICK_EDIT_IDS).optional(),
+  /** the slide types the editor page's own code can draw (validation LAYOUT_IDS as built into that page); absent = an older page (LAYOUTS_BEFORE_DATA_SLIDES) */
+  canDraw: z.array(z.string().max(40)).max(80).optional(),
 })
 export type RecentChange = AiAssistInput['recent'][number]
 export type ConversationTurn = AiAssistInput['conversation'][number]

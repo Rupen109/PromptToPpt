@@ -61,6 +61,11 @@ export const LAYOUT_IDS = [
   'morph-template',
   'blank',
 ] as const
+/**
+ * What an editor page that does not say what it can draw is able to draw: every slide type before the data slide. An editor page sends the slide types its own code draws (`canDraw`) with
+ * each assistant request; the server never sends a slide the page cannot draw (a page left open across an update would draw it blank and save it so).
+ */
+export const LAYOUTS_BEFORE_DATA_SLIDES: readonly string[] = LAYOUT_IDS.filter((l) => l !== 'data')
 export const layoutIdSchema = z.enum(LAYOUT_IDS)
 export type LayoutId = z.infer<typeof layoutIdSchema>
 

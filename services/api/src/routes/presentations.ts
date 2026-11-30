@@ -11,7 +11,7 @@ import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { AIUnavailableError } from '@prompttoppt/ai'
 import { PREMIUM_THEME_IDS, composeSlide, describeElement, designById, expectationsFromChanges, getTheme, slideTitle, templateSlides } from '@prompttoppt/theme'
-import { aspectRatioSchema, compactSlides, findUrls, presentationSchema, profileColumns, type AccessTier, type Presentation, type SlideContent, ASSIST_LIMITS, clip } from '@prompttoppt/validation'
+import { aspectRatioSchema, compactSlides, findUrls, presentationSchema, profileColumns, LAYOUTS_BEFORE_DATA_SLIDES, type AccessTier, type Presentation, type SlideContent, ASSIST_LIMITS, clip } from '@prompttoppt/validation'
 import { aiAssistInput, aiAssistOutput, aiAssistPrompt, compileAssist, isSmallTalk, smallTalkReply, CHAT_REPLY, LIST_SHORTFALL, morePointsAsked, aimsAtOneSlide, namesOneSlide, needsSlideChoice, photoApplied } from '../ai/ai-assist.ts'
 import { resolvePhoto } from '../ai/photo-resolve.ts'
 import { readLinkedPages } from '../ai/linked-pages.ts'
@@ -725,6 +725,11 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     // saved deck when it settles the credits; the chat's wording is built from those checks, never from the plan.
     const { changes, expect } = buildAnswer(doc, { compiled: result, slideOps: outcome.slideOps, pictures, pictureSwaps, newId: () => nanoid(12) })
     const additions = changes.additions ?? []
+    // the page must be able to DRAW every slide this answer adds or changes: a page left open across an update cannot draw a newer kind of slide (it would draw it blank and save it).
+    // Nothing is changed or charged; the person is told to reload.
+    const drawable = new Set(input.canDraw ?? LAYOUTS_BEFORE_DATA_SLIDES)
+    const cannotDraw = [...additions.map((a) => a.content.layout), ...result.edits.map((e) => e.content.layout)].filter((l) => !drawable.has(l))
+    if (cannotDraw.length) { await refundAll(); return reply({ reply: 'SlidesDone was updated while this page was open, and this page cannot show that kind of slide yet. Reload the page (your work is saved) and ask again. Nothing was changed or charged.', refused: ['reload'], notes: [] }) }
     const reservations = [{ ref: input.requestId, units: base, kind: 'base' as const }, ...(pagesKept ? [{ ref: `${input.requestId}:pages`, units: pagesKept, kind: 'enrich' as const }] : []), ...(extra ? [{ ref: `${input.requestId}:more`, units: extra, kind: 'more' as const }] : []), ...(enrichCharged ? [{ ref: `${input.requestId}:enrich`, units: enrichCharged, kind: 'enrich' as const }] : [])]
     const judged = changesTheDeck(expect)
     if (judged) await db.insert(aiAssistRequest).values({ id: input.requestId, userId, presentationId: id, expectations: expect, reservations, baseVersion }).onConflictDoNothing()

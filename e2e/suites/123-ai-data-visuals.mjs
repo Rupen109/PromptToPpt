@@ -1,4 +1,4 @@
-import { EDITOR, expect, launch, suite } from '../lib.mjs'
+import { API, EDITOR, expect, launch, suite } from '../lib.mjs'
 import { api, person } from '../kits-lib.mjs'
 
 /**
@@ -13,6 +13,8 @@ const URL_ = 'https://www.v3cars.com/tata-cars-monthly-sales'
 const MSG1 = `i want to add the exact chart and table after 8 slide, and here is the data ${URL_}\nplease read the data from here and add the new slide inside that add table and chart`
 const MSG2 = 'i want to add the exact chart and table after 8 slide, and for  data i have attached the link \nplease read the data from here and add the new slide inside that add table and chart'
 const num = (t) => String(t).replace(/,/g, '').trim()
+/** what a current editor page says it can draw (the API checks only the kinds an answer uses) */
+const DRAWS = ['title', 'title-body', 'chart', 'table', 'metrics', 'data']
 
 export default async function () {
   const s = suite('123-ai-data-visuals')
@@ -62,7 +64,7 @@ export default async function () {
 
     await s.check('2. REAL AI, the link ATTACHED as a source: the same request is done (never "I cannot access external websites"); the figures are the page\'s own', p, async () => {
       doc = (await api.get(A, `/presentations/${id}`)).data
-      const r = await api.post(A, `/presentations/${id}/ai-assist`, { instruction: `${MSG2}\nAttached: ${src.data.title}`, requestId: `dv-${Date.now()}`, sourceIds: [src.data.id], activeSlideId: doc.document.slides[0].id })
+      const r = await api.post(A, `/presentations/${id}/ai-assist`, { instruction: `${MSG2}\nAttached: ${src.data.title}`, requestId: `dv-${Date.now()}`, sourceIds: [src.data.id], activeSlideId: doc.document.slides[0].id, canDraw: DRAWS })
       expect(r.status === 200, `status ${r.status} ${JSON.stringify(r.body?.error ?? '')}`)
       const reply = `${r.data.reply} ${(r.data.notes ?? []).join(' ')}`
       expect(!/cannot access|can.t access|couldn.t/i.test(reply), `the assistant refused: ${reply}`)
@@ -75,12 +77,36 @@ export default async function () {
 
     await s.check('3. REAL AI: figures the page does not have (profit) are said to be missing; nothing is made up, nothing changes', p, async () => {
       doc = (await api.get(A, `/presentations/${id}`)).data
-      const r = await api.post(A, `/presentations/${id}/ai-assist`, { instruction: 'using the attached page, create a chart showing the annual profit of each Tata model', requestId: `dv3-${Date.now()}`, sourceIds: [src.data.id], activeSlideId: doc.document.slides[0].id })
+      const r = await api.post(A, `/presentations/${id}/ai-assist`, { instruction: 'using the attached page, create a chart showing the annual profit of each Tata model', requestId: `dv3-${Date.now()}`, sourceIds: [src.data.id], activeSlideId: doc.document.slides[0].id, canDraw: DRAWS })
       expect(r.status === 200, `status ${r.status}`)
       const reply = `${r.data.reply} ${(r.data.notes ?? []).join(' ')}`
       const adds = (r.data.additions ?? []).filter((a) => a.content.layout === 'data')
       expect(adds.length === 0, `a chart was made without profit figures: ${JSON.stringify(adds[0]?.content?.chart ?? {}).slice(0, 200)}`)
       expect(/profit/i.test(reply), `the reply does not say profit is missing: ${reply}`)
+    })
+    await s.check('4. an editor page left open across an update (it does not say it can draw a data slide) is told to reload: nothing changes, nothing is charged', p, async () => {
+      doc = (await api.get(A, `/presentations/${id}`)).data
+      const before = (await api.get(A, '/me/entitlements')).data.credits.balance
+      const r = await api.post(A, `/presentations/${id}/ai-assist`, { instruction: `${MSG2}\nAttached: ${src.data.title}`, requestId: `dv4-${Date.now()}`, sourceIds: [src.data.id], activeSlideId: doc.document.slides[0].id })
+      expect(r.status === 200, `status ${r.status}`)
+      expect(/reload the page/i.test(r.data.reply ?? ''), `reply: ${r.data.reply}`)
+      expect(!(r.data.additions ?? []).length, 'slides were sent to a page that cannot draw them')
+      const after = (await api.get(A, '/me/entitlements')).data.credits.balance
+      expect(after === before, `credits ${before} → ${after}`)
+    })
+
+    await s.check('5. a data slide saved blank (drawn by an older page) is drawn again from its content when the deck opens, and saved', p, async () => {
+      const cur = (await api.get(A, `/presentations/${id}`)).data
+      const d = structuredClone(cur.document)
+      const i = d.slides.findIndex((sl) => sl.layoutId === 'data')
+      expect(i >= 0, 'no data slide to test with')
+      d.slides[i].elements = d.slides[i].elements.filter((e) => e.decorative) // what the owner's old page saved
+      const put = await A.ctx.request.put(`${API}/api/v1/presentations/${id}`, { headers: { origin: EDITOR }, data: { baseRevision: cur.revision, document: d, snapshot: false } })
+      expect(put.ok(), `seed save ${put.status()}`)
+      await p.goto(`${EDITOR}/edit/${id}`, { waitUntil: 'networkidle' })
+      let healed = null
+      for (let k = 0; k < 30 && !healed; k++) { await p.waitForTimeout(500); const sl = (await api.get(A, `/presentations/${id}`)).data.document.slides[i]; if (sl.elements.some((e) => e.type === 'chart' || e.type === 'table')) healed = sl }
+      expect(!!healed, 'the blank data slide was not drawn again')
     })
     await A.ctx.close()
   } finally { await b.close() }
