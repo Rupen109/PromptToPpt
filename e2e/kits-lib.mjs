@@ -41,7 +41,7 @@ export async function person(b, tag, planId) {
   return { email, ctx, p, id: null }
 }
 const call = async (A, method, path, data) => {
-  const r = await A.ctx.request.fetch(`${API}/api/v1${path}`, { method, headers: JSON_HEADERS, ...(data !== undefined ? { data } : {}) })
+  const r = await A.ctx.request.fetch(`${API}/api/v1${path}`, { method, headers: JSON_HEADERS, ...(data !== undefined ? { data } : {}), timeout: 180_000 }) // (an AI request can take over a minute on the free keys)
   let body = null; try { body = await r.json() } catch { /* empty */ }
   return { status: r.status(), body, data: body?.data, headers: r.headers() }
 }

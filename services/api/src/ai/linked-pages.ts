@@ -1,4 +1,5 @@
 import { BlockedUrlError, SourceError, type Extracted } from '../sources/extract.ts'
+import type { RawTable } from '../sources/tables.ts'
 import { readLink } from '../sources/link.ts'
 
 export interface LinkedPage {
@@ -10,6 +11,8 @@ export interface LinkedPage {
   text: string
   /** user-safe reason when status is failed */
   reason?: string
+  /** the page's data tables, kept as rows and columns (sources/tables.ts): what a chart or table is made from */
+  tables?: RawTable[]
 }
 
 /** Indirection so tests can stub network reads. */
@@ -27,9 +30,12 @@ export async function readLinkedPages(urls: string[]): Promise<LinkedPage[]> {
       const id = `link${i + 1}`
       try {
         const ex = await Promise.race([pageReader.read(url), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('The page took too long to load.')), 15_000).unref())])
-        const text = ex.parts.map((p) => p.text).join('\n\n').slice(0, PER_PAGE_CHARS)
+        // the page's tables first (figures are what a request about a page usually needs), then its article text, within the cap
+        const tableParts = ex.parts.filter((p) => p.locator?.startsWith('table ')).map((p) => p.text).join('\n\n').slice(0, PER_PAGE_CHARS * 0.6)
+        const prose = ex.parts.filter((p) => !p.locator?.startsWith('table ')).map((p) => p.text).join('\n\n')
+        const text = [tableParts, prose].filter(Boolean).join('\n\n').slice(0, PER_PAGE_CHARS)
         if (text.trim().length < 80) return { id, url, status: 'failed', title: ex.title, text: '', reason: 'The page has no readable text (it may need JavaScript or a login).' }
-        return { id, url, status: 'read', title: ex.title || url, text }
+        return { id, url, status: 'read', title: ex.title || url, text, ...(ex.tables?.length ? { tables: ex.tables } : {}) }
       } catch (e) {
         const msg = (e as Error).message
         const safe = e instanceof BlockedUrlError || e instanceof SourceError || /^(Could not|The page|That URL|Page is|The page took)/.test(msg) ? msg : 'The page could not be read.'

@@ -27,7 +27,7 @@ function legendRows(items: string[], maxWidth: number, charW = 13): { x: number;
 
 /** SVG charts (themed): the colour of each series or slice, the legend, a trend line and the figures on the marks are the person's choices (chart-style.ts), the rest follows the deck. */
 export function Chart({ chartType, labels, series, unit, width: W, height: H, theme, colors, legend, trendline, dataLabels: figures, stack, horizontal, backdrop: given }: ChartProps) {
-  const dataLabels = chartShowsFigures({ dataLabels: figures, chartType, labels })
+  const dataLabels = chartShowsFigures({ dataLabels: figures, chartType, labels, series })
   const backdrop = given ?? [theme.colors.background]
   const deck = chartPalette(theme.colors, backdrop)
   const color = (i: number) => chartColor(colors, i, deck)
@@ -35,7 +35,7 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
   const font = { fontFamily: theme.fonts.body, fontSize: 24, fill: text }
   const circular = chartType === 'pie' || chartType === 'doughnut'
   const place = legendPlace({ legend, circular, series: series.length })
-  const fmt = (v: number) => `${Math.round(v * 100) / 100}${unit ?? ''}`
+  const fmt = (v: number) => `${(Math.round(v * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}${unit ?? ''}` // (thousands separated: 21,966)
 
   if (circular) {
     const values = series[0]!.values.slice(0, labels.length)
@@ -91,7 +91,7 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
   const span = hi - lo || 1
   const step = scale.ticks.length > 1 ? scale.ticks[1]! - scale.ticks[0]! : 1
   const decimals = Math.max(0, Math.min(3, -Math.floor(Math.log10(step) + 1e-9)))
-  const axisFmt = (v: number) => (stack === 'percent' && stacked ? `${Math.round(v)}%` : `${Number(v.toFixed(decimals))}`)
+  const axisFmt = (v: number) => (stack === 'percent' && stacked ? `${Math.round(v)}%` : Number(v.toFixed(decimals)).toLocaleString('en-US', { maximumFractionDigits: decimals }))
   const sideways = !!horizontal && canGoHorizontal({ chartType })
 
   if (sideways) {
@@ -106,7 +106,8 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
         {scale.ticks.map((t) => (
           <g key={t}>
             <line x1={x(t)} x2={x(t)} y1={pad.t} y2={pad.t + ih} stroke={text} strokeOpacity={Math.abs(t) < 1e-9 && lo < 0 ? 0.6 : 0.2} />
-            <text x={x(t)} y={pad.t + ih + 34} textAnchor="middle" {...font}>{axisFmt(t)}</text>
+            {/* the last figure ends at the chart's edge instead of running off it */}
+            <text x={x(t)} y={pad.t + ih + 34} textAnchor={t === scale.ticks.at(-1) ? 'end' : 'middle'} {...font}>{axisFmt(t)}</text>
           </g>
         ))}
         {labels.map((l, i) => <text key={l + i} x={pad.l - 12} y={pad.t + gh * i + gh / 2 + 8} textAnchor="end" {...font}>{l}</text>)}
@@ -151,7 +152,9 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
     )
   }
 
-  const pad = { l: 70, r: 20 + rightW, t: 20 + (dataLabels ? 22 : 0), b: 60 + bottomH + (dataLabels && lo < 0 && chartType !== 'bar' ? 30 : 0) } // (figures under the lowest points need room above the item names)
+  // the left margin fits the widest axis figure ("30,000" needs more room than "30")
+  const axisW = Math.max(...scale.ticks.map((t) => axisFmt(t).length)) * 14 + 24
+  const pad = { l: Math.max(70, axisW), r: 20 + rightW, t: 20 + (dataLabels ? 22 : 0), b: 60 + bottomH + (dataLabels && lo < 0 && chartType !== 'bar' ? 30 : 0) } // (figures under the lowest points need room above the item names)
   const iw = W - pad.l - pad.r
   const ih = H - pad.t - pad.b
   const y = (v: number) => pad.t + ih - ((v - lo) / span) * ih

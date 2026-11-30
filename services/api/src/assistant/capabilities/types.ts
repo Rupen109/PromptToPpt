@@ -1,5 +1,5 @@
 import type { ZodType } from 'zod'
-import type { ElementChange, Entitlements, Restructure, ExpectationKind, Presentation, SlideBrand, Theme, TransitionSpec } from '@prompttoppt/validation'
+import type { Dataset, ElementChange, Entitlements, Restructure, ExpectationKind, Presentation, SlideBrand, Theme, TransitionSpec } from '@prompttoppt/validation'
 import type { AssistOperation } from '../../ai/ai-assist.ts'
 import type { Family, Ref } from '../understand.ts'
 import type { DeckState } from '../state.ts'
@@ -45,8 +45,10 @@ export interface SlideOps {
   uploads: { slideId: string; placement: 'background' | 'beside' | 'floating'; url: string; alt: string }[]
   /** one slide's background, exactly as it is, put on other slides (the editor's copyBackground: "use this background on the whole section") */
   backgroundCopies: { fromSlideId: string; slideIds: string[] }[]
+  /** datasets to keep in the deck (Presentation.datasets): the checked figures a chart or table was made from, with where they came from */
+  datasets: Dataset[]
 }
-export const emptySlideOps = (): SlideOps => ({ slideBrands: [], removals: [], moves: [], duplicates: [], locks: [], transitions: [], gradients: [], blurs: [], patterns: [], clearPictures: [], cutouts: [], elementChanges: [], swaps: [], brandThemes: [], select: [], uploads: [], backgroundCopies: [] })
+export const emptySlideOps = (): SlideOps => ({ slideBrands: [], removals: [], moves: [], duplicates: [], locks: [], transitions: [], gradients: [], blurs: [], patterns: [], clearPictures: [], cutouts: [], elementChanges: [], swaps: [], brandThemes: [], select: [], uploads: [], backgroundCopies: [], datasets: [] })
 
 /** present / export / share, prepared by the assistant and done only when the person presses the button the chat shows */
 export type UiAction = { kind: 'present'; fromSlide: number } | { kind: 'export'; format: 'pptx' | 'pdf' | 'png' | 'jpg' | 'html'; /** only these slides (ids), and their numbers when the answer was made (for the button) */ slideIds?: string[]; slides?: number[] } | { kind: 'share'; email?: string | undefined; /** invite them to view and comment only */ role?: 'viewer' | undefined }
@@ -75,6 +77,8 @@ export interface Step {
   ask?: Question | undefined
   /** slides whose words a model wrote (pricing) */
   written?: number | undefined
+  /** tables this step read BY CODE (their " | " text) and figures it worked out from them: the figure check accepts what is in them, as it accepts the attached sources */
+  traced?: string[] | undefined
 }
 
 export interface RunCtx {
@@ -121,6 +125,24 @@ export interface RunCtx {
   findSubject?: ((pic: { bytes: Uint8Array; mime: string }, subject: string) => Promise<{ x: number; y: number; w: number; h: number } | null>) | undefined
   /** reads the shape and brand colours of one of the person's uploaded logo pictures for "use my logo" */
   logoBrand?: ((url: string) => Promise<LogoBrand>) | undefined
+  /** the data tables of the deck's sources, attached files and linked pages (read by code: sources/tables.ts); absent when the deployment has none */
+  dataTables?: (() => Promise<DataTable[]>) | undefined
+}
+
+/** a table of figures the assistant may chart, from wherever it was found */
+export interface DataTable {
+  id: string
+  title: string
+  /** where it is, for the person: "the page v3cars.com — table 1", "Sales.xlsx — Sales (rows 3–7)", "slide 4" */
+  where: string
+  header: string[]
+  rows: string[][]
+  columns: { name: string; kind: 'text' | 'number' | 'date'; unit?: string | undefined }[]
+  origin: 'source' | 'page' | 'slide' | 'message'
+  /** a deck source it came from (cited on the slide), or the page's address */
+  sourceId?: string | undefined
+  url?: string | undefined
+  locator: string
 }
 
 /** What a person (and the capabilities answer) can know about a capability. Declared once per family in meta.ts; everything the assistant says about what it can do is generated from this. */

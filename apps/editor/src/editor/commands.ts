@@ -6,7 +6,7 @@ import { CANVAS, EFFECTS, elementSchema, themeStyleSchema, isRunBold, isRunItali
 import { setTransition } from './transition-commands'
 import { moveLayer, placeNextTo, renameElement, setHidden } from './selection-commands'
 import { frameForCrop, type Rect } from './crop-geometry'
-import { defaultPattern, expandToGroups, type PatternKind } from '@prompttoppt/validation'
+import { defaultPattern, expandToGroups, type Dataset, type PatternKind } from '@prompttoppt/validation'
 import { EFFECT_INFO } from '@prompttoppt/ui'
 import { applyEffect, clearEffects, copyEffects, moveEffect, effectsForCopies, pruneEffects, remapEffects, snapshotElements, setPathShape, setTrigger, updateEffect } from './effect-commands'
 
@@ -756,6 +756,16 @@ export interface AssistChanges {
   /** objects changed in size, place, text or existence, planned into absolute values by the server */
   elementChanges?: ElementChange[] | undefined
   sources?: { id: string; type: 'pdf' | 'url' | 'text'; title: string; url?: string }[] | undefined
+  /** the checked figures behind new charts and tables (Presentation.datasets) */
+  datasets?: Dataset[] | undefined
+}
+
+/** Keeps a dataset in the deck (replacing one with the same id): where a chart's or table's figures came from. */
+export function upsertDataset(d: D, ds: Dataset) {
+  const list = (d.datasets ??= [])
+  const i = list.findIndex((x) => x.id === ds.id)
+  if (i >= 0) list[i] = ds; else list.push(ds)
+  if (list.length > 40) list.splice(0, list.length - 40)
 }
 
 /** One change of an assistant answer, with the key that names it (the same key its expectation carries, see packages/theme/src/assist), so it can be applied and checked on its own. */
@@ -769,6 +779,7 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
   const steps: AssistStep[] = []
   const add = (key: string, apply: (d: D) => void) => steps.push({ key, apply })
   if (r.theme) { const t = r.theme; add('theme', (d) => applyThemeObject(d, t)) }
+  ;(r.datasets ?? []).forEach((ds, i) => add(`dataset:${i}`, (d) => upsertDataset(d, ds)))
   ;(r.additions ?? []).forEach((a, i) => add(`addition:${i}`, (d) => {
     const at = a.atStart ? 0 : a.afterSlideId ? d.slides.findIndex((s) => s.id === a.afterSlideId) + 1 : d.slides.length
     const slide: Slide = { locked: false, validation: { status: 'pending', issues: [] }, ...composeSlide(a.content, d.theme as Theme, d.aspectRatio, newId), id: a.id ?? newId() }

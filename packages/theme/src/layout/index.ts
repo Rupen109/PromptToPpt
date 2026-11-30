@@ -2,6 +2,7 @@ import { brandLogo } from './brand'
 import { CANVAS, type AspectRatio, type Slide, type SlideContent, type Theme } from '@prompttoppt/validation'
 import { mix } from '../color'
 import * as L from './content'
+export { DATA_TOGETHER, dataFitsTogether } from './content'
 import { COVER_ONLY_DECOR, decor } from './decor'
 import { header } from './header'
 import { defaultId, isDark, makeCtx, pal, para, rect, text, type Ctx, type IdGen } from './primitives'
@@ -120,6 +121,7 @@ export function composeSlide(content: SlideContent, theme: Theme, aspect: Aspect
         case 'title-body': L.titleBody(c, content); break
         case 'split-image-text': L.splitImageText(c, content); break
         case 'table': L.table(c, content); break
+        case 'data': L.dataSlide(c, content); break
         case 'architecture': L.architecture(c, content); break
         case 'case-study': L.caseStudy(c, content); break
       }

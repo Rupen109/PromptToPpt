@@ -1,0 +1,88 @@
+import { EDITOR, expect, launch, suite } from '../lib.mjs'
+import { api, person } from '../kits-lib.mjs'
+
+/**
+ * REAL MODEL: "make a chart and a table from this data" in Edit with AI (docs/AI_DATA_VISUALS.md, D3-D4), with the owner's own two messages of 2026-11-30, word for word:
+ *  1. the link pasted in the message → a data slide after slide 8 whose chart and table figures are the PAGE's own (compared with the page's table, read now: the site's figures change
+ *     every month, so nothing is hard-coded);
+ *  2. the link attached as a source → the same, never "I cannot access external websites";
+ *  3. figures the page does not have (profit) → said plainly, nothing changed, nothing invented.
+ * Needs the public page https://www.v3cars.com/tata-cars-monthly-sales (skipped, not failed, when it cannot be read). Costs a few fast-model calls.
+ */
+const URL_ = 'https://www.v3cars.com/tata-cars-monthly-sales'
+const MSG1 = `i want to add the exact chart and table after 8 slide, and here is the data ${URL_}\nplease read the data from here and add the new slide inside that add table and chart`
+const MSG2 = 'i want to add the exact chart and table after 8 slide, and for  data i have attached the link \nplease read the data from here and add the new slide inside that add table and chart'
+const num = (t) => String(t).replace(/,/g, '').trim()
+
+export default async function () {
+  const s = suite('123-ai-data-visuals')
+  const b = await launch()
+  try {
+    const A = await person(b, 'datavis', 'pro')
+    const { p } = A
+    // the page's own table, read now (the same safe reader as any link)
+    const src = await api.post(A, '/sources/url', { url: URL_ })
+    if (src.status !== 201) { console.log(`  (skipped: the page could not be read now: ${src.status} ${JSON.stringify(src.body?.error ?? '')})`); return s.done() }
+    const tables = (await api.get(A, `/sources/${src.data.id}/tables`)).data
+    const page = tables.find((t) => /sales/i.test(t.title)) ?? tables[0]
+    if (!page) { console.log('  (skipped: the page has no table today)'); return s.done() }
+    const full = (await api.get(A, `/sources/${src.data.id}/tables`)).data.find((t) => t.id === page.id)
+    const pageCells = new Set([...full.header, ...full.rows.flat()].map(num))
+    console.log(`      page table: "${page.title}", ${page.rowCount} rows × ${page.header.length} columns`)
+
+    const id = (await api.post(A, '/presentations', { templateId: 'pitch-launchpad' })).data.id
+    let doc = (await api.get(A, `/presentations/${id}`)).data
+    expect(doc.document.slides.length >= 8, `the deck has only ${doc.document.slides.length} slides`)
+    const dataSlides = async () => (await api.get(A, `/presentations/${id}`)).data.document.slides.map((sl, i) => ({ sl, i })).filter((x) => x.sl.layoutId === 'data')
+    /** every figure on the data slides (chart values, table cells with digits) is one of the page's own */
+    const notFromPage = (sls) => sls.flatMap(({ sl }) => sl.elements.flatMap((e) => (e.type === 'chart' ? e.series.flatMap((x) => x.values.map(String)) : e.type === 'table' ? e.rows.flat().filter((c) => /\d/.test(c)) : []))).filter((v) => !pageCells.has(num(v)))
+
+    await s.check('1. REAL AI, link pasted in the message: a data slide after slide 8 with a chart AND a table, every figure the page\'s own, its source named', p, async () => {
+      await p.setViewportSize({ width: 1500, height: 950 })
+      await p.goto(`${EDITOR}/edit/${id}`, { waitUntil: 'networkidle' })
+      await p.getByRole('button', { name: 'Edit with AI' }).click()
+      const box = p.getByLabel('Message to the AI assistant')
+      await box.fill(MSG1)
+      await box.press('Enter')
+      await p.waitForFunction(() => document.querySelector('textarea[aria-label="Message to the AI assistant"]')?.disabled === true, null, { timeout: 20000 }).catch(() => {})
+      await p.waitForFunction(() => document.querySelector('textarea[aria-label="Message to the AI assistant"]')?.disabled === false, null, { timeout: 180000 })
+      await p.waitForFunction(() => [...document.querySelectorAll('[role=status]')].some((e) => /^Saved$/.test(e.textContent?.trim() ?? '')), null, { timeout: 25000 }).catch(() => {})
+      const said = (await p.getByRole('log', { name: 'Conversation' }).innerText()).slice(-700)
+      const made = await dataSlides()
+      expect(made.length >= 1, `no data slide was added; the assistant said: ${said}`)
+      expect(made[0].i === 8, `the data slide is slide ${made[0].i + 1}, not 9 (after slide 8)`)
+      const els = made.flatMap((x) => x.sl.elements)
+      expect(els.some((e) => e.type === 'chart') && els.some((e) => e.type === 'table'), `chart ${els.some((e) => e.type === 'chart')}, table ${els.some((e) => e.type === 'table')}`)
+      const bad = notFromPage(made)
+      expect(bad.length === 0, `figures not on the page: ${bad.slice(0, 6).join(', ')}`)
+      expect(els.some((e) => e.type === 'text' && JSON.stringify(e.paragraphs).includes('v3cars.com')), 'the source is not named on the slide')
+      expect(!/couldn.t|cannot access|can.t access/i.test(said), `the assistant refused: ${said}`)
+      await p.screenshot({ path: new URL('../results/123-data-slide.png', import.meta.url).pathname })
+    })
+
+    await s.check('2. REAL AI, the link ATTACHED as a source: the same request is done (never "I cannot access external websites"); the figures are the page\'s own', p, async () => {
+      doc = (await api.get(A, `/presentations/${id}`)).data
+      const r = await api.post(A, `/presentations/${id}/ai-assist`, { instruction: `${MSG2}\nAttached: ${src.data.title}`, requestId: `dv-${Date.now()}`, sourceIds: [src.data.id], activeSlideId: doc.document.slides[0].id })
+      expect(r.status === 200, `status ${r.status} ${JSON.stringify(r.body?.error ?? '')}`)
+      const reply = `${r.data.reply} ${(r.data.notes ?? []).join(' ')}`
+      expect(!/cannot access|can.t access|couldn.t/i.test(reply), `the assistant refused: ${reply}`)
+      const adds = (r.data.additions ?? []).filter((a) => a.content.layout === 'data')
+      expect(adds.length >= 1, `no data slide in the answer: ${reply}`)
+      const figures = adds.flatMap((a) => [...(a.content.chart?.series.flatMap((x) => x.values.map(String)) ?? []), ...(a.content.table?.rows.flat().filter((c) => /\d/.test(c)) ?? [])])
+      const bad = figures.filter((v) => !pageCells.has(num(v)))
+      expect(figures.length > 0 && bad.length === 0, `figures not on the page: ${bad.slice(0, 6).join(', ')}`)
+    })
+
+    await s.check('3. REAL AI: figures the page does not have (profit) are said to be missing; nothing is made up, nothing changes', p, async () => {
+      doc = (await api.get(A, `/presentations/${id}`)).data
+      const r = await api.post(A, `/presentations/${id}/ai-assist`, { instruction: 'using the attached page, create a chart showing the annual profit of each Tata model', requestId: `dv3-${Date.now()}`, sourceIds: [src.data.id], activeSlideId: doc.document.slides[0].id })
+      expect(r.status === 200, `status ${r.status}`)
+      const reply = `${r.data.reply} ${(r.data.notes ?? []).join(' ')}`
+      const adds = (r.data.additions ?? []).filter((a) => a.content.layout === 'data')
+      expect(adds.length === 0, `a chart was made without profit figures: ${JSON.stringify(adds[0]?.content?.chart ?? {}).slice(0, 200)}`)
+      expect(/profit/i.test(reply), `the reply does not say profit is missing: ${reply}`)
+    })
+    await A.ctx.close()
+  } finally { await b.close() }
+  return s.done()
+}

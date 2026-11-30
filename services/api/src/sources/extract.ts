@@ -11,7 +11,7 @@ import { clean, MAX_TEXT_CHARS } from './limits.ts'
 import { fromTranscript } from './transcript.ts'
 import { XLSX_MAX_BYTES, fromXlsx } from './xlsx.ts'
 import { isEncryptedOffice, isOle, isZip, zipNames } from './zip.ts'
-import { capTables, tableFromChartXml, tablesFromHtml, tablesFromSlideXml, type RawTable } from './tables.ts'
+import { capTables, tableFromChartXml, tablesFromHtml, tableText, tablesFromSlideXml, type RawTable } from './tables.ts'
 import { assertPublicUrl, BlockedUrlError, safeFetch } from './ssrf.ts'
 
 export interface Extracted {
@@ -62,15 +62,31 @@ export function fromText(title: string, text: string): Extracted {
   return { title: title.slice(0, 200) || 'Pasted text', parts: [{ locator: null, text: clean(text).slice(0, MAX_TEXT_CHARS) }] }
 }
 
+/** the parts of a page that are never its content: menus, the site's header and footer, side bars, forms, hidden things */
+const PAGE_CHROME = 'nav, header, footer, aside, form, dialog, [role="navigation"], [role="banner"], [role="contentinfo"], [role="search"], [aria-hidden="true"], [hidden]'
+
 export function fromHtml(html: string, url: string): Extracted {
   const { document } = parseHTML(html)
+  // the page's data tables, from the WHOLE page minus its menus, header, footer and side bars. Readability's "main content" alone is not enough: on many pages (a car-sales
+  // page, a results page) the figures sit in a table beside a short intro that Readability takes for the article. Read first: Readability changes the document it reads.
+  const whole = parseHTML(html).document
+  for (const el of Array.from(whole.querySelectorAll(PAGE_CHROME)) as { remove(): void }[]) el.remove()
+  const tables = capTables(tablesFromHtml(whole.body as never))
   const article = new Readability(document as never).parse() // main content, not nav/ads
   const text = clean(article?.textContent ?? document.body?.textContent ?? '')
-  if (text.length < 80) throw new Error('Could not find readable content on that page')
-  // the page's tables, from the main content only (Readability's choice: menus, adverts and footers are not read as data)
-  const main = article?.content ? (parseHTML(`<!doctype html><html><body>${article.content}</body></html>`).document as never) : null
-  const tables = main ? capTables(tablesFromHtml(main)) : []
-  return { title: (article?.title || document.title || new URL(url).hostname).slice(0, 200), parts: [{ locator: null, text: text.slice(0, MAX_TEXT_CHARS) }], ...(tables.length ? { tables } : {}) }
+  if (text.length < 80 && !tables.length) throw new Error('Could not find readable content on that page')
+  // each table the article text does not already hold goes in as its own part ("table 2"), so writers, citations and the figure checks see its figures
+  const inText = (t: RawTable) => t.rows.slice(0, 3).every((r) => r.filter((c) => /\d/.test(c)).every((c) => text.includes(c)))
+  let room = MAX_TEXT_CHARS - Math.min(text.length, MAX_TEXT_CHARS)
+  const tableParts: Extracted['parts'] = []
+  for (const t of tables) {
+    if (inText(t)) continue
+    const tt = clean(tableText(t))
+    if (tt.length > room) break
+    tableParts.push({ locator: t.locator, text: tt }); room -= tt.length
+  }
+  const parts = [...(text.length >= 80 ? [{ locator: null, text: text.slice(0, MAX_TEXT_CHARS) }] : []), ...tableParts]
+  return { title: (article?.title || document.title || new URL(url).hostname).slice(0, 200), parts, ...(tables.length ? { tables } : {}) }
 }
 
 type FetchLike = (url: string, init: { redirect: 'manual'; signal: AbortSignal; headers: Record<string, string> }) => Promise<Response>

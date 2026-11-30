@@ -645,3 +645,66 @@ export function bigNumberCorner(c: Ctx, s: C<'big-number'>) {
   rect(c, k.accent, c.M, c.bottom - 250, 110, 8, { radius: 4, animate: 'accent' })
   text(c, 'heading', [para(s.label)], c.M, c.bottom - 220, leftW, 220, 42, { min: 22, valign: 'top', animate: 'body' })
 }
+
+// ── data slide (docs/AI_DATA_VISUALS.md): figure cards, a chart and a table from ONE dataset, made by the assistant from real figures ─────
+
+/**
+ * Whether a data slide's chart and table share one slide readably: a table beside or under a chart keeps its text at a readable size only up to 6 rows and 6 columns (or a strip
+ * of 1-2 rows up to 8 columns).
+ * A bigger table goes on its own slide (the assistant then makes two slides: never shrinks everything to force it onto one). ONE rule for the assistant and the composer.
+ */
+export const DATA_TOGETHER = { rows: 6, columns: 6, /** a strip of one or two rows (totals by month) reads under the chart up to 8 columns */ stripRows: 2, stripColumns: 8 } as const
+export const dataFitsTogether = (s: { table?: { header: readonly unknown[]; rows: readonly unknown[] } | undefined; chart?: unknown }) =>
+  !s.table || !s.chart || (s.table.rows.length <= DATA_TOGETHER.rows && s.table.header.length <= DATA_TOGETHER.columns) || (s.table.rows.length <= DATA_TOGETHER.stripRows && s.table.header.length <= DATA_TOGETHER.stripColumns)
+
+/** the text size a table's rows fit at in a box `h` high (the renderer's row ≈ 2.3 × the size, header included), never below 16 or above 30 */
+const tableFont = (rows: number, h: number) => Math.max(16, Math.min(30, Math.floor(h / (2.3 * (rows + 1)))))
+
+export function dataSlide(c: Ctx, s: C<'data'>) {
+  let y = header(c, s.title)
+  const k = pal(c)
+  const tall = portrait(c)
+  if (s.intro) {
+    text(c, 'body', [para(s.intro)], c.M, y - 8, inner(c), 56, 28, { min: 20, color: 'textSecondary', animate: false })
+    y += 60
+  }
+  // the source line at the foot of the slide
+  let bottom = c.bottom
+  if (s.note) {
+    text(c, 'caption', [para(s.note)], c.M, c.bottom - 40, inner(c), 40, 20, { min: 15, color: 'textSecondary', animate: false })
+    bottom = c.bottom - 56
+  }
+  // figure cards across the top
+  const kpis = s.kpis ?? []
+  if (kpis.length) {
+    const gap = 28, n = kpis.length
+    const cw = (inner(c) - gap * (n - 1)) / n, ch = tall ? 200 : 150
+    kpis.forEach((m, i) => {
+      const x = c.M + i * (cw + gap), tone = tones[i % 2]!
+      const pad = card(c, x, y, cw, ch, { tone })
+      text(c, 'metric', [para(m.value)], x + pad, y + 14, cw - 2 * pad, ch * 0.5, tall ? 64 : 52, { color: 'primary', valign: 'middle', min: 28 })
+      text(c, 'heading', [para(m.label)], x + pad, y + 14 + ch * 0.5, cw - 2 * pad, ch * 0.5 - 24, 24, { min: 16, color: cardText(c, tone), animate: 'body' })
+    })
+    y += ch + 32
+  }
+  const h = bottom - y
+  if (h < 120) return
+  const chartAnim = animationFor(c, 'image'), tableAnim = animationFor(c, 'card')
+  const pushChart = (x: number, top: number, w: number, ht: number) => {
+    const ch = s.chart!
+    c.els.push({ type: 'chart', id: c.id(), x, y: top, width: w, height: ht, rotation: 0, locked: false, zIndex: c.z++, opacity: 1, chartType: ch.chartType, labels: ch.labels, series: ch.series, ...(ch.unit ? { unit: ch.unit } : {}), ...(ch.horizontal ? { horizontal: true } : {}), ...(ch.stack ? { stack: ch.stack } : {}), ...(s.datasetId ? { datasetId: s.datasetId } : {}), ...(chartAnim ? { animation: chartAnim } : {}) })
+  }
+  const pushTable = (x: number, top: number, w: number, ht: number) => {
+    const t = s.table!
+    const fontSize = tableFont(t.rows.length, ht)
+    // a short table sits at the top of its room at the size it needs, rather than stretching its rows apart
+    const need = Math.min(ht, Math.round(2.3 * fontSize * (t.rows.length + 1)))
+    c.els.push({ type: 'table', id: c.id(), x, y: top, width: w, height: need, rotation: 0, locked: false, zIndex: c.z++, opacity: 1, header: t.header, rows: t.rows.map((r) => t.header.map((_, i) => r[i] ?? '')), fontSize, headerFill: k.primary, headerColor: readableOn(k.primary, ['#FFFFFF', '#0B0F1A'], 4.5), ...(t.columnWidths && t.columnWidths.length === t.header.length ? { columnWidths: t.columnWidths } : {}), ...(s.datasetId ? { datasetId: s.datasetId } : {}), ...(tableAnim ? { animation: tableAnim } : {}) })
+  }
+  if (s.chart && s.table) {
+    const side = !tall && s.table.header.length <= 4
+    if (side) { const cw = Math.round(inner(c) * 0.56); pushChart(c.M, y, cw, h); pushTable(c.M + cw + 40, y, inner(c) - cw - 40, h) }
+    else { const chH = Math.round(h * 0.55); pushChart(c.M, y, inner(c), chH); pushTable(c.M, y + chH + 24, inner(c), h - chH - 24) }
+  } else if (s.chart) pushChart(c.M, y, inner(c), h)
+  else if (s.table) pushTable(c.M, y, inner(c), h)
+}

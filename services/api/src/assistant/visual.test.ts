@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest'
+import { profileColumns } from '@prompttoppt/validation'
+import { build, chooseChart, pairsFromMessage } from './capabilities/visual.ts'
+import type { DataTable } from './capabilities/types.ts'
+import { VALUES } from './understand.ts'
+
+/** Charts and tables from data (capabilities/visual.ts): every figure comes from the table's own cells; gaps, totals, units and size are handled by code. */
+let n = 0
+const id = () => `id${n++}`
+const table = (header: string[], rows: string[][], o: Partial<DataTable> = {}): DataTable => ({ id: 't1', title: 'Tata Monthly Car Sales Figures in India', where: 'v3cars.com — table 1', header, rows, columns: profileColumns(header, rows), origin: 'page', url: 'https://www.v3cars.com/tata-cars-monthly-sales', locator: 'table 1', ...o })
+const MONTHS = ['May 2026', 'Jun 2026', 'Jul 2026', 'Aug 2026', 'Sep 2026', 'Oct 2026']
+const SALES = table(['Model Name', ...MONTHS], [
+  ['Tata Nexon', '19,100', '18,335', '17,471', '18,431', '20,456', '21,966'],
+  ['Tata Punch', '20,208', '21,006', '21,313', '21,320', '20,333', '20,525'],
+  ['Tata Tiago', '4,178', '7,329', '7,429', '8,537', '7,043', '8,043'],
+  ['Tata Aeris', '0', '0', '0', '0', '2,406', '4,005'],
+  ['Monthly Sales Number (Total)', '59,090', '62,076', '62,593', '65,253', '68,810', '73,894'],
+])
+const v = (o: Record<string, unknown> = {}) => VALUES.visual.parse({ make: ['chart', 'table'], ...o })
+
+describe('a chart and a table from a page table (the car-sales case)', () => {
+  it('months across the top, charted by the total row: the figures are the page\'s own, the months are the axis, a line chart; a small table sits beside it on ONE slide', () => {
+    const b = build(SALES, { table: 't1', items: 'columns', label: 'Model Name', series: ['Monthly Sales Number (Total)'], tableView: 'same', title: 'Tata monthly car sales' }, v(), id, [])
+    if ('problems' in b) throw new Error(b.problems.join(' '))
+    expect(b.content).toHaveLength(1)
+    const c = b.content[0] as any
+    expect(c.chart).toMatchObject({ chartType: 'line', labels: MONTHS, series: [{ name: 'Monthly Sales Number (Total)', values: [59090, 62076, 62593, 65253, 68810, 73894] }] })
+    expect(c.table.rows).toEqual([['Monthly Sales Number (Total)', '59,090', '62,076', '62,593', '65,253', '68,810', '73,894']])
+    expect(c.note).toBe('Source: v3cars.com — table 1')
+    expect(b.dataset).toMatchObject({ origin: 'sources', rows: MONTHS.map((m, i) => [m, [59090, 62076, 62593, 65253, 68810, 73894][i]]) })
+    expect(b.traced.join('\n')).toContain('73,894')
+  })
+  it('"the exact table": the whole table, as on the page; too big to sit beside the chart, so it gets its own slide right after (never squeezed)', () => {
+    const b = build(SALES, { table: 't1', items: 'columns', label: 'Model Name', series: ['Monthly Sales Number (Total)'], tableView: 'full', title: 'Tata monthly car sales' }, v(), id, [])
+    if ('problems' in b) throw new Error(b.problems.join(' '))
+    expect(b.content).toHaveLength(2)
+    expect((b.content[0] as any).chart).toBeTruthy(); expect((b.content[0] as any).table).toBeUndefined()
+    expect((b.content[1] as any).table.header).toEqual(['Model Name', ...MONTHS])
+    expect((b.content[1] as any).table.rows[0]).toEqual(['Tata Nexon', '19,100', '18,335', '17,471', '18,431', '20,456', '21,966'])
+    expect(b.notes.join(' ')).toMatch(/its own slide right after the chart/)
+  })
+  it('models as the items (rows) for one month: the total row is left out of the chart and said; long names go sideways', () => {
+    const b = build(SALES, { table: 't1', items: 'rows', label: 'Model Name', series: ['Oct 2026'], tableView: 'same', title: 'October sales by model' }, v({ make: ['chart'] }), id, [])
+    if ('problems' in b) throw new Error(b.problems.join(' '))
+    const c = b.content[0] as any
+    expect(c.chart.labels).toEqual(['Tata Nexon', 'Tata Punch', 'Tata Tiago', 'Tata Aeris'])
+    expect(c.chart.series[0].values).toEqual([21966, 20525, 8043, 4005])
+    expect(b.notes.join(' ')).toMatch(/total row is left out/)
+  })
+  it('READABLE: every model × every month (too many bars) turns round: months along the axis, one line each for the 5 biggest models in the latest month; the table keeps all', () => {
+    const b = build(SALES, { table: 't1', items: 'rows', label: 'Model Name', series: MONTHS, tableView: 'full', title: 'Tata monthly car sales' }, v(), id, [])
+    if ('problems' in b) throw new Error(b.problems.join(' '))
+    const c = b.content[0] as any
+    expect(c.chart.labels).toEqual(MONTHS)
+    expect(c.chart.chartType).toBe('line')
+    expect(c.chart.series.map((x: any) => x.name)).toEqual(['Tata Nexon', 'Tata Punch', 'Tata Tiago', 'Tata Aeris'])
+    expect(c.chart.series[0].values).toEqual([19100, 18335, 17471, 18431, 20456, 21966])
+    expect((b.content[1] as any).table.rows).toHaveLength(5) // the whole table, on its own slide
+  })
+  it('a name the model got wrong is a problem to fix (one more try), never a guess', () => {
+    const b = build(SALES, { table: 't1', items: 'rows', label: 'Model', series: ['Nov 2026'], tableView: 'same', title: 'x' }, v(), id, [])
+    expect('problems' in b && b.problems.join(' ')).toMatch(/no column "Model"/)
+  })
+})
+
+describe('rules', () => {
+  it('figures typed in a message become a table by code ("Q1 40, Q2 60, Q3 80 and Q4 100")', () => {
+    const t = pairsFromMessage('Create a bar chart showing quarterly sales: Q1 40, Q2 60, Q3 80 and Q4 100.')!
+    expect(t.rows).toEqual([['Q1', '40'], ['Q2', '60'], ['Q3', '80'], ['Q4', '100']])
+    expect(pairsFromMessage('add a chart after slide 8')).toBeNull() // "slide 8" is a place, not data
+  })
+  it('a gap in the source is a gap: the item is left out of the chart (never drawn as 0) and said; the table keeps the cell as it is', () => {
+    const t = table(['Company', 'Revenue'], [['Acme', '120'], ['Beta', '-'], ['Gamma', '150']], { origin: 'source', where: 'peers.csv — peers (rows 1–4)', sourceId: 's1' })
+    const b = build(t, { table: 't1', items: 'rows', label: 'Company', series: ['Revenue'], tableView: 'same', title: 'Revenue' }, v(), id, ['s1'])
+    if ('problems' in b) throw new Error(b.problems.join(' '))
+    expect((b.content[0] as any).chart.labels).toEqual(['Acme', 'Gamma'])
+    expect((b.content[0] as any).table.rows).toEqual([['Acme', '120'], ['Beta', '-'], ['Gamma', '150']])
+    expect(b.dataset.rows).toEqual([['Acme', 120], ['Beta', null], ['Gamma', 150]])
+    expect(b.dataset.sources).toEqual([{ sourceId: 's1', locator: 'table 1' }])
+    expect(b.notes.join(' ')).toMatch(/Beta has no figure in the source/)
+  })
+  it('the person\'s chart type when the figures allow it; otherwise the fitting one, said; 3D is said honestly as not yet available', () => {
+    const t = table(['Company', 'Revenue', 'Profit'], [['Acme', '120', '12'], ['Beta', '95', '8']])
+    const pie = build(t, { table: 't1', items: 'rows', label: 'Company', series: ['Revenue', 'Profit'], tableView: 'same', title: 'x' }, v({ make: ['chart'], chartType: 'pie' }), id, [])
+    if ('problems' in pie) throw new Error('x')
+    expect((pie.content[0] as any).chart.chartType).toBe('bar')
+    expect(pie.notes.join(' ')).toMatch(/pie chart does not fit/)
+    const d3 = build(t, { table: 't1', items: 'rows', label: 'Company', series: ['Revenue'], tableView: 'same', title: 'x' }, v({ make: ['chart'], threeD: true }), id, [])
+    if ('problems' in d3) throw new Error('x')
+    expect(d3.notes.join(' ')).toMatch(/3D charts are not available yet/)
+  })
+  it('chart choice: time = line, shares of 100% = doughnut, long names = sideways bars', () => {
+    expect(chooseChart(MONTHS, [{ values: [1, 2, 3, 4, 5, 6] }])).toEqual({ type: 'line', horizontal: false })
+    expect(chooseChart(['A', 'B', 'C'], [{ values: [50, 30, 20] }], '%')).toEqual({ type: 'doughnut', horizontal: false })
+    expect(chooseChart(['Hindustan Unilever Limited', 'B'], [{ values: [5, 6] }])).toEqual({ type: 'bar', horizontal: true })
+  })
+  it('figure cards come from the dataset (latest, change worked out by code, highest), and the worked-out figures are vouched for the figure check', () => {
+    const b = build(SALES, { table: 't1', items: 'columns', label: 'Model Name', series: ['Monthly Sales Number (Total)'], tableView: 'same', title: 'Sales' }, v({ make: ['chart', 'kpis'] }), id, [])
+    if ('problems' in b) throw new Error('x')
+    expect((b.content[0] as any).kpis).toEqual([{ value: '73,894', label: 'Monthly Sales Number (Total), Oct 2026' }, { value: '+7.4%', label: 'Change from Sep 2026' }, { value: 'Oct 2026', label: 'Highest Monthly Sales Number (Total)' }])
+    expect(b.traced.join('\n')).toContain('+7.4%')
+  })
+})
+
+describe('a data task brings its own slide (pipeline foldVisualSlides)', () => {
+  it('"add a new slide after slide 8 with a chart and a table": the plain slide tasks fold into ONE data task placed after slide 8', async () => {
+    const { foldVisualSlides } = await import('./pipeline.ts')
+    const slide8 = { by: 'number', n: 8 }
+    const intent = { kind: 'edit', clarity: 'act', unsupported: [], tasks: [
+      { family: 'add_slide', targets: [], values: { count: 1, where: 'after', after: slide8 } },
+      { family: 'add_slide', targets: [], values: { count: 1, where: 'after', after: slide8 } },
+      { family: 'visual', targets: [{ by: 'added_by_task', task: 0 }], values: { make: ['chart'], about: 'sales' } },
+      { family: 'visual', targets: [{ by: 'added_by_task', task: 1 }], values: { make: ['table'] } },
+      { family: 'background', targets: [{ by: 'added_by_task', task: 2 }], values: { color: '#112233' } },
+    ] } as never
+    const out = foldVisualSlides(intent) as any
+    expect(out.tasks.map((t: any) => t.family)).toEqual(['visual', 'background'])
+    expect(out.tasks[0].values).toMatchObject({ make: ['chart', 'table'], where: 'new_slide', after: slide8, about: 'sales' })
+    expect(out.tasks[0].targets).toEqual([])
+    expect(out.tasks[1].targets).toEqual([{ by: 'added_by_task', task: 0 }]) // "make it blue" still points at the data slide
+  })
+  it('a plain slide another task still needs is kept; a lone data task is untouched', async () => {
+    const { foldVisualSlides } = await import('./pipeline.ts')
+    const intent = { kind: 'edit', clarity: 'act', unsupported: [], tasks: [
+      { family: 'add_slide', targets: [], values: { count: 1, where: 'end' } },
+      { family: 'visual', targets: [{ by: 'added_by_task', task: 0 }], values: { make: ['chart'] } },
+      { family: 'text', targets: [{ by: 'added_by_task', task: 0 }], values: { request: 'write an intro' } },
+    ] } as never
+    const out = foldVisualSlides(intent) as any
+    expect(out.tasks.map((t: any) => t.family)).toEqual(['add_slide', 'visual', 'text'])
+    expect(out.tasks[1].values.after).toEqual({ by: 'last', count: 1 })
+    const lone = { kind: 'edit', clarity: 'act', unsupported: [], tasks: [{ family: 'visual', targets: [], values: { make: ['chart'] } }] } as never
+    expect(foldVisualSlides(lone)).toEqual(lone)
+  })
+})
+
+describe('the figure check on a data slide', () => {
+  it('passes when every figure is in the table it was read from (the dataset id and the source line are not figures); a figure that is not there is still caught', async () => {
+    const { figuresNotInSources } = await import('../generation/policy.ts')
+    const b = build(SALES, { table: 't1', items: 'columns', label: 'Model Name', series: ['Monthly Sales Number (Total)'], tableView: 'full', title: 'Tata monthly car sales' }, v({ make: ['chart', 'table', 'kpis'] }), () => 'x63y77z9', [])
+    if ('problems' in b) throw new Error('x')
+    for (const c of b.content) expect(figuresNotInSources({ ...c, note: 'Source: Sales (rows 3–7)' } as never, b.traced.join('\n'))).toEqual([])
+    const bad = { ...(b.content[0] as any), chart: { ...(b.content[0] as any).chart, series: [{ name: 'x', values: [12345] }] } }
+    expect(figuresNotInSources(bad, b.traced.join('\n'))).toEqual(['12345'])
+  })
+})
+
+describe('where the figures are is a preference', () => {
+  it('"using the attached page" (from: page) finds the attached link\'s table (stored as a source) and builds from it', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const src = { ...SALES, origin: 'source' as const, id: 'tbl1', sourceId: 's1' }
+    const ctx = { virtual: { slides: [{ id: 'a', elements: [] }], sources: [{ id: 's1' }] }, instruction: 'using the attached page, chart the October sales by model', dataTables: async () => [src], newId: id, state: { focus: { current: 'a' } }, resolveAnchor: () => ({ ok: true, ids: ['a'] }),
+      write: async () => ({ table: 'tbl1', items: 'rows', label: 'Model Name', series: ['Oct 2026'], tableView: 'same', title: 'October sales' }) } as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], from: 'page' }))
+    expect(step.refused ?? []).toEqual([])
+    expect(step.ops).toHaveLength(1)
+    expect((step.ops[0] as any).content.chart.series[0].values).toEqual([21966, 20525, 8043, 4005])
+  })
+})

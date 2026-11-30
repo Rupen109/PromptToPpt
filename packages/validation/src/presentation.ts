@@ -55,6 +55,8 @@ export const LAYOUT_IDS = [
   'pricing',
   'pillars',
   'quiz',
+  // a data slide the assistant builds from real figures (docs/AI_DATA_VISUALS.md): figure cards, a chart and a table from ONE dataset, with where the figures came from
+  'data',
   'morph',
   'morph-template',
   'blank',
@@ -632,6 +634,28 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
     ...common,
   }),
   z.object({ layout: z.literal('title'), title: short(90), subtitle: short(160).optional(), ...common }),
+  z.object({
+    layout: z.literal('data'),
+    title: short(90),
+    /** one short line under the title saying what the figures show (worded from the figures, never adding any) */
+    intro: short(160).optional(),
+    /** figure cards across the top: a key figure each, taken from the dataset */
+    kpis: z.array(z.object({ value: short(20), label: short(60) })).max(4).optional(),
+    chart: z.object({
+      chartType: z.enum(['bar', 'line', 'area', 'scatter', 'pie', 'doughnut']),
+      labels: z.array(z.string().trim().min(1).max(40)).min(1).max(24),
+      series: z.array(z.object({ name: z.string().trim().min(1).max(60), values: z.array(z.number()) })).min(1).max(6),
+      unit: z.string().max(16).optional(),
+      horizontal: z.boolean().optional(),
+      stack: z.enum(['stacked', 'percent']).optional(),
+    }).optional(),
+    table: z.object({ header: z.array(z.string().max(60)).min(2).max(8), rows: z.array(z.array(z.string().max(80))).min(1).max(16), columnWidths: z.array(z.number().positive().max(100)).max(8).optional() }).optional(),
+    /** where the figures came from, small at the foot of the slide ("Source: Annual Report 2025, p. 18") */
+    note: short(200).optional(),
+    /** the deck dataset these figures are (Presentation.datasets) */
+    datasetId: z.string().min(1).max(40).optional(),
+    ...common,
+  }),
   z.object({ layout: z.literal('section-divider'), title: short(80), subtitle: short(140).optional(), ...common }),
   z.object({ layout: z.literal('title-body'), title: short(90), bullets: bullets(6), ...common }),
   z.object({ layout: z.literal('split-image-text'), title: short(90), bullets: bullets(5), imagePrompt: short(300), imageAlt: short(200), imageUrl: httpUrl.optional(), imageAttribution: z.object({ source: z.string().max(200), license: z.string().max(80), url: httpUrl.optional() }).optional(), ...common }),
@@ -805,7 +829,8 @@ export const morphPlanSchema = z.object({
 export type MorphPlan = z.infer<typeof morphPlanSchema>
 /** Layouts the generator + layout engine implement today; others fall back to title-body until Phase 3. */
 /** The layouts the model chooses from for an ordinary deck. `morph` is left out: Morph decks plan their scenes separately (services/api generation). */
-export const GENERATABLE_LAYOUTS = slideContentSchema.options.map((o) => o.shape.layout.value).filter((l) => l !== 'morph' && l !== 'morph-template')
+/** the slide types the deck writer may choose: not Morph (its own flow) and not `data` (made only from a checked dataset by the assistant) */
+export const GENERATABLE_LAYOUTS = slideContentSchema.options.map((o) => o.shape.layout.value).filter((l) => l !== 'morph' && l !== 'morph-template' && l !== 'data')
 
 // ─── Prompt analysis / outline ───────────────────────────────────────────────
 

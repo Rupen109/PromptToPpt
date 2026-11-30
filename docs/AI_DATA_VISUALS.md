@@ -161,3 +161,45 @@ Suite fixes:
 - It was out of date (credit wording folded away; blank PNG now kept).
 - It now waits out the 8-pictures-a-minute limit.
 - Its uploads wait up to 2 minutes: one AI read took 37 s. The app itself has no time limit on uploads, so a person just waits.
+
+**D3 + D4 core: done 2026-11-30, after the owner's real chat failed.**
+
+What went wrong (deck `0fAPt861u_hyIW4YkDOSp`):
+1. "add the exact chart and table after slide 8, here is the data <v3cars link>": the page reader kept only Readability's "article", a 600-character intro, and the sales table sat outside it. The slide writer then invented figures; the figure guard rightly refused them, so the person got a dead end.
+2. The same request with the link attached: no task type covered "chart/table from data", so the model chatted and claimed "I cannot access external websites" (false).
+
+Built:
+- **Page reader**: tables come from the whole page minus menus, header, footer and side bars. A spanning title row names the table, and link menus are skipped. Each table is also added to the page text (`table N`), so writers and the figure check see it. Linked pages put tables first within their cap.
+- **`data` slide type** (`packages/theme` content.ts `dataSlide`): title, intro, up to 4 figure cards, chart, table and source line, composed for every design, base theme and aspect ratio (tested).
+  - `dataFitsTogether`: a chart shares its slide with a table of up to 6×6, or a strip of up to 2 rows × 8 columns. A bigger table gets its own slide right after.
+  - Not offered to the deck generator.
+- **Assistant family `visual`** (`assistant/capabilities/visual.ts`):
+  - FIND by code: typed figures and tables in the message, the deck's tables and charts, the tables of attached files, deck sources and linked pages (route `dataTables`). An older link source without tables is read again once.
+  - CHOOSE: one fast call answers with names only (table, rows or columns, which way round).
+  - BUILD by code: cells become the dataset, a gap stays a gap, a total row is left out of the chart, units are kept apart.
+  - Chart type: the person's choice when the data allows it, else a code rule.
+  - READABLE: at most 24 bars or 4 series. Months across the top turn round into lines for the 5 biggest items.
+  - Figure cards are worked out by code.
+  - Honest refusals: nothing found; a missing measure such as "profit"; 3D "not available yet".
+- **Fold** (pipeline `foldVisualSlides`): a plain add_slide that a data task is aimed at is folded into the data task, and data tasks for the same place merge into one.
+- `Step.traced`: tables read by code count for the figure check; the dataset id and source line are not figures.
+- Datasets are kept in the deck (`changes.datasets` → editor `upsertDataset`).
+
+Charts everywhere:
+- Thousands separators.
+- The left margin fits the axis figures.
+- The last sideways tick no longer runs off the edge.
+- A line chart with 3 or more lines hides its figures unless asked.
+
+Proof:
+- Unit tests: visual.test.ts (14), data-slide.test.ts (all designs), 4 scenarios.
+- All tests: API 1,734, editor 802, theme 1,200, ui 165.
+- **Browser suite 123 with the real model and the owner's two messages word for word, 3/3**: the link pasted, the link attached, and "profit" said to be missing. Every figure is compared with the page's table read live.
+- Suites 114 and 91 pass.
+- Real PowerPoint opens the data slides without repair.
+
+Still to do from the plan:
+- D5: PDF and prose tables; several sources compared.
+- D6: true 3D.
+- D7: Ask mode recommendations.
+- "this_slide" placement: today a new slide after the current one, said as such.

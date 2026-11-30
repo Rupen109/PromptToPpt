@@ -118,19 +118,27 @@ function headingBefore(el: El): string {
 
 /**
  * HTML <table>s → tables (web pages: run on the main content Readability kept, so menus and adverts are not read). A table inside another table (a page laid out with
- * tables) is skipped; the header is the <thead> row, else the first row; a table without a caption is named by the heading above it. Merged header cells (colspan) are repeated across their columns so every column keeps its name.
+ * tables) is skipped, and so is a menu of links laid out as a table; a first row that is one title across the table names it; the header is the next row; a table
+ * without a caption or title row is named by the heading above it. Merged header cells (colspan) are repeated across their columns so every column keeps its name.
  */
 export function tablesFromHtml(root: El, where = 'table'): RawTable[] {
   const out: RawTable[] = []
   const tables = Array.from(root.querySelectorAll('table'))
   tables.forEach((tb) => {
     if (Array.from(tb.querySelectorAll('table')).length) return // a layout table holding others
-    const caption = cell(tb.querySelectorAll('caption')[0]?.textContent ?? '') || headingBefore(tb)
+    let caption = cell(tb.querySelectorAll('caption')[0]?.textContent ?? '')
+    let cells = 0, linkOnly = 0
     const rows = Array.from(tb.querySelectorAll('tr')).map((tr) => Array.from(tr.children).filter((c) => /^(td|th)$/i.test(c.tagName)).flatMap((c) => {
       const span = Math.min(20, Math.max(1, Number(c.getAttribute?.('colspan') ?? 1) || 1))
-      return Array.from({ length: span }, () => cell(c.textContent ?? ''))
+      const text = cell(c.textContent ?? '')
+      if (text) { cells++; const links = Array.from(c.querySelectorAll('a')); if (links.length && cell(links.map((a) => a.textContent ?? '').join(' ')) === text) linkOnly++ }
+      return Array.from({ length: span }, () => text)
     })).filter((r) => r.some(Boolean))
+    if (cells && linkOnly / cells >= 0.8) return // a menu of links laid out as a table, not data
+    // a first row that is one title across the whole table ("Monthly sales figures") names the table; the column names are in the row under it
+    while (rows.length > 2 && new Set(rows[0]!.filter(Boolean)).size <= 1) { caption = caption || rows[0]!.find(Boolean) || ''; rows.shift() }
     if (rows.length < 2) return
+    caption = caption || headingBefore(tb)
     const t = tidy({ locator: `${where} ${out.length + 1}`, title: caption || `${where} ${out.length + 1}`, header: rows[0]!, rows: rows.slice(1) })
     if (t) out.push(t)
   })
@@ -175,3 +183,6 @@ export function tableFromChartXml(xml: string, slide: number): RawTable | null {
   const title = cell(runs(/<c:title>([\s\S]*?)<\/c:title>/.exec(xml)?.[1] ?? ''))
   return tidy({ locator: `slide ${slide} (chart)`, title: title || `slide ${slide} chart`, header: [/<c:xVal>/.test(sers[0]!) ? 'X' : 'Category', ...names], rows: label.map((l, i) => [l, ...cols.map((c) => c[i]!)]) })
 }
+
+/** A table as plain text for writers and figure checks: its name, then " | " rows (the same form the readers use for sheets). */
+export const tableText = (t: RawTable) => [t.title, t.header.join(' | '), ...t.rows.map((r) => r.join(' | '))].join('\n')

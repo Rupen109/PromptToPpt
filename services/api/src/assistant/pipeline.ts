@@ -20,7 +20,7 @@ import { needsObjects, resolveElements, resolveTargets, type Question } from './
 import { buildState, type DeckState } from './state.ts'
 import { readingPrompt, type Reading } from './reading.ts'
 import { transformPlanSchema, transformWrites } from './transform-plan.ts'
-import { intentSchema, objectsPrompt, understandPrompt, type ElementOpsAnswer, type Family, type Intent, type Task } from './understand.ts'
+import { intentSchema, objectsPrompt, understandPrompt, type ElementOpsAnswer, type Family, type Intent, type Ref, type Task } from './understand.ts'
 
 /**
  * The assistant, stage by stage: STATE (facts) → READ (cheapest model: the message restated with the conversation) → UNDERSTAND (cheapest model) → RESOLVE (code) → DO (capabilities; a writing call only where
@@ -29,6 +29,8 @@ import { intentSchema, objectsPrompt, understandPrompt, type ElementOpsAnswer, t
  */
 export interface AssistantInput {
   doc: Presentation
+  /** the data tables of the deck's sources, attached files and linked pages (the route reads them: sources/tables.ts), for charts and tables made from data */
+  dataTables?: (() => Promise<import('./capabilities/types.ts').DataTable[]>) | undefined
   ent: Pick<Entitlements, 'features'>
   instruction: string
   conversation?: ConversationTurn[] | undefined
@@ -217,6 +219,7 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
   }
   // what is SELECTED decides where a words change lands (see retargetToSelection): never the whole slide when one of its text boxes is selected
   if (!input.confirm) intent = retargetToSelection(intent, state, input.instruction)
+  if (!input.confirm) intent = foldVisualSlides(intent)
   if (intent.kind === 'help') return { kind: 'answer', text: describeCapabilities(capCtx, intent.help ?? 'all') } // generated from the registry, the plan and the flags: never the model's words
   if (intent.kind === 'edit' && intent.review && intent.tasks.length === 0) intent = { ...intent, kind: 'review' } // a review focus and nothing to change IS a review, whatever kind the model wrote
   if (intent.kind === 'review' && intent.review === 'story') {
@@ -271,7 +274,7 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
   const virtual: Presentation = structuredClone(input.doc)
   const addedByTask = new Map<number, string[]>()
   const ctxFor = (): RunCtx => ({
-    state, virtual, ent: input.ent, price: input.price, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, confirm: input.confirm,
+    state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, confirm: input.confirm,
     resolveAnchor: (refs) => resolveTargets(state, refs, { instruction: input.instruction, addedByTask, anchor: true }),
     write: <T,>(req: WriteRequest<T>) => deps.write(writePrompt(req, state.look, input.doc.language), req.schema, req.route, req.card),
     ...(deps.progress ? { progress: deps.progress } : {}),
@@ -317,6 +320,7 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
   let ui: UiAction | undefined
   const outside: string[] = []
   const answers: string[] = []
+  const traced: string[] = []
   type Prepared = { p: Planned; r: ReturnType<typeof targetsOf>; ids: string[]; tplRefused: string[] }
   const prepare = (p: Planned): Prepared => {
     const r = targetsOf(state, p.task, p.cap, input.instruction, addedByTask)
@@ -359,6 +363,7 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
     if (step.outside) outside.push(step.outside)
     if (step.answer) answers.push(step.answer)
     written += step.written ?? 0
+    traced.push(...(step.traced ?? []))
     if (step.added?.length) { addedByTask.set(x.p.index, step.added); addToVirtual(virtual, step.ops, slideOps.duplicates) }
     return null
   }
@@ -378,7 +383,7 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
     for (const [k, x] of wave.entries()) { const ask = merge(x, results[k]!); if (ask) return { kind: 'ask', question: ask } }
     i += wave.length
   }
-  return { ...done(input, state, ops, slideOps, applied, notes, kinds, units, planned.map((p) => p.task.family), written, virtual), ...(upgrade ? { upgrade } : {}), ...(later.length ? { later } : {}), ...(ui ? { ui } : {}), ...(outside.length ? { outside } : {}), ...(answers.length ? { answers } : {}) }
+  return { ...done(input, state, ops, slideOps, applied, notes, kinds, units, planned.map((p) => p.task.family), written, virtual, traced), ...(upgrade ? { upgrade } : {}), ...(later.length ? { later } : {}), ...(ui ? { ui } : {}), ...(outside.length ? { outside } : {}), ...(answers.length ? { answers } : {}) }
 }
 
 /**
@@ -387,6 +392,45 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
  * right target. It is left alone when the message names a slide, the deck or every slide (an explicit scope always wins), when the selection is not all text,
  * when the task is about speaker notes (a slide's, not a box's), or when it aims anywhere but the slide on screen.
  */
+/**
+ * A chart, table or figure cards made from data bring THEIR OWN slide (capabilities/visual.ts). When the understanding also adds a plain slide for them to go on ("add a new slide with a
+ * table and a chart": add_slide + visual aimed at the slide it adds), that slide task is folded into the data task: the data slide goes where that slide would have gone. Data tasks aimed
+ * at the same place become ONE (a chart and a table from one dataset, never two copies of the figures). Decided by code from how the tasks are linked, never from the words.
+ */
+export function foldVisualSlides(intent: Intent): Intent {
+  if (intent.kind !== 'edit' || !intent.tasks.some((t) => t.family === 'visual')) return intent
+  const tasks = intent.tasks.map((t) => ({ ...t, targets: [...t.targets], values: { ...(t.values as Record<string, unknown>) } }))
+  const drop = new Set<number>()
+  const sameAs = new Map<number, number>() // a merged data task → the one that carries it
+  tasks.forEach((t, i) => {
+    if (t.family !== 'visual') return
+    const adders = t.targets.flatMap((r) => (r.by === 'added_by_task' && tasks[r.task]?.family === 'add_slide' ? [r.task] : []))
+    if (!adders.length) return
+    const add = tasks[adders[0]!]!.values as { where?: string; after?: unknown }
+    t.values['where'] = 'new_slide'
+    if (!t.values['after']) { if (add.where === 'after' && add.after) t.values['after'] = add.after; else if (add.where === 'end') t.values['after'] = { by: 'last', count: 1 } }
+    t.targets = t.targets.filter((r) => r.by !== 'added_by_task')
+    // the plain slide is not needed any more, unless another (non-data) task of the message is aimed at it
+    for (const k of adders) if (!tasks.some((o, j) => j !== i && o.family !== 'visual' && o.targets.some((r) => r.by === 'added_by_task' && r.task === k))) drop.add(k)
+  })
+  const place = (t: (typeof tasks)[number]) => JSON.stringify([t.values['where'] ?? 'new_slide', t.values['after'] ?? null])
+  tasks.forEach((t, i) => {
+    if (t.family !== 'visual' || drop.has(i)) return
+    const first = tasks.findIndex((o, j) => j < i && o.family === 'visual' && !drop.has(j) && place(o) === place(t))
+    if (first < 0) return
+    const into = tasks[first]!.values as { make?: string[]; about?: string }
+    into.make = [...new Set([...(into.make ?? ['chart']), ...((t.values['make'] as string[] | undefined) ?? ['chart'])])]
+    if (!into.about && t.values['about']) into.about = t.values['about'] as string
+    drop.add(i); sameAs.set(i, first)
+  })
+  if (!drop.size) return { ...intent, tasks }
+  // the tasks keep pointing at the right ones: "added_by_task" numbers follow the tasks that remain
+  const kept = tasks.map((_, i) => i).filter((i) => !drop.has(i))
+  const newIndex = new Map(kept.map((old, k) => [old, k]))
+  const remap = (r: Ref): Ref[] => { if (r.by !== 'added_by_task') return [r]; const to = newIndex.get(sameAs.get(r.task) ?? r.task); return to === undefined ? [] : [{ ...r, task: to }] }
+  return { ...intent, tasks: kept.map((i) => ({ ...tasks[i]!, targets: tasks[i]!.targets.flatMap(remap) })) as Intent['tasks'] }
+}
+
 const SAYS_SCOPE = /\b(slide|slides|deck|presentation|every|all)\b/i
 export function retargetToSelection(intent: Intent, state: DeckState, instruction: string): Intent {
   const ids = state.selection.elementIds
@@ -487,9 +531,9 @@ function addToVirtual(virtual: Presentation, ops: AssistOperation[], duplicates:
 type Kinds = { refused: string[]; already: string[] }
 /** everything the person wrote in this conversation, this message last: what a check against "their own words" reads */
 const personsWords = (input: AssistantInput) => [...(input.conversation ?? []).filter((t) => t.role === 'user').map((t) => t.text), input.instruction].join('\n')
-function done(input: AssistantInput, state: DeckState, ops: AssistOperation[], slideOps: SlideOps, applied: string[], notes: string[], kinds: Kinds, units: number, families: Family[], written: number, virtual?: Presentation): AssistantOutcome {
+function done(input: AssistantInput, state: DeckState, ops: AssistOperation[], slideOps: SlideOps, applied: string[], notes: string[], kinds: Kinds, units: number, families: Family[], written: number, virtual?: Presentation, traced: string[] = []): AssistantOutcome {
   // VALIDATE: the same server checks as always (template ids and plan, palettes, locks, hand-edited slides, the content sanitiser, picture placements)
-  const compiled = compileAssist(virtual ?? input.doc, { reply: '', operations: ops, unsupported: [], onTopic: true }, input.ent, state.onlySlideId ? 'slide' : 'deck', state.onlySlideId ?? undefined, (input.material ?? []).map((m) => m.text), state.recent, undefined, { doc: input.doc, words: personsWords(input) })
+  const compiled = compileAssist(virtual ?? input.doc, { reply: '', operations: ops, unsupported: [], onTopic: true }, input.ent, state.onlySlideId ? 'slide' : 'deck', state.onlySlideId ?? undefined, [...(input.material ?? []).map((m) => m.text), ...traced], state.recent, undefined, { doc: input.doc, words: personsWords(input) })
   // refused first (what the person must know), then already, then info; one text, one kind
   const all = [...new Set([...notes, ...compiled.notes])]
   const refused = new Set([...kinds.refused, ...compiled.refused]), already = new Set([...kinds.already, ...compiled.already].filter((t) => !refused.has(t)))

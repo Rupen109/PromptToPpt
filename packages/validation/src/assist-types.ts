@@ -1,4 +1,4 @@
-import type { Slide, SlideContent, TextElement, Theme } from './presentation'
+import type { Dataset, Slide, SlideContent, TextElement, Theme } from './presentation'
 
 /** a brand on ONE slide (packages/theme slide-theme.ts) */
 export type SlideBrand = NonNullable<Slide['brand']>
@@ -108,6 +108,8 @@ export interface AnswerChanges {
   patterns?: { slideId: string; kind: 'dots' | 'grid' | 'lines' | 'diagonal' | null }[] | undefined
   /** one slide's background, exactly as it is, put on other slides (the editor's copyBackground) */
   backgroundCopies?: { fromSlideId: string; slideIds: string[] }[] | undefined
+  /** the checked figures behind new charts and tables, kept in the deck (Presentation.datasets) */
+  datasets?: Dataset[] | undefined
   /** a brand put on some slides only, or taken off them (brand null): the editor's applyBrandToSlides / removeSlideBrand */
   slideBrands?: { slideIds: string[]; brand: SlideBrand | null }[] | undefined
   clearPictures?: string[] | undefined

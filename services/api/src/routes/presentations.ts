@@ -11,7 +11,7 @@ import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { AIUnavailableError } from '@prompttoppt/ai'
 import { PREMIUM_THEME_IDS, composeSlide, describeElement, designById, expectationsFromChanges, getTheme, slideTitle, templateSlides } from '@prompttoppt/theme'
-import { aspectRatioSchema, compactSlides, findUrls, presentationSchema, type AccessTier, type Presentation, type SlideContent, ASSIST_LIMITS, clip } from '@prompttoppt/validation'
+import { aspectRatioSchema, compactSlides, findUrls, presentationSchema, profileColumns, type AccessTier, type Presentation, type SlideContent, ASSIST_LIMITS, clip } from '@prompttoppt/validation'
 import { aiAssistInput, aiAssistOutput, aiAssistPrompt, compileAssist, isSmallTalk, smallTalkReply, CHAT_REPLY, LIST_SHORTFALL, morePointsAsked, aimsAtOneSlide, namesOneSlide, needsSlideChoice, photoApplied } from '../ai/ai-assist.ts'
 import { resolvePhoto } from '../ai/photo-resolve.ts'
 import { readLinkedPages } from '../ai/linked-pages.ts'
@@ -29,7 +29,7 @@ import { db } from '../db/index.ts'
 import { env } from '../env.ts'
 import { isFlagOn, refuseIfOff, refuseIfOn } from '../flags/flags.ts'
 import { audit, ipOf } from '../lib/audit.ts'
-import { aiAssistRequest, aiChatMessage, creditLedger, generationJob, presentation, presentationVersion, project } from '../db/schema.ts'
+import { aiAssistRequest, aiChatMessage, creditLedger, generationJob, presentation, presentationVersion, project, sourceTable } from '../db/schema.ts'
 import { settleAssistRequest } from '../assistant/settle.ts'
 import { buildAnswer, changesTheDeck } from '../assistant/answer.ts'
 import { capabilitiesGreeting, quickActions } from '../assistant/registry.ts'
@@ -40,7 +40,10 @@ import { brandAllowed, createKit, deleteKit, updateKit } from '../brand/kits.ts'
 import { hasNumbers, sanitizeContent } from '../generation/policy.ts'
 import { loadSources } from '../generation/sources.ts'
 import { describeDeck } from '../remix/describe.ts'
-import { saveSource } from '../sources/store.ts'
+import { saveSource, tableRows } from '../sources/store.ts'
+import { sourceTables } from '../sources/source-tables.ts'
+import { readLink } from '../sources/link.ts'
+import type { DataTable } from '../assistant/capabilities/types.ts'
 import { enrichSlides, loadChunks } from '../ai/enrich.ts'
 import { byUser, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
@@ -658,8 +661,24 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     const added = sources.filter((x) => !deckIds.includes(x.id)).map((x) => ({ id: x.id, type: (['pdf', 'url', 'text'].includes(x.type) ? x.type : 'text') as 'pdf' | 'url' | 'text', title: x.title.slice(0, 300), ...(x.url ? { url: x.url } : {}) }))
     const material = [...pages.filter((p) => p.status === 'read').map((p) => ({ id: p.id, title: p.title, text: p.text })), ...trimSources(sources, 10_000).map((x) => ({ id: x.id, title: `DECK SOURCE: ${x.title}`, text: x.text }))]
     const ctx = { userId, presentationId: id }
+    // the data tables within reach of a "make a chart / table from …" request (assistant/capabilities/visual.ts): the tables of the deck's sources and attached files, and of the pages
+    // linked in the message. A link saved before whole-page tables were read is read again once (the same safe reader), and its tables kept.
+    const dataTables = async (): Promise<DataTable[]> => {
+      const ids = [...new Set([...deckIds, ...input.sourceIds])]
+      let found = await sourceTables(userId, ids)
+      const stale = sources.filter((x) => x.type === 'url' && x.url && !found.some((t) => t.sourceId === x.id)).slice(0, 2)
+      for (const x of stale) {
+        try { const ex = await Promise.race([readLink(x.url!), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 15_000).unref())]); if (ex.tables?.length) await db.insert(sourceTable).values(tableRows(x.id, ex.tables, 'file')) } catch { /* the page cannot be read now: its kept text still is */ }
+      }
+      if (stale.length) found = await sourceTables(userId, ids)
+      const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return u } }
+      return [
+        ...found.map((t): DataTable => ({ id: t.id, title: t.title, where: `${t.sourceTitle} — ${t.locator}`, header: t.header, rows: t.rows, columns: t.columns, origin: 'source', sourceId: t.sourceId, locator: t.locator })),
+        ...pages.flatMap((p) => (p.tables ?? []).map((t, k): DataTable => ({ id: `${p.id}-t${k + 1}`, title: t.title, where: `${host(p.url)} — ${t.locator}`, header: t.header, rows: t.rows, columns: profileColumns(t.header, t.rows), origin: 'page', url: p.url, locator: t.locator }))),
+      ]
+    }
     const outcome = await runAssistant(
-      { doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, hasSources: sources.length > 0, selection: input.selection, uploads: await loadUploads(userId), confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand: brandAllowed(ent) ? await loadBrand(userId) : null, brandKits: brandAllowed(ent) ? await loadBrandKits(userId) : [], brandThemeList: brandAllowed(ent) ? await listBrandThemes(userId) : [], comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: await isFlagOn('background_removal', { userId }), image_generation: await isFlagOn('image_generation', { userId }) } },
+      { dataTables, doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, hasSources: sources.length > 0, selection: input.selection, uploads: await loadUploads(userId), confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand: brandAllowed(ent) ? await loadBrand(userId) : null, brandKits: brandAllowed(ent) ? await loadBrandKits(userId) : [], brandThemeList: brandAllowed(ent) ? await listBrandThemes(userId) : [], comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: await isFlagOn('background_removal', { userId }), image_generation: await isFlagOn('image_generation', { userId }) } },
       {
         read: (p) => gateway.run({ route: 'fast', requestType: 'assist_read', ...p, schema: readingSchema, ctx, maxOutputTokens: 300, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.read, signal: AbortSignal.timeout(ASSIST_TIMEOUT_MS.readTotal) }), // (only helps: past its cap the message is understood on its own)
         understand: (p, o) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: intentSchema, ctx, maxOutputTokens: Math.min(3000, 900 + 250 * (o?.parts ?? 0)), thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand }), // (a long message, read into many parts, needs a longer answer)

@@ -98,8 +98,9 @@ export function valueScale(values: readonly number[]): { lo: number; hi: number;
   return { lo, hi: Math.max(hi, lo + step), ticks }
 }
 
-/** whether the figures show on a chart's marks: the person's choice, else on for pies and doughnuts and for charts of 8 items or fewer (the screen, the file, the dialog and the assistant) */
-export const chartShowsFigures = (c: { dataLabels?: boolean | undefined; chartType: string; labels: { length: number } }) => c.dataLabels ?? (c.chartType !== 'area' && (c.chartType === 'pie' || c.chartType === 'doughnut' || c.labels.length <= 8)) // (an area chart shows no figures unless asked: on stacked colour fields they only clutter, as PowerPoint's own default)
+/** whether the figures show on a chart's marks: the person's choice, else on for pies and doughnuts and for charts of 8 items or fewer, but not on a line chart of 3 lines or more (their
+ * figures run into each other where the lines cross). One rule for the screen, the file, the dialog and the assistant. */
+export const chartShowsFigures = (c: { dataLabels?: boolean | undefined; chartType: string; labels: { length: number }; series?: { length: number } | undefined }) => c.dataLabels ?? (c.chartType !== 'area' && (c.chartType === 'pie' || c.chartType === 'doughnut' || (c.labels.length <= 8 && !(c.chartType === 'line' && (c.series?.length ?? 1) > 2)))) // (an area chart shows no figures unless asked: on stacked colour fields they only clutter, as PowerPoint's own default)
 
 /*
  * A chart reads on the slide it sits on. ONE rule for the screen, the PowerPoint file, the chart dialog and the assistant:
