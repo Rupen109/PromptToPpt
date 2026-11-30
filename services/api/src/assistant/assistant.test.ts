@@ -410,10 +410,15 @@ describe('writer answers are accepted slide by slide', () => {
       expect(r.notes.join(' ')).toMatch(/I can't do that yet: play music/)
       expect(r.applied).toEqual([])
     })
-    it('it is NOT asked again when the model already found a task, or when there is nothing unsupported', async () => {
-      const a = answers([{ tasks: [{ family: 'lock_slide', targets: [{ by: 'number', n: 2 }], values: { locked: true } }], unsupported: ['play music'] }])
-      await runAssistant({ doc: deck(), ent: pro, instruction: 'lock slide 2 and play music', activeSlideId: 's1' }, a.deps)
-      expect(a.calls()).toBe(1)
+    it('a task found BESIDE an "I can\'t" part also gets the second look (a false "I can\'t" next to real work is still false); the second look only replaces the answer when it keeps every task and refuses less; nothing unsupported = never asked again', async () => {
+      const lock = { family: 'lock_slide' as const, targets: [{ by: 'number' as const, n: 2 }], values: { locked: true } }
+      const a = answers([{ tasks: [lock], unsupported: ['play music'] }, { tasks: [lock], unsupported: ['play music'] }])
+      const out = await runAssistant({ doc: deck(), ent: pro, instruction: 'lock slide 2 and play music', activeSlideId: 's1' }, a.deps)
+      expect(a.calls()).toBe(2)
+      expect(out.kind === 'done' && out.refused.join(' ')).toMatch(/music/) // still said, as it really is not possible
+      const c = answers([{ tasks: [lock], unsupported: ['make a chart from my sheet'] }, { tasks: [lock, { family: 'visual' as const, targets: [], values: { make: ['chart'] } }], unsupported: [] }])
+      const out2 = await runAssistant({ doc: deck(), ent: pro, instruction: 'lock slide 2 and make a chart from my sheet', activeSlideId: 's1' }, c.deps)
+      expect(out2.kind === 'done' && out2.refused.join(' ')).not.toMatch(/can.t do that yet/)
       const b = answers([{ kind: 'chat' }])
       await runAssistant({ doc: deck(), ent: pro, instruction: 'hi', activeSlideId: 's1' }, b.deps)
       expect(b.calls()).toBe(1)

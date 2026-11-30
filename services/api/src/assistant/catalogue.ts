@@ -34,6 +34,14 @@ export const CATALOGUE: Entry[] = [
   { say: 'add speaker notes to every slide', read: { tasks: [T('text', [{ by: 'all' }], { request: 'write speaker notes', notesOnly: true })] }, loose: ['request'] },
   { say: 'write a 30 second script for this slide', read: { tasks: [T('text', [], { request: 'write a 30-second script as speaker notes', notesOnly: true })] }, loose: ['request'] },
   // ── slides
+  // ── charts and tables made FROM DATA (capabilities/visual.ts): the data is found by code; a new slide of its own (the owner's real chat of 2026-11-30 first)
+  { say: 'i want to add the exact chart and table after 8 slide, and here is the data https://www.example.com/monthly-sales please read the data from here and add the new slide inside that add table and chart', read: { tasks: [T('visual', [], { make: ['chart', 'table'], where: 'new_slide', after: n(8), from: 'page', about: 'the monthly sales on the page' })] }, loose: ['about'] },
+  { say: 'turn the chart on slide 5 into a table', read: { tasks: [T('visual', [], { make: ['table'], where: 'new_slide', after: n(5), from: 'slides', about: 'the chart on slide 5' })] }, loose: ['about'] },
+  { say: 'convert the comparison table on slide 3 into a bar chart', read: { tasks: [T('visual', [], { make: ['chart'], chartType: 'bar', where: 'new_slide', after: n(3), from: 'slides', about: 'the table on slide 3' })] }, loose: ['about'] },
+  { say: 'make a table from the attached sheet with company, revenue and growth', read: { tasks: [T('visual', [], { make: ['table'], where: 'new_slide', from: 'sources', about: 'company, revenue and growth' })] }, loose: ['about'] },
+  { say: 'create a chart of our sales', read: { tasks: [T('visual', [], { make: ['chart'], where: 'new_slide', about: 'sales' })] }, loose: ['about'] },
+  { say: 'sales ka chart banao: jan 10, feb 12, mar 15', read: { tasks: [T('visual', [], { make: ['chart'], where: 'new_slide', from: 'message', about: 'sales by month' })] }, loose: ['about'] },
+  { say: 'build a dashboard with kpi cards, a revenue chart and a summary table from the excel', read: { tasks: [T('visual', [], { make: ['kpis', 'chart', 'table'], where: 'new_slide', from: 'sources', about: 'revenue' })] }, loose: ['about'] },
   { say: 'add 4 more slides after slide 6', read: { tasks: [T('add_slide', [], { count: 4, where: 'after', after: n(6) })] } },
   { say: 'add 4 more slides in between', read: { tasks: [T('add_slide', [], { count: 4, where: 'spread' })] } },
   { say: 'add 2 more slides', read: { tasks: [T('add_slide', [], { count: 2, where: 'end' })] } },

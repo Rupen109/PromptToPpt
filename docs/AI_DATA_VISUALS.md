@@ -231,3 +231,25 @@ Proof:
 | P6 | **Ask mode** ("which chart fits this data?") | Ask cannot see attached tables | answer from the same tables, no change (D7) |
 | P7 | **3D** | said as not available | true 3D column and pie (D6) |
 | P8 | **Waiting and duplicates** | no progress line for this step; the same link attached twice appears twice | progress lines "Reading the page…" and "Choosing the figures…"; an attached link already in the deck is not added again |
+
+**P1 real prompts: done 2026-11-30.** Browser suite 124: 31 real phrasings with the real model; the scorecard prints each case (`P1_ONLY=H1,C1` reruns some cases).
+
+| Run | Expected-to-work cases right |
+|---|---|
+| First run | 18/25 |
+| After the fixes | 24/24 |
+
+Fixes made (all structural):
+- **Second look:** a false "I can't" beside real work also gets the second look (it was only given when nothing else was found).
+- **Examples:** data-request phrasings added to the catalogue, including the owner's message.
+- **Typed figures:** years as items ("2022 100"), and several series one after another ("Shop A Jan 10…; Shop B Jan 8…").
+- **Names:** a name the model writes is matched to the table's own ("Revenue" = "Revenue ($m)"; the one column containing it).
+- **Columns** are described to the choosing call as name, kind and unit, with an example answer.
+- **Forgiving answers:** a list or an object answer is read (fewer retries, so faster).
+- **Positions:** a slide position the person never wrote ("after slide 12") is not used.
+- **Failed choice:** when the choosing call fails, the assistant ASKS which figures to use (one button per column) and never guesses. A guess built a revenue chart for a profit request in a test.
+- **Selected chart:** a chart selected plus only a type asked ("make it a line chart") changes that chart.
+
+Still open:
+- C5: design wishes inside a data request ("blue and purple, highlight the highest"). The model splits them into separate tasks; once it answered 503. Goes into P5.
+- G1: PDF prose (P3).

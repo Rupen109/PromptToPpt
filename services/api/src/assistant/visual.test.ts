@@ -58,8 +58,26 @@ describe('a chart and a table from a page table (the car-sales case)', () => {
     expect((b.content[1] as any).table.rows).toHaveLength(5) // the whole table, on its own slide
   })
   it('a name the model got wrong is a problem to fix (one more try), never a guess', () => {
-    const b = build(SALES, { table: 't1', items: 'rows', label: 'Model', series: ['Nov 2026'], tableView: 'same', title: 'x' }, v(), id, [])
-    expect('problems' in b && b.problems.join(' ')).toMatch(/no column "Model"/)
+    const b = build(SALES, { table: 't1', items: 'rows', label: 'Brand', series: ['Nov 2026'], tableView: 'same', title: 'x' }, v(), id, [])
+    expect('problems' in b && b.problems.join(' ')).toMatch(/no column "Brand"/)
+    const near = build(SALES, { table: 't1', items: 'rows', label: 'Model', series: ['Oct'], tableView: 'same', title: 'x' }, v({ make: ['chart'] }), id, [])
+    expect('problems' in near).toBe(false) // "Model" = the one column "Model Name"; "Oct" = the one column "Oct 2026"
+  })
+})
+
+describe('figures typed in a message', () => {
+  it('years as items ("2022 100, 2023 150, 2024 220"), and several series one after another ("Shop A Jan 10, Feb 14; Shop B Jan 8, Feb 9")', () => {
+    expect(pairsFromMessage('creat a grph for revnue 2022 100, 2023 150, 2024 220')!.rows).toEqual([['2022', '100'], ['2023', '150'], ['2024', '220']])
+    const two = pairsFromMessage('Create a line graph comparing monthly sales of two shops: Shop A Jan 10, Feb 14, Mar 18; Shop B Jan 8, Feb 9, Mar 15')!
+    expect(two.header).toEqual(['Item', 'Shop A', 'Shop B'])
+    expect(two.rows).toEqual([['Jan', '10', '8'], ['Feb', '14', '9'], ['Mar', '18', '15']])
+  })
+  it('when the choosing call fails, code chooses the table the person pointed at and its own columns (never a figure)', async () => {
+    const { defaultChoice } = await import('./capabilities/visual.ts')
+    const deckTable = { ...SALES, id: 'deck', origin: 'slide' as const }
+    const attached = { ...table(['Region', 'Q1', 'Q2'], [['North', '1', '2'], ['South', '3', '4']]), id: 'att', origin: 'source' as const, attached: true }
+    expect(defaultChoice([deckTable, attached], v({ make: ['chart'] }))).toMatchObject({ table: 'att', items: 'rows', label: 'Region', series: ['Q1', 'Q2'] })
+    expect(defaultChoice([SALES], v({ make: ['chart', 'table'] }))).toMatchObject({ table: 't1', items: 'columns', series: ['Monthly Sales Number (Total)'], tableView: 'full' })
   })
 })
 
@@ -155,5 +173,25 @@ describe('where the figures are is a preference', () => {
     expect(step.refused ?? []).toEqual([])
     expect(step.ops).toHaveLength(1)
     expect((step.ops[0] as any).content.chart.series[0].values).toEqual([21966, 20525, 8043, 4005])
+  })
+})
+
+describe('the choosing answer, as small models shape it', () => {
+  it('a list, the table as an object, no title: read by code (the names are still checked)', async () => {
+    const { pickOutput } = await import('./capabilities/visual.ts')
+    expect(pickOutput.parse([{ table: { id: 't1', title: 'x' }, items: 'rows', series: ['Oct 2026'] }])).toMatchObject({ table: 't1', title: '', series: ['Oct 2026'] })
+  })
+})
+
+describe('a chart is selected and only its type is asked ("make it a line chart instead")', () => {
+  it('becomes a change to THAT chart, not a new chart; a request for a table, or naming other data, stays a data task', async () => {
+    const { retargetVisualToSelection } = await import('./pipeline.ts')
+    const state = { focus: { current: 's5' }, selection: { slideIds: ['s5'], elementIds: ['c5'] }, doc: { slides: [{ id: 's5', elements: [{ type: 'chart', id: 'c5' }] }] } } as never
+    const intent = (values: Record<string, unknown>) => ({ kind: 'edit', clarity: 'act', unsupported: [], tasks: [{ family: 'visual', targets: [], values }] }) as never
+    const out = retargetVisualToSelection(intent({ make: ['chart'], chartType: 'line' }), state, 'make it a line chart instead') as any
+    expect(out.tasks[0]).toMatchObject({ family: 'element', values: { elements: [{ by: 'selected' }], ops: [{ op: 'chart_type', to: 'line' }] } })
+    expect((retargetVisualToSelection(intent({ make: ['table'] }), state, 'turn it into a table') as any).tasks[0].family).toBe('visual')
+    expect((retargetVisualToSelection(intent({ make: ['chart'], chartType: 'bar', from: 'sources' }), state, 'a bar chart from the sheet') as any).tasks[0].family).toBe('visual')
+    expect((retargetVisualToSelection(intent({ make: ['chart'], chartType: 'line' }), { ...(state as any), selection: { slideIds: [], elementIds: [] } }, 'a line chart') as any).tasks[0].family).toBe('visual')
   })
 })

@@ -673,7 +673,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
       if (stale.length) found = await sourceTables(userId, ids)
       const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return u } }
       return [
-        ...found.map((t): DataTable => ({ id: t.id, title: t.title, where: `${t.sourceTitle} — ${t.locator}`, header: t.header, rows: t.rows, columns: t.columns, origin: 'source', sourceId: t.sourceId, locator: t.locator })),
+        ...found.map((t): DataTable => ({ id: t.id, title: t.title, where: `${t.sourceTitle} — ${t.locator}`, header: t.header, rows: t.rows, columns: t.columns, origin: 'source', sourceId: t.sourceId, locator: t.locator, ...(input.sourceIds.includes(t.sourceId) ? { attached: true } : {}) })),
         ...pages.flatMap((p) => (p.tables ?? []).map((t, k): DataTable => ({ id: `${p.id}-t${k + 1}`, title: t.title, where: `${host(p.url)} — ${t.locator}`, header: t.header, rows: t.rows, columns: profileColumns(t.header, t.rows), origin: 'page', url: p.url, locator: t.locator }))),
       ]
     }

@@ -1,0 +1,129 @@
+import { readFileSync } from 'node:fs'
+import { API, EDITOR, expect, launch, suite } from '../lib.mjs'
+import { api, person } from '../kits-lib.mjs'
+
+/**
+ * REAL MODEL, P1 of docs/AI_DATA_VISUALS.md §8: about 30 ways people really ask for charts and tables from data (typed figures, the deck's own tables and charts, an attached sheet / CSV /
+ * PDF, a pasted link; Hinglish, typos, design wishes, things that are not there). Every answer is judged by code:
+ *   made    = a chart or table was built, and EVERY figure in it is one of the figures the data holds (nothing invented)
+ *   missing = nothing changed, and the reply says what is missing
+ *   answer  = a reply only, nothing changed
+ * Cases in a planned gap (P2 on this slide, P3 PDF/prose, P6 Ask, P7 3D) are recorded in the scorecard, not failed. Runs through the API (the deck is not changed between cases).
+ * Needs the public page https://www.v3cars.com/tata-cars-monthly-sales for its page cases (they are skipped when it cannot be read). Costs ~30 messages on the configured model.
+ */
+const FX = new URL('../fixtures/data/', import.meta.url).pathname
+const URL_ = 'https://www.v3cars.com/tata-cars-monthly-sales'
+/** what a current editor page can draw (validation LAYOUT_IDS) */
+const DRAWS = ['title', 'title-body', 'split-image-text', 'quote', 'timeline', 'process', 'comparison', 'metrics', 'chart', 'table', 'roadmap', 'architecture', 'case-study', 'section-divider', 'thank-you', 'agenda', 'team', 'matrix', 'big-number', 'funnel', 'swot', 'pricing', 'pillars', 'quiz', 'data']
+const num = (t) => String(t).replace(/[,\s]/g, '').replace(/^\$|%$/g, '').trim()
+const figuresIn = (t) => (String(t).match(/-?\d[\d,]*(?:\.\d+)?/g) ?? []).map(num)
+
+/** a case: what is said, what is attached, what must come out */
+const CASES = (S) => [
+  // A. figures typed in the message
+  { id: 'A1', say: 'Create a bar chart showing quarterly sales: Q1 40, Q2 60, Q3 80 and Q4 100.', want: 'made', check: (j) => (j.charts[0]?.series?.[0]?.values?.join() === '40,60,80,100' ? null : `values ${JSON.stringify(j.charts[0]?.series)}`) },
+  { id: 'A2', say: 'make a pie chart of market share: Apple 28%, Samsung 23%, Xiaomi 13%, Others 36%', want: 'made', check: (j) => (['pie', 'doughnut'].includes(j.charts[0]?.chartType) ? null : `type ${j.charts[0]?.chartType}`) },
+  { id: 'A3', say: 'add a table with these figures: North 120, South 95, East 150', want: 'made', check: (j) => (j.tables.length ? null : 'no table') },
+  { id: 'A4', say: 'ek chart banao sales ka: Jan 10, Feb 12, Mar 15, Apr 18', want: 'made' },
+  { id: 'A5', say: 'creat a grph for revnue 2022 100, 2023 150, 2024 220', want: 'made', check: (j) => (j.charts[0]?.series?.[0]?.values?.join() === '100,150,220' ? null : `values ${JSON.stringify(j.charts[0]?.series)}`) },
+  { id: 'A6', say: 'Create a line graph comparing monthly sales of two shops: Shop A Jan 10, Feb 14, Mar 18; Shop B Jan 8, Feb 9, Mar 15', want: 'made' },
+  // B. the deck's own data (slide 4: a table; slide 5: a chart)
+  { id: 'B1', say: 'use the data from slide 4 and create a chart on a new slide', want: 'made' },
+  { id: 'B2', say: 'convert the table on slide 4 into a bar chart', want: 'made' },
+  { id: 'B3', say: 'turn the chart on slide 5 into a table', want: 'made', check: (j) => (j.tables.length ? null : 'no table') },
+  { id: 'B4', say: 'Create a revenue chart using the figures already mentioned in this deck', want: 'made' },
+  // C. an attached spreadsheet (regions × quarters)
+  { id: 'C1', say: 'Read the attached Excel file and create a professional chart comparing sales across all regions.', src: ['xlsx'], want: 'made' },
+  { id: 'C2', say: 'using the attached sheet make a line chart of Q1 to Q4 for the North region', src: ['xlsx'], want: 'made', check: (j) => (j.charts[0]?.series?.some((x) => x.values.join() === '120,135,150,170') ? null : `series ${JSON.stringify(j.charts[0]?.series)}`) },
+  { id: 'C3', say: 'Create a professional business dashboard using the attached spreadsheet. Include three KPI cards, a chart and a summary table.', src: ['xlsx'], want: 'made', check: (j) => (j.kpis.length && j.charts.length && j.tables.length ? null : `kpis ${j.kpis.length}, charts ${j.charts.length}, tables ${j.tables.length}`) },
+  { id: 'C4', say: 'show the top 3 regions by Q4 sales as a horizontal bar chart', src: ['xlsx'], want: 'made', check: (j) => (j.charts[0]?.labels?.length === 3 && j.charts[0]?.horizontal ? null : `labels ${j.charts[0]?.labels}, horizontal ${j.charts[0]?.horizontal}`) },
+  { id: 'C5', gap: 'P5', say: 'Use the attached spreadsheet to create a modern bar chart, use blue and purple colours, highlight the highest value and add a table below showing the exact figures.', src: ['xlsx'], want: 'made' },
+  { id: 'C6', say: 'Analyze this dataset and tell me which chart type would best communicate the results.', src: ['xlsx'], want: 'answer', gap: 'P6' },
+  // D. an attached CSV (companies; revenue, growth, employees — no profit)
+  { id: 'D1', say: 'Create a table with company name, revenue and growth from the attached file', src: ['csv'], want: 'made', check: (j) => (j.tables.length ? null : 'no table') },
+  { id: 'D2', say: 'Create a bar chart comparing annual revenue and add a table underneath showing the exact values.', src: ['csv'], want: 'made', check: (j) => (j.charts.length && j.tables.length ? null : `charts ${j.charts.length}, tables ${j.tables.length}`) },
+  { id: 'D3', say: 'Create a chart showing the annual profit of these companies.', src: ['csv'], want: 'missing', check: (j) => (/profit/i.test(j.text) ? null : `reply does not name profit: ${j.text.slice(0, 120)}`) },
+  { id: 'D4', say: 'which company has the most employees? show it as a chart', src: ['csv'], want: 'made' },
+  // E. a pasted link
+  { id: 'E1', say: `show me the October sales of each Tata model as a chart ${URL_}`, page: true, want: 'made' },
+  { id: 'E2', say: `compare Nexon and Punch month by month from this page ${URL_}`, page: true, want: 'made', check: (j) => (j.charts[0]?.series?.length === 2 ? null : `series ${j.charts[0]?.series?.map((x) => x.name)}`) },
+  { id: 'E3', say: `Use this website to extract the market share of the top five companies and create a doughnut chart ${URL_}`, page: true, want: 'any' },
+  { id: 'E4', say: `table of total monthly sales from ${URL_}`, page: true, want: 'made' },
+  // F. honesty and limits
+  { id: 'F1', say: 'create a chart of our sales', want: 'any' }, // (this deck has revenue figures on slide 5: using them is right)
+  { id: 'F2', say: 'Create a 3D bar chart showing sales across three regions: North 10, South 20, East 30', want: 'made', gap: 'P7', check: (j) => (/3D/.test(j.text) ? null : 'does not say 3D is not available') },
+  { id: 'F3', say: 'add a chart to this slide: Alpha 5, Beta 7, Gamma 9', want: 'made', gap: 'P2' },
+  // G. a PDF (figures in prose)
+  { id: 'G1', say: 'Use the attached PDF and create a line chart showing the revenue growth over the last five years.', src: ['pdf'], want: 'made', gap: 'P3' },
+  { id: 'G2', say: 'Extract the key statistics from the PDF and create a summary table.', src: ['pdf'], want: 'made', gap: 'P3' },
+  // H. a selected chart
+  { id: 'H1', say: 'make it a line chart instead', select: 'chart', want: 'changed' },
+]
+
+export default async function () {
+  const s = suite('124-ai-data-prompts')
+  const b = await launch()
+  const score = []
+  try {
+    const A = await person(b, 'dataprompts', 'pro')
+    const up = async (file) => { const r = await api.upload(A, '/sources/file', { name: file, mimeType: 'application/octet-stream', buffer: readFileSync(FX + file) }); expect(r.status === 201, `${file}: ${r.status} ${JSON.stringify(r.body?.error ?? '')}`); return r.data }
+    const SRC = { xlsx: await up('regional-sales.xlsx'), csv: await up('peer-companies.csv'), pdf: await up('annual-report.pdf') }
+    // what figures the data holds (a built chart or table may only show these)
+    const allowed = new Set(['120', '135', '150', '170', '95', '102', '110', '128', '80', '91', '99', '104', '140', '138', '152', '161', '60', '72', '81', '1150', '980', '2310', '640', '12', '8', '18', '-3', '4200', '3100', '9800', '1500', '210', '245', '290', '340', '410', '1200', '2050', '2025', '2021', '2022', '2023', '2024'])
+    const page = await api.post(A, '/sources/url', { url: URL_ })
+    const pageOk = page.status === 201
+    if (pageOk) for (const t of (await api.get(A, `/sources/${page.data.id}/tables`)).data ?? []) for (const c of [...t.header, ...t.rows.flat()]) figuresIn(c).forEach((x) => allowed.add(x))
+    else console.log('      (the page could not be read now: its cases are skipped)')
+    // the deck: slide 4 holds a table, slide 5 a chart (placed by hand)
+    const id = (await api.post(A, '/presentations', { templateId: 'pitch-launchpad' })).data.id
+    const cur = (await api.get(A, `/presentations/${id}`)).data
+    const d = structuredClone(cur.document)
+    const base = (eid, z) => ({ id: eid, x: 1100, y: 300, width: 700, height: 420, rotation: 0, locked: false, zIndex: z, opacity: 1 })
+    d.slides[3].manual = true; d.slides[3].elements.push({ type: 'table', ...base('t4', 60), header: ['Company', 'Revenue ($m)', 'Employees'], rows: [['Acme Corp', '1,150', '4,200'], ['Beta Ltd', '980', '3,100'], ['Gamma Inc', '2,310', '9,800']] })
+    d.slides[4].manual = true; d.slides[4].elements.push({ type: 'chart', ...base('c5', 61), chartType: 'bar', labels: ['2022', '2023', '2024'], series: [{ name: 'Revenue', values: [210, 245, 290] }] })
+    const put = await A.ctx.request.put(`${API}/api/v1/presentations/${id}`, { headers: { origin: EDITOR }, data: { baseRevision: cur.revision, document: d, snapshot: false } })
+    expect(put.ok(), `seed ${put.status()}`)
+    const slides = d.slides
+    // figures already on the deck's own slides are real data too (the template's own charts and tables)
+    for (const sl of d.slides) for (const e of sl.elements) {
+      if (e.type === 'chart') e.series.forEach((x) => x.values.forEach((v) => allowed.add(num(v))))
+      if (e.type === 'table') [...e.header, ...e.rows.flat()].forEach((c) => figuresIn(c).forEach((x) => allowed.add(x)))
+    }
+
+    const only = process.env['P1_ONLY']?.split(',') // (rerun some cases only: P1_ONLY=H1,C1)
+    for (const c of CASES()) {
+      if (c.page && !pageOk) continue
+      if (only && !only.includes(c.id)) continue
+      await s.check(`${c.id}${c.gap ? ` (gap ${c.gap})` : ''}: "${c.say.slice(0, 90)}"`, A.p, async () => {
+        const body = { instruction: c.say, requestId: `p1-${c.id}-${Date.now()}`, activeSlideId: slides[c.select ? 4 : 0].id, canDraw: DRAWS, sourceIds: (c.src ?? []).map((k) => SRC[k].id), ...(c.select ? { selection: { slideIds: [slides[4].id], elementIds: ['c5'] } } : {}) }
+        const r = await api.post(A, `/presentations/${id}/ai-assist`, body)
+        const x = r.data ?? {}
+        const adds = (x.additions ?? []).map((a) => a.content)
+        const charts = [...adds.map((a) => a.chart ?? (a.layout === 'chart' ? a : null)), ...(x.elementChanges ?? []).map((e) => e.addChart)].filter(Boolean)
+        const tables = adds.map((a) => a.table ?? (a.layout === 'table' ? a : null)).filter(Boolean)
+        const kpis = adds.flatMap((a) => a.kpis ?? [])
+        const text = [x.reply, ...(x.notes ?? [])].filter(Boolean).join(' ')
+        const changed = adds.length + (x.edits ?? []).length + (x.elementChanges ?? []).length > 0
+        const made = charts.length + tables.length > 0
+        const got = r.status !== 200 ? `error ${r.status}` : made ? 'made' : changed ? 'changed' : /not|no |missing|couldn|could not|found no|only/i.test(text) ? 'missing' : 'answer'
+        // every figure built must be in the data (or typed in the message)
+        const typed = new Set(figuresIn(c.say))
+        // (figure cards are worked out by code from checked data: change %, totals; the unit tests check them)
+        const invented = [...charts.flatMap((ch) => ch.series.flatMap((x) => x.values.map(String))), ...tables.flatMap((t) => t.rows.flat().flatMap(figuresIn))].map(num).filter((v) => !allowed.has(v) && !typed.has(v) && !allowed.has(v.replace(/^-/, '')))
+        const j = { charts, tables, kpis, text }
+        const problem = r.status !== 200 ? `status ${r.status}` : c.want !== 'any' && got !== c.want ? `wanted ${c.want}, got ${got}: ${text.slice(0, 160)}` : invented.length ? `figures not in the data: ${invented.slice(0, 5).join(', ')}` : c.check && (c.want === 'any' ? made : true) ? c.check(j) : null
+        score.push({ id: c.id, want: c.want, got, ok: !problem, gap: c.gap ?? '', note: (problem ?? text).slice(0, 110) })
+        if (!c.gap) expect(!problem, problem)
+      })
+      await new Promise((res) => setTimeout(res, 1200))
+    }
+    await A.ctx.close()
+  } finally {
+    await b.close()
+    console.log('\n      SCORECARD (P1)')
+    for (const r of score) console.log(`      ${r.ok ? '✓' : r.gap ? '·' : '✗'} ${r.id.padEnd(3)} want ${r.want.padEnd(7)} got ${r.got.padEnd(8)} ${r.gap ? `[${r.gap}] ` : ''}${r.note}`)
+    const real = score.filter((r) => !r.gap)
+    console.log(`      ${real.filter((r) => r.ok).length}/${real.length} expected-to-work cases right; ${score.filter((r) => r.gap && r.ok).length}/${score.filter((r) => r.gap).length} gap cases already right`)
+  }
+  return s.done()
+}

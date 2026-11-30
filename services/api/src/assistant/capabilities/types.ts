@@ -143,6 +143,8 @@ export interface DataTable {
   sourceId?: string | undefined
   url?: string | undefined
   locator: string
+  /** attached to THIS message (the person is pointing at it) */
+  attached?: boolean | undefined
 }
 
 /** What a person (and the capabilities answer) can know about a capability. Declared once per family in meta.ts; everything the assistant says about what it can do is generated from this. */

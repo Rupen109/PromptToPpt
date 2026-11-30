@@ -20,8 +20,11 @@ const TOTAL_ROW = /^(?:grand\s+)?(?:total|sum|overall|all)\b|\(total\)|\btotal\s
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 
 /** what the choosing call answers: names only (of a table, of its columns and rows), never a figure */
-export const pickOutput = z.object({
-  table: z.string().max(60),
+/** forgiving of how a small model shapes its answer: a list (the first entry), the table as an object (its id), no title (the table's own) — the NAMES inside are still checked by code */
+const asChoice = (v: unknown) => (Array.isArray(v) ? v[0] : v)
+const asId = (v: unknown) => (v && typeof v === 'object' ? ((v as { id?: unknown; table?: unknown }).id ?? (v as { table?: unknown }).table) : v)
+export const pickOutput = z.preprocess(asChoice, z.object({
+  table: z.preprocess(asId, z.string().max(60)),
   /** the figures the person asked for are not in any table: what is missing, in plain words */
   missing: z.string().max(240).optional(),
   /** "rows": each row is one item on the chart (a company, a region); "columns": each column is one item (months or years across the top) */
@@ -34,10 +37,10 @@ export const pickOutput = z.object({
   only: z.array(z.string().max(80)).max(24).optional(),
   /** the table on the slide: the same figures as the chart, or the whole table as it is in the source */
   tableView: z.enum(['same', 'full']).default('same'),
-  title: z.string().trim().min(1).max(90),
+  title: z.string().trim().max(90).default(''),
   /** one short line saying what the figures show, using only figures that are in the table */
   intro: z.string().trim().max(160).optional(),
-})
+}))
 type Choice = z.infer<typeof pickOutput>
 
 const PICK_RULES = `You choose the data for a chart or table the person asked for. input.request is what they want; input.tables are the tables found (in their own words: names, columns with
@@ -52,16 +55,39 @@ their kind and unit, the names of their rows, a few sample rows). Choose names O
 - only: the items to keep when they ask for some (top five, these companies, the last 6 months), else leave it out.
 - tableView: "full" when they ask for the table as it is / all the data / the exact table, else "same".
 - title: a short slide title in the deck's language. intro: one short line, only figures that are in the table, or leave it out.
-- input.problems, when present, lists what was wrong with your previous answer: fix exactly that.`
+- input.problems, when present, lists what was wrong with your previous answer: fix exactly that.
+Answer with ONE JSON object, for example {"table":"t2","items":"rows","label":"Region","series":["Q4"],"only":["North","South"],"tableView":"same","title":"Q4 sales by region"} or {"items":"columns","table":"t1","label":"Model Name","series":["Tata Nexon","Tata Punch"],"tableView":"same","title":"Nexon and Punch by month"} or {"table":"none","missing":"profit figures: the tables have revenue only","title":"Profit"}.`
 
-/** "label value" pairs a person typed ("Q1 40, Q2 60, Q3 80 and Q4 100", "North: 120; South: 95") → a table, read by code */
-export function pairsFromMessage(text: string): DataTable | null {
+const PAIR = /((?:19|20)\d{2}|[A-Za-z\u00C0-\u024F][\w\u00C0-\u024F &'./-]{0,40}?)\s*(?:[:=–-]\s*)?(\(?[$€£₹]?\s?-?\d[\d,]*(?:\.\d+)?\s?%?\)?)(?=\s*(?:[,;.\n)]|and\b|$))/g
+/** "label value" pairs in a piece of text (a label is words, or a year: "2022 100") */
+function pairsIn(text: string): [string, string][] {
   const pairs: [string, string][] = []
-  for (const m of text.matchAll(/([A-Za-zÀ-ɏ][\wÀ-ɏ &'./-]{0,40}?)\s*(?:[:=–-]\s*)?(\(?[$€£₹]?\s?-?\d[\d,]*(?:\.\d+)?\s?%?\)?)(?=\s*(?:[,;.\n)]|and\b|$))/g)) {
-    const label = m[1]!.replace(/^(?:and|or|then|with)\s+/i, '').trim()
-    if (!label || /^(slide|page|step|after|before|top|last|first)s?$/i.test(label) || !parseFigure(m[2]!)) continue
+  for (const m of text.matchAll(PAIR)) {
+    let label = m[1]!.replace(/^(?:and|or|then|with)\s+/i, '').trim()
+    const year = /(?:^|\s)((?:19|20)\d{2})$/.exec(label)
+    if (year) label = year[1]! // "… revenue 2022 100": the item is the year, not the words before it
+    if (!label || /^(slide|page|step|after|before|top|last|first)s?$/i.test(label) || /\b(slide|page)s?$/i.test(label) || !parseFigure(m[2]!)) continue
     pairs.push([label, m[2]!.trim()])
   }
+  return pairs
+}
+/**
+ * Figures a person typed, as a table, read by code: "Q1 40, Q2 60, Q3 80 and Q4 100" (one series), "2022 100, 2023 150" (years as items), and several series written one after another
+ * ("Shop A Jan 10, Feb 14; Shop B Jan 8, Feb 9": each part names its series before its first item, and the parts share the same items).
+ */
+export function pairsFromMessage(text: string): DataTable | null {
+  const parts = text.split(/[;\n]+/).map((p) => ({ p, pairs: pairsIn(p) })).filter((x) => x.pairs.length >= 2)
+  if (parts.length >= 2) {
+    // the series' name is what comes before the first item in each part ("Shop A Jan" → "Shop A" + "Jan"), when the items after it repeat across the parts
+    const split = parts.map(({ pairs }) => { const words = pairs[0]![0].split(/\s+/); const first = words.at(-1)!; return { name: words.slice(0, -1).join(' ').replace(/^.*[:,]\s*/, '').trim(), items: [first, ...pairs.slice(1).map((x) => x[0])], values: pairs.map((x) => x[1]) } })
+    const items = split[0]!.items
+    if (split.every((x) => x.name && x.items.join('|').toLowerCase() === items.join('|').toLowerCase())) {
+      const header = ['Item', ...split.map((x) => x.name)]
+      const rows = items.map((it, k) => [it, ...split.map((x) => x.values[k]!)])
+      return { id: 'message', title: 'Figures in your message', where: 'your message', header, rows, columns: profileColumns(header, rows), origin: 'message', locator: 'your message' }
+    }
+  }
+  const pairs = pairsIn(text)
   if (pairs.length < 2) return null
   const header = ['Item', 'Value']
   return { id: 'message', title: 'Figures in your message', where: 'your message', header, rows: pairs, columns: profileColumns(header, pairs), origin: 'message', locator: 'your message' }
@@ -89,10 +115,22 @@ export function deckTables(ctx: Pick<RunCtx, 'virtual' | 'instruction'>): DataTa
 }
 
 /** a table described for the choosing call: names only, plus a few sample rows (never the whole sheet) */
-const describe = (t: DataTable) => ({ id: t.id, title: t.title, where: t.where, columns: t.columns.map((c) => `${c.name} (${c.kind}${c.unit ? `, ${c.unit}` : ''})`), rowNames: t.rows.map((r) => r[0] ?? '').slice(0, 40), rows: t.rows.length, sample: t.rows.slice(0, 3) })
+const describe = (t: DataTable) => ({ id: t.id, title: t.title, where: t.where, columns: t.columns.map((c) => ({ name: c.name, kind: c.kind, ...(c.unit ? { unit: c.unit } : {}) })), rowNames: t.rows.map((r) => r[0] ?? '').slice(0, 40), rows: t.rows.length, sample: t.rows.slice(0, 3) })
 
-const findCol = (t: DataTable, name: string | undefined) => (name ? t.header.findIndex((h) => norm(h) === norm(name)) : -1)
-const findRow = (t: DataTable, label: number, name: string) => t.rows.findIndex((r) => norm(r[label] ?? '') === norm(name))
+/** a name as the model wrote it, matched to the table's own: exactly, then without a unit in brackets ("Revenue" = "Revenue ($m)"), then the ONE name containing it or contained in it */
+function matchName(names: readonly string[], name: string | undefined): number {
+  if (!name) return -1
+  const bare = (x: string) => norm(x.replace(/\s*[([].*?[)\]]\s*/g, ' '))
+  const exact = names.findIndex((h) => norm(h) === norm(name))
+  if (exact >= 0) return exact
+  const b = names.map(bare), want = bare(name)
+  const same = b.filter((x) => x === want)
+  if (same.length === 1) return b.indexOf(want)
+  const near = b.map((x, i) => (x && want && (x.includes(want) || want.includes(x)) ? i : -1)).filter((i) => i >= 0)
+  return near.length === 1 ? near[0]! : -1
+}
+const findCol = (t: DataTable, name: string | undefined) => matchName(t.header, name)
+const findRow = (t: DataTable, label: number, name: string) => matchName(t.rows.map((r) => r[label] ?? ''), name)
 
 /** the chart type for these figures when the person named none: a time axis is a line (up to 5 series; bars beyond), shares of 100% a doughnut, long or many names sideways bars, else bars */
 export function chooseChart(labels: string[], series: { values: number[] }[], unit?: string): { type: (typeof CHART_TYPES)[number]; horizontal: boolean } {
@@ -231,6 +269,20 @@ export function build(t: DataTable, p: Choice, v: V, newId: () => string, deckSo
   return { content: parsed.map((x) => (x as { data: SlideContent }).data), dataset, notes, traced }
 }
 
+/** the most likely table and its own first columns (the table the person pointed at first): what the question names when the choosing call fails. Never a figure. */
+export function defaultChoice(tables: DataTable[], v: V): Choice | null {
+  const rank = (t: DataTable) => (t.origin === 'page' ? 0 : t.attached ? 1 : t.origin === 'message' ? 2 : t.origin === 'source' ? 3 : 4)
+  const t = [...tables].sort((a, b) => rank(a) - rank(b))[0]
+  if (!t) return null
+  const label = Math.max(0, t.columns.findIndex((c) => c.kind !== 'number'))
+  const nums = t.columns.map((c, i) => (c.kind === 'number' ? i : -1)).filter((i) => i >= 0)
+  if (!nums.length) return null
+  const across = nums.length >= 3 && nums.every((i) => isDateish(t.header[i]!)) && !t.rows.every((r) => isDateish(r[label] ?? ''))
+  return across
+    ? { table: t.id, items: 'columns', label: t.header[label]!, series: [t.rows.find((r) => TOTAL_ROW.test(r[label] ?? ''))?.[label] ?? t.rows[0]![label]!], tableView: v.make.includes('table') ? 'full' : 'same', title: t.title.slice(0, 90) }
+    : { table: t.id, items: 'rows', label: t.header[label]!, series: nums.slice(0, 3).map((i) => t.header[i]!), tableView: 'same', title: t.title.slice(0, 90) }
+}
+
 export const visual: Capability<V> = {
   family: 'visual', values: VALUES.visual, scope: 'none', cost: 'writing',
   async run(ctx, _ids, v): Promise<Step> {
@@ -248,12 +300,21 @@ export const visual: Capability<V> = {
     // 2. CHOOSE (names only), with one more try when a name does not exist
     let problems: string[] = []
     for (let attempt = 0; attempt < 2; attempt++) {
-      const pick = await ctx.write({
+      let pick: Choice
+      try { pick = await ctx.write({
         card: 'visual_pick', rules: PICK_RULES, route: 'fast', schema: pickOutput,
         input: { request: [v.about, ctx.instruction].filter(Boolean).join(' — ').slice(0, 600), make: v.make, tables: tables.slice(0, 12).map(describe), ...(problems.length ? { problems } : {}) },
         // the page and file tables travel as source material too (a page that was read and used is charged as read)
         material: tables.filter((t) => t.origin === 'page' || t.origin === 'source').slice(0, 4).map((t) => ({ id: t.id, title: t.title, text: tableText({ locator: t.locator, title: t.title, header: t.header, rows: t.rows.slice(0, 40) }) })),
-      })
+      }) } catch {
+        // the choosing call failed (an answer the model could not get right, a timeout): code never guesses WHICH figures were meant (that could chart revenue for a request about
+        // profit); it asks, naming the most likely table and its columns, one button each
+        const d = defaultChoice(tables, v)
+        const t = d ? tables.find((x) => x.id === d.table) : undefined
+        if (!t) throw new Error('no choice')
+        const cols = t.columns.filter((c) => c.kind === 'number').map((c) => c.name).slice(0, 4)
+        return { ops: [], ask: { text: `I found ${t.title} (${t.where}) with ${cols.join(', ')}. Which figures should I use?`, options: cols.map((c) => ({ label: c, reply: `Make it from the "${c}" figures of ${t.title}` })) } }
+      }
       if (pick.table === 'none' || pick.missing) {
         const names = [...new Set(tables.map((t) => `${t.title} (${t.where})`))].slice(0, 3).join('; ')
         return { ops: [], refused: [`I could not make that: ${pick.missing ?? 'the figures you asked for are not in the data I found'}. I looked at ${names}. Send those figures, or tell me to chart what is there.`] }
@@ -261,11 +322,14 @@ export const visual: Capability<V> = {
       const t = tables.find((x) => x.id === pick.table)
       if (!t) { problems = [`There is no table "${pick.table}"; the ids are: ${tables.map((x) => x.id).join(', ')}.`]; continue }
       // 3. BUILD
+      if (!pick.title) pick = { ...pick, title: t.title.slice(0, 90) }
       const b = build(t, pick, v, ctx.newId, ctx.virtual.sources.map((s) => s.id))
       if ('problems' in b) { problems = b.problems; continue }
       // 4. WHERE: after the slide they named, else after the slide on screen
       let afterId: string | null = ctx.state.focus.current ?? ctx.virtual.slides.at(-1)?.id ?? null
-      if (v.after) { const r = ctx.resolveAnchor([v.after]); if (!r.ok) return { ops: [], refused: ['refuse' in r ? r.refuse : r.ask.text] }; afterId = r.ids.at(-1) ?? afterId }
+      const said = (n: number) => new RegExp(`(^|\\D)${n}(\\D|$)`).test(ctx.instruction)
+      const after = v.after && (v.after as { by: string; n?: number }).by === 'number' && !said((v.after as { n: number }).n) ? undefined : v.after
+      if (after) { const r = ctx.resolveAnchor([after]); if (!r.ok) return { ops: [], refused: ['refuse' in r ? r.refuse : r.ask.text] }; afterId = r.ids.at(-1) ?? afterId }
       if (v.where === 'this_slide') b.notes.push('It is on a new slide right after this one, so the chart and the table keep a readable size.')
       const ops: Step['ops'] = []
       const added: string[] = []

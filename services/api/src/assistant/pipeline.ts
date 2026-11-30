@@ -179,12 +179,13 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
     reading = await readFirst(deps, state, input)
     intent = await deps.understand(understandPrompt(state, input.instruction, input.conversation ?? [], { reading }), { parts: reading?.parts.length ?? 0 })
   }
-  // "I can't do that yet" must never be a mistake: when the model returned ONLY unsupported parts, it gets one second look at the list of what can really be done for this person now (made by code from the registry)
-  if (!input.confirm && intent.kind === 'edit' && intent.tasks.length === 0 && intent.unsupported.length > 0) {
+  // "I can't do that yet" must never be a mistake: when the model said ANY part cannot be done (alone, or beside tasks it will do), it gets one second look at the list of what can
+  // really be done for this person now (made by code from the registry). A mixed answer is replaced only when the second look keeps every task and refuses fewer parts.
+  if (!input.confirm && intent.kind === 'edit' && intent.unsupported.length > 0) {
     const first = understandPrompt(state, input.instruction, input.conversation ?? [], { reading })
     const can = capabilityViews(capCtx).filter((v) => v.availability.available).map((v) => `- ${v.label}`).join('\n')
     const again = await deps.understand({ ...first, prompt: `${first.prompt}\n\n<second look>\nYou said these parts cannot be done: ${JSON.stringify(intent.unsupported)}.\nCheck each against this list of what CAN be done for this person right now. If one fits EXACTLY, answer with that task. Keep a part as unsupported only if nothing in the list does it.\n${can}\n</second look>` })
-    if (again.kind !== 'edit' || again.tasks.length > 0) intent = again
+    if (intent.tasks.length === 0 ? again.kind !== 'edit' || again.tasks.length > 0 : again.kind === 'edit' && again.tasks.length >= intent.tasks.length && again.unsupported.length < intent.unsupported.length) intent = again
   }
   // EVERY PART: a long message was read into its separate requests (reading.parts); the understanding must give each one a task, or say it cannot be done. Short of that,
   // ONE re-ask lists the parts; what is still not covered is named in the answer as not done (never dropped without a word).
@@ -219,7 +220,7 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
   }
   // what is SELECTED decides where a words change lands (see retargetToSelection): never the whole slide when one of its text boxes is selected
   if (!input.confirm) intent = retargetToSelection(intent, state, input.instruction)
-  if (!input.confirm) intent = foldVisualSlides(intent)
+  if (!input.confirm) intent = foldVisualSlides(retargetVisualToSelection(intent, state, input.instruction))
   if (intent.kind === 'help') return { kind: 'answer', text: describeCapabilities(capCtx, intent.help ?? 'all') } // generated from the registry, the plan and the flags: never the model's words
   if (intent.kind === 'edit' && intent.review && intent.tasks.length === 0) intent = { ...intent, kind: 'review' } // a review focus and nothing to change IS a review, whatever kind the model wrote
   if (intent.kind === 'review' && intent.review === 'story') {
@@ -392,6 +393,22 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
  * right target. It is left alone when the message names a slide, the deck or every slide (an explicit scope always wins), when the selection is not all text,
  * when the task is about speaker notes (a slide's, not a box's), or when it aims anywhere but the slide on screen.
  */
+/**
+ * A CHART IS SELECTED and the message only changes its type ("make it a line chart instead"): that is a change to the selected chart (element chart_type), not a new chart made from
+ * data. Decided by code from what is selected and what the task asks (only a chart, only a type, no other data named), never from the words.
+ */
+export function retargetVisualToSelection(intent: Intent, state: DeckState, instruction: string): Intent {
+  if (intent.kind !== 'edit' || SAYS_SCOPE.test(instruction)) return intent
+  const here = state.doc.slides.find((s) => s.id === state.focus.current)
+  const chart = here?.elements.find((e) => e.type === 'chart' && state.selection.elementIds.includes(e.id))
+  if (!chart) return intent
+  return { ...intent, tasks: intent.tasks.map((t) => {
+    const v = t.values as { make?: string[]; chartType?: string; from?: string }
+    if (t.family !== 'visual' || !v.chartType || (v.make ?? ['chart']).some((m) => m !== 'chart') || (v.from && !['any', 'slides'].includes(v.from))) return t
+    return { ...t, family: 'element', targets: [], values: { elements: [{ by: 'selected' }], ops: [{ op: 'chart_type', to: v.chartType }] } } as typeof t
+  }) }
+}
+
 /**
  * A chart, table or figure cards made from data bring THEIR OWN slide (capabilities/visual.ts). When the understanding also adds a plain slide for them to go on ("add a new slide with a
  * table and a chart": add_slide + visual aimed at the slide it adds), that slide task is folded into the data task: the data slide goes where that slide would have gone. Data tasks aimed

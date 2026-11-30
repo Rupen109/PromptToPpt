@@ -95,12 +95,12 @@ export function mockWrite(system: string, prompt: string): string {
   }
   // choosing the data for a chart / table (assistant/capabilities/visual.ts): the first table; "profit" when no column holds it is missing; time across the top is charted by its total row
   if (card === 'visual_pick') {
-    const tables: { id: string; title: string; columns: string[]; rowNames: string[] }[] = input['tables'] ?? []
+    const tables: { id: string; title: string; columns: { name: string; kind: string }[]; rowNames: string[] }[] = input['tables'] ?? []
     const req = String(input['request'] ?? '').toLowerCase()
     const t = tables[0]
     if (!t) return JSON.stringify({ table: 'none', missing: 'any figures', title: 'Data' })
-    const cols = t.columns.map((c) => c.replace(/ \(.*$/, ''))
-    const numbers = t.columns.filter((c) => /\(number/.test(c)).map((c) => c.replace(/ \(.*$/, ''))
+    const cols = t.columns.map((c) => c.name)
+    const numbers = t.columns.filter((c) => c.kind === 'number').map((c) => c.name)
     if (/profit/.test(req) && !cols.some((c) => /profit/i.test(c))) return JSON.stringify({ table: 'none', missing: 'profit figures: the data has ' + numbers.join(', ') + ' only', title: 'Profit' })
     const across = numbers.length >= 3 && numbers.every((c) => /\b(19|20)\d{2}\b|^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^q[1-4]/i.test(c))
     if (across) return JSON.stringify({ table: t.id, items: 'columns', label: cols[0], series: [t.rowNames.find((r) => /total/i.test(r)) ?? t.rowNames[0]], tableView: /exact|full|all the data|whole/.test(req) ? 'full' : 'same', title: t.title.slice(0, 80) })
