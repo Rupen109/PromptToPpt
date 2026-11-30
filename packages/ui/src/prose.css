@@ -23,3 +23,9 @@
 .sd-prose th, .sd-prose td { border: 1px solid #cbd5e1; padding: 0.55em 0.8em; text-align: left; vertical-align: top; }
 .sd-prose th { background: #f1f5f9; font-weight: 700; }
 .sd-prose strong { font-weight: 700; color: #0f172a; }
+
+/* guide pictures and videos: a framed figure with its caption underneath */
+.sd-prose .sd-figure { display: block; margin: 1.5rem 0; }
+.sd-prose video { display: block; width: 100%; border-radius: 14px; border: 2px solid #181b25; background: #0b0f1a; box-shadow: 4px 5px 0 0 #181b25; }
+.sd-prose .sd-figure img { margin: 0; }
+.sd-prose .sd-caption { display: block; margin-top: 0.6rem; font-size: 0.875rem; line-height: 1.4; color: #64748b; font-weight: 600; }

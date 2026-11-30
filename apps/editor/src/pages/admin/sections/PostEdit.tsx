@@ -198,7 +198,7 @@ export default function PostEdit() {
               <textarea ref={bodyRef} value={form.body} onChange={(e) => set('body', e.target.value)} rows={22} aria-label="Article text" spellCheck className={`${BOX} font-mono leading-6`} placeholder={'Write in Markdown.\n\n## A heading\nA paragraph with **bold** and a [link](https://example.com).\n\n- a list'} />
               <p className="text-xs text-slate-500 mt-1">Markdown: ## heading, **bold**, *italic*, [text](link), - list, &gt; quote. Raw HTML is not shown. {form.body.trim() ? `${form.body.trim().split(/\s+/).length} words` : ''}</p>
             </>
-          ) : <div className="border border-border rounded-lg p-5 min-h-[300px]">{preview.trim() ? <Markdown assetBase={API_URL}>{preview}</Markdown> : <p className="text-sm text-slate-500">Nothing to preview yet.</p>}</div>}
+          ) : <div className="border border-border rounded-lg p-5 min-h-[300px]">{preview.trim() ? <Markdown assetBase={API_URL} siteBase={WEB_URL}>{preview}</Markdown> : <p className="text-sm text-slate-500">Nothing to preview yet.</p>}</div>}
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-4">
