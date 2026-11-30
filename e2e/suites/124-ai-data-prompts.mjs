@@ -8,6 +8,7 @@ import { api, person } from '../kits-lib.mjs'
  *   made    = a chart or table was built, and EVERY figure in it is one of the figures the data holds (nothing invented)
  *   missing = nothing changed, and the reply says what is missing
  *   answer  = a reply only, nothing changed
+ *   ask     = a question with buttons (sources that disagree, two currencies)
  * Cases in a planned gap (P2 on this slide, P3 PDF/prose, P6 Ask, P7 3D) are recorded in the scorecard, not failed. Runs through the API (the deck is not changed between cases).
  * Needs the public page https://www.v3cars.com/tata-cars-monthly-sales for its page cases (they are skipped when it cannot be read). Costs ~30 messages on the configured model.
  */
@@ -60,6 +61,11 @@ const CASES = (S) => [
   { id: 'G4', say: 'our revenue was 120 in 2023 and 150 in 2024, show it as a bar chart', want: 'made', check: (j) => (j.charts[0]?.series?.[0]?.values?.join() === '120,150' ? null : `values ${JSON.stringify(j.charts[0]?.series)}`) },
   // H. a selected chart
   { id: 'H1', say: 'make it a line chart instead', select: 'chart', want: 'changed' },
+  // I. several sources compared (P4): one dataset from several files, matched by code; disagreements and currencies are asked
+  { id: 'I1', say: 'Compare the revenue of Acme, Beta and Gamma from the three attached reports in one line chart', src: ['acme', 'beta', 'gamma'], want: 'made', check: (j) => { const got = (j.charts[0]?.series ?? []).map((x) => x.values.join()).sort().join(' | '); return got === ['1200,1350,1500', '580,610,640', '900,1100,1250'].join(' | ') ? null : `series ${got}` } },
+  { id: 'I2', say: 'Make one chart of our revenue over the years from the two attached reports', src: ['r24', 'r25'], want: 'ask', check: (j) => (/2024/.test(j.text) && /1,?350/.test(j.text) && /1,?320/.test(j.text) ? null : `does not name the disagreement: ${j.text.slice(0, 120)}`) },
+  { id: 'I3', say: 'Make one chart of our revenue over the years from the two attached reports; where they disagree use the 2025 report', src: ['r24', 'r25'], want: 'made', check: (j) => (j.charts[0]?.series?.[0]?.values?.join() === '1200,1320,1500' ? null : `values ${JSON.stringify(j.charts[0]?.series)}`) },
+  { id: 'I4', say: 'compare the revenue of Acme and Tata from the attached files in one chart', src: ['acme', 'tata'], want: 'ask', check: (j) => (/currenc/i.test(j.text) ? null : `does not name the currencies: ${j.text.slice(0, 120)}`) },
 ]
 
 export default async function () {
@@ -69,9 +75,13 @@ export default async function () {
   try {
     const A = await person(b, 'dataprompts', 'pro')
     const up = async (file) => { const r = await api.upload(A, '/sources/file', { name: file, mimeType: 'application/octet-stream', buffer: readFileSync(FX + file) }); expect(r.status === 201, `${file}: ${r.status} ${JSON.stringify(r.body?.error ?? '')}`); return r.data }
-    const SRC = { xlsx: await up('regional-sales.xlsx'), csv: await up('peer-companies.csv'), pdf: await up('annual-report.pdf') }
+    const SRC = { xlsx: await up('regional-sales.xlsx'), csv: await up('peer-companies.csv'), pdf: await up('annual-report.pdf'),
+      // P4: several sources compared (three companies; one company's two reports that disagree on 2024; another currency)
+      acme: await up('acme-revenue.csv'), beta: await up('beta-revenue.csv'), gamma: await up('gamma-revenue.csv'), r24: await up('acme-report-2024.csv'), r25: await up('acme-report-2025.csv'), tata: await up('tata-revenue.csv') }
+    // (Beta's $bn shown on the $m scale is the same figure × 1,000, worked out by code and said)
     // what figures the data holds (a built chart or table may only show these)
     const allowed = new Set(['120', '135', '150', '170', '95', '102', '110', '128', '80', '91', '99', '104', '140', '138', '152', '161', '60', '72', '81', '1150', '980', '2310', '640', '12', '8', '18', '-3', '4200', '3100', '9800', '1500', '210', '245', '290', '340', '410', '1200', '2050', '2025', '2021', '2022', '2023', '2024', '9'])
+    for (const x of ['1200', '1350', '1500', '0.9', '1.1', '1.25', '900', '1100', '1250', '580', '610', '640', '1320', '9800', '10400']) allowed.add(x)
     const page = await api.post(A, '/sources/url', { url: URL_ })
     const pageOk = page.status === 201
     if (pageOk) for (const t of (await api.get(A, `/sources/${page.data.id}/tables`)).data ?? []) for (const c of [...t.header, ...t.rows.flat()]) figuresIn(c).forEach((x) => allowed.add(x))
@@ -109,7 +119,7 @@ export default async function () {
         const text = [x.reply, ...(x.notes ?? [])].filter(Boolean).join(' ')
         const changed = adds.length + (x.edits ?? []).length + (x.elementChanges ?? []).length > 0
         const made = charts.length + tables.length > 0
-        const got = r.status !== 200 ? `error ${r.status}` : made ? 'made' : changed ? 'changed' : /not|no |missing|couldn|could not|found no|only/i.test(text) ? 'missing' : 'answer'
+        const got = r.status !== 200 ? `error ${r.status}` : made ? 'made' : changed ? 'changed' : x.ask ? 'ask' : /not|no |missing|couldn|could not|found no|only/i.test(text) ? 'missing' : 'answer'
         // every figure built must be in the data (or typed in the message)
         const typed = new Set(figuresIn(c.say))
         // (figure cards are worked out by code from checked data: change %, totals; the unit tests check them)

@@ -226,7 +226,7 @@ Proof:
 | P1 | **Real-prompt coverage** | 3 real phrasings tested | ~30 real phrasings as a real-model suite: the spec's 12 scenarios plus Hinglish, typos and "same as before" follow-ups. Measure routing (visual vs add_slide vs element) and fix by structure, never by keyword rules |
 | P2 | **On THIS slide** ("add a chart to this slide") | goes on a new slide after it, said as such | place the chart or table into the current slide's free space (`freeSpot`, as `add_chart` does); a new slide only when it would not be readable |
 | P3 | **PDFs and prose** ("revenue grew from 100 to 150") | PDF text has no tables | the model reads candidate tables from page text and must quote the page; code checks every number against that page (D5) |
-| P4 | **Several sources compared** (3 annual reports) | one table per chart | one dataset from several tables, with companies and periods matched by code, units normalised, conflicts asked (D5) |
+| P4 | **Several sources compared** (3 annual reports): **built** | one table per chart | one dataset from several tables, with companies and periods matched by code, units normalised, conflicts asked (D5) |
 | P5 | **Change a chart made from data** ("add the expenses too") | chart edits accept only typed figures | read the figures from the chart's own dataset (`datasetId`) |
 | P6 | **Ask mode** ("which chart fits this data?") | Ask cannot see attached tables | answer from the same tables, no change (D7) |
 | P7 | **3D** | said as not available | true 3D column and pie (D6) |
@@ -303,3 +303,26 @@ Proof:
 Full run after P3: 22/28. The failures were Google overload (UNAVAILABLE / timeouts on every model: D4, E1 and H1 got 503 and pass on rerun) and one test mistake (A3: the suite's canDraw list lacked `el:add-table`, so the server rightly answered "reload"; fixed).
 
 Test fixture lesson: a PDF string is written inside brackets, so a bracket in the text ends it, and a line wider than the page is clipped. The fixture PDF now has wrapped lines without brackets.
+
+**P4 several sources compared: built 2026-11-30.**
+
+What it does: "compare the revenue of Acme, Beta and Gamma from the three attached reports", "one chart of our revenue from the 2024 and 2025 reports", "revenue from this sheet and profit from that one" make ONE dataset, then the usual chart, table, figure cards and source line.
+
+How:
+- The choosing call may answer `combine`: one part per table (which rows and columns, as for one table) and `as`, the name of each series in the joined chart. The same name means the same measure continuing across tables (one company's report per year); different names mean different things (one per company). It still writes names only.
+- Code (`buildCombined`) picks each part exactly as for one table, then:
+  - **Items matched:** "FY2024" = "2024", "FY 2023-24" = "2023-24", a footnote mark dropped, a company without its legal form ("Acme Ltd." = "Acme"), else the one name that starts the other. Years are put in order.
+  - **One scale:** figures in one currency are put on the most common scale ($bn to $m, crore to lakh), said on the slide notes ("… is shown in USD m (× 1,000)"). Converted figures are written into the trace, so the figure guard still checks every figure on the slide.
+  - **Joined:** series with the same name become one; two series with one name and no `as` keep apart, each named after its source.
+  - **Missing:** an item one source lacks is a gap, said, never 0.
+- **Asked, never decided:**
+  - two sources giving different figures for the same thing (a restated year): one button per source. With the person's choice (`prefer`), that source's figure is used and said.
+  - different currencies (no exchange rate is ever invented): "Only <source>" buttons.
+  - yearly beside quarterly figures (they cannot share an axis without adding up): "Only <source>" buttons.
+- The source line names every source ("Sources: a; b; c"), and the dataset keeps each one.
+- The text reader is told to give one table per document when the request compares several.
+
+Proof:
+- Unit tests: 9 new (three reports with $bn and FY years; a continuing measure; a restated year asked, then preferred; currencies asked; yearly versus quarterly asked; companies matched across a revenue and a profit table; same names kept apart; a wrong name named per table; units and item keys).
+- Scenarios (mock model, whole assistant path): two report tables joined (`visual-several-sources`); sources that disagree are asked (`visual-sources-disagree`).
+- Real model (suite 124, cases I1-I4, fixtures `e2e/fixtures/data/*-revenue.csv`, `acme-report-202{4,5}.csv`): **I2** (two reports disagreeing on 2024 → asked, naming 1,350 and 1,320) and **I3** (the same, naming the 2025 report → chart 1,200 / 1,320 / 1,500) pass. **I1** (three companies, $bn converted) and **I4** (two currencies asked) are NOT yet proven with the real model: Google returned UNAVAILABLE / timeouts on every Gemini model for over 30 minutes on 2026-11-30 (ledger rows), so every try got 503. Rerun: `P1_ONLY=I1,I4 node e2e/run.mjs 124-ai-data-prompts`.

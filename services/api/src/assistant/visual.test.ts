@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { profileColumns } from '@prompttoppt/validation'
-import { build, chooseChart, pairsFromMessage } from './capabilities/visual.ts'
+import { build, buildCombined, chooseChart, itemKey, pairsFromMessage, readUnit } from './capabilities/visual.ts'
 import type { DataTable } from './capabilities/types.ts'
 import { VALUES } from './understand.ts'
+import { figuresInTextNotIn } from '../generation/policy.ts'
 
 /** Charts and tables from data (capabilities/visual.ts): every figure comes from the table's own cells; gaps, totals, units and size are handled by code. */
 let n = 0
@@ -262,5 +263,101 @@ describe('figures written in text (P3): read by the model, every figure checked 
     expect(tries).toBe(2)
     expect(step.ops).toEqual([])
     expect(step.refused!.join(' ')).toMatch(/could not find those figures written there/)
+  })
+})
+
+// ─── SEVERAL SOURCES COMPARED (P4) ───────────────────────────────────────────────────────────────────────────────────────────────────
+describe('several sources joined into one dataset (P4: buildCombined)', () => {
+  const report = (id: string, where: string, header: string[], rows: string[][], o: Partial<DataTable> = {}) => table(header, rows, { id, title: `${where} figures`, where: `${where} — p. 3`, origin: 'source', locator: 'p. 3', sourceId: `src-${id}`, ...o })
+  const ACME = report('a', 'acme-annual-report-2025', ['Year', 'Revenue (USD m)'], [['2023', '1,200'], ['2024', '1,350'], ['2025', '1,500']])
+  const BETA = report('b', 'beta-annual-report-2025', ['Year', 'Revenue (USD bn)'], [['2023', '0.9'], ['2024', '1.1'], ['2025', '1.25']])
+  const GAMMA = report('c', 'gamma-annual-report-2025', ['Fiscal year', 'Revenue (USD m)'], [['FY2025', '640'], ['FY2024', '610'], ['FY2023', '580']])
+  const pick = (combine: any[], o: Record<string, unknown> = {}) => ({ table: 'combine', items: 'rows' as const, series: [], tableView: 'same' as const, title: 'Revenue compared', combine: combine.map((c) => ({ items: 'rows', series: [], ...c })), ...o })
+  const tables = [ACME, BETA, GAMMA]
+
+  it('three annual reports, one line each: years matched ("FY2024" = "2024") and in order, $bn put on the $m scale (said), every figure traced, all three sources named', () => {
+    const b = buildCombined(tables, pick([{ table: 'a', label: 'Year', series: ['Revenue (USD m)'], as: ['Acme'] }, { table: 'b', label: 'Year', series: ['Revenue (USD bn)'], as: ['Beta'] }, { table: 'c', label: 'Fiscal year', series: ['Revenue (USD m)'], as: ['Gamma'] }]), v(), id, ['src-a', 'src-b', 'src-c'])
+    if (!('content' in b)) throw new Error(JSON.stringify(b))
+    const c = b.content[0] as any
+    expect(c.chart.chartType).toBe('line')
+    expect(c.chart.labels).toEqual(['2023', '2024', '2025'])
+    expect(c.chart.series).toEqual([{ name: 'Acme', values: [1200, 1350, 1500] }, { name: 'Beta', values: [900, 1100, 1250] }, { name: 'Gamma', values: [580, 610, 640] }])
+    expect(c.table.header).toEqual(['Year', 'Acme', 'Beta', 'Gamma'])
+    expect(c.table.rows[0]).toEqual(['2023', '1,200', '900', '580'])
+    expect(c.title).toBe('Revenue compared (USD m)')
+    expect(c.note).toBe('Sources: acme-annual-report-2025 — p. 3; beta-annual-report-2025 — p. 3; gamma-annual-report-2025 — p. 3')
+    expect(b.notes.join(' ')).toMatch(/beta-annual-report-2025 gives "Revenue \(USD bn\)" in USD bn; it is shown in USD m \(× 1,000\)/)
+    expect(b.dataset.sources.map((s) => s.sourceId)).toEqual(['src-a', 'src-b', 'src-c'])
+    expect(b.dataset.columns.map((x) => [x.name, x.unit])).toEqual([['Year', undefined], ['Acme', 'USD m'], ['Beta', 'USD m'], ['Gamma', 'USD m']])
+    // the figure guard sees every figure on the slide, the converted ones too
+    expect(figuresInTextNotIn([...c.chart.series.flatMap((s: any) => s.values), ...c.table.rows.flat()].join(' '), b.traced.join('\n'))).toEqual([])
+  })
+
+  it('one company, two reports, the same "Revenue" continuing: the shared year is used once when both agree', () => {
+    const r24 = report('r24', 'acme-2024', ['Year', 'Revenue (USD m)'], [['2023', '1,200'], ['2024', '1,350']])
+    const r25 = report('r25', 'acme-2025', ['Year', 'Revenue (USD m)'], [['2024', '1,350'], ['2025', '1,500']])
+    const b = buildCombined([r24, r25], pick([{ table: 'r24', label: 'Year', series: ['Revenue (USD m)'], as: ['Revenue'] }, { table: 'r25', label: 'Year', series: ['Revenue (USD m)'], as: ['Revenue'] }]), v({ make: ['chart'] }), id, [])
+    if (!('content' in b)) throw new Error(JSON.stringify(b))
+    expect((b.content[0] as any).chart).toMatchObject({ labels: ['2023', '2024', '2025'], series: [{ name: 'Revenue', values: [1200, 1350, 1500] }] })
+  })
+
+  it('a restated year (the reports disagree): ASKED, one button per report, never picked silently; with the person\'s choice (prefer) that report\'s figure is used and said', () => {
+    const r24 = report('r24', 'acme-2024', ['Year', 'Revenue (USD m)'], [['2023', '1,200'], ['2024', '1,350']])
+    const r25 = report('r25', 'acme-2025', ['Year', 'Revenue (USD m)'], [['2024', '1,320'], ['2025', '1,500']])
+    const parts = [{ table: 'r24', label: 'Year', series: ['Revenue (USD m)'], as: ['Revenue'] }, { table: 'r25', label: 'Year', series: ['Revenue (USD m)'], as: ['Revenue'] }]
+    const asked = buildCombined([r24, r25], pick(parts), v(), id, [])
+    expect('ask' in asked && asked.ask.text).toMatch(/disagree: Revenue for 2024 is 1,350 in acme-2024 and 1,320 in acme-2025/)
+    expect('ask' in asked && asked.ask.options.map((o) => o.label)).toEqual(['Use acme-2024', 'Use acme-2025'])
+    const b = buildCombined([r24, r25], pick(parts, { prefer: 'r25' }), v({ make: ['chart'] }), id, [])
+    if (!('content' in b)) throw new Error(JSON.stringify(b))
+    expect((b.content[0] as any).chart.series[0].values).toEqual([1200, 1320, 1500])
+    expect(b.notes.join(' ')).toMatch(/figures from acme-2025 are used, as you said/)
+  })
+
+  it('different currencies are never converted (no invented exchange rate): asked', () => {
+    const inr = report('i', 'tata-report', ['Year', 'Revenue (₹ crore)'], [['2024', '4,37,928'.replace(/,/g, '')], ['2025', '440000']])
+    const b = buildCombined([ACME, inr], pick([{ table: 'a', label: 'Year', series: ['Revenue (USD m)'], as: ['Acme'] }, { table: 'i', label: 'Year', series: ['Revenue (₹ crore)'], as: ['Tata'] }]), v(), id, [])
+    expect('ask' in b && b.ask.text).toMatch(/different currencies \(USD in acme-annual-report-2025 and INR in tata-report\)/)
+    expect('ask' in b && b.ask.options.map((o) => o.reply)).toEqual(['Make it only from the figures of acme-annual-report-2025 — p. 3', 'Make it only from the figures of tata-report — p. 3'])
+  })
+
+  it('yearly beside quarterly figures cannot share an axis: asked', () => {
+    const q = report('q', 'beta-q-report', ['Quarter', 'Revenue (USD m)'], [['Q1 2025', '300'], ['Q2 2025', '310']])
+    const b = buildCombined([ACME, q], pick([{ table: 'a', label: 'Year', series: ['Revenue (USD m)'], as: ['Acme'] }, { table: 'q', label: 'Quarter', series: ['Revenue (USD m)'], as: ['Beta'] }]), v(), id, [])
+    expect('ask' in b && b.ask.text).toMatch(/acme-annual-report-2025 gives yearly figures and beta-q-report quarterly ones/)
+  })
+
+  it('a revenue table and a profit table: companies matched without their legal form ("Acme Ltd." = "Acme"), one series per measure; a company in one table only is a gap, said', () => {
+    const rev = report('rev', 'revenue.xlsx', ['Company', 'Revenue (USD m)'], [['Acme Ltd.', '1,500'], ['Beta Corp', '1,250'], ['Delta', '400']])
+    const pro = report('pro', 'profit.xlsx', ['Company', 'Profit (USD m)'], [['Acme', '210'], ['Beta Corporation', '95']])
+    const b = buildCombined([rev, pro], pick([{ table: 'rev', label: 'Company', series: ['Revenue (USD m)'] }, { table: 'pro', label: 'Company', series: ['Profit (USD m)'] }]), v(), id, [])
+    if (!('content' in b)) throw new Error(JSON.stringify(b))
+    const c = b.content[0] as any
+    expect(c.chart.labels).toEqual(['Acme Ltd.', 'Beta Corp'])
+    expect(c.chart.series).toEqual([{ name: 'Revenue (USD m)', values: [1500, 1250] }, { name: 'Profit (USD m)', values: [210, 95] }])
+    expect(c.table.rows).toEqual([['Acme Ltd.', '1,500', '210'], ['Beta Corp', '1,250', '95'], ['Delta', '400', '']])
+    expect(b.notes.join(' ')).toMatch(/Delta has no figure in the source/)
+  })
+
+  it('two series with one name and no "as": each gets its source\'s name (never joined by accident)', () => {
+    const x = report('x', 'shop-a.csv', ['Month', 'Sales'], [['Jan', '10'], ['Feb', '12']])
+    const y = report('y', 'shop-b.csv', ['Month', 'Sales'], [['Jan', '8'], ['Feb', '9']])
+    const b = buildCombined([x, y], pick([{ table: 'x', label: 'Month', series: ['Sales'] }, { table: 'y', label: 'Month', series: ['Sales'] }]), v({ make: ['chart'] }), id, [])
+    if (!('content' in b)) throw new Error(JSON.stringify(b))
+    expect((b.content[0] as any).chart.series.map((s: any) => s.name)).toEqual(['Sales (shop-a.csv)', 'Sales (shop-b.csv)'])
+  })
+
+  it('a wrong name in one part is a problem naming that table (one more try), never a guess', () => {
+    const b = buildCombined(tables, pick([{ table: 'a', label: 'Year', series: ['Profit'] }, { table: 'b', label: 'Year', series: ['Revenue (USD bn)'] }]), v(), id, [])
+    expect('problems' in b && b.problems[0]).toMatch(/In a: There is no column "Profit"/)
+  })
+
+  it('units and items read by code: currency × scale × the rest; "FY 2023-24" = "2023-24"', () => {
+    expect(readUnit('USD m')).toEqual({ currency: 'USD', scale: 1e6, rest: '' })
+    expect(readUnit('Rs crore')).toEqual({ currency: 'INR', scale: 1e7, rest: '' })
+    expect(readUnit('%')).toEqual({ scale: 1, rest: '%' })
+    expect(itemKey('FY 2023-24')).toBe('2023-24')
+    expect(itemKey('FY2024')).toBe('2024')
+    expect(itemKey('Acme Ltd*')).toBe('acme ltd')
   })
 })

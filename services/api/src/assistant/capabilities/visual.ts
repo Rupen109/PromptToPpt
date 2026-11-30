@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CHART_TYPES, cellValue, chartTypeProblem, isDateish, parseFigure, profileColumns, type Dataset, type SlideContent } from '@prompttoppt/validation'
+import { CHART_TYPES, cellValue, chartTypeProblem, isDateish, parseFigure, profileColumns, type Dataset, type DatasetColumn, type SlideContent } from '@prompttoppt/validation'
 import { DATA_TOGETHER, dataFitsTogether, planDataOnSlide } from '@prompttoppt/theme'
 import { slideContentSchema } from '@prompttoppt/validation'
 import { tablesFromPipes, tableText } from '../../sources/tables.ts'
@@ -41,6 +41,18 @@ export const pickOutput = z.preprocess(asChoice, z.object({
   title: z.string().trim().max(90).default(''),
   /** one short line saying what the figures show, using only figures that are in the table */
   intro: z.string().trim().max(160).optional(),
+  /** the figures are spread over SEVERAL tables (several reports, files, sheets): one part per table, joined into one dataset by code (buildCombined) */
+  combine: z.array(z.object({
+    table: z.preprocess(asId, z.string().max(60)),
+    items: z.enum(['rows', 'columns']).default('rows'),
+    label: z.string().max(80).optional(),
+    series: z.array(z.string().max(80)).max(6).default([]),
+    only: z.array(z.string().max(80)).max(24).optional(),
+    /** what each of this table's series is called in the joined chart: the same name = the same measure continuing across tables */
+    as: z.array(z.string().max(60)).max(6).optional(),
+  })).max(6).optional(),
+  /** where the sources give different figures for the same thing: the table the person said to use */
+  prefer: z.preprocess(asId, z.string().max(60)).optional(),
 }))
 type Choice = z.infer<typeof pickOutput>
 
@@ -56,8 +68,13 @@ their kind and unit, the names of their rows, a few sample rows). Choose names O
 - only: the items to keep when they ask for some (top five, these companies, the last 6 months), else leave it out.
 - tableView: "full" when they ask for the table as it is / all the data / the exact table, else "same".
 - title: a short slide title in the deck's language. intro: one short line, only figures that are in the table, or leave it out.
+- combine: ONLY when the figures asked for are spread over DIFFERENT tables (several reports, files, sheets or companies, each in its own table) and the request compares or joins
+  them. Then table is "combine" and combine lists one entry per table (2-6): {"table", "items", "label", "series", "only", "as"}, with the same meaning as above inside that table.
+  "as" names each of its series in the joined chart: the SAME name for the same measure continuing across tables (a company's report per year: ["Revenue"] in each), DIFFERENT
+  names for different things (one per company: ["Acme"], ["Beta"]). Never combine when one table already holds everything.
+- prefer: when the person said which source to use where the sources disagree, that table's id.
 - input.problems, when present, lists what was wrong with your previous answer: fix exactly that.
-Answer with ONE JSON object, for example {"table":"t2","items":"rows","label":"Region","series":["Q4"],"only":["North","South"],"tableView":"same","title":"Q4 sales by region"} or {"items":"columns","table":"t1","label":"Model Name","series":["Tata Nexon","Tata Punch"],"tableView":"same","title":"Nexon and Punch by month"} or {"table":"none","missing":"profit figures: the tables have revenue only","title":"Profit"}.`
+Answer with ONE JSON object, for example {"table":"t2","items":"rows","label":"Region","series":["Q4"],"only":["North","South"],"tableView":"same","title":"Q4 sales by region"} or {"items":"columns","table":"t1","label":"Model Name","series":["Tata Nexon","Tata Punch"],"tableView":"same","title":"Nexon and Punch by month"} or {"table":"none","missing":"profit figures: the tables have revenue only","title":"Profit"} or {"table":"combine","combine":[{"table":"t1","items":"rows","label":"Year","series":["Revenue"],"as":["Acme"]},{"table":"t2","items":"rows","label":"Year","series":["Revenue (USD m)"],"as":["Beta"]}],"title":"Revenue: Acme and Beta"}.`
 
 const PAIR = /((?:19|20)\d{2}|[A-Za-z\u00C0-\u024F][\w\u00C0-\u024F &'./-]{0,40}?)\s*(?:[:=–-]\s*)?(\(?[$€£₹]?\s?-?\d[\d,]*(?:\.\d+)?\s?%?\)?)(?=\s*(?:[,;.\n)]|and\b|$))/g
 /** "label value" pairs in a piece of text (a label is words, or a year: "2022 100") */
@@ -143,20 +160,33 @@ export function chooseChart(labels: string[], series: { values: number[] }[], un
 }
 
 /** what to say about where the figures came from, on the slide */
-const sourceNote = (t: DataTable): string | undefined => (t.origin === 'message' ? undefined : (t.origin === 'slide' ? `Source: ${t.where} of this deck` : `Source: ${t.where}`).slice(0, 200))
+const sourceNote = (ts: DataTable[]): string | undefined => {
+  const named = [...new Set(ts.filter((t) => t.origin !== 'message').map((t) => (t.origin === 'slide' ? `${t.where} of this deck` : t.where)))]
+  return named.length ? `${named.length > 1 ? 'Sources' : 'Source'}: ${named.join('; ')}`.slice(0, 200) : undefined
+}
 
 interface Built { content: SlideContent[]; dataset: Dataset; notes: string[]; traced: string[] }
+type Ask = { text: string; options: { label: string; reply: string }[] }
 
-/** builds the dataset and the slides from the choice; returns what is wrong with the choice instead when a name does not exist or a column has no figures */
-export function build(t: DataTable, p: Choice, v: V, newId: () => string, deckSourceIds: string[]): Built | { problems: string[] } {
+/** what is taken from ONE table: the items along the chart, the series of figures (null = no figure; `raw` = the cells as written), the table to show, and the label column */
+interface Picked {
+  labels: string[]
+  series: { name: string; values: (number | null)[]; raw: string[]; unit?: string | undefined }[]
+  /** the unit of each figure column used (rows: one per series; columns: one per item) */
+  units: (string | undefined)[]
+  table: { header: string[]; rows: string[][] }
+  label: { name: string; kind: DatasetColumn['kind'] }
+  notes: string[]
+}
+type Part = Pick<Choice, 'items' | 'label' | 'series' | 'only'>
+
+/** the rows and columns the choice names, read from the table's own cells; what is wrong instead when a name does not exist or a column has no figures */
+function pickFrom(t: DataTable, p: Part): Picked | { problems: string[] } {
   const problems: string[] = []
   const notes: string[] = []
   const label = p.label ? findCol(t, p.label) : Math.max(0, t.columns.findIndex((c) => c.kind !== 'number'))
-  if (label < 0) problems.push(`There is no column "${p.label}" in that table (columns: ${t.header.join(', ')}).`)
-  if (problems.length) return { problems }
+  if (label < 0) return { problems: [`There is no column "${p.label}" in that table (columns: ${t.header.join(', ')}).`] }
   const numberCols = t.columns.map((c, i) => (c.kind === 'number' ? i : -1)).filter((i) => i >= 0)
-  let labels: string[] = [], series: { name: string; values: (number | null)[] }[] = [], units: (string | undefined)[] = []
-  let tableHeader: string[], tableRows: string[][]
   if (p.items === 'rows') {
     const cols = (p.series.length ? p.series : numberCols.slice(0, 1).map((i) => t.header[i]!)).map((n) => ({ n, i: findCol(t, n) }))
     for (const c of cols) if (c.i < 0) problems.push(`There is no column "${c.n}" (columns: ${t.header.join(', ')}).`); else if (t.columns[c.i]!.kind !== 'number') problems.push(`The column "${c.n}" holds no figures.`)
@@ -164,23 +194,44 @@ export function build(t: DataTable, p: Choice, v: V, newId: () => string, deckSo
     if (p.only?.length) { const keep = p.only.map((n) => ({ n, i: findRow(t, label, n) })); for (const k of keep) if (k.i < 0) problems.push(`There is no row "${k.n}".`); rows = keep.filter((k) => k.i >= 0).map((k) => t.rows[k.i]!) }
     else if (rows.length >= 3) { const kept = rows.filter((r) => !TOTAL_ROW.test(r[label] ?? '')); if (kept.length < rows.length) notes.push('The total row is left out of the chart (it would dwarf the others).'); rows = kept }
     if (problems.length) return { problems }
-    labels = rows.map((r) => r[label] ?? '')
-    series = cols.map((c) => ({ name: t.header[c.i]!, values: rows.map((r) => cellValue(r[c.i] ?? '', { kind: 'number' }) as number | null) }))
-    units = cols.map((c) => t.columns[c.i]!.unit)
-    tableHeader = [t.header[label]!, ...cols.map((c) => t.header[c.i]!)]
-    tableRows = rows.map((r) => [r[label] ?? '', ...cols.map((c) => r[c.i] ?? '')])
-  } else {
-    let cats = numberCols
-    if (p.only?.length) { cats = p.only.map((n) => findCol(t, n)); p.only.forEach((n, k) => { if (cats[k]! < 0) problems.push(`There is no column "${n}" (columns: ${t.header.join(', ')}).`) }) }
-    const rowsWanted = (p.series.length ? p.series : [t.rows.find((r) => TOTAL_ROW.test(r[label] ?? ''))?.[label] ?? t.rows[0]?.[label] ?? '']).map((n) => ({ n, i: findRow(t, label, n) }))
-    for (const r of rowsWanted) if (r.i < 0) problems.push(`There is no row "${r.n}" (rows: ${t.rows.map((x) => x[label]).slice(0, 15).join(', ')}).`)
-    if (problems.length) return { problems }
-    labels = cats.map((i) => t.header[i]!)
-    series = rowsWanted.map((r) => ({ name: t.rows[r.i]![label] ?? r.n, values: cats.map((i) => cellValue(t.rows[r.i]![i] ?? '', { kind: 'number' }) as number | null) }))
-    units = cats.map((i) => t.columns[i]!.unit)
-    tableHeader = [t.header[label]!, ...labels]
-    tableRows = rowsWanted.map((r) => [t.rows[r.i]![label] ?? '', ...cats.map((i) => t.rows[r.i]![i] ?? '')])
+    return {
+      labels: rows.map((r) => r[label] ?? ''),
+      series: cols.map((c) => ({ name: t.header[c.i]!, values: rows.map((r) => cellValue(r[c.i] ?? '', { kind: 'number' }) as number | null), raw: rows.map((r) => r[c.i] ?? ''), unit: t.columns[c.i]!.unit })),
+      units: cols.map((c) => t.columns[c.i]!.unit),
+      table: { header: [t.header[label]!, ...cols.map((c) => t.header[c.i]!)], rows: rows.map((r) => [r[label] ?? '', ...cols.map((c) => r[c.i] ?? '')]) },
+      label: { name: t.header[label]!, kind: t.columns[label]!.kind },
+      notes,
+    }
   }
+  let cats = numberCols
+  if (p.only?.length) { cats = p.only.map((n) => findCol(t, n)); p.only.forEach((n, k) => { if (cats[k]! < 0) problems.push(`There is no column "${n}" (columns: ${t.header.join(', ')}).`) }) }
+  const rowsWanted = (p.series.length ? p.series : [t.rows.find((r) => TOTAL_ROW.test(r[label] ?? ''))?.[label] ?? t.rows[0]?.[label] ?? '']).map((n) => ({ n, i: findRow(t, label, n) }))
+  for (const r of rowsWanted) if (r.i < 0) problems.push(`There is no row "${r.n}" (rows: ${t.rows.map((x) => x[label]).slice(0, 15).join(', ')}).`)
+  if (problems.length) return { problems }
+  const labels = cats.map((i) => t.header[i]!)
+  const units = cats.map((i) => t.columns[i]!.unit)
+  const one = new Set(units.map((u) => u ?? '')).size === 1 ? units[0] : undefined
+  return {
+    labels,
+    series: rowsWanted.map((r) => ({ name: t.rows[r.i]![label] ?? r.n, values: cats.map((i) => cellValue(t.rows[r.i]![i] ?? '', { kind: 'number' }) as number | null), raw: cats.map((i) => t.rows[r.i]![i] ?? ''), unit: one })),
+    units,
+    table: { header: [t.header[label]!, ...labels], rows: rowsWanted.map((r) => [t.rows[r.i]![label] ?? '', ...cats.map((i) => t.rows[r.i]![i] ?? '')]) },
+    label: { name: t.header[label] && norm(t.header[label]!) !== 'category' ? 'Period' : 'Item', kind: labels.every(isDateish) ? 'date' : 'text' },
+    notes,
+  }
+}
+
+/** builds the dataset and the slides from the choice; returns what is wrong with the choice instead when a name does not exist or a column has no figures */
+export function build(t: DataTable, p: Choice, v: V, newId: () => string, deckSourceIds: string[]): Built | { problems: string[] } {
+  const pk = pickFrom(t, p)
+  if ('problems' in pk) return pk
+  return render(pk, [t], p, v, newId, deckSourceIds, p.tableView === 'full' ? { header: t.header, rows: t.rows } : undefined)
+}
+
+/** the slides, the figure cards and the dataset from figures already picked (from one table, or several combined) */
+function render(pk: Picked, srcs: DataTable[], p: Choice, v: V, newId: () => string, deckSourceIds: string[], fullTable?: { header: string[]; rows: string[][] }, extraTraced: string[] = []): Built | { problems: string[] } {
+  const notes = [...pk.notes]
+  const { labels, series, units } = pk
   if (!labels.length || !series.length) return { problems: ['That choice leaves nothing to show.'] }
   // a figure missing from the source is a gap: those items are left out of the chart (never drawn as 0) and said
   const gaps = labels.map((_, k) => series.some((s) => s.values[k] === null))
@@ -218,14 +269,14 @@ export function build(t: DataTable, p: Choice, v: V, newId: () => string, deckSo
 
   const wantChart = v.make.includes('chart') && cLabels.length > 0
   const wantTable = v.make.includes('table')
-  const full = p.tableView === 'full'
-  const tHeader = (full ? t.header : tableHeader!).slice(0, 8)
-  const tRows = (full ? t.rows : tableRows!).slice(0, 16).map((r) => tHeader.map((_, k) => (r[k] ?? '').slice(0, 80)))
-  if ((full ? t.header.length : tableHeader!.length) > 8) notes.push(`The table shows the first 8 of its ${full ? t.header.length : tableHeader!.length} columns.`)
-  if ((full ? t.rows.length : tableRows!.length) > 16) notes.push(`The table shows the first 16 of its ${full ? t.rows.length : tableRows!.length} rows.`)
+  const shown = fullTable ?? pk.table
+  const tHeader = shown.header.slice(0, 8)
+  const tRows = shown.rows.slice(0, 16).map((r) => tHeader.map((_, k) => (r[k] ?? '').slice(0, 80)))
+  if (shown.header.length > 8) notes.push(`The table shows the first 8 of its ${shown.header.length} columns.`)
+  if (shown.rows.length > 16) notes.push(`The table shows the first 16 of its ${shown.rows.length} rows.`)
 
   // figure cards: figures straight from the dataset (the latest, the change from the one before, the highest), worked out by code
-  const traced: string[] = [tableText({ locator: t.locator, title: t.title, header: t.header, rows: t.rows })]
+  const traced: string[] = [...srcs.map((t) => tableText({ locator: t.locator, title: t.title, header: t.header, rows: t.rows })), ...extraTraced]
   const kpis: { value: string; label: string }[] = []
   if (v.make.includes('kpis') && cLabels.length) {
     const s0 = cSeries[0]!, n = s0.values.length
@@ -246,7 +297,7 @@ export function build(t: DataTable, p: Choice, v: V, newId: () => string, deckSo
   const intro = p.intro && (p.intro.match(/\d[\d,.]*/g) ?? []).every((x) => corpus.includes(x.replace(/,/g, '').replace(/\.$/, ''))) ? p.intro : undefined
   const unitWord = unit && unit !== '%' && !p.title.toLowerCase().includes(unit.toLowerCase()) ? ` (${unit})` : ''
   const title = `${p.title}${unitWord}`.slice(0, 90)
-  const note = sourceNote(t)
+  const note = sourceNote(srcs)
   const datasetId = newId()
   const chart = wantChart ? { chartType, labels: cLabels.map((l) => l.slice(0, 40)), series: cSeries, ...(unit === '%' ? { unit: '%' } : {}), ...(horizontal ? { horizontal: true } : {}) } : undefined
   const table = wantTable ? { header: tHeader.map((h) => h.slice(0, 60)), rows: tRows } : undefined
@@ -261,14 +312,183 @@ export function build(t: DataTable, p: Choice, v: V, newId: () => string, deckSo
   const bad = parsed.find((x) => !x.success)
   if (bad && !bad.success) return { problems: [`The slide could not be built: ${bad.error.issues[0]?.message ?? 'invalid'}.`] }
 
-  const columns = p.items === 'rows' ? [{ name: t.header[label]!, kind: t.columns[label]!.kind }, ...series.map((s, k) => ({ name: s.name, kind: 'number' as const, ...(units[k] ? { unit: units[k] } : {}) }))] : [{ name: t.header[label] && norm(t.header[label]!) !== 'category' ? 'Period' : 'Item', kind: labels.every(isDateish) ? 'date' as const : 'text' as const }, ...series.map((s) => ({ name: s.name, kind: 'number' as const, ...(unit ? { unit } : {}) }))]
+  const columns = [{ name: pk.label.name, kind: pk.label.kind }, ...series.map((s, k) => ({ name: s.name, kind: 'number' as const, ...((s.unit ?? (units.length === series.length ? units[k] : unit)) ? { unit: s.unit ?? (units.length === series.length ? units[k] : unit) } : {}) }))]
+  const origins = new Set(srcs.map((t) => t.origin))
   const dataset: Dataset = {
     id: datasetId, title: p.title.slice(0, 160), columns: columns.slice(0, 24), rows: labels.map((l, k) => [l, ...series.map((s) => s.values[k] ?? null)]).slice(0, 200),
-    origin: t.origin === 'message' ? 'message' : t.origin === 'slide' ? 'slides' : 'sources',
-    sources: t.sourceId && deckSourceIds.includes(t.sourceId) ? [{ sourceId: t.sourceId, locator: t.locator.slice(0, 120) }] : [],
-    notes: [t.url ? `From ${t.url} (${t.locator})` : `From ${t.where}`].map((x) => x.slice(0, 200)),
+    origin: origins.size === 1 && origins.has('message') ? 'message' : origins.size === 1 && origins.has('slide') ? 'slides' : 'sources',
+    sources: srcs.filter((t) => t.sourceId && deckSourceIds.includes(t.sourceId)).map((t) => ({ sourceId: t.sourceId!, locator: t.locator.slice(0, 120) })),
+    notes: srcs.map((t) => (t.url ? `From ${t.url} (${t.locator})` : `From ${t.where}`).slice(0, 200)),
   }
   return { content: parsed.map((x) => (x as { data: SlideContent }).data), dataset, notes, traced }
+}
+
+// ─── SEVERAL SOURCES COMPARED (P4): one dataset from several tables ─────────────────────────────────────────────────────────────────────
+// Three annual reports, two years' sheets, a revenue table and a profit table: each part is picked from its own table exactly as above, then CODE matches the items (years,
+// companies) across them, puts figures in one currency on one scale, and joins the series. It never decides for the person: two sources giving different figures for the same
+// thing, different currencies (no exchange rate is ever invented) and yearly beside quarterly figures are ASKED.
+
+const CURRENCY: Record<string, string> = { USD: 'USD', $: 'USD', 'US$': 'USD', EUR: 'EUR', '€': 'EUR', GBP: 'GBP', '£': 'GBP', INR: 'INR', '₹': 'INR', RS: 'INR', 'RS.': 'INR', JPY: 'JPY', '¥': 'JPY', CNY: 'CNY', AUD: 'AUD', CAD: 'CAD', CHF: 'CHF', SGD: 'SGD', AED: 'AED', SAR: 'SAR', ZAR: 'ZAR', BRL: 'BRL', MXN: 'MXN', KRW: 'KRW', HKD: 'HKD', NZD: 'NZD', SEK: 'SEK', NOK: 'NOK', DKK: 'DKK' }
+const SCALES: [RegExp, number, string][] = [[/^(k|thousands?|'?000s?)$/i, 1e3, 'thousand'], [/^(m|mn|mm|mio|millions?)$/i, 1e6, 'million'], [/^(b|bn|billions?)$/i, 1e9, 'billion'], [/^(tn|trillions?)$/i, 1e12, 'trillion'], [/^(lakhs?|lacs?)$/i, 1e5, 'lakh'], [/^(crores?|cr)$/i, 1e7, 'crore']]
+/** a unit read as currency × scale × the rest ("USD m" → USD, 1,000,000; "INR crore" → INR, 10,000,000; "%" → the rest "%") */
+export function readUnit(u: string | undefined): { currency?: string; scale: number; rest: string } {
+  let currency: string | undefined, scale = 1
+  const rest: string[] = []
+  for (const w of (u ?? '').trim().split(/\s+/).filter(Boolean)) {
+    const c = CURRENCY[w.toUpperCase()]
+    const sc = SCALES.find(([r]) => r.test(w.replace(/\.$/, '')))
+    if (c && !currency) currency = c
+    else if (sc && scale === 1) scale = sc[1]
+    else rest.push(w.toLowerCase())
+  }
+  return { ...(currency ? { currency } : {}), scale, rest: rest.join(' ') }
+}
+
+const YEAR_KEY = /^(?:fy|cy)?\s*'?((?:19|20)\d{2}(?:\s*[-–/]\s*(?:19|20)?\d{2})?)$/i
+/** an item's name for matching: case and spacing ignored, a footnote mark dropped, "FY2024" = "2024", "FY 2023-24" = "2023-24" */
+export function itemKey(label: string): string {
+  const k = norm(label).replace(/[*†‡]+$/, '').trim()
+  const y = YEAR_KEY.exec(k)
+  return y ? y[1]!.replace(/\s*[-–/]\s*/, '-') : k
+}
+/** a company's name without its legal form ("Acme Ltd." = "Acme Limited" = "Acme") */
+const bareKey = (k: string) => k.replace(/[.,]/g, ' ').replace(/\b(ltd|limited|inc|incorporated|corp|corporation|plc|llc|co|company|pvt|private|group|holdings?|sa|ag|gmbh)\b/g, ' ').replace(/\s+/g, ' ').trim()
+type Period = 'year' | 'half' | 'quarter' | 'month' | 'mixed' | 'other'
+/** what kind of time the items are (a source's yearly figures never share an axis with another's quarterly ones) */
+export function periodKind(labels: string[]): Period {
+  if (!labels.length || !labels.every(isDateish)) return 'other'
+  const kinds = new Set(labels.map((l) => { const t = l.trim(); return YEAR_KEY.test(norm(t)) ? 'year' : /\bH[12]\b|^H[12]/i.test(t) ? 'half' : /Q[1-4]/i.test(t) ? 'quarter' : 'month' }))
+  return kinds.size === 1 ? ([...kinds][0] as Period) : 'mixed'
+}
+const PERIOD_WORD: Record<Period, string> = { year: 'yearly', half: 'half-yearly', quarter: 'quarterly', month: 'monthly', mixed: 'mixed', other: '' }
+const shortWhere = (t: DataTable) => t.where.split(/\s+—\s+/)[0]!.slice(0, 60)
+const fmtNum = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: 6 })
+const differ = (a: number, b: number) => Math.abs(a - b) > 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))
+
+/** one dataset from several tables (the choice's `combine`): items matched, units on one scale, same-named series joined; or a question when the sources disagree */
+export function buildCombined(tables: DataTable[], p: Choice, v: V, newId: () => string, deckSourceIds: string[]): Built | { problems: string[] } | { ask: Ask } {
+  const problems: string[] = []
+  const got: { t: DataTable; pk: Picked; as: string[] }[] = []
+  for (const c of p.combine ?? []) {
+    const t = tables.find((x) => x.id === c.table)
+    if (!t) { problems.push(`There is no table "${c.table}"; the ids are: ${tables.map((x) => x.id).join(', ')}.`); continue }
+    if (got.some((g) => g.t.id === t.id)) { problems.push(`Table "${c.table}" is listed twice in combine: name each table once, with all its series.`); continue }
+    const pk = pickFrom(t, c)
+    if ('problems' in pk) problems.push(...pk.problems.map((x) => `In ${t.id}: ${x}`)); else got.push({ t, pk, as: c.as ?? [] })
+  }
+  if (problems.length) return { problems }
+  if (got.length === 1) return render(got[0]!.pk, [got[0]!.t], p, v, newId, deckSourceIds)
+  if (!got.length) return { problems: ['combine names no table.'] }
+  const only = (why: string): { ask: Ask } => ({ ask: { text: why, options: got.slice(0, 4).map((g) => ({ label: `Only ${shortWhere(g.t)}`, reply: `Make it only from the figures of ${g.t.where}` })) } })
+
+  // 1. TIME: yearly figures never share an axis with quarterly ones
+  const kinds = got.map((g) => periodKind(g.pk.labels))
+  if (kinds.every((k) => k !== 'other') && new Set(kinds).size > 1) {
+    const [a, b] = got.map((g, i) => ({ g, k: kinds[i]! })).filter((x, i, all) => all.findIndex((y) => y.k === x.k) === i)
+    return only(`${shortWhere(a!.g.t)} gives ${PERIOD_WORD[a!.k]} figures and ${shortWhere(b!.g.t)} ${PERIOD_WORD[b!.k]} ones, so they cannot share one axis without adding figures up, which I do not do on my own. Which should I use?`)
+  }
+
+  // 2. NAMES: each series is called what the choice says (the same name = the same measure continuing across sources); two different series with one name get their source's name
+  const flat = got.flatMap((g, gi) => g.pk.series.map((s, j) => ({ gi, s, name: (g.as[j]?.trim() || s.name).slice(0, 60), named: !!g.as[j]?.trim() })))
+  const clash = flat.map((f) => !f.named && flat.some((o) => o !== f && o.gi !== f.gi && norm(o.name) === norm(f.name)))
+  flat.forEach((f, i) => { if (clash[i]) f.name = `${f.name} (${shortWhere(got[f.gi]!.t)})`.slice(0, 60) })
+
+  // 3. UNITS: one currency (never converted between currencies); one scale (code converts $bn to $m, crore to lakh... and says so)
+  const parsedUnits = flat.map((f) => readUnit(f.s.unit))
+  const currencies = [...new Set(parsedUnits.map((u) => u.currency).filter(Boolean))]
+  if (currencies.length > 1) {
+    const where = currencies.map((c) => `${c} in ${[...new Set(flat.filter((_, i) => parsedUnits[i]!.currency === c).map((f) => shortWhere(got[f.gi]!.t)))].join(', ')}`).join(' and ')
+    return only(`The sources use different currencies (${where}). I do not convert between currencies, since that needs an exchange rate you choose. Which should I use?`)
+  }
+  const extraTraced: string[] = []
+  const notes: string[] = [...new Set(got.flatMap((g) => g.pk.notes))]
+  const groups = new Map<string, number[]>() // the same currency and rest: convertible to one scale
+  parsedUnits.forEach((u, i) => { if (!flat[i]!.s.unit) return; const k = `${u.currency ?? ''}|${u.rest}`; groups.set(k, [...(groups.get(k) ?? []), i]) })
+  const converted = flat.map((f) => ({ values: [...f.s.values], raw: [...f.s.raw], unit: f.s.unit }))
+  for (const members of groups.values()) {
+    const scales = members.map((i) => parsedUnits[i]!.scale)
+    if (new Set(scales).size < 2) continue
+    const count = new Map<number, number>(); scales.forEach((x) => count.set(x, (count.get(x) ?? 0) + 1))
+    const target = [...count].sort((a, b) => b[1] - a[1])[0]![0]
+    const targetUnit = flat[members.find((i) => parsedUnits[i]!.scale === target)!]!.s.unit
+    for (const i of members) {
+      const from = parsedUnits[i]!.scale
+      if (from === target) continue
+      const factor = from / target
+      const c = converted[i]!
+      c.values = c.values.map((x) => (x === null ? null : Number((x * factor).toPrecision(12))))
+      c.raw = c.values.map((x, k) => (x === null ? flat[i]!.s.raw[k]! : fmtNum(x)))
+      c.unit = targetUnit
+      notes.push(`${shortWhere(got[flat[i]!.gi]!.t)} gives "${flat[i]!.s.name}" in ${flat[i]!.s.unit}; it is shown in ${targetUnit} (× ${fmtNum(factor)}) so all the figures share one scale.`)
+      extraTraced.push(`${flat[i]!.s.name} of ${got[flat[i]!.gi]!.t.where}, in ${targetUnit}: ${flat[i]!.s.values.map((x, k) => (x === null ? '' : `${flat[i]!.s.raw[k]} → ${fmtNum(c.values[k]!)} (${c.values[k]})`)).filter(Boolean).join('; ')}`)
+    }
+  }
+
+  // 4. ITEMS matched across the sources: the same key ("FY2024" = "2024"), the same company without its legal form, or the one name that starts the other
+  const items: { key: string; bare: string; label: string }[] = []
+  const at: number[][] = got.map((g) => {
+    const used = new Set<number>()
+    return g.pk.labels.map((l) => {
+      const key = itemKey(l), bare = bareKey(key)
+      let i = items.findIndex((x) => x.key === key)
+      if (i < 0 && bare) { const same = items.filter((x) => x.bare === bare); if (same.length === 1) i = items.indexOf(same[0]!) }
+      if (i < 0 && bare.length >= 4 && !isDateish(l)) { const near = items.filter((x) => x.bare.length >= 4 && !isDateish(x.label) && (x.bare.startsWith(`${bare} `) || bare.startsWith(`${x.bare} `))); if (near.length === 1) i = items.indexOf(near[0]!) }
+      if (i < 0 || used.has(i)) { items.push({ key, bare, label: l }); i = items.length - 1 }
+      used.add(i)
+      return i
+    })
+  })
+  // years in order; anything else in the order the sources list it
+  const order = items.map((_, i) => i)
+  if (items.every((x) => /^(19|20)\d{2}(-\d{2,4})?$/.test(x.key))) order.sort((a, b) => items[a]!.key.localeCompare(items[b]!.key))
+
+  // 5. SERIES joined by name; where two sources give a different figure for the same thing, the person decides (or said already: `prefer`)
+  const names: string[] = []
+  flat.forEach((f) => { if (!names.some((n) => norm(n) === norm(f.name))) names.push(f.name) })
+  const conflicts: { name: string; item: string; by: { t: DataTable; raw: string }[] }[] = []
+  const preferred = p.prefer ? got.find((g) => g.t.id === p.prefer) : undefined
+  const series = names.map((name) => {
+    const members = flat.map((f, i) => ({ f, i })).filter((x) => norm(x.f.name) === norm(name))
+    const values: (number | null)[] = items.map(() => null), raw: string[] = items.map(() => '')
+    const from: (number | null)[] = items.map(() => null)
+    for (const { f, i } of members) {
+      const c = converted[i]!
+      at[f.gi]!.forEach((item, k) => {
+        const x = c.values[k]
+        if (x === null || x === undefined) return
+        const prev = values[item]
+        if (prev !== null && prev !== undefined && differ(prev, x)) {
+          const other = got[flat[from[item]!]!.gi]!.t
+          const c0 = conflicts.find((y) => y.name === name && y.item === items[item]!.label)
+          if (c0) c0.by.push({ t: got[f.gi]!.t, raw: c.raw[k]! }); else conflicts.push({ name, item: items[item]!.label, by: [{ t: other, raw: raw[item]! }, { t: got[f.gi]!.t, raw: c.raw[k]! }] })
+          if (!preferred || preferred.t.id !== got[f.gi]!.t.id) return
+        }
+        values[item] = x; raw[item] = c.raw[k]!; from[item] = i
+      })
+    }
+    const unit = members.map((x) => converted[x.i]!.unit).find(Boolean)
+    return { name, values: order.map((i) => values[i]!), raw: order.map((i) => raw[i]!), ...(unit ? { unit } : {}) }
+  })
+  if (conflicts.length && !preferred) {
+    const c = conflicts[0]!
+    const tablesIn = [...new Set(conflicts.flatMap((x) => x.by.map((b) => b.t)))]
+    return { ask: { text: `The sources disagree: ${c.name} for ${c.item} is ${c.by.map((b) => `${b.raw} in ${shortWhere(b.t)}`).join(' and ')}${conflicts.length > 1 ? ` (and ${conflicts.length - 1} more like it)` : ''}. Which figures should I use where they differ?`,
+      options: tablesIn.slice(0, 4).map((t) => ({ label: `Use ${shortWhere(t)}`, reply: `Make it, and where the sources disagree use the figures from ${t.where}` })) } }
+  }
+  if (conflicts.length && preferred) notes.push(`Where the sources disagree (${conflicts.slice(0, 3).map((c) => `${c.name}, ${c.item}`).join('; ')}), the figures from ${shortWhere(preferred.t)} are used, as you said.`)
+
+  const labels = order.map((i) => items[i]!.label)
+  const allTime = got.every((g) => g.pk.label.kind === 'date') || labels.every(isDateish)
+  const labelName = allTime ? (kinds.every((k) => k === 'year') ? 'Year' : 'Period') : got[0]!.pk.label.name
+  const units = series.map((s) => s.unit)
+  notes.push(`Joined ${got.length} sources (${got.map((g) => shortWhere(g.t)).join(', ')}) into one set of figures, matched by ${allTime ? 'period' : labelName.toLowerCase()}.`)
+  const pk: Picked = {
+    labels, series, units,
+    table: { header: [labelName, ...series.map((s) => s.name)], rows: labels.map((l, k) => [l, ...series.map((s) => s.raw[k] ?? '')]) },
+    label: { name: labelName, kind: allTime ? 'date' : got[0]!.pk.label.kind },
+    notes,
+  }
+  return render(pk, got.map((g) => g.t), p, v, newId, deckSourceIds, undefined, extraTraced)
 }
 
 /** the most likely table and its own first columns (the table the person pointed at first): what the question names when the choosing call fails. Never a figure. */
@@ -313,7 +533,7 @@ and slides, each with an id. Rules:
 - Each table comes from ONE passage: give its id in "passage". Copy every figure EXACTLY as the passage writes it (the same digits, the same unit sign); never calculate, round, convert
   or add a figure that is not written there. Labels (years, names, items) are the passage's own words.
 - header: a short name for each column, the item column first ("Year", "Revenue (USD millions)").
-- Only what the request is about; at most 3 tables. If no passage holds the figures asked for, answer {"tables": [], "missing": "<what is missing, plainly>"}.
+- Only what the request is about; at most 3 tables. When the request compares several documents, one table per document, each named after what it is about ("Acme revenue"). If no passage holds the figures asked for, answer {"tables": [], "missing": "<what is missing, plainly>"}.
 - input.problems, when present, lists what was wrong with your previous answer: fix exactly that.
 Answer with ONE JSON object, for example {"tables":[{"passage":"p7","title":"Revenue by year","header":["Year","Revenue (USD millions)"],"rows":[["2021","210"],["2022","245"]]}]}.`
 
@@ -413,16 +633,22 @@ export const visual: Capability<V> = {
         const more = await fromText()
         if (more.length) { tables = [...more, ...tables]; problems = []; attempt = -1; continue }
       }
-      if (pick.table === 'none' || pick.missing) {
+      const several = (pick.combine?.length ?? 0) >= 2
+      if (!several && (pick.table === 'none' || pick.missing)) {
         const names = [...new Set(tables.map((t) => `${t.title} (${t.where})`))].slice(0, 3).join('; ')
         return { ops: [], refused: [`I could not make that: ${pick.missing ?? 'the figures you asked for are not in the data I found'}. I looked at ${names}. Send those figures, or tell me to chart what is there.`] }
       }
-      const t = tables.find((x) => x.id === pick.table)
+      // 3. BUILD: from one table, or from several joined into one dataset (SEVERAL SOURCES COMPARED)
+      const srcs = several ? (pick.combine ?? []).map((c) => tables.find((x) => x.id === c.table)).filter((x): x is DataTable => !!x) : tables.filter((x) => x.id === pick.table)
+      const t = srcs[0]
       if (!t) { problems = [`There is no table "${pick.table}"; the ids are: ${tables.map((x) => x.id).join(', ')}.`]; continue }
-      // 3. BUILD
-      if (!pick.title) pick = { ...pick, title: t.title.slice(0, 90) }
-      const b = build(t, pick, v, ctx.newId, ctx.virtual.sources.map((s) => s.id))
+      if (!pick.title) pick = { ...pick, title: (several ? srcs.map((x) => x.title).join(' and ') : t.title).slice(0, 90) }
+      const deckIds = ctx.virtual.sources.map((s) => s.id)
+      const b = several ? buildCombined(tables, pick, v, ctx.newId, deckIds) : build(t, pick, v, ctx.newId, deckIds)
+      if ('ask' in b) return { ops: [], ask: b.ask, written: readText ? 1 : 0 }
       if ('problems' in b) { problems = b.problems; continue }
+      const fromWhere = srcs.length > 1 ? `${srcs.length} sources (${[...new Set(srcs.map((x) => x.where))].join('; ')})` : t.where
+      const readWhere = srcs.filter((x) => x.id.startsWith('text')).map((x) => x.where)
       // 4. WHERE: after the slide they named, else after the slide on screen
       let afterId: string | null = ctx.state.focus.current ?? ctx.virtual.slides.at(-1)?.id ?? null
       const said = (n: number) => new RegExp(`(^|\\D)${n}(\\D|$)`).test(ctx.instruction)
@@ -436,7 +662,7 @@ export const visual: Capability<V> = {
         const n = ctx.virtual.slides.indexOf(here) + 1
         if (placed.ok) {
           const what = [placed.changes.some((x) => x.addChart) ? 'a chart' : '', placed.changes.some((x) => x.addTable) ? 'a table' : ''].filter(Boolean).join(' and ')
-          return { ops: [], traced: b.traced, written: readText ? 1 : 0, slideOps: { elementChanges: placed.changes, datasets: [b.dataset] }, applied: [`Added ${what} on slide ${n}`], notes: [`Put ${what} on slide ${n}, made from ${t.where} with its own figures.`, ...b.notes.filter((x) => !/own slide right after/.test(x))] }
+          return { ops: [], traced: b.traced, written: readText ? 1 : 0, slideOps: { elementChanges: placed.changes, datasets: [b.dataset] }, applied: [`Added ${what} on slide ${n}`], notes: [`Put ${what} on slide ${n}, made from ${fromWhere} with ${srcs.length > 1 ? 'their' : 'its'} own figures.`, ...b.notes.filter((x) => !/own slide right after/.test(x))] }
         }
         b.notes.push(`Slide ${n} has no free room for it (${placed.why}), so it is on a new slide right after it; nothing was shrunk to fit.`)
         afterId = here.id
@@ -446,7 +672,7 @@ export const visual: Capability<V> = {
       let prev = afterId
       for (const content of b.content) { const id = ctx.newId(); ops.push({ op: 'add_slide', id, afterSlideId: prev, content }); added.push(id); prev = id }
       const what = [v.make.includes('chart') ? 'a chart' : '', v.make.includes('table') ? 'a table' : '', v.make.includes('kpis') ? 'figure cards' : ''].filter(Boolean).join(' and ').replace(/ and (?=.* and )/, ', ')
-      return { ops, added, written: b.content.length + (readText ? 1 : 0), traced: b.traced, slideOps: { datasets: [b.dataset] }, notes: [`Made ${what} from ${t.where}, using its own figures.`, ...(t.id.startsWith('text') ? [`The figures were read from the text of ${t.where}, and each one was checked against it.`] : []), ...b.notes] }
+      return { ops, added, written: b.content.length + (readText ? 1 : 0), traced: b.traced, slideOps: { datasets: [b.dataset] }, notes: [`Made ${what} from ${fromWhere}, using ${srcs.length > 1 ? 'their' : 'its'} own figures.`, ...(readWhere.length ? [`The figures were read from the text of ${readWhere.join('; ')}, and each one was checked against it.`] : []), ...b.notes] }
     }
     return { ops: [], refused: [`I could not match your request to the data I found (${problems[0] ?? 'no matching columns'}). Tell me which figures to show.`] }
   },

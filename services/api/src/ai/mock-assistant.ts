@@ -111,6 +111,12 @@ export function mockWrite(system: string, prompt: string): string {
     if (!t) return JSON.stringify({ table: 'none', missing: 'any figures', title: 'Data' })
     const cols = t.columns.map((c) => c.name)
     const numbers = t.columns.filter((c) => c.kind === 'number').map((c) => c.name)
+    // several tables compared or joined (P4): one part per table; "join … over the years" continues ONE measure, "compare" keeps one series per table
+    const withFigures = tables.filter((x) => x.columns.some((c) => c.kind === 'number'))
+    if (/\b(compar|join)/.test(req) && withFigures.length >= 2) {
+      const same = /\bjoin|over the years/.test(req)
+      return JSON.stringify({ table: 'combine', title: 'Revenue compared', combine: withFigures.slice(0, 3).map((x, k) => ({ table: x.id, items: 'rows', label: x.columns[0]!.name, series: [x.columns.find((c) => c.kind === 'number')!.name], as: [same ? 'Revenue' : `Company ${k + 1}`] })) })
+    }
     if (/profit/.test(req) && !cols.some((c) => /profit/i.test(c))) return JSON.stringify({ table: 'none', missing: 'profit figures: the data has ' + numbers.join(', ') + ' only', title: 'Profit' })
     const across = numbers.length >= 3 && numbers.every((c) => /\b(19|20)\d{2}\b|^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^q[1-4]/i.test(c))
     if (across) return JSON.stringify({ table: t.id, items: 'columns', label: cols[0], series: [t.rowNames.find((r) => /total/i.test(r)) ?? t.rowNames[0]], tableView: /exact|full|all the data|whole/.test(req) ? 'full' : 'same', title: t.title.slice(0, 80) })
