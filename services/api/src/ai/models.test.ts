@@ -202,6 +202,16 @@ describe('Gemini direct first, the same Gemini through OpenRouter as the backup 
     expect(buildRegistry(rows).chain('quality').map((m) => m.id)).toEqual(['vertex:gemini-3.6-flash', 'vertex:gemini-3.8-flash']) // a paid key: unchanged
   })
 
+  it('a FREE Gemini key keeps the backup: the free-tier limit is about the Gemini key, so OpenRouter\'s twin rows stay (without them a free-key setup silently had no backup)', async () => {
+    const { servableRows } = await import('./registry-db.ts')
+    const r = (id: string, freeTier: boolean) => ({ id, provider: id.split(':')[0]!, environments: ['development'], freeTier })
+    const rows = [r('vertex:gemini-3.6-flash', true), r('vertex:gemini-3.1-pro-preview', false), r('openrouter:google/gemini-3.6-flash', false)]
+    const ids = (o: { tier: 'paid' | 'free'; backup?: string }) => servableRows(rows, { appEnv: 'development', providers: new Set(['vertex', 'openrouter']), ...o }).map((x) => x.id)
+    expect(ids({ tier: 'free', backup: 'openrouter' })).toEqual(['vertex:gemini-3.6-flash', 'openrouter:google/gemini-3.6-flash'])
+    expect(ids({ tier: 'free' })).toEqual(['vertex:gemini-3.6-flash']) // no backup configured: the free limit applies to every row
+    expect(ids({ tier: 'paid', backup: 'openrouter' })).toEqual(['vertex:gemini-3.6-flash', 'vertex:gemini-3.1-pro-preview', 'openrouter:google/gemini-3.6-flash'])
+  })
+
   it('Premium writes with Gemini 3.6 Flash unless the person picks Gemini 3.1 Pro, which costs the premium credit class', async () => {
     const { PLAN_SEED, CREDIT_COST_SEED } = await import('../billing/seed.ts')
     const premium = PLAN_SEED.find((p) => p.id === 'premium')!

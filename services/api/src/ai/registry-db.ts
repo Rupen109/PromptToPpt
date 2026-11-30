@@ -24,9 +24,17 @@ export function toDefinition(r: CatalogRow): ModelDefinition {
 }
 
 /** Rows this deployment may serve: enabled, allowed in this environment, and on a provider we actually have credentials for. */
-export async function listCatalog(providers: Set<string>): Promise<CatalogRow[]> {
+/**
+ * The enabled models this deployment can serve. On a FREE Gemini key only the models Google's free tier allows are kept; that limit is about the Gemini key, so it never
+ * applies to the BACKUP provider's rows (OpenRouter is paid per call): without them a free-key deployment would silently have no backup at all.
+ */
+export async function listCatalog(providers: Set<string>, backup?: string): Promise<CatalogRow[]> {
   const rows = await db.select().from(modelCatalog).where(eq(modelCatalog.enabled, true)).orderBy(modelCatalog.sortOrder)
-  return rows.filter((r) => r.environments.includes(env.APP_ENV) && providers.has(r.provider) && (env.AI_KEY_TIER === 'paid' || r.freeTier))
+  return servableRows(rows, { appEnv: env.APP_ENV, providers, tier: env.AI_KEY_TIER, backup })
+}
+/** the filter itself (pure, tested): this environment, a configured provider, and on a free key only free models, except the backup provider's rows */
+export function servableRows<R extends Pick<CatalogRow, 'environments' | 'provider' | 'freeTier'>>(rows: R[], o: { appEnv: string; providers: Set<string>; tier: 'paid' | 'free'; backup?: string | undefined }): R[] {
+  return rows.filter((r) => (r.environments as string[]).includes(o.appEnv) && o.providers.has(r.provider) && (o.tier === 'paid' || r.freeTier || (!!o.backup && r.provider === o.backup)))
 }
 
 /** A model's name without its provider: "google/gemini-3.6-flash" (OpenRouter) and "gemini-3.6-flash" (Gemini direct) are the same model. */
@@ -67,7 +75,7 @@ const TTL_MS = 30_000
  */
 export async function loadCatalog(providers: Set<string>, backup?: string) {
   if (cache && Date.now() - cache.at < TTL_MS) return cache
-  const all = await listCatalog(providers)
+  const all = await listCatalog(providers, backup)
   cache = { at: Date.now(), rows: backup ? all.filter((r) => r.provider !== backup) : all, registry: buildRegistry(all, backup, env.AI_KEY_TIER) }
   return cache
 }
