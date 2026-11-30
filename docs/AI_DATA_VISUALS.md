@@ -253,3 +253,27 @@ Fixes made (all structural):
 Still open:
 - C5: design wishes inside a data request ("blue and purple, highlight the highest"). The model splits them into separate tasks; once it answered 503. Goes into P5.
 - G1: PDF prose (P3).
+
+**P2 "on this slide": done 2026-11-30.**
+
+What it does:
+- "Add a chart / table to this slide" puts them on the slide on screen.
+- A chart and a table are laid out as ONE under the slide's title: side by side when the table has up to 4 columns, else stacked, with the table text as large as its share allows (18-30).
+- Otherwise each goes in free room (`freeSpot`).
+- When they do not fit readably, they go on a new slide right after it, said ("Slide N has no free room…"); nothing is shrunk.
+- Figure cards always get a slide of their own.
+
+Built:
+- New wire change `addTable` (validation assist-types), applied by the editor's element command and checked by the verifier (exact cells).
+- `addChart` carries sideways bars and its dataset id.
+- `planDataOnSlide` (theme assist element-ops).
+- Handshake token `el:add-table`: an older page is told to reload.
+
+Bug found by the live run: the step returned no `applied` line, so the route treated it as "nothing changed" and dropped it. Fixed, with a test.
+
+Proof:
+- Unit tests: placement, side-by-side, full slide, locked slide.
+- Scenarios: on this slide; full slide → new slide.
+- Browser suite 123 check 6 with the real model: chart and table on slide 3 with exactly the typed figures, no new slide. 6/6.
+
+Small follow-up: a table made from typed pairs has the plain headers "Item | Value".

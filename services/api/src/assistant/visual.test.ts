@@ -195,3 +195,15 @@ describe('a chart is selected and only its type is asked ("make it a line chart 
     expect((retargetVisualToSelection(intent({ make: ['chart'], chartType: 'line' }), { ...(state as any), selection: { slideIds: [], elementIds: [] } }, 'a line chart') as any).tasks[0].family).toBe('visual')
   })
 })
+
+describe('on THIS slide, through the route', () => {
+  it('the step says what it added (the route ships only answers that applied something: without it the changes were dropped as "nothing changed")', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const slide = { id: 'a', layoutId: 'blank', locked: false, elements: [] }
+    const ctx = { virtual: { aspectRatio: '16:9', slides: [slide], sources: [] }, instruction: 'add a chart to this slide: Alpha 5, Beta 7, Gamma 9', dataTables: async () => [], newId: id, state: { focus: { current: 'a' } }, resolveAnchor: () => ({ ok: true, ids: ['a'] }),
+      write: async () => ({ table: 'message', items: 'rows', label: 'Item', series: ['Value'], tableView: 'same', title: 'Figures' }) } as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], where: 'this_slide' }))
+    expect(step.applied).toEqual(['Added a chart on slide 1'])
+    expect(step.slideOps?.elementChanges?.[0]?.addChart?.series[0]?.values).toEqual([5, 7, 9])
+  })
+})

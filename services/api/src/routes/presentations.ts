@@ -728,7 +728,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     // the page must be able to DRAW every slide this answer adds or changes: a page left open across an update cannot draw a newer kind of slide (it would draw it blank and save it).
     // Nothing is changed or charged; the person is told to reload.
     const drawable = new Set(input.canDraw ?? LAYOUTS_BEFORE_DATA_SLIDES)
-    const cannotDraw = [...additions.map((a) => a.content.layout), ...result.edits.map((e) => e.content.layout)].filter((l) => !drawable.has(l))
+    const cannotDraw = [...additions.map((a) => a.content.layout), ...result.edits.map((e) => e.content.layout), ...((changes.elementChanges ?? []).some((c) => c.addTable) ? ['el:add-table'] : [])].filter((l) => !drawable.has(l))
     if (cannotDraw.length) { await refundAll(); return reply({ reply: 'SlidesDone was updated while this page was open, and this page cannot show that kind of slide yet. Reload the page (your work is saved) and ask again. Nothing was changed or charged.', refused: ['reload'], notes: [] }) }
     const reservations = [{ ref: input.requestId, units: base, kind: 'base' as const }, ...(pagesKept ? [{ ref: `${input.requestId}:pages`, units: pagesKept, kind: 'enrich' as const }] : []), ...(extra ? [{ ref: `${input.requestId}:more`, units: extra, kind: 'more' as const }] : []), ...(enrichCharged ? [{ ref: `${input.requestId}:enrich`, units: enrichCharged, kind: 'enrich' as const }] : [])]
     const judged = changesTheDeck(expect)

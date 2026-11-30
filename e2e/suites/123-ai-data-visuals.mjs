@@ -108,6 +108,35 @@ export default async function () {
       for (let k = 0; k < 30 && !healed; k++) { await p.waitForTimeout(500); const sl = (await api.get(A, `/presentations/${id}`)).data.document.slides[i]; if (sl.elements.some((e) => e.type === 'chart' || e.type === 'table')) healed = sl }
       expect(!!healed, 'the blank data slide was not drawn again')
     })
+    await s.check('6. REAL AI, P2 "to this slide": the chart and the table are put on the slide on screen (it has room), saved with exactly the typed figures; no new slide', p, async () => {
+      // slide 3 keeps only its title: room for a chart and a table
+      const cur = (await api.get(A, `/presentations/${id}`)).data
+      const d = structuredClone(cur.document)
+      d.slides[2].manual = true
+      d.slides[2].elements = d.slides[2].elements.filter((e) => e.type === 'text' && e.role === 'title')
+      const put = await A.ctx.request.put(`${API}/api/v1/presentations/${id}`, { headers: { origin: EDITOR }, data: { baseRevision: cur.revision, document: d, snapshot: false } })
+      expect(put.ok(), `seed save ${put.status()}`)
+      const count = d.slides.length
+      await p.goto(`${EDITOR}/edit/${id}`, { waitUntil: 'networkidle' })
+      await p.getByRole('button', { name: /^Slide 3\b/ }).first().click()
+      await p.waitForTimeout(500)
+      await p.getByRole('button', { name: 'Edit with AI' }).click()
+      const box = p.getByLabel('Message to the AI assistant')
+      await box.fill('add a chart and a table of these to this slide: North 120, South 95, East 150')
+      await box.press('Enter')
+      await p.waitForFunction(() => document.querySelector('textarea[aria-label="Message to the AI assistant"]')?.disabled === true, null, { timeout: 20000 }).catch(() => {})
+      await p.waitForFunction(() => document.querySelector('textarea[aria-label="Message to the AI assistant"]')?.disabled === false, null, { timeout: 180000 })
+      await p.waitForFunction(() => [...document.querySelectorAll('[role=status]')].some((e) => /^Saved$/.test(e.textContent?.trim() ?? '')), null, { timeout: 25000 }).catch(() => {})
+      await p.waitForTimeout(1500)
+      const said = (await p.getByRole('log', { name: 'Conversation' }).innerText()).slice(-500)
+      const after = (await api.get(A, `/presentations/${id}`)).data.document
+      const sl = after.slides[2]
+      const chart = sl.elements.find((e) => e.type === 'chart'), table = sl.elements.find((e) => e.type === 'table')
+      expect(after.slides.length === count, `a new slide was added (${count} → ${after.slides.length}); the assistant said: ${said}`)
+      expect(chart && JSON.stringify(chart.series[0].values) === '[120,95,150]', `chart on slide 3: ${JSON.stringify(chart?.series)}; the assistant said: ${said}`)
+      expect(table && JSON.stringify(table.rows) === JSON.stringify([['North', '120'], ['South', '95'], ['East', '150']]), `table on slide 3: ${JSON.stringify(table?.rows)}`)
+      await p.screenshot({ path: new URL('../results/123-this-slide.png', import.meta.url).pathname })
+    })
     await A.ctx.close()
   } finally { await b.close() }
   return s.done()

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { CHART_TYPES, cellValue, chartTypeProblem, isDateish, parseFigure, profileColumns, type Dataset, type SlideContent } from '@prompttoppt/validation'
-import { DATA_TOGETHER, dataFitsTogether } from '@prompttoppt/theme'
+import { DATA_TOGETHER, dataFitsTogether, planDataOnSlide } from '@prompttoppt/theme'
 import { slideContentSchema } from '@prompttoppt/validation'
 import { tablesFromPipes, tableText } from '../../sources/tables.ts'
 import { VALUES } from '../understand.ts'
@@ -330,7 +330,19 @@ export const visual: Capability<V> = {
       const said = (n: number) => new RegExp(`(^|\\D)${n}(\\D|$)`).test(ctx.instruction)
       const after = v.after && (v.after as { by: string; n?: number }).by === 'number' && !said((v.after as { n: number }).n) ? undefined : v.after
       if (after) { const r = ctx.resolveAnchor([after]); if (!r.ok) return { ops: [], refused: ['refuse' in r ? r.refuse : r.ask.text] }; afterId = r.ids.at(-1) ?? afterId }
-      if (v.where === 'this_slide') b.notes.push('It is on a new slide right after this one, so the chart and the table keep a readable size.')
+      // ON THIS SLIDE ("add a chart to this slide"): the chart and the table go into the slide's free room, readable; when they do not fit, on a new slide right after it (said)
+      const here = ctx.virtual.slides.find((x) => x.id === ctx.state.focus.current)
+      if (v.where === 'this_slide' && here && !v.make.includes('kpis')) {
+        const c0 = b.content[0] as { chart?: never; table?: never }, c1 = b.content[1] as { table?: never } | undefined
+        const placed = planDataOnSlide(ctx.virtual, here, { chart: c0.chart, table: c0.table ?? c1?.table, datasetId: b.dataset.id }, { chart: ctx.newId(), table: ctx.newId() })
+        const n = ctx.virtual.slides.indexOf(here) + 1
+        if (placed.ok) {
+          const what = [placed.changes.some((x) => x.addChart) ? 'a chart' : '', placed.changes.some((x) => x.addTable) ? 'a table' : ''].filter(Boolean).join(' and ')
+          return { ops: [], traced: b.traced, slideOps: { elementChanges: placed.changes, datasets: [b.dataset] }, applied: [`Added ${what} on slide ${n}`], notes: [`Put ${what} on slide ${n}, made from ${t.where} with its own figures.`, ...b.notes.filter((x) => !/own slide right after/.test(x))] }
+        }
+        b.notes.push(`Slide ${n} has no free room for it (${placed.why}), so it is on a new slide right after it; nothing was shrunk to fit.`)
+        afterId = here.id
+      } else if (v.where === 'this_slide') b.notes.push('Figure cards need a slide of their own, so it is on a new slide right after this one.')
       const ops: Step['ops'] = []
       const added: string[] = []
       let prev = afterId

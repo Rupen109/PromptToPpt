@@ -214,6 +214,12 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
         const right = el.type === 'chart' && el.chartType === a.chartType && JSON.stringify(el.labels) === JSON.stringify(a.labels) && JSON.stringify(el.series) === JSON.stringify(a.series)
         return right ? ok(e, ['the chart is on the slide with the table\'s own figures'], { slideId: c.slideId, elementId: c.elementId }) : no(e, 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: ['the chart on the slide is not as planned'] })
       }
+      if (c.addTable) {
+        const a = c.addTable
+        if (!el) return no(e, s.locked ? 'locked' : 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: [s.locked ? 'the slide is locked' : 'the table is not on the slide'] })
+        const right = el.type === 'table' && JSON.stringify(el.header) === JSON.stringify(a.header) && JSON.stringify(el.rows) === JSON.stringify(a.rows)
+        return right ? ok(e, ['the table is on the slide with its own figures'], { slideId: c.slideId, elementId: c.elementId }) : no(e, 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: ['the table on the slide is not as planned'] })
+      }
       if (c.copy) {
         // a copy: an object of the same kind with the same content as the original (the original is looked up in the same deck)
         if (!el) return no(e, s.locked ? 'locked' : 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: [s.locked ? 'the slide is locked' : 'the copy is not on the slide'] })

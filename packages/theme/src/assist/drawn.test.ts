@@ -29,3 +29,30 @@ describe('a new slide is checked as DRAWN, not only as existing', () => {
     expect(undrawn({ ...noTable, manual: true })).toBeNull()
   })
 })
+
+describe('a chart and a table put on THIS slide (planDataOnSlide)', async () => {
+  const { planDataOnSlide } = await import('./element-ops')
+  const chart = { chartType: 'bar' as const, labels: ['North', 'South', 'East'], series: [{ name: 'Q4', values: [170, 128, 104] }] }
+  const table = { header: ['Region', 'Q4'], rows: [['North', '170'], ['South', '128'], ['East', '104']] }
+  const doc = (slide: unknown) => deck(slide)
+  const emptyish = { id: 's', locked: false, validation: { status: 'pending' as const, issues: [] }, layoutId: 'blank', elements: [{ type: 'text', id: 'ti', role: 'title', x: 100, y: 60, width: 1700, height: 120, rotation: 0, locked: false, zIndex: 1, opacity: 1, paragraphs: [{ runs: [{ text: 'Results' }] }], color: 'textPrimary', fontSize: 60 }] }
+  it('on a slide with room: the chart and the table both go in free room, apart from each other and from the title, the table text readable', () => {
+    const r = planDataOnSlide(doc(emptyish), emptyish as never, { chart, table, datasetId: 'd1' }, { chart: 'c', table: 't' })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const [c, t] = [r.changes.find((x) => x.addChart)!.addChart!, r.changes.find((x) => x.addTable)!.addTable!]
+    const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+    expect(overlap(c, t)).toBe(false)
+    expect(overlap(c, { x: 100, y: 60, width: 1700, height: 120 }) || overlap(t, { x: 100, y: 60, width: 1700, height: 120 })).toBe(false)
+    expect(t.fontSize).toBeGreaterThanOrEqual(18)
+    expect(t.x).toBeGreaterThanOrEqual(c.x + c.width) // a narrow table sits BESIDE the chart (laid out as one, under the title)
+    expect(t.fontSize).toBeGreaterThanOrEqual(24)
+    expect(c.datasetId).toBe('d1'); expect(t.rows).toEqual(table.rows)
+  })
+  it('a full slide, or a locked one: not placed (the caller puts it on a new slide instead of shrinking it)', () => {
+    const pic = (id: string, x: number) => ({ type: 'image', id, src: 'https://example.com/p.jpg', alt: '', fit: 'cover', clip: 'none', x, y: 200, width: 880, height: 840, rotation: 0, locked: false, zIndex: 2, opacity: 1 })
+    const full = { ...emptyish, elements: [...emptyish.elements, pic('p1', 60), pic('p2', 980)] } // (two pictures fill the slide under its title; one covering most of the slide would be a backdrop, and room)
+    expect(planDataOnSlide(doc(full), full as never, { chart, table }, { chart: 'c', table: 't' }).ok).toBe(false)
+    expect(planDataOnSlide(doc(emptyish), { ...emptyish, locked: true } as never, { chart }, { chart: 'c', table: 't' })).toMatchObject({ ok: false, why: 'the slide is locked' })
+  })
+})

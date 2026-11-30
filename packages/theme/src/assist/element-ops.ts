@@ -891,7 +891,7 @@ function pictureLook(doc: Presentation, el: SlideElement, o: Extract<ElementOp, 
 /** Whether the element already is as the change asks (nothing to do). */
 export function alreadyAsked(el: SlideElement, c: ElementChange): boolean {
   if (c.group) return false // (judged on the slide, by groupAlready)
-  if (c.remove || c.add || c.addChart || c.copy || c.effect || c.layer) return false
+  if (c.remove || c.add || c.addChart || c.addTable || c.copy || c.effect || c.layer) return false
   const p = c.patch ?? {}
   const geo = (['x', 'y', 'width', 'height'] as const).every((k) => p[k] === undefined || Math.abs((el as unknown as Record<string, number>)[k]! - p[k]!) <= 1)
   const text = el.type === 'text'
@@ -1274,6 +1274,67 @@ export function planNewChart(doc: Presentation, slide: Slide, o: Extract<Element
     if (spot) return { ok: true, change: { slideId: slide.id, elementId: newId, desc: `a ${o.chartType} chart`, verb: 'Added {}', addChart: { chartType: o.chartType, labels, series: o.series.map((x) => ({ name: x.name.trim().slice(0, 60) || 'Series', values: [...x.values] })), ...(o.unit ? { unit: o.unit.slice(0, 16) } : {}), x: spot.x, y: spot.y, width: spot.width, height: spot.height } } }
   }
   return { ok: false, why: 'there is no free room on the slide for a chart (make room first, or put it on a new slide)' }
+}
+
+/**
+ * A chart and/or a table made from data, put on THIS slide in its free room: the chart first (as large as it fits readably), then the table in the room left, its text at a readable
+ * size (24, else 20, never under 18). Returns null when either does not fit readably: the caller then puts them on a new slide instead of shrinking them (docs/AI_DATA_VISUALS.md P2).
+ */
+export function planDataOnSlide(doc: Presentation, slide: Slide, o: { chart?: { chartType: NonNullable<ElementChange['addChart']>['chartType']; labels: string[]; series: { name: string; values: number[] }[]; unit?: string | undefined; horizontal?: boolean | undefined } | undefined; table?: { header: string[]; rows: string[][] } | undefined; datasetId?: string | undefined }, ids: { chart: string; table: string }): { ok: true; changes: ElementChange[] } | { ok: false; why: string } {
+  const { width: W, height: H } = CANVAS[doc.aspectRatio]
+  if (slide.locked) return { ok: false, why: 'the slide is locked' }
+  if (slide.layoutId === 'morph' || slide.layoutId === 'morph-template') return { ok: false, why: 'the slide is part of a template animation' }
+  const changes: ElementChange[] = []
+  const chartChange = (b: Box): ElementChange => { const ch = o.chart!; return { slideId: slide.id, elementId: ids.chart, desc: `a ${ch.chartType} chart`, verb: 'Added {}', addChart: { chartType: ch.chartType, labels: ch.labels, series: ch.series, ...(ch.unit ? { unit: ch.unit } : {}), ...(ch.horizontal ? { horizontal: true } : {}), ...(o.datasetId ? { datasetId: o.datasetId } : {}), x: b.x, y: b.y, width: b.width, height: b.height } } }
+  const tableChange = (b: Box, font: number): ElementChange => ({ slideId: slide.id, elementId: ids.table, desc: 'a table', verb: 'Added {}', addTable: { header: o.table!.header, rows: o.table!.rows, fontSize: font, ...(o.datasetId ? { datasetId: o.datasetId } : {}), x: b.x, y: b.y, width: b.width, height: Math.min(b.height, Math.round(2.3 * font * (o.table!.rows.length + 1))) } })
+  // A CHART AND A TABLE TOGETHER are laid out as one, in the open area under what is at the top of the slide (its title): side by side when the table is narrow, else stacked, the
+  // table's text as large as its share allows (18-30). When that area is not free (pictures, text further down), each goes in free room on its own (below).
+  if (o.chart && o.table) {
+    const m = Math.round(W * 0.04)
+    const others = slide.elements.filter((e) => takesRoom(doc, e))
+    const top = Math.max(m, ...others.filter((e) => e.y < H * 0.35).map((e) => e.y + e.height + 24))
+    const area = { x: m, y: top, width: W - 2 * m, height: H - m - top }
+    const free = (b: Box) => others.every((e) => clearOf(b, e))
+    const rows = o.table.rows.length + 1
+    if (area.height >= H * 0.4 && free(area)) {
+      const side = o.table.header.length <= 4
+      const cw = side ? Math.round(area.width * 0.56) : area.width, chH = side ? area.height : Math.round(area.height * 0.58)
+      const chartBox = { x: area.x, y: area.y, width: cw, height: chH }
+      const tableBox = side ? { x: area.x + cw + 40, y: area.y, width: area.width - cw - 40, height: area.height } : { x: area.x, y: area.y + chH + 24, width: area.width, height: area.height - chH - 24 }
+      const font = Math.min(30, Math.floor(tableBox.height / (2.3 * rows)))
+      if (font >= 18) {
+        // a short table sits in the middle of its share, beside the chart
+        const need = Math.round(2.3 * font * rows)
+        const tb = side ? { ...tableBox, y: tableBox.y + Math.max(0, Math.round((tableBox.height - need) / 2)) } : tableBox
+        return { ok: true, changes: [chartChange(chartBox), tableChange(tb, font)] }
+      }
+    }
+  }
+  let room: Pick<Slide, 'elements'> = { elements: [...slide.elements] }
+  const take = (b: Box, id: string) => { room = { elements: [...room.elements, { type: 'shape', id, shape: 'rect', fill: 'none', x: b.x, y: b.y, width: b.width, height: b.height, rotation: 0, locked: false, zIndex: 999, opacity: 1 } as never] } }
+  if (o.chart) {
+    const sizes = o.table ? [[0.5, 0.5], [0.44, 0.44], [0.4, 0.4]] : [[0.6, 0.6], [0.5, 0.55], [0.42, 0.46]]
+    let spot: Box | null = null
+    for (const [fw, fh] of sizes) { spot = freeSpot(doc, room, Math.round(W * fw!), Math.round(H * fh!)); if (spot) break }
+    if (!spot) return { ok: false, why: 'there is not enough free room on the slide for a readable chart' }
+    take(spot, ids.chart)
+    changes.push(chartChange(spot))
+  }
+  if (o.table) {
+    const t = o.table
+    const longest = (i: number) => Math.max(4, ...[t.header[i] ?? '', ...t.rows.map((r) => r[i] ?? '')].map((x) => x.length))
+    let placed: { b: Box; font: number } | null = null
+    for (const font of [24, 20, 18]) {
+      const w = Math.min(Math.round(W * (o.chart ? 0.46 : 0.8)), Math.round(t.header.reduce((a, _, i) => a + Math.min(longest(i), 22) * font * 0.62 + 2 * 20 * (font / 30), 0)))
+      const h = Math.round(2.3 * font * (t.rows.length + 1))
+      const b = freeSpot(doc, room, Math.max(Math.round(W * 0.25), w), h)
+      if (b) { placed = { b, font }; break }
+    }
+    if (!placed) return { ok: false, why: `there is not enough free room on the slide for a readable table of ${t.rows.length} rows` }
+    take(placed.b, ids.table)
+    changes.push(tableChange(placed.b, placed.font))
+  }
+  return { ok: true, changes }
 }
 
 /** whether the objects already are as the group change asks (grouped as one, or none of them in a group) */

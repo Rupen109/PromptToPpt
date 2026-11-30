@@ -48,7 +48,9 @@ export interface ElementChange {
   /** an animation to put on the object (or all of its animations to take off) */
   effect?: EffectPlan
   /** a NEW chart built from a table's own numbers (its `elementId` is the id it gets); the data is the table's, moved, never written by a model */
-  addChart?: { chartType: 'bar' | 'line' | 'area' | 'scatter' | 'pie' | 'doughnut'; labels: string[]; series: { name: string; values: number[] }[]; unit?: string; x: number; y: number; width: number; height: number; /** the table it was made from; absent = from figures the person typed */ fromTableId?: string }
+  addChart?: { chartType: 'bar' | 'line' | 'area' | 'scatter' | 'pie' | 'doughnut'; labels: string[]; series: { name: string; values: number[] }[]; unit?: string; x: number; y: number; width: number; height: number; /** the table it was made from; absent = from figures the person typed */ fromTableId?: string; /** bars drawn sideways */ horizontal?: boolean; /** the deck dataset its figures are (Presentation.datasets) */ datasetId?: string }
+  /** a NEW table with its cells (its `elementId` is the id it gets): the cells come from a checked dataset, never from a model */
+  addTable?: { header: string[]; rows: string[][]; x: number; y: number; width: number; height: number; fontSize: number; datasetId?: string }
   /** a copy of an object of another slide (its `elementId` is the id the copy gets) */
   copy?: { fromSlideId: string; fromElementId: string }
   /** a NEW shape to put on the slide (its `elementId` is the id it gets); every value is already worked out, none comes from a model */
