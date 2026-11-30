@@ -14,7 +14,7 @@ import { api, person } from '../kits-lib.mjs'
 const FX = new URL('../fixtures/data/', import.meta.url).pathname
 const URL_ = 'https://www.v3cars.com/tata-cars-monthly-sales'
 /** what a current editor page can draw (validation LAYOUT_IDS) */
-const DRAWS = ['title', 'title-body', 'split-image-text', 'quote', 'timeline', 'process', 'comparison', 'metrics', 'chart', 'table', 'roadmap', 'architecture', 'case-study', 'section-divider', 'thank-you', 'agenda', 'team', 'matrix', 'big-number', 'funnel', 'swot', 'pricing', 'pillars', 'quiz', 'data']
+const DRAWS = ['title', 'title-body', 'split-image-text', 'quote', 'timeline', 'process', 'comparison', 'metrics', 'chart', 'table', 'roadmap', 'architecture', 'case-study', 'section-divider', 'thank-you', 'agenda', 'team', 'matrix', 'big-number', 'funnel', 'swot', 'pricing', 'pillars', 'quiz', 'data', 'el:add-table']
 const num = (t) => String(t).replace(/[,\s]/g, '').replace(/^\$|%$/g, '').trim()
 const figuresIn = (t) => (String(t).match(/-?\d[\d,]*(?:\.\d+)?/g) ?? []).map(num)
 
@@ -54,8 +54,10 @@ const CASES = (S) => [
   { id: 'F2', say: 'Create a 3D bar chart showing sales across three regions: North 10, South 20, East 30', want: 'made', gap: 'P7', check: (j) => (/3D/.test(j.text) ? null : 'does not say 3D is not available') },
   { id: 'F3', say: 'add a chart to this slide: Alpha 5, Beta 7, Gamma 9', want: 'made', gap: 'P2' },
   // G. a PDF (figures in prose)
-  { id: 'G1', say: 'Use the attached PDF and create a line chart showing the revenue growth over the last five years.', src: ['pdf'], want: 'made', gap: 'P3' },
-  { id: 'G2', say: 'Extract the key statistics from the PDF and create a summary table.', src: ['pdf'], want: 'made', gap: 'P3' },
+  { id: 'G1', say: 'Use the attached PDF and create a line chart showing the revenue growth over the last five years.', src: ['pdf'], want: 'made', check: (j) => (j.charts[0]?.series?.[0]?.values?.join() === '210,245,290,340,410' ? null : `values ${JSON.stringify(j.charts[0]?.series)}`) },
+  { id: 'G2', say: 'Extract the key statistics from the PDF and create a summary table.', src: ['pdf'], want: 'made', check: (j) => (j.tables.length ? null : 'no table') },
+  { id: 'G3', say: 'turn the revenue figures written on slide 6 into a chart', want: 'made', check: (j) => (j.charts[0]?.series?.[0]?.values?.join() === '120,150,210' ? null : `values ${JSON.stringify(j.charts[0]?.series)}`) },
+  { id: 'G4', say: 'our revenue was 120 in 2023 and 150 in 2024, show it as a bar chart', want: 'made', check: (j) => (j.charts[0]?.series?.[0]?.values?.join() === '120,150' ? null : `values ${JSON.stringify(j.charts[0]?.series)}`) },
   // H. a selected chart
   { id: 'H1', say: 'make it a line chart instead', select: 'chart', want: 'changed' },
 ]
@@ -69,7 +71,7 @@ export default async function () {
     const up = async (file) => { const r = await api.upload(A, '/sources/file', { name: file, mimeType: 'application/octet-stream', buffer: readFileSync(FX + file) }); expect(r.status === 201, `${file}: ${r.status} ${JSON.stringify(r.body?.error ?? '')}`); return r.data }
     const SRC = { xlsx: await up('regional-sales.xlsx'), csv: await up('peer-companies.csv'), pdf: await up('annual-report.pdf') }
     // what figures the data holds (a built chart or table may only show these)
-    const allowed = new Set(['120', '135', '150', '170', '95', '102', '110', '128', '80', '91', '99', '104', '140', '138', '152', '161', '60', '72', '81', '1150', '980', '2310', '640', '12', '8', '18', '-3', '4200', '3100', '9800', '1500', '210', '245', '290', '340', '410', '1200', '2050', '2025', '2021', '2022', '2023', '2024'])
+    const allowed = new Set(['120', '135', '150', '170', '95', '102', '110', '128', '80', '91', '99', '104', '140', '138', '152', '161', '60', '72', '81', '1150', '980', '2310', '640', '12', '8', '18', '-3', '4200', '3100', '9800', '1500', '210', '245', '290', '340', '410', '1200', '2050', '2025', '2021', '2022', '2023', '2024', '9'])
     const page = await api.post(A, '/sources/url', { url: URL_ })
     const pageOk = page.status === 201
     if (pageOk) for (const t of (await api.get(A, `/sources/${page.data.id}/tables`)).data ?? []) for (const c of [...t.header, ...t.rows.flat()]) figuresIn(c).forEach((x) => allowed.add(x))
@@ -80,6 +82,7 @@ export default async function () {
     const d = structuredClone(cur.document)
     const base = (eid, z) => ({ id: eid, x: 1100, y: 300, width: 700, height: 420, rotation: 0, locked: false, zIndex: z, opacity: 1 })
     d.slides[3].manual = true; d.slides[3].elements.push({ type: 'table', ...base('t4', 60), header: ['Company', 'Revenue ($m)', 'Employees'], rows: [['Acme Corp', '1,150', '4,200'], ['Beta Ltd', '980', '3,100'], ['Gamma Inc', '2,310', '9,800']] })
+    d.slides[5].manual = true; d.slides[5].elements.push({ type: 'text', ...base('p6', 62), y: 820, height: 100, role: 'body', color: 'textPrimary', fontSize: 28, paragraphs: [{ runs: [{ text: 'Revenue grew every year: 2022 120, 2023 150, 2024 210.' }] }] })
     d.slides[4].manual = true; d.slides[4].elements.push({ type: 'chart', ...base('c5', 61), chartType: 'bar', labels: ['2022', '2023', '2024'], series: [{ name: 'Revenue', values: [210, 245, 290] }] })
     const put = await A.ctx.request.put(`${API}/api/v1/presentations/${id}`, { headers: { origin: EDITOR }, data: { baseRevision: cur.revision, document: d, snapshot: false } })
     expect(put.ok(), `seed ${put.status()}`)
@@ -88,6 +91,7 @@ export default async function () {
     for (const sl of d.slides) for (const e of sl.elements) {
       if (e.type === 'chart') e.series.forEach((x) => x.values.forEach((v) => allowed.add(num(v))))
       if (e.type === 'table') [...e.header, ...e.rows.flat()].forEach((c) => figuresIn(c).forEach((x) => allowed.add(x)))
+      if (e.type === 'text') e.paragraphs.forEach((p) => p.runs.forEach((r) => figuresIn(r.text).forEach((x) => allowed.add(x))))
     }
 
     const only = process.env['P1_ONLY']?.split(',') // (rerun some cases only: P1_ONLY=H1,C1)
@@ -112,6 +116,7 @@ export default async function () {
         const invented = [...charts.flatMap((ch) => ch.series.flatMap((x) => x.values.map(String))), ...tables.flatMap((t) => t.rows.flat().flatMap(figuresIn))].map(num).filter((v) => !allowed.has(v) && !typed.has(v) && !allowed.has(v.replace(/^-/, '')))
         const j = { charts, tables, kpis, text }
         const problem = r.status !== 200 ? `status ${r.status}` : c.want !== 'any' && got !== c.want ? `wanted ${c.want}, got ${got}: ${text.slice(0, 160)}` : invented.length ? `figures not in the data: ${invented.slice(0, 5).join(', ')}` : c.check && (c.want === 'any' ? made : true) ? c.check(j) : null
+        if (process.env['P1_VERBOSE']) console.log(`      [${c.id}] ${text}`)
         score.push({ id: c.id, want: c.want, got, ok: !problem, gap: c.gap ?? '', note: (problem ?? text).slice(0, 110) })
         if (!c.gap) expect(!problem, problem)
       })

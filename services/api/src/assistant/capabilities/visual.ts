@@ -4,7 +4,8 @@ import { DATA_TOGETHER, dataFitsTogether, planDataOnSlide } from '@prompttoppt/t
 import { slideContentSchema } from '@prompttoppt/validation'
 import { tablesFromPipes, tableText } from '../../sources/tables.ts'
 import { VALUES } from '../understand.ts'
-import type { Capability, DataTable, RunCtx, Step } from './types.ts'
+import { figuresInTextNotIn } from '../../generation/policy.ts'
+import type { Capability, DataTable, Passage, RunCtx, Step } from './types.ts'
 
 /**
  * A chart, a table or figure cards made FROM DATA (docs/AI_DATA_VISUALS.md, stages D3–D4). The model never types a figure here:
@@ -66,7 +67,8 @@ function pairsIn(text: string): [string, string][] {
     let label = m[1]!.replace(/^(?:and|or|then|with)\s+/i, '').trim()
     const year = /(?:^|\s)((?:19|20)\d{2})$/.exec(label)
     if (year) label = year[1]! // "… revenue 2022 100": the item is the year, not the words before it
-    if (!label || /^(slide|page|step|after|before|top|last|first)s?$/i.test(label) || /\b(slide|page)s?$/i.test(label) || !parseFigure(m[2]!)) continue
+    // an item is never a linking word, nor ends with one ("…was 120 in" before "2023" is a sentence, not an item: such text is read as text instead)
+    if (!label || /(^|\s)(in|on|at|by|of|to|for|from|with|is|was|were|are|be|been|and|or|the|a|an|than|about|around|over|under)$/i.test(label) || /^(slide|page|step|after|before|top|last|first)s?$/i.test(label) || /\b(slide|page)s?$/i.test(label) || !parseFigure(m[2]!)) continue
     pairs.push([label, m[2]!.trim()])
   }
   return pairs
@@ -283,6 +285,80 @@ export function defaultChoice(tables: DataTable[], v: V): Choice | null {
     : { table: t.id, items: 'rows', label: t.header[label]!, series: nums.slice(0, 3).map((i) => t.header[i]!), tableView: 'same', title: t.title.slice(0, 90) }
 }
 
+// ─── figures WRITTEN IN TEXT (P3): PDF pages, Word sections, pasted text, web prose, slide text, the message ─────────────────────────────
+
+/** the deck's slides as passages: the words on each slide (its text boxes), where figures may be written in sentences */
+export function slidePassages(ctx: Pick<RunCtx, 'virtual'>): Passage[] {
+  return ctx.virtual.slides.map((sl, i) => ({ id: `slide${i + 1}`, title: `Slide ${i + 1}`, where: `slide ${i + 1}`, locator: `slide ${i + 1}`, origin: 'slide' as const,
+    text: sl.elements.flatMap((e) => (e.type === 'text' ? [e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join('\n')] : [])).join('\n') })).filter((p) => /\d/.test(p.text))
+}
+const WORD = (t: string) => new Set(t.toLowerCase().match(/[\p{L}]{3,}/gu) ?? [])
+/** the passages worth reading for this request: those with figures, the ones sharing most words with it first, within ~9,000 characters */
+export function rankPassages(passages: Passage[], request: string, limit = 9000): Passage[] {
+  const want = WORD(request)
+  const scored = passages.filter((p) => /\d/.test(p.text)).map((p) => ({ p, s: (p.attached ? 100 : 0) + [...WORD(p.text)].filter((w) => want.has(w)).length + (p.text.match(/\d[\d,.]*/g)?.length ?? 0) * 0.05 }))
+  const out: Passage[] = []
+  let used = 0
+  for (const { p } of scored.sort((a, b) => b.s - a.s)) { if (used + Math.min(p.text.length, 3000) > limit) break; out.push({ ...p, text: p.text.slice(0, 3000) }); used += Math.min(p.text.length, 3000) }
+  return out
+}
+
+/** what the reading call answers: tables copied out of ONE passage each */
+export const extractOutput = z.preprocess((v) => (Array.isArray(v) ? { tables: v } : v), z.object({
+  tables: z.array(z.object({ passage: z.string().max(80), title: z.string().max(120).default(''), header: z.array(z.string().max(60)).min(2).max(8), rows: z.array(z.array(z.string().max(80))).min(1).max(20) })).max(3).default([]),
+  missing: z.string().max(240).optional(),
+}))
+const EXTRACT_RULES = `You copy figures that are WRITTEN IN TEXT into small tables, for the chart or table the person asked for (input.request). input.passages are pieces of their documents, pages
+and slides, each with an id. Rules:
+- Each table comes from ONE passage: give its id in "passage". Copy every figure EXACTLY as the passage writes it (the same digits, the same unit sign); never calculate, round, convert
+  or add a figure that is not written there. Labels (years, names, items) are the passage's own words.
+- header: a short name for each column, the item column first ("Year", "Revenue (USD millions)").
+- Only what the request is about; at most 3 tables. If no passage holds the figures asked for, answer {"tables": [], "missing": "<what is missing, plainly>"}.
+- input.problems, when present, lists what was wrong with your previous answer: fix exactly that.
+Answer with ONE JSON object, for example {"tables":[{"passage":"p7","title":"Revenue by year","header":["Year","Revenue (USD millions)"],"rows":[["2021","210"],["2022","245"]]}]}.`
+
+/**
+ * What is wrong with a table read out of a passage (nothing = it may be used): every figure in its cells must be written in that passage, and the items it names must be words of the
+ * passage. Code checks; the model is only trusted to have copied.
+ */
+export function extractedProblems(t: { header: string[]; rows: string[][] }, passage: Passage | undefined): string[] {
+  if (!passage) return ['that passage id does not exist']
+  const problems: string[] = []
+  for (const r of t.rows) {
+    for (const c of r) { const bad = figuresInTextNotIn(c, passage.text); if (bad.length) problems.push(`"${c}" is not written in passage ${passage.id} (${bad.join(', ')} is not there)`) }
+    const label = (r[0] ?? '').trim()
+    if (label && !/\d/.test(label) && !passage.text.toLowerCase().includes(label.toLowerCase())) problems.push(`the item "${label}" is not a word of passage ${passage.id}`)
+  }
+  return problems.slice(0, 6)
+}
+
+/** reads figures written in text into tables, checked by code; one more try with the problems named; what is still wrong is dropped, never used */
+async function readFromText(ctx: RunCtx, v: V, texts: Passage[]): Promise<{ tables: DataTable[]; missing?: string | undefined; read: boolean }> {
+  const all = [...texts, ...slidePassages(ctx), ...(/\d/.test(ctx.instruction) ? [{ id: 'message', title: 'Your message', where: 'your message', locator: 'your message', text: ctx.instruction, origin: 'message' as const }] : [])]
+  // what the person attached or linked is ALL the reader sees when it holds figures ("use the attached PDF" never reads a slide's sentence instead); otherwise every passage
+  const pointed = all.filter((p) => p.attached && /\d/.test(p.text))
+  const passages = rankPassages(pointed.length ? pointed : all, [v.about, ctx.instruction].join(' '))
+  if (!passages.length) return { tables: [], read: false }
+  let problems: string[] = []
+  for (let attempt = 0; attempt < 2; attempt++) {
+    // the cheap model: copying figures out of a passage is simple, and code checks every one of them (a failed read is said, never guessed around)
+    let out: z.infer<typeof extractOutput>
+    try { out = await ctx.write({ card: 'visual_extract', rules: EXTRACT_RULES, route: 'fast', schema: extractOutput, input: { request: [v.about, ctx.instruction].filter(Boolean).join(' — ').slice(0, 600), passages: passages.map((p) => ({ id: p.id, where: p.where, text: p.text })), ...(problems.length ? { problems } : {}) } }) } catch { return { tables: [], read: false, missing: 'I could not read the text of your documents just now (the AI service is busy); please try again in a moment' } }
+    if (!out.tables.length) return { tables: [], missing: out.missing, read: true }
+    const checked = out.tables.map((t) => ({ t, p: passages.find((x) => x.id === t.passage) })).map((x) => ({ ...x, problems: extractedProblems(x.t, x.p) }))
+    const good = checked.filter((x) => !x.problems.length)
+    if (good.length === checked.length || attempt === 1) {
+      return { read: true, tables: good.map(({ t, p }, k) => {
+        const width = t.header.length
+        const rows = t.rows.map((r) => Array.from({ length: width }, (_, i) => (r[i] ?? '').trim()))
+        return { id: `text${k + 1}`, title: t.title || p!.title, where: p!.where, header: t.header, rows, columns: profileColumns(t.header, rows), origin: p!.origin === 'message' ? 'message' : p!.origin === 'slide' ? 'slide' : p!.origin, locator: p!.locator, ...(p!.sourceId ? { sourceId: p!.sourceId } : {}), ...(p!.url ? { url: p!.url } : {}) } satisfies DataTable
+      }) }
+    }
+    problems = checked.flatMap((x) => x.problems)
+  }
+  return { tables: [], read: true }
+}
+
 export const visual: Capability<V> = {
   family: 'visual', values: VALUES.visual, scope: 'none', cost: 'writing',
   async run(ctx, _ids, v): Promise<Step> {
@@ -292,8 +368,25 @@ export const visual: Capability<V> = {
     // "the attached data"; when nothing is where they said, every table found is used
     const numeric = found.filter((t) => t.columns.some((c) => c.kind === 'number'))
     const said = (t: DataTable) => v.from === 'any' || (v.from === 'message' ? t.origin === 'message' : v.from === 'slides' ? t.origin === 'slide' : t.origin === 'source' || t.origin === 'page')
-    const tables = numeric.some(said) ? numeric.filter(said) : numeric
+    let tables = numeric.some(said) ? numeric.filter(said) : numeric
+    // figures WRITTEN IN TEXT are read only when no table answers the request (no table at all, or the choosing call says the figures are not in them): one more AI read, charged
+    let readText = false, textMissing: string | undefined
+    const texts = (await ctx.dataTexts?.()) ?? []
+    // read at most ONCE per request (it is a model call, and charged)
+    let textTried = false
+    const fromText = async () => { if (textTried) return []; textTried = true; const r = await readFromText(ctx, v, texts); readText ||= r.read; textMissing = r.missing; return r.tables }
+    // WHAT THE PERSON POINTS AT COMES FIRST: a file attached to this message (or the documents they say the figures are in) with figures only in its text is read BEFORE choosing
+    // among the deck's own tables ("use the attached PDF" must never chart the template's sample chart)
+    const docTables = tables.filter((t) => t.attached || (t.origin === 'page'))
+    const pointedText = texts.some((p) => p.attached && /\d/.test(p.text))
+    if (!docTables.length && (pointedText || ((v.from === 'sources' || v.from === 'page') && !tables.some((t) => t.origin === 'source' || t.origin === 'page')))) {
+      const read = await fromText()
+      if (read.length) tables = [...read, ...tables]
+    }
+    if (!tables.length) tables = await fromText()
     if (!tables.length) {
+      if (textMissing) return { ops: [], refused: [`I could not make that: ${textMissing}. Send those figures, or attach the file that has them.`], written: readText ? 1 : 0 }
+      if (readText) return { ops: [], refused: ['I read the text of your documents, pages and slides but could not find those figures written there (each figure I take must be written in the text, exactly). Type the figures, or tell me where they are.'], written: 1 }
       const looked = [...new Set(found.map((t) => t.where))]
       return { ops: [], refused: [`I found no table of figures to chart${looked.length ? ` in ${looked.slice(0, 3).join(', ')}` : ' in your message, your slides or anything attached'}. Type the figures, or attach the file or link that has them, and I will build it from those.`] }
     }
@@ -314,6 +407,11 @@ export const visual: Capability<V> = {
         if (!t) throw new Error('no choice')
         const cols = t.columns.filter((c) => c.kind === 'number').map((c) => c.name).slice(0, 4)
         return { ops: [], ask: { text: `I found ${t.title} (${t.where}) with ${cols.join(', ')}. Which figures should I use?`, options: cols.map((c) => ({ label: c, reply: `Make it from the "${c}" figures of ${t.title}` })) } }
+      }
+      if ((pick.table === 'none' || pick.missing) && !textTried) {
+        // not in any table: the figures may be written in the text (a PDF's sentences, a slide's words)
+        const more = await fromText()
+        if (more.length) { tables = [...more, ...tables]; problems = []; attempt = -1; continue }
       }
       if (pick.table === 'none' || pick.missing) {
         const names = [...new Set(tables.map((t) => `${t.title} (${t.where})`))].slice(0, 3).join('; ')
@@ -338,7 +436,7 @@ export const visual: Capability<V> = {
         const n = ctx.virtual.slides.indexOf(here) + 1
         if (placed.ok) {
           const what = [placed.changes.some((x) => x.addChart) ? 'a chart' : '', placed.changes.some((x) => x.addTable) ? 'a table' : ''].filter(Boolean).join(' and ')
-          return { ops: [], traced: b.traced, slideOps: { elementChanges: placed.changes, datasets: [b.dataset] }, applied: [`Added ${what} on slide ${n}`], notes: [`Put ${what} on slide ${n}, made from ${t.where} with its own figures.`, ...b.notes.filter((x) => !/own slide right after/.test(x))] }
+          return { ops: [], traced: b.traced, written: readText ? 1 : 0, slideOps: { elementChanges: placed.changes, datasets: [b.dataset] }, applied: [`Added ${what} on slide ${n}`], notes: [`Put ${what} on slide ${n}, made from ${t.where} with its own figures.`, ...b.notes.filter((x) => !/own slide right after/.test(x))] }
         }
         b.notes.push(`Slide ${n} has no free room for it (${placed.why}), so it is on a new slide right after it; nothing was shrunk to fit.`)
         afterId = here.id
@@ -348,7 +446,7 @@ export const visual: Capability<V> = {
       let prev = afterId
       for (const content of b.content) { const id = ctx.newId(); ops.push({ op: 'add_slide', id, afterSlideId: prev, content }); added.push(id); prev = id }
       const what = [v.make.includes('chart') ? 'a chart' : '', v.make.includes('table') ? 'a table' : '', v.make.includes('kpis') ? 'figure cards' : ''].filter(Boolean).join(' and ').replace(/ and (?=.* and )/, ', ')
-      return { ops, added, written: b.content.length, traced: b.traced, slideOps: { datasets: [b.dataset] }, notes: [`Made ${what} from ${t.where}, using its own figures.`, ...b.notes] }
+      return { ops, added, written: b.content.length + (readText ? 1 : 0), traced: b.traced, slideOps: { datasets: [b.dataset] }, notes: [`Made ${what} from ${t.where}, using its own figures.`, ...(t.id.startsWith('text') ? [`The figures were read from the text of ${t.where}, and each one was checked against it.`] : []), ...b.notes] }
     }
     return { ops: [], refused: [`I could not match your request to the data I found (${problems[0] ?? 'no matching columns'}). Tell me which figures to show.`] }
   },

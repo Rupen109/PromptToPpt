@@ -94,6 +94,16 @@ export function mockWrite(system: string, prompt: string): string {
     return JSON.stringify({ slides: Array.from({ length: input['count'] ?? 1 }, (_, i) => ({ content: thanks ? { layout: 'thank-you', title: 'Thank you', subtitle: 'Questions?' } : { layout: 'title-body', title: `New slide ${i + 1}`, bullets: ['A first point', 'A second point'] } })) })
   }
   // choosing the data for a chart / table (assistant/capabilities/visual.ts): the first table; "profit" when no column holds it is missing; time across the top is charted by its total row
+  // reading figures written in text (assistant/capabilities/visual.ts readFromText): "2021 210, 2022 245" or "North: 120" pairs in the first passage that has two or more
+  if (card === 'visual_extract') {
+    const req = String(input['request'] ?? '').toLowerCase()
+    for (const p of (input['passages'] ?? []) as { id: string; text: string }[]) {
+      if (/profit/.test(req) && !/profit/i.test(p.text)) continue
+      const rows = [...p.text.matchAll(/\b((?:19|20)\d{2}|[A-Z][a-z]+)\s*[:=]?\s+(\d[\d,]*(?:\.\d+)?)\b/g)].map((m) => [m[1]!, m[2]!])
+      if (rows.length >= 2) return JSON.stringify({ tables: [{ passage: p.id, title: 'Figures', header: ['Item', 'Value'], rows }] })
+    }
+    return JSON.stringify({ tables: [], missing: /profit/.test(req) ? 'profit figures' : 'the figures asked for' })
+  }
   if (card === 'visual_pick') {
     const tables: { id: string; title: string; columns: { name: string; kind: string }[]; rowNames: string[] }[] = input['tables'] ?? []
     const req = String(input['request'] ?? '').toLowerCase()

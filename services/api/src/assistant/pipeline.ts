@@ -31,6 +31,7 @@ export interface AssistantInput {
   doc: Presentation
   /** the data tables of the deck's sources, attached files and linked pages (the route reads them: sources/tables.ts), for charts and tables made from data */
   dataTables?: (() => Promise<import('./capabilities/types.ts').DataTable[]>) | undefined
+  dataTexts?: (() => Promise<import('./capabilities/types.ts').Passage[]>) | undefined
   ent: Pick<Entitlements, 'features'>
   instruction: string
   conversation?: ConversationTurn[] | undefined
@@ -275,7 +276,7 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
   const virtual: Presentation = structuredClone(input.doc)
   const addedByTask = new Map<number, string[]>()
   const ctxFor = (): RunCtx => ({
-    state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, confirm: input.confirm,
+    state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, confirm: input.confirm,
     resolveAnchor: (refs) => resolveTargets(state, refs, { instruction: input.instruction, addedByTask, anchor: true }),
     write: <T,>(req: WriteRequest<T>) => deps.write(writePrompt(req, state.look, input.doc.language), req.schema, req.route, req.card),
     ...(deps.progress ? { progress: deps.progress } : {}),

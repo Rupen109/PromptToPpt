@@ -127,6 +127,22 @@ export interface RunCtx {
   logoBrand?: ((url: string) => Promise<LogoBrand>) | undefined
   /** the data tables of the deck's sources, attached files and linked pages (read by code: sources/tables.ts); absent when the deployment has none */
   dataTables?: (() => Promise<DataTable[]>) | undefined
+  /** the TEXT of the deck's sources, attached files and linked pages, as passages with their place ("p. 4"): figures written in prose are read from these (capabilities/visual.ts) */
+  dataTexts?: (() => Promise<Passage[]>) | undefined
+}
+
+/** a piece of text that may hold figures, with where it is (a page of a PDF, a section, a web page, a slide, the message) */
+export interface Passage {
+  id: string
+  title: string
+  where: string
+  locator: string
+  text: string
+  origin: 'source' | 'page' | 'slide' | 'message'
+  sourceId?: string | undefined
+  url?: string | undefined
+  /** attached to THIS message, or a page linked in it (the person is pointing at it) */
+  attached?: boolean | undefined
 }
 
 /** a table of figures the assistant may chart, from wherever it was found */

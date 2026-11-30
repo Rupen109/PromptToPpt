@@ -86,6 +86,7 @@ describe('rules', () => {
     const t = pairsFromMessage('Create a bar chart showing quarterly sales: Q1 40, Q2 60, Q3 80 and Q4 100.')!
     expect(t.rows).toEqual([['Q1', '40'], ['Q2', '60'], ['Q3', '80'], ['Q4', '100']])
     expect(pairsFromMessage('add a chart after slide 8')).toBeNull() // "slide 8" is a place, not data
+    expect(pairsFromMessage('our revenue was 120 in 2023 and 150 in 2024, make a chart')).toBeNull() // a sentence ("in 2023" is not an item): read as text instead
   })
   it('a gap in the source is a gap: the item is left out of the chart (never drawn as 0) and said; the table keeps the cell as it is', () => {
     const t = table(['Company', 'Revenue'], [['Acme', '120'], ['Beta', '-'], ['Gamma', '150']], { origin: 'source', where: 'peers.csv — peers (rows 1–4)', sourceId: 's1' })
@@ -205,5 +206,61 @@ describe('on THIS slide, through the route', () => {
     const step = await visual.run(ctx, [], v({ make: ['chart'], where: 'this_slide' }))
     expect(step.applied).toEqual(['Added a chart on slide 1'])
     expect(step.slideOps?.elementChanges?.[0]?.addChart?.series[0]?.values).toEqual([5, 7, 9])
+  })
+})
+
+describe('figures written in text (P3): read by the model, every figure checked against its passage by code', () => {
+  const pdf = { id: 'src1:0', title: 'annual-report', where: 'annual-report — p. 1', locator: 'p. 1', origin: 'source' as const, sourceId: 'src1', attached: true, text: 'Annual report 2025. Revenue by year (USD millions): 2021 210, 2022 245, 2023 290, 2024 340, 2025 410.' }
+  it('a table whose figures are all written in the passage passes; a figure that is not there, or an item that is not its word, is a problem', async () => {
+    const { extractedProblems } = await import('./capabilities/visual.ts')
+    expect(extractedProblems({ header: ['Year', 'Revenue'], rows: [['2021', '210'], ['2025', '410']] }, pdf)).toEqual([])
+    expect(extractedProblems({ header: ['Year', 'Revenue'], rows: [['2021', '215']] }, pdf).join(' ')).toMatch(/"215" is not written/)
+    expect(extractedProblems({ header: ['Company', 'Revenue'], rows: [['Acme', '210']] }, pdf).join(' ')).toMatch(/"Acme" is not a word/)
+    expect(extractedProblems({ header: ['a', 'b'], rows: [['2021', '210']] }, undefined)).toEqual(['that passage id does not exist'])
+  })
+  it('when the person attached a document with figures, the reader sees ONLY that (never a slide\'s sentence instead)', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    let seen: string[] = []
+    const ctx = { virtual: { aspectRatio: '16:9', slides: [{ id: 'a', layoutId: 'blank', locked: false, elements: [{ type: 'text', id: 't', role: 'body', paragraphs: [{ runs: [{ text: 'Revenue grew every year: 2022 120, 2023 150, 2024 210.' }] }] }] }], sources: [] }, instruction: 'use the attached PDF and chart the revenue', dataTables: async () => [], dataTexts: async () => [pdf], newId: id, state: { focus: { current: 'a' } }, resolveAnchor: () => ({ ok: true, ids: ['a'] }),
+      write: async (req: { card: string; input: any }) => { if (req.card === 'visual_extract') { seen = req.input.passages.map((p: any) => p.id); return { tables: [] , missing: 'x' } } throw new Error('no') } } as never
+    await visual.run(ctx, [], v({ make: ['chart'] }))
+    expect(seen).toEqual(['src1:0'])
+  })
+  it('passages with figures that share the request\'s words come first', async () => {
+    const { rankPassages } = await import('./capabilities/visual.ts')
+    const other = { ...pdf, id: 'x', text: 'Our team grew to 45 people in 2024 and we opened 3 offices.' }
+    expect(rankPassages([other, pdf, { ...pdf, id: 'nofig', text: 'No figures here at all.' }], 'chart the revenue by year').map((p) => p.id)).toEqual(['src1:0', 'x'])
+  })
+  it('no table answers the request: the text is read, the checked table is charted, it costs one more unit, and the reply says the figures were read from the text', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const calls: string[] = []
+    const ctx = { virtual: { aspectRatio: '16:9', slides: [{ id: 'a', layoutId: 'blank', locked: false, elements: [] }], sources: [{ id: 'src1' }] }, instruction: 'Use the attached PDF and create a line chart showing the revenue growth over the last five years.', dataTables: async () => [], dataTexts: async () => [pdf], newId: id, state: { focus: { current: 'a' } }, resolveAnchor: () => ({ ok: true, ids: ['a'] }),
+      write: async (req: { card: string; input: any }) => {
+        calls.push(req.card)
+        if (req.card === 'visual_extract') return { tables: [{ passage: 'src1:0', title: 'Revenue by year', header: ['Year', 'Revenue (USD millions)'], rows: [['2021', '210'], ['2022', '245'], ['2023', '290'], ['2024', '340'], ['2025', '410']] }] }
+        return { table: req.input.tables[0].id, items: 'rows', label: 'Year', series: ['Revenue (USD millions)'], tableView: 'same', title: 'Revenue growth' }
+      } } as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], chartType: 'line' }))
+    expect(calls).toEqual(['visual_extract', 'visual_pick'])
+    // and with the deck holding a chart of its own (a template's sample), the attached PDF still comes first
+    calls.length = 0
+    const withDeckChart = { ...(ctx as any), virtual: { ...(ctx as any).virtual, slides: [{ id: 'a', layoutId: 'blank', locked: false, elements: [{ type: 'chart', id: 'sample', chartType: 'bar', labels: ['2021', '2022'], series: [{ name: 'Market size', values: [18, 22] }] }] }] } }
+    const step2 = await visual.run(withDeckChart, [], v({ make: ['chart'], chartType: 'line' }))
+    expect(calls[0]).toBe('visual_extract')
+    expect((step2.ops[0] as any).content.chart.series[0].values).toEqual([210, 245, 290, 340, 410])
+    expect(step.refused ?? []).toEqual([])
+    expect((step.ops[0] as any).content.chart).toMatchObject({ chartType: 'line', labels: ['2021', '2022', '2023', '2024', '2025'], series: [{ values: [210, 245, 290, 340, 410] }] })
+    expect(step.written).toBe(2) // one slide + reading the text
+    expect(step.notes!.join(' ')).toMatch(/read from the text of annual-report — p\. 1, and each one was checked/)
+  })
+  it('a figure the model added that is not in the text: one more try with the problem named; still wrong = dropped, never charted', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    let tries = 0
+    const ctx = { virtual: { aspectRatio: '16:9', slides: [{ id: 'a', layoutId: 'blank', locked: false, elements: [] }], sources: [] }, instruction: 'chart the revenue from the PDF', dataTables: async () => [], dataTexts: async () => [pdf], newId: id, state: { focus: { current: 'a' } }, resolveAnchor: () => ({ ok: true, ids: ['a'] }),
+      write: async (req: { card: string; input: any }) => { if (req.card === 'visual_extract') { tries++; return { tables: [{ passage: 'src1:0', header: ['Year', 'Revenue'], rows: [['2021', '210'], ['2026', '480']] }] } } throw new Error('not reached') } } as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'] }))
+    expect(tries).toBe(2)
+    expect(step.ops).toEqual([])
+    expect(step.refused!.join(' ')).toMatch(/could not find those figures written there/)
   })
 })

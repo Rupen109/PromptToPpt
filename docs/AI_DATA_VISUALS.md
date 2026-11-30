@@ -277,3 +277,29 @@ Proof:
 - Browser suite 123 check 6 with the real model: chart and table on slide 3 with exactly the typed figures, no new slide. 6/6.
 
 Small follow-up: a table made from typed pairs has the plain headers "Item | Value".
+
+**P3 figures written in text: done 2026-11-30.**
+
+What it does: PDF pages, Word sections, pasted text, web prose, slide text and the message's own sentences are read when no table answers the request.
+
+How:
+- The route passes `dataTexts`: the passages of the deck's sources, attached files and linked pages, from the full loaded text (up to 40,000 characters per source), each with its place ("p. 1").
+- `rankPassages` picks the passages with figures that share the request's words, within about 9,000 characters.
+- One fast-model call (`visual_extract`) copies figures into tables, one passage each.
+- Code (`extractedProblems`) checks that every figure in every cell is written in that passage and every item is a word of it. One retry names the problems; what is still wrong is dropped, never used.
+- The checked tables join the normal choose → build flow (gaps, units, layout, source line).
+- The reply says "The figures were read from the text of annual-report — p. 1, and each one was checked against it."
+- Reading text costs one more unit (owner decision); it happens at most once per request.
+
+Rules learned live:
+- **What the person points at comes first.** A file attached to this message, or a linked page, whose figures are only in its text is read before choosing among the deck's own tables, and it is all the reader sees ("use the attached PDF" once charted the template's sample chart, and once a slide's sentence).
+- A sentence is not typed figures: an item never ends with a linking word ("…was 120 in" before "2023"); such text is read as text.
+- The text reader uses the fast model. The free keys' quota for the quality model ran out during testing, and copying is simple work that code checks anyway.
+
+Proof:
+- Unit tests: 5 new, plus a scenario reading slide text.
+- Real model (suite 124): G1 PDF line chart (210, 245, 290, 340, 410), G2 PDF summary table, G3 slide sentence, G4 message sentence all pass.
+
+Full run after P3: 22/28. The failures were Google overload (UNAVAILABLE / timeouts on every model: D4, E1 and H1 got 503 and pass on rerun) and one test mistake (A3: the suite's canDraw list lacked `el:add-table`, so the server rightly answered "reload"; fixed).
+
+Test fixture lesson: a PDF string is written inside brackets, so a bracket in the text ends it, and a line wider than the page is clipped. The fixture PDF now has wrapped lines without brackets.
