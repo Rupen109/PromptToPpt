@@ -17,6 +17,8 @@ export interface TemplateDesign {
   premium: boolean
   /** has its own sample deck (TEMPLATE_SAMPLES), built in its own layouts, instead of the category's shared one */
   ownSample: boolean
+  /** the day it joined the catalogue (YYYY-MM-DD), or '' for the original catalogue; galleries show the newest first (galleryOrder) */
+  added: string
   kit: string
   motion: string
   theme: Theme
@@ -50,8 +52,18 @@ export const DESIGNS: TemplateDesign[] = CATEGORIES.flatMap((cat) =>
       motion: { ...MOTIONS[motion] } as Theme['motion'],
     }
     const look: TemplateDesign['look'] = { mode, ...(bg.startsWith('#') ? { ground: bg } : bg !== '-' ? { bg: bg as 'white' | 'warm' | 'cool' | 'sun' } : {}) }
-    return { id, name, category: cat.id, tagline, index, photoSeed: extra?.seed ?? index, premium: index >= FREE_PER_CATEGORY && !extra?.free, ownSample: !!extra?.sample, kit, motion, theme, look }
+    return { id, name, category: cat.id, tagline, index, photoSeed: extra?.seed ?? index, premium: index >= FREE_PER_CATEGORY && !extra?.free, ownSample: !!extra?.sample, added: extra?.added ?? '', kit, motion, theme, look }
   }),
 )
 
 export const designById = (id: string) => DESIGNS.find((d) => d.id === id)
+
+/**
+ * The order every gallery shows templates in: the newest round first, then the catalogue order inside a round. Only display order changes —
+ * `index` (and with it which designs are free, and their pictures) stays the row's position, so a new round never changes an existing template.
+ */
+export function galleryOrder<T extends Pick<TemplateDesign, 'added'>>(designs: readonly T[]): T[] {
+  return designs.map((d, i) => [d, i] as const).sort((a, b) => b[0].added.localeCompare(a[0].added) || a[1] - b[1]).map(([d]) => d)
+}
+/** All designs in gallery order (newest first). */
+export const DESIGNS_NEWEST_FIRST: TemplateDesign[] = galleryOrder(DESIGNS)

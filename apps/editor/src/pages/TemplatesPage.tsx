@@ -4,7 +4,7 @@ import { Portal } from '@/components/Portal'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { ApiError, isGateError } from '@prompttoppt/api-client'
-import { CATEGORIES, DESIGNS, designById, templateSlides, type CategoryId, type TemplateDesign } from '@prompttoppt/theme'
+import { CATEGORIES, DESIGNS_NEWEST_FIRST, designById, templateSlides, type CategoryId, type TemplateDesign } from '@prompttoppt/theme'
 import type { AspectRatio, Slide } from '@prompttoppt/validation'
 import { FitSlide } from '@prompttoppt/ui'
 import { Sidebar } from '@/components/Sidebar'
@@ -163,7 +163,7 @@ export function TemplatesPage() {
   // /templates?open=<id> (from a website template page) lands with that template's preview already open
   const [open, setOpen] = useState<TemplateDesign | null>(() => designById(params.get('open') ?? '') ?? null)
   const premiumOk = ent?.features.premiumTemplates ?? false
-  const shown = useMemo(() => DESIGNS.filter((d) => (cat === 'all' || d.category === cat) && (`${d.name} ${d.tagline}`.toLowerCase().includes(q.trim().toLowerCase()))), [cat, q])
+  const shown = useMemo(() => DESIGNS_NEWEST_FIRST.filter((d) => (cat === 'all' || d.category === cat) && (`${d.name} ${d.tagline}`.toLowerCase().includes(q.trim().toLowerCase()))), [cat, q])
   const current = CATEGORIES.find((c) => c.id === cat)
 
   return (

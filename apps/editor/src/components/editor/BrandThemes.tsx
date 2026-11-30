@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { BrandKit, BrandTheme } from '@prompttoppt/api-client'
-import { CATEGORIES, DESIGNS, brandTheme, composeSlide, designById } from '@prompttoppt/theme'
+import { CATEGORIES, DESIGNS, DESIGNS_NEWEST_FIRST, brandTheme, composeSlide, designById } from '@prompttoppt/theme'
 import { SlideCanvas } from '@prompttoppt/ui'
 import type { Presentation, Slide, Theme } from '@prompttoppt/validation'
 import * as C from '@/editor/commands'
@@ -77,7 +77,7 @@ export function BrandThemes({ doc, kit, kitDirty, onNote, onFail }: { doc: Prese
             <select aria-label="Theme design" value={designId} onChange={(e) => setDesignId(e.target.value)} className={`${field} mt-1`}>
               {CATEGORIES.map((c) => (
                 <optgroup key={c.id} label={c.name}>
-                  {DESIGNS.filter((d) => d.category === c.id).map((d) => <option key={d.id} value={d.id}>{d.name}{d.premium && !premiumOk ? ' (Pro)' : ''}</option>)}
+                  {DESIGNS_NEWEST_FIRST.filter((d) => d.category === c.id).map((d) => <option key={d.id} value={d.id}>{d.name}{d.premium && !premiumOk ? ' (Pro)' : ''}</option>)}
                 </optgroup>
               ))}
             </select>

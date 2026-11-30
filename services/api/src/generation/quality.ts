@@ -36,7 +36,8 @@ const isStructural = (tok: string) => /^\d{1,2}$/.test(tok) && Number(tok) <= 12
 /** Fictional names/places used by our own sample decks. Seeing one in a user's deck means sample copy leaked. */
 const SAMPLE_NAMES = ['northwind', 'contoso', 'fabrikam', 'acme corporation', 'priya nair', 'daniel okafor', 'mei tanaka', 'sam reyes', 'orbit 2.0', 'springfield',
   // the templates' own sample decks (packages/theme templates/template-samples.ts)
-  'harbourline', 'brightwell logistics', 'fernhill foods', 'tidepool', 'loomly', 'quillstone', 'aldergrove', 'marlowe systems', 'sprout juice', 'volt audio', 'maison ora']
+  'harbourline', 'brightwell logistics', 'fernhill foods', 'tidepool', 'loomly', 'quillstone', 'aldergrove', 'marlowe systems', 'sprout juice', 'volt audio', 'maison ora',
+  'larchmont', 'kestrel freight', 'orbitel', 'sprigly', 'ferrovia', 'halo grid', 'hollis & reed', 'brightline payroll', 'clearwater analytics', 'marrow bank', 'talon logistics', 'wildflower tea', 'kiln coffee', 'lumen skincare']
 const gram = (t: string, n: number) => { const w = t.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').split(/\s+/).filter(Boolean); return new Set(Array.from({ length: Math.max(0, w.length - n + 1) }, (_, i) => w.slice(i, i + n).join(' '))) }
 let sampleGrams: Set<string> | null = null
 const samples = () => (sampleGrams ??= new Set(ALL_SAMPLE_DECKS.flat().flatMap((s) => textOf(s as SlideContent)).flatMap((t) => [...gram(t, 6)])))

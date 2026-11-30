@@ -223,3 +223,56 @@ Engine fixes found on the way (structural, not template-specific): the contrast 
 Checks: theme 1,031 tests (every composition × every design × every aspect: overflow, contrast, nothing off the slide); e2e 105 (browser-measured text fit, all templates), 121 (free template opens as its own deck, Pro locked + refused by the server, quiz reveal on click while presenting), 122 (real model: the AI uses the new slide types where the words ask for them).
 
 **Next (owner: "new 15 now, older later"):** give the existing 137 templates their own `layouts` and sample decks, category by category, each reviewed with screenshots.
+
+## Round 4 — three families of compositions, inspired by MagicSlides' editorial templates (2026-11-30)
+
+Owner: 3 more templates each in Business & Strategy, Pitch, Education, Sales and Marketing; layouts different from every current template, and the 3 of a category must not share a layout. Reference studied: magicslides.app/dashboard/templates (Board Pre-Read, Demo Day Pitch, STEM Deep-Dive, Brand Application — covers and inner slides captured). What makes them look designed: editorial hairline tables and ruled columns; founder memos with outlined boxes, one ink box and arrows; bold brand decks with full-colour panels, figure rows on colour and offset photo frames.
+
+Built (`packages/theme/src/layout/families.ts`): **three families**, each a complete set — the cover plus metrics, process/timeline, comparison, agenda, big number, quote, split image, pillars, SWOT, pricing, funnel, quiz, team and roadmap — 46 new compositions, none shared with each other or with earlier sets (tested):
+
+| Family | Look | Covers and signature slides |
+|---|---|---|
+| **dossier** | editorial document | photo down the left edge + accent bar; scorecard ledger; ruled columns; essay comparison; index agenda; figure between rules; Gantt roadmap; SWOT rows; pricing ledger; stair funnel |
+| **memo** | founder memo | heavy title + photo band at the foot; outlined boxes with one ink box; arrows between steps; before/after; big-number agenda; the ask on an ink slide; segment-bar funnel |
+| **brand** | bold colour | full-colour cover with offset photo frame; figures along the foot of a colour slide; split screen; two-column agenda; number in a colour panel; portrait quote; rings; SWOT cross; plan spotlight; pills funnel; vertical roadmap |
+
+A design names a family with `layouts: { ...FAMILIES.memo }` (the cover key is `title`). Family quote and big-number compositions replace the photo composition (`own: true`); the round-3 ones still give way to it. Every family text box is checked against the colour really behind it, ornaments included (`legible` / `bgAt` in layout/ink.ts).
+
+Templates (catalogue 152 → 167): Board Paper (free), Operating Memo, Signal Blue · Founder Memo (free), Data Room, Raise · Problem Set (free), Study Card, Seminar · Deal Memo (free), Proposal Brief, Close Plan · Campaign Brief (free), Launch Memo, Brand Book. Each category: dossier + memo light, brand dark (2 light + 1 dark, within one of half-and-half); one light template free. Each has its own sample deck in `template-samples.ts`.
+
+Older issues the new tests exposed and fixed: outlined cards reported the card colour instead of the slide behind them (`cardBgHex`); the picture-background slide's secondary text missed 4.5:1 over a white photo in one design; the photo big-number label could fall under a design's ornament.
+
+### Round 4 — rework after owner review (2026-11-30, in progress)
+
+Owner rejected the first cut: (1) "create the different layout for each and every template" — the three families were repeated in every category (Study Card = Founder Memo = Deal Memo = Launch Memo); (2) Study Card is "just simple text slides" — every template needs real data slides; (3) the *brand* look (full-colour cover with offset photo, e.g. Seminar) is rejected everywhere; the photo-band split slide is weak.
+
+Rules for the rework (enforced by a test):
+- every round-4 template has its OWN cover and its OWN composition for every slide type in its deck; no composition is shared by two templates (old or new);
+- every deck is data-led: a chart, a table and one more data slide (figures, big number, funnel or pricing), plus three category diagrams, a picture slide, cover and closing (9–10 slides);
+- removed: cover `brand`, metrics `band`, comparison `split-screen`, quiz `band`, split `offset` and `band`.
+
+Assignment (cover · chart · table · data · three others; N = new composition):
+
+| Template | Cover | Chart | Table | Data | Others |
+|---|---|---|---|---|---|
+| Board Paper | dossier | panel N | hairline N | metrics ledger | agenda index · swot rows · roadmap gantt |
+| Operating Memo | memo | band N | ink N | metrics boxes | process flow · comparison before-after · pillars alternate |
+| Signal Blue | sidebar N | split N | accent N | big-number panel | swot cross · roadmap vertical · quote portrait |
+| Founder Memo | wordmark N | kpis N | minimal N | big-number statement | funnel segments · pricing boxes · team boxes |
+| Data Room | frame N | tab N | max N | funnel stairs | team roster · quote ruled · comparison essay |
+| Raise | cutout N | latest N | banded N | pricing spotlight | funnel pills · team portraits · split circle N |
+| Problem Set | notebook N | notebook N | framed N | big-number ruled | process ruled · quiz rows · split bleed |
+| Study Card | flashcards N | card N | zebra N | metrics progress N | pillars hexes N · quiz boxes · process stairs N |
+| Seminar | arch N | side N | dark N | metrics slash N | agenda two-column · pillars rings · timeline calendar N |
+| Deal Memo | triband N | headline N | lastrow N | pricing ledger | comparison checks N · process arrows N · quote boxed |
+| Proposal Brief | window N | ticks N | sidepanel N | metrics quad N | agenda numbers · comparison bands N · split polaroid N |
+| Close Plan | horizon N | strip N | tinted N | funnel chevrons N | roadmap flags N · team org N · process segmented |
+| Campaign Brief | grid N | minimal N | firstcol N | metrics mosaic N | pillars staggered N · funnel nested N · timeline weeks N |
+| Launch Memo | poster N | circle N | stamp N | big-number stamp N | process checkpoints N · comparison diagonal N · split tile N |
+| Brand Book | monogram N | share N | card N | big-number underline N | quote centered N · pillars blocks N · team persona N |
+
+Status (2026-11-30): ☑ compositions (`layout/signatures.ts`: 13 covers, 15 charts, 15 tables, 7 data, 19 diagrams; rejected brand pieces removed) · ☑ designs + data-led decks · ☑ uniqueness test (`variants.test.ts`) · ☑ screenshots of all 15 reviewed and fixed · e2e: see commit
+
+Found and fixed on the way (older code): `inkPanel` had its light/dark test reversed; quote slides on gradient designs recorded the wrong background; a column of years is no longer "highlighted as largest". Chart units that are currencies go in the title (the chart prints the unit after the number).
+
+**Gallery order (owner, 2026-11-30): newest templates first.** Each round's rows carry `added` (round 3 `2026-11-29`, round 4 `2026-11-30`); `galleryOrder` / `DESIGNS_NEWEST_FIRST` (templates/build.ts) sorts newest round first, catalogue order inside a round. Used by every list a person browses: website gallery, `/free-templates/[slug]`, the templates page ItemList, the header menu, "related" on a template page, the editor's templates page, Style drawer and Brand themes picker. Only display order changes — `index` (and with it which designs are free and their photos) stays the row position. A new round: give its rows the day's `added` date. Back-end picks (AI design choice, assistant lists) keep catalogue order.

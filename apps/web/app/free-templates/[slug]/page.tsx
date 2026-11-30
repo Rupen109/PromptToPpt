@@ -5,7 +5,7 @@ import type { Metadata } from 'next'
 import { fit, firstFit, withShare } from '@/lib/seo'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { CATEGORIES, DESIGNS, templateContents } from '@prompttoppt/theme'
+import { CATEGORIES, DESIGNS, DESIGNS_NEWEST_FIRST, templateContents } from '@prompttoppt/theme'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { Button } from '@/components/ui/Button'
@@ -35,7 +35,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const l = landingBySlug(slug)
   if (!l) notFound()
   const cat = CATEGORIES.find((c) => c.id === l.category)!
-  const designs = DESIGNS.filter((d) => d.category === l.category)
+  const designs = DESIGNS_NEWEST_FIRST.filter((d) => d.category === l.category)
   const free = designs.filter((d) => !d.premium).length
   // templates with their own sample deck differ in length: say the range
   const counts = designs.map((d) => templateContents(d.id)!.length)

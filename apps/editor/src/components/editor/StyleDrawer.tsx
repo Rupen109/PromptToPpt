@@ -1,6 +1,6 @@
 import { ChevronDown, Lock, Moon, Sun, X } from '@prompttoppt/ui/icons'
 import { useEffect, useRef, useState } from 'react'
-import { CATEGORIES, DESIGNS, PALETTES, PALETTE_GROUPS, SUPPORTED_FONTS, THEMES, PREMIUM_THEME_IDS, composeSlide, designById, isDark, isHex, makeColors, type TemplateDesign } from '@prompttoppt/theme'
+import { CATEGORIES, DESIGNS_NEWEST_FIRST, PALETTES, PALETTE_GROUPS, SUPPORTED_FONTS, THEMES, PREMIUM_THEME_IDS, composeSlide, designById, isDark, isHex, makeColors, type TemplateDesign } from '@prompttoppt/theme'
 import type { Presentation, Slide, Theme } from '@prompttoppt/validation'
 import { SlideCanvas } from '@prompttoppt/ui'
 import * as C from '@/editor/commands'
@@ -132,7 +132,7 @@ function TemplatesTab({ doc }: { doc: Presentation }) {
   const photo = first ? C.slidePhoto(first) : undefined
 
   const list = (() => {
-    const byCat = (id: string) => DESIGNS.filter((d) => d.category === id)
+    const byCat = (id: string) => DESIGNS_NEWEST_FIRST.filter((d) => d.category === id)
     if (cat === 'all') return CATEGORIES.map((c) => ({ id: c.id, name: c.name, designs: byCat(c.id) }))
     if (cat === 'for-you') {
       const rest = CATEGORIES.filter((c) => c.id !== home)

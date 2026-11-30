@@ -10,10 +10,11 @@ export default async function () {
   // earlier suites upgrade the QA account to Pro: the lock check needs a Starter plan
   execSync(`pnpm --filter @prompttoppt/api exec tsx --env-file-if-exists=.env scripts/qa-grant-plan.ts ${JSON.parse(readFileSync(ACCOUNT, 'utf8')).email} starter`, { cwd: new URL('../..', import.meta.url).pathname, stdio: 'pipe' })
   const id = (((d) => d.ai ?? d.template)(JSON.parse(readFileSync(DECKS, 'utf8')))).split('?')[0] // the AI-made deck when suite 03 got one, else its template deck
+  // Style lives in the bottom bar (the top ribbon is Text / Shapes / Table …)
   const b = await launch()
   const ctx = await b.newContext({ viewport: { width: 1500, height: 950 }, storageState: STATE })
   const p = await ctx.newPage()
-  const open = async () => { await p.goto(`${EDITOR}/edit/${id}`, { waitUntil: 'networkidle' }); await p.getByRole('toolbar').getByRole('button').nth(1).click(); await p.getByRole('tab', { name: 'Templates' }).waitFor() }
+  const open = async () => { await p.goto(`${EDITOR}/edit/${id}`, { waitUntil: 'networkidle' }); await p.getByRole('button', { name: 'Style', exact: true }).click(); await p.getByRole('tab', { name: 'Templates' }).waitFor() }
   const primary = () => p.evaluate(() => getComputedStyle(document.querySelector('[aria-label^="Slide 1"] , main') ?? document.body).color && '')
   void primary
 
@@ -23,7 +24,7 @@ export default async function () {
     const regions = await p.getByRole('region').count()
     expect(regions >= 10, `only ${regions} sections`)
     const buttons = await p.locator('aside[aria-label=Style] button[aria-label$=" template"], aside[aria-label=Style] button[aria-label$=" template (Pro)"]').count()
-    expect(buttons === 137, `expected 137 template cards, got ${buttons}`)
+    expect(buttons === 167, `expected 167 template cards (the whole catalogue), got ${buttons}`)
   })
 
   await s.check('palette picker lists many palettes in groups and recolours the deck in one step', p, async () => {

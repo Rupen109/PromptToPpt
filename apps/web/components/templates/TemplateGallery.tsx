@@ -4,7 +4,7 @@ import { HoverLink } from '@/components/ui/HoverLink'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { ArrowLeft, ArrowRight } from '@prompttoppt/ui/icons'
-import { CATEGORIES, DESIGNS, type CategoryId } from '@prompttoppt/theme'
+import { CATEGORIES, DESIGNS_NEWEST_FIRST, type CategoryId } from '@prompttoppt/theme'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { TemplateThumb } from './TemplateThumb'
@@ -43,7 +43,7 @@ function Gallery({ cat0, q0, page0 }: Start) {
   const [q, setQ] = useState(q0)
   const [page, setPage] = useState(page0)
   const top = useRef<HTMLDivElement>(null)
-  const shown = useMemo(() => DESIGNS.filter((d) => (cat === 'all' || d.category === cat) && `${d.name} ${d.tagline}`.toLowerCase().includes(q.trim().toLowerCase())), [cat, q])
+  const shown = useMemo(() => DESIGNS_NEWEST_FIRST.filter((d) => (cat === 'all' || d.category === cat) && `${d.name} ${d.tagline}`.toLowerCase().includes(q.trim().toLowerCase())), [cat, q])
   const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE))
   const at = Math.min(page, pages)
   const onPage = shown.slice((at - 1) * PER_PAGE, at * PER_PAGE)

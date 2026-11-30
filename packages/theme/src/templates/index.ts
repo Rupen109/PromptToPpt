@@ -1,5 +1,5 @@
 export { CATEGORIES, type CategoryId } from './categories'
-export { DESIGNS, FREE_PER_CATEGORY, designById, type TemplateDesign } from './build'
+export { DESIGNS, DESIGNS_NEWEST_FIRST, FREE_PER_CATEGORY, designById, galleryOrder, type TemplateDesign } from './build'
 export { FONT_PAIRS, MAX_WEIGHT, MOTIONS, type FontKey, type MotionKey } from './kits'
 export { SKELETONS } from './skeletons'
 export { AVAILABLE_PHOTOS } from './photos.generated'

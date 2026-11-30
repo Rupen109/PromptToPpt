@@ -3,6 +3,9 @@ import { contrastRatio, mix, readableOn } from '../color'
 import * as L from './content'
 import { cardMuted, cardText, hairline, initialsOf, inner, portrait, stepFill, tones, visible, wideCtx } from './content'
 import { header } from './header'
+import { solid, strong, strong2 } from './ink'
+import { FAMILY_VARIANTS } from './families'
+import { SIGNATURE_VARIANTS } from './signatures'
 import { card, cardBgHex, grid, hug, onBg, pal, para, shape, text, textNeed, type Ctx } from './primitives'
 
 /**
@@ -14,26 +17,15 @@ import { card, cardBgHex, grid, hug, onBg, pal, para, shape, text, textNeed, typ
  *  · `style.diagram: 'editorial'` (the older switch) still works: it picks the editorial set below for designs that name nothing.
  */
 type C<Lt extends SlideContent['layout']> = Extract<SlideContent, { layout: Lt }>
-interface Variant<Lt extends SlideContent['layout']> { draw: (c: Ctx, s: C<Lt>) => void; fits?: (c: Ctx, s: C<Lt>) => boolean }
+interface Variant<Lt extends SlideContent['layout']> {
+  draw: (c: Ctx, s: C<Lt>) => void
+  fits?: (c: Ctx, s: C<Lt>) => boolean
+  /** a quote / big-number composition that replaces the photo composition (it is the template's own look for that slide); others give way to the photo slide */
+  own?: boolean
+}
 type Set<Lt extends SlideContent['layout']> = { default: Variant<Lt> } & Record<string, Variant<Lt>>
 const wide = (c: Ctx) => wideCtx(c)
 const k = pal
-
-/**
- * Colours for big figures and letters drawn straight on the slide body: the brand colours that read clearly on it (4.5:1, so a design's soft background ornaments under
- * them never make them faint), else the text colour. `strong2` is a second one, so neighbours can alternate.
- */
-const strongs = (c: Ctx) => [k(c).accent, k(c).primary, k(c).secondary].filter((x) => contrastRatio(x, c.bodyBg) >= 4.5)
-const strong = (c: Ctx) => strongs(c)[0] ?? k(c).textPrimary
-const strong2 = (c: Ctx) => strongs(c)[1] ?? strong(c)
-/** a fill that text can sit on: darkened (or, on a dark fill, lightened) a little until white or near-black text on it reads at 4.5:1 */
-function solid(fill: string): string {
-  let f = fill
-  const ok = (x: string) => contrastRatio('#FFFFFF', x) >= 4.5 || contrastRatio('#0B0F1A', x) >= 4.5
-  const towards = contrastRatio('#FFFFFF', fill) >= contrastRatio('#0B0F1A', fill) ? '#000000' : '#FFFFFF'
-  for (let t = 0; t < 10 && !ok(f); t++) f = mix(f, towards, 0.1)
-  return f
-}
 
 // ── metrics ──────────────────────────────────────────────────────────────────
 
@@ -647,7 +639,9 @@ function quizPanel(c: Ctx, s: C<'quiz'>) {
 // ── the registry ─────────────────────────────────────────────────────────────
 
 const fewSteps = (n: number) => (c: Ctx, s: { steps: unknown[] }) => wide(c) && s.steps.length <= n
-export const VARIANTS = {
+const BASE = {
+  'split-image-text': { default: { draw: L.splitImageText } } satisfies Set<'split-image-text'>,
+  table: { default: { draw: L.table } } satisfies Set<'table'>,
   metrics: { default: { draw: L.metrics }, wash: { draw: L.metricsWash, fits: wide }, rings: { draw: metricsRings, fits: wide }, strip: { draw: metricsStrip, fits: wide }, hero: { draw: metricsHero, fits: (c, s) => wide(c) && s.metrics.length >= 2 } } satisfies Set<'metrics'>,
   process: { default: { draw: L.steps }, chevrons: { draw: L.stepsChevrons, fits: fewSteps(5) }, ladder: { draw: stepsLadder, fits: fewSteps(5) }, zigzag: { draw: stepsZigzag, fits: fewSteps(6) } } satisfies Set<'process'>,
   timeline: { default: { draw: L.steps }, chevrons: { draw: L.stepsChevrons, fits: fewSteps(5) }, ladder: { draw: stepsLadder, fits: fewSteps(5) }, zigzag: { draw: stepsZigzag, fits: fewSteps(6) } } satisfies Set<'timeline'>,
@@ -665,11 +659,21 @@ export const VARIANTS = {
   pillars: { default: { draw: pillarsColumns }, temple: { draw: pillarsTemple, fits: wide } } satisfies Set<'pillars'>,
   quiz: { default: { draw: quizGrid }, panel: { draw: quizPanel, fits: wide } } satisfies Set<'quiz'>,
 } as const
+const merged: Record<string, Record<string, Variant<never>>> = Object.fromEntries(Object.entries(BASE).map(([l, set]) => [l, { ...set, ...((FAMILY_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}), ...((SIGNATURE_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}) }]))
+/** every slide type's compositions: the round-3 set above and the three families (families.ts) */
+export const VARIANTS = merged as unknown as typeof BASE
 export type VariantLayout = keyof typeof VARIANTS
 /** the composition names a design may ask for, by slide type (for the design catalogue's own check) */
 export const VARIANT_NAMES: Record<string, string[]> = Object.fromEntries(Object.entries(VARIANTS).map(([l, v]) => [l, Object.keys(v)]))
 /** what `style.diagram: 'editorial'` meant before designs could name a composition per slide type */
 const EDITORIAL: Partial<Record<VariantLayout, string>> = { metrics: 'wash', process: 'chevrons', timeline: 'chevrons', agenda: 'split', matrix: 'hub', 'big-number': 'corner' }
+
+/** Does the design name its OWN composition for this photo slide (quote, big number) that exists and fits? Then it is drawn instead of the photo composition. */
+export function variantFits(c: Ctx, s: SlideContent): boolean {
+  const want = c.style.layouts?.[s.layout]
+  const v = want ? (VARIANTS as Record<string, Record<string, Variant<never>>>)[s.layout]?.[want] : undefined
+  return !!v && !!v.own && (!v.fits || v.fits(c, s as never))
+}
 
 /** Draws a slide type with a variant set: the design's choice when it fits this slide, otherwise the default composition. Returns false for a slide type without variants. */
 export function drawVariant(c: Ctx, s: SlideContent): boolean {

@@ -7,7 +7,7 @@ import { ORG_ID, breadcrumbLd, fit, firstFit, withShare } from '@/lib/seo'
 import { SITE_URL } from '@/lib/env'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { CATEGORIES, DESIGNS, designById, isDark, slideTitle, templateContents } from '@prompttoppt/theme'
+import { CATEGORIES, DESIGNS, DESIGNS_NEWEST_FIRST, designById, isDark, slideTitle, templateContents } from '@prompttoppt/theme'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { Card } from '@/components/ui/Card'
@@ -40,7 +40,7 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
   if (!d) notFound()
   const cat = categoryOf(d.category)
   const slides = templateContents(d.id)!
-  const related = DESIGNS.filter((x) => x.category === d.category && x.id !== d.id).slice(0, 3)
+  const related = DESIGNS_NEWEST_FIRST.filter((x) => x.category === d.category && x.id !== d.id).slice(0, 3)
   const motion = d.theme.motion
   return (
     <div className="flex flex-col min-h-screen bg-[#f3f4f9]">

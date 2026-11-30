@@ -4,19 +4,22 @@ import { THEMES, applyValidation, composeSlide } from '../index'
 import { SAMPLES } from '../samples'
 import { DESIGNS } from '../templates/build'
 import { VARIANTS, VARIANT_NAMES } from './variants'
+import { ALL_COVERS as COVERS } from './signatures'
+import { TEMPLATE_SAMPLES } from '../templates/template-samples'
 import { initialsOf } from './content'
 
 /**
  * Every composition of every slide type, in every design and every slide size, with each field at its longest: no overflow, readable text, nothing off the slide.
  * (A variant that does not fit a slide falls back to the default, which is then what is checked.)
  */
-const problems = (theme: Theme, layout: string, variant: string) => {
+const PHOTO = { src: 'https://example.test/p.jpg', alt: 'A photograph' }
+const problems = (theme: Theme, layout: string, variant: string, key = layout, photo?: typeof PHOTO) => {
   const sample = SAMPLES.find((s) => s.layout === layout)!
   const out: string[] = []
   for (const aspect of ASPECT_RATIOS) {
-    const t: Theme = { ...theme, style: { ...(theme.style as object), layouts: { [layout]: variant } } as Theme['style'] }
+    const t: Theme = { ...theme, style: { ...(theme.style as object), layouts: { [key]: variant } } as Theme['style'] }
     let n = 0
-    const slide = { id: 's', locked: false, validation: { status: 'pending' as const, issues: [] }, ...composeSlide(sample, t, aspect, () => `e${n++}`) }
+    const slide = { id: 's', locked: false, validation: { status: 'pending' as const, issues: [] }, ...composeSlide(sample, t, aspect, () => `e${n++}`, photo ? { photo } : {}) }
     const doc = { schemaVersion: 1, id: 'p', title: 'T', aspectRatio: aspect, language: 'en', theme: t, sources: [], slides: [slide] } as Presentation
     const parsed = presentationSchema.safeParse(doc)
     if (!parsed.success) { out.push(`${aspect} schema ${JSON.stringify(parsed.error.issues[0])}`); continue }
@@ -35,16 +38,49 @@ describe('layout variants', () => {
     }
   })
   it('every design names only compositions that exist', () => {
-    for (const d of DESIGNS) for (const [layout, name] of Object.entries(d.theme.style?.layouts ?? {})) expect(VARIANT_NAMES[layout], `${d.id}: ${layout}`).toContain(name)
+    for (const d of DESIGNS) for (const [layout, name] of Object.entries(d.theme.style?.layouts ?? {})) {
+      if (layout === 'title') expect(COVERS[name], `${d.id}: cover ${name}`).toBeDefined()
+      else expect(VARIANT_NAMES[layout], `${d.id}: ${layout}`).toContain(name)
+    }
   })
   for (const [layout, set] of Object.entries(VARIANTS)) {
     for (const variant of Object.keys(set)) {
       it(`${layout} / ${variant}: clean in the base themes and all ${DESIGNS.length} designs, every aspect`, () => {
-        const bad = [...THEMES, ...DESIGNS.map((d) => d.theme)].flatMap((t) => problems(t, layout, variant).map((p) => `${t.id} ${p}`))
+        const withPhoto = layout === 'quote' || layout === 'big-number'
+        const bad = [...THEMES, ...DESIGNS.map((d) => d.theme)].flatMap((t) => [...problems(t, layout, variant), ...(withPhoto ? problems(t, layout, variant, layout, PHOTO) : [])].map((p) => `${t.id} ${p}`))
         expect(bad.slice(0, 5)).toEqual([])
-      })
+      }, 60_000) // every design × every aspect: seconds, not milliseconds
     }
   }
+  for (const cover of Object.keys(COVERS)) {
+    it(`cover ${cover}: title, section and closing slides clean in every design and aspect, with and without a picture`, () => {
+      const bad = [...THEMES, ...DESIGNS.map((d) => d.theme)].flatMap((t) => ['title', 'section-divider', 'thank-you'].flatMap((l) => [...problems(t, l, cover, 'title'), ...problems(t, l, cover, 'title', PHOTO)]).map((p) => `${t.id} ${p}`))
+      expect(bad.slice(0, 5)).toEqual([])
+    }, 60_000)
+  }
+  // round 4 (docs/TEMPLATE_REDESIGN_PLAN.md): every one of these templates is built its own way
+  const round4 = DESIGNS.filter((d) => d.theme.style?.layouts?.['title'])
+  it('round-4 templates: no cover and no slide composition is shared with any other template', () => {
+    expect(round4).toHaveLength(15)
+    const owners = new Map<string, string[]>()
+    for (const d of DESIGNS) for (const [layout, name] of Object.entries(d.theme.style?.layouts ?? {})) {
+      const key = `${layout === 'timeline' ? 'process' : layout}/${name}`
+      owners.set(key, [...(owners.get(key) ?? []), d.id])
+    }
+    for (const d of round4) for (const [layout, name] of Object.entries(d.theme.style!.layouts!)) {
+      const key = `${layout === 'timeline' ? 'process' : layout}/${name}`
+      expect(owners.get(key), key).toEqual([d.id])
+    }
+  })
+  it('round-4 templates: every sample deck is data-led and uses only slide types the template draws its own way', () => {
+    for (const d of round4) {
+      const own = new Set(Object.keys(d.theme.style!.layouts!))
+      const deck = TEMPLATE_SAMPLES[d.id]!
+      for (const sl of deck) if (!['title', 'section-divider', 'thank-you'].includes(sl.layout)) expect(own.has(sl.layout), `${d.id}: ${sl.layout} has no composition of its own`).toBe(true)
+      const types = new Set(deck.map((sl) => sl.layout))
+      expect(types.has('chart') && types.has('table'), `${d.id}: needs a chart and a table`).toBe(true)
+    }
+  })
   it('a knowledge check reveals its answer on the presenter click (effects on the ring and the explanation)', () => {
     const quiz = SAMPLES.find((s) => s.layout === 'quiz')!
     const slide = composeSlide(quiz, THEMES[0]!, '16:9')

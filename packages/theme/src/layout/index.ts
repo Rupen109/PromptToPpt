@@ -12,7 +12,8 @@ import { MORPH_TRANSITION, morphSlide, named } from './morph'
 import { IMAGE_BG_LAYOUTS, photoSlide } from './photo'
 import { PHOTO_LAYOUTS, groundOf, photoNumber, photoQuote, photoTitle, type Photo } from './photoKit'
 import { titleSlide } from './title'
-import { drawVariant } from './variants'
+import { drawVariant, variantFits } from './variants'
+import { ALL_COVERS as COVERS } from './signatures'
 
 export type { IdGen } from './primitives'
 
@@ -46,7 +47,7 @@ function bodyBackground(c: Ctx, layout: string): Slide['background'] {
   const background: Slide['background'] = c.style.bodyBackground === 'gradient' && layout !== 'quote'
     ? { type: 'gradient', value: k.background, gradient: { from: k.background, to: mix(k.background, k.primary, 0.1), angle: 160 } }
     : { type: 'color', value: c.bodyBg }
-  if (c.style.bodyBackground === 'gradient') c.bodyBg = mix(k.background, k.primary, 0.05) // mid-point, for card contrast decisions
+  if (c.style.bodyBackground === 'gradient' && layout !== 'quote') c.bodyBg = mix(k.background, k.primary, 0.05) // mid-point, for card contrast decisions (a quote sits on the plain surface)
   return background
 }
 
@@ -74,6 +75,22 @@ export function composeSlide(content: SlideContent, theme: Theme, aspect: Aspect
     return {
       layoutId: content.layout, background: { type: 'image', value: opts.backgroundImage }, elements: c.els, speakerNotes: content.speakerNotes, sources: content.sources, content,
       ...(tr !== 'none' && theme.motion ? { transition: { type: tr, duration: 500 } } : {}),
+    }
+  }
+  // a design that names its own composition for a cover, a quote or a big number draws that one (with the slide's picture), not the photo composition
+  const coverKind = content.layout === 'title' || content.layout === 'section-divider' || content.layout === 'thank-you'
+  const cover = coverKind ? COVERS[c.style.layouts?.['title'] ?? ''] : undefined
+  if ((cover && cover.fits(c)) || ((content.layout === 'quote' || content.layout === 'big-number') && variantFits(c, content))) {
+    c.photo = opts.photo
+    const background = bodyBackground(c, content.layout)
+    decor(c, isDark(c.bodyBg), coverKind || !COVER_ONLY_DECOR.has(c.style.decor) ? c.style.decor : 'none')
+    if (cover) cover.draw(c, content as { title: string; subtitle?: string }); else drawVariant(c, content)
+    brandLogo(c, isDark(c.bodyBg))
+    const tr = c.motion.transition
+    return {
+      layoutId: content.layout, background, elements: c.els, speakerNotes: content.speakerNotes, sources: content.sources, content,
+      ...(tr !== 'none' && theme.motion ? { transition: { type: tr, duration: 500 } } : {}),
+      ...(c.effects?.length ? { effects: c.effects } : {}),
     }
   }
   if (opts.photo && opts.keepPhoto && c.style.photo === 'none' && (PHOTO_LAYOUTS as readonly string[]).includes(content.layout)) c.style = { ...c.style, photo: 'split' } // (this slide only: c is made for this one call)
@@ -157,3 +174,4 @@ export { PHOTO_LAYOUTS, type Photo } from './photoKit'
 export { brandLogoElements } from './brand'
 export { CANVAS, header, rect, text, para, IMAGE_BG_LAYOUTS }
 export { VARIANTS, VARIANT_NAMES, type VariantLayout } from './variants'
+export { ALL_COVERS as COVERS } from './signatures'

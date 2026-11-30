@@ -63,7 +63,7 @@ export default async function () {
     await p.getByRole('button', { name: 'More' }).click()
     expect(await p.getByRole('menuitem', { name: 'Duplicate presentation' }).isVisible() && await p.getByRole('menuitem', { name: 'Remix this presentation…' }).isVisible(), 'owner does not see both items')
     await p.keyboard.press('Escape')
-    await p.getByRole('toolbar').getByRole('button').nth(1).click(); await p.getByRole('tab', { name: 'Brand' }).click()
+    await p.getByRole('button', { name: 'Style', exact: true }).click(); await p.getByRole('tab', { name: 'Brand' }).click()
     await p.getByRole('button', { name: 'New brand kit' }).click()
     const kit = p.getByLabel('Brand kit details'); await kit.waitFor({ timeout: 8000 })
     await kit.getByLabel('Kit name').fill('Journey Brand'); await kit.getByLabel('Main colour').fill('#e4572e'); await kit.getByLabel('Accent colour').fill('#17bebb')
@@ -142,7 +142,7 @@ export default async function () {
     const f = join(RESULTS, `remix-${Date.now()}.pptx`); await dl.saveAs(f)
     const slides = Object.keys(unzipSync(new Uint8Array(readFileSync(f)))).filter((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k)).length
     expect(slides === 4, `PPTX has ${slides} slides`)
-    await p.getByRole('toolbar').getByRole('button').nth(1).click(); await p.getByRole('tab', { name: 'Templates' }).click()
+    await p.getByRole('button', { name: 'Style', exact: true }).click(); await p.getByRole('tab', { name: 'Templates' }).click()
     await p.locator('aside[aria-label=Style] button[aria-label$=" template"]').first().click(); await p.waitForTimeout(1000)
     expect(await logos() >= 1, 'the logo disappeared after a template change'); await p.getByRole('button', { name: 'Close style panel' }).click()
     await p.getByRole('button', { name: /Edit with AI/ }).click(); const panel = p.getByRole('complementary', { name: 'AI assistant' }); await panel.waitFor({ timeout: 8000 })

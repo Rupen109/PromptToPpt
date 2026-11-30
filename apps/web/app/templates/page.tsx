@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { modified } from '@/lib/page-dates'
 import { breadcrumbLd, withShare } from '@/lib/seo'
 import { SITE_URL } from '@/lib/env'
-import { CATEGORIES, DESIGNS } from '@prompttoppt/theme'
+import { CATEGORIES, DESIGNS_NEWEST_FIRST } from '@prompttoppt/theme'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
@@ -34,7 +34,7 @@ export default function TemplatesIndexPage() {
           '@context': 'https://schema.org',
           '@graph': [
             { '@type': 'CollectionPage', '@id': `${SITE_URL}/templates#page`, ...modified('/templates'), url: `${SITE_URL}/templates`, name: 'Presentation templates',
-              mainEntity: { '@type': 'ItemList', numberOfItems: DESIGNS.length, itemListElement: DESIGNS.map((d, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE_URL}/templates/${d.id}`, name: `${d.name} (${CATEGORIES.find((c) => c.id === d.category)?.name ?? d.category})` })) } },
+              mainEntity: { '@type': 'ItemList', numberOfItems: DESIGNS_NEWEST_FIRST.length, itemListElement: DESIGNS_NEWEST_FIRST.map((d, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE_URL}/templates/${d.id}`, name: `${d.name} (${CATEGORIES.find((c) => c.id === d.category)?.name ?? d.category})` })) } },
             { ...breadcrumbLd([['Home', '/'], ['Templates', '/templates']]), '@context': undefined },
           ],
         }} />

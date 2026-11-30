@@ -53,6 +53,8 @@ export interface Ctx {
   decoTop?: boolean
   /** click effects the composition adds (a knowledge check reveals its answer on the presenter's click) */
   effects?: Effect[]
+  /** the slide's picture, for compositions that place one themselves (covers, the portrait quote) */
+  photo?: { src: string; alt: string; attribution?: { source: string; license: string; url?: string } } | undefined
 }
 
 export function makeCtx(theme: Theme, aspect: AspectRatio, id: IdGen): Ctx {
@@ -280,6 +282,7 @@ export function card(c: Ctx, x: number, y: number, w: number, h: number, o: { to
 }
 
 /** Colour a card's inner text should use: only differs when the card is tinted with the tone colour. */
-export const cardBgHex = (c: Ctx, tone: 'primary' | 'accent' | 'secondary' = 'primary') => (c.style.card === 'tint' ? mix(pal(c)[tone], c.bodyBg, 0.9) : cardFill(c))
+/** the colour text on a card really sits on: an outline card has no fill (the slide shows through), a tint card is tinted, the others use the card fill */
+export const cardBgHex = (c: Ctx, tone: 'primary' | 'accent' | 'secondary' = 'primary') => (c.style.card === 'outline' ? c.bodyBg : c.style.card === 'tint' ? mix(pal(c)[tone], c.bodyBg, 0.9) : cardFill(c))
 
 export { rect, isDark, blend, luminance, mix, readableOn }

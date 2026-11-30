@@ -2,6 +2,7 @@ import type { SlideContent, SlideElement } from '@prompttoppt/validation'
 import { contrastRatio, mix } from '../color'
 import { decor, hexOutline } from './decor'
 import { type Ctx, deco, duo, emphasised, isDark, pal, para, rect, text } from './primitives'
+import { legible } from './ink'
 import type { Bg, TitleKind } from './title'
 
 /** A catalogue picture placed on a slide. */
@@ -166,7 +167,8 @@ export function photoNumber(c: Ctx, s: Extract<SlideContent, { layout: 'big-numb
   const top = wide ? M : M + H * 0.3 + 30
   const w = wide ? W - 2 * M - pw - 80 : W - 2 * M
   const hh = H - top - M
-  if (s.title) text(c, 'heading', [para(s.title)], x, top, w, hh * 0.1, 40, { color: accent, min: 22, uppercase: true, tracking: 3 })
+  // the accent is chosen against the slide ground; a design's large ornament can sit under the label, so it is checked where it really is
+  if (s.title) legible(c, text(c, 'heading', [para(s.title)], x, top, w, hh * 0.1, 40, { color: accent, min: 22, uppercase: true, tracking: 3 }))
   text(c, 'metric', [para(s.value)], x, top + hh * 0.1, w, hh * 0.38, 240, { color: 'textPrimary', valign: 'middle', min: 80, weight: 900 })
   text(c, 'heading', [para(s.label)], x, top + hh * 0.5, w, hh * 0.18, 44, { color: 'textPrimary', min: 24 })
   if (s.context.length) text(c, 'body', s.context.map((t) => para(t, 'bullet')), x, top + hh * 0.7, w, hh * 0.3, 30, { color: 'textSecondary', min: 18 })
