@@ -24,6 +24,8 @@ import { snapMoveToGrid, snapResizeToGrid, useGrid } from '@/editor/grid'
 /** a finger needs a bigger handle than a mouse: on a touch screen (coarse pointer) the resize and rotate handles are about twice the size */
 const COARSE = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
 const HANDLE_PX = COARSE ? 22 : 12
+/** below 1024px a panel is a bottom sheet: the object's floating toolbar would sit half-hidden behind it, so it waits until the sheet is closed */
+const SMALL_SCREEN = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 1023px)').matches
 const HANDLES: C.Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 /** the box all the selected objects take on the slide, as seen (the toolbar keeps clear of all of them, not only the first) */
 const selBox = (els: SlideElement[]) => {
@@ -197,7 +199,8 @@ export function EditorCanvas({ slide, theme, aspect, watermark, requireAdvanced 
   /** where the pointer went down on a box: a click that did not move is a click, not the end of a drag */
   const downAt = useRef<{ x: number; y: number; was: boolean } | null>(null)
   const apply = useDoc((s) => s.apply)
-  const { selection, editingId, select, edit } = useUi()
+  const { selection, editingId, select, edit, drawer } = useUi()
+  const sheetOpen = !!drawer
   const { width: W, height: H } = CANVAS[aspect]
   // where this slide sits in the deck, for the footer (plain values, so the canvas only re-renders when they change)
   const footerAt = useDoc((st) => st.doc?.slides.findIndex((x) => x.id === slide.id) ?? -1)
@@ -462,7 +465,7 @@ export function EditorCanvas({ slide, theme, aspect, watermark, requireAdvanced 
             if (!typing || locked || typing.locked) return null
             return <TypingBar el={typing} slideId={slide.id} scale={scale} stageWidth={width} stageHeight={H * scale} theme={slideTheme(theme, slide)} requireAdvanced={requireAdvanced} />
           })()}
-          {primary && !readOnly && !editingId && !drag && !resize && !turn && !menu && <FormatBar el={primary} around={selBox(sel)} slideId={slide.id} scale={scale} stageWidth={width} stageHeight={H * scale} theme={slideTheme(theme, slide)} requireAdvanced={requireAdvanced} />}
+          {primary && !readOnly && !editingId && !drag && !resize && !turn && !menu && !(sheetOpen && SMALL_SCREEN()) && <FormatBar el={primary} around={selBox(sel)} slideId={slide.id} scale={scale} stageWidth={width} stageHeight={H * scale} theme={slideTheme(theme, slide)} requireAdvanced={requireAdvanced} />}
         </div>
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.on === 'object' && selection.length ? objectMenuItems(slide, selection, requireAdvanced) : slideMenuItems(slide, requireAdvanced)} onClose={() => setMenu(null)} />}
