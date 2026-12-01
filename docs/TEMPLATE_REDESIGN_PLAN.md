@@ -283,7 +283,7 @@ Owner: 3 completely new templates in each of Marketing, Sales, Pitch, Business &
 
 Rules (the round-4 rules, unchanged):
 - Every template has its OWN cover and its OWN composition for every slide type in its sample deck; no composition (`layout/name`) is shared by any two templates, old or new (test: `variants.test.ts`).
-- Every sample deck is data-led: a chart, a table and a data slide (figures, big number, funnel, pricing or metrics), three diagrams, a picture slide, cover and closing (9-10 slides). Fictional organisations only, sample figures flagged.
+- Every sample deck is data-led: a chart, a table and a data slide (figures, big number, funnel, pricing or metrics), three diagrams, a picture slide, cover and closing (13 slides since 2026-12-02: owner asked for 12-15; the extra slides reuse the template's own compositions, no new layouts). Fictional organisations only, sample figures flagged.
 - Per category: 1 light (free for Starter) + 2 dark, which keeps every category within one of half-and-half light/dark (11/10 → 12/12; strategy 12/11 → 13/13).
 - New rows are appended per category (`templates/r5/<category>.ts`), `added: '2026-12-01'`; photo seeds 0-15 from the category's own library (no AI images).
 - Text sizes follow the type scale (no tiny table or label text); every text box is checked against the colour really behind it (`legible`).

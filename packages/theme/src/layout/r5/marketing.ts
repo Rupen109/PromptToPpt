@@ -234,7 +234,10 @@ function chartSrScope(c: Ctx, s: C<'chart'>) {
   const st = seriesStats(s)
   shape(c, solid(k(c).primary), rx, y + 8, 26, 26, { shape: 'ellipse', animate: 'accent' })
   kick(c, s.series[0]?.name ?? '', rx + 44, y, rw - 44, strong(c))
-  if (st.last !== undefined) text(c, 'metric', [para(withUnit(fmt(st.last), s.unit))], rx, y + 60, rw, 140, 110, { color: strong(c), weight: 800, min: 40, valign: 'middle' })
+  const sv = s.series[0]?.values ?? []
+  const showMax = s.chartType !== 'line' && s.chartType !== 'area'
+  const big = showMax && sv.length ? Math.max(...sv) : st.last
+  if (big !== undefined) text(c, 'metric', [para(withUnit(fmt(big), s.unit))], rx, y + 60, rw, 140, 110, { color: strong(c), weight: 800, min: 40, valign: 'middle' })
   shape(c, solid(k(c).primary), rx, y + 220, rw, 6, { animate: 'accent' })
   text(c, 'body', [para(s.takeaway)], rx, y + 248, rw, h - 248, 28, { min: 15 })
 }

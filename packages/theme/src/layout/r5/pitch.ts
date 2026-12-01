@@ -123,7 +123,7 @@ function bentoMetrics(c: Ctx, s: C<'metrics'>) {
   text(c, 'title', [para(s.title)], rx + 44, y0 + 12, rw - 88, th - 24, 52, { color: inkOn(c, b.white), valign: 'middle', min: 28 })
   const by = y0 + th + G, bh = h - th - G
   const cell = cellOf(rx, by, rw, bh)
-  const rects = rest.length === 1 ? [cell(0, 0, 1, 1)] : rest.length === 2 ? [cell(0, 0, 0.5, 1), cell(0.5, 0, 0.5, 1)] : [cell(0, 0, 1, 0.46), cell(0, 0.46, 0.5, 0.54), cell(0.5, 0.46, 0.5, 0.54)]
+  const rects = rest.length === 1 ? [cell(0, 0, 1, 1)] : rest.length === 2 ? [cell(0, 0, 1, 0.5), cell(0, 0.5, 1, 0.5)] : [cell(0, 0, 1, 0.46), cell(0, 0.46, 0.5, 0.54), cell(0.5, 0.46, 0.5, 0.54)]
   const fills = [b.lemon, b.white, b.wash]
   rest.forEach((m, i) => {
     const r = rects[i]!, fill = fills[i % 3]!, fg2 = inkOn(c, fill)
@@ -421,7 +421,9 @@ function impactRing(c: Ctx, s: C<'chart'>) {
 function impactRegions(c: Ctx, s: C<'table'>) {
   const t = land(c)
   const y = header(c, s.title)
-  const col = numericColumn(s)
+  const col0 = numericColumn(s)
+  // a share strip only makes sense for plain counts (not money or percentages)
+  const col = col0 > 0 && !s.rows.some((r) => /[%$€£]/.test(r[col0] ?? '')) ? col0 : -1
   let ty = y + 4
   if (col > 0) {
     const vals = s.rows.map((r) => Math.max(0, num(r[col] ?? '') || 0))
