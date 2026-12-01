@@ -47,7 +47,7 @@ const asciiDigits = (t: string) => t.replace(/[०-९٠-٩]/g, (d) => DIGITS[d]
 const tokensOf = (t: string): string[] => (asciiDigits(t).replace(/(\d),(\d{3})/g, '$1$2').match(/\d+(?:\.\d+)?%?/g) ?? []).map((x) => x.replace(/%$/, '')).map((x) => (x.includes('.') ? x.replace(/0+$/, '').replace(/\.$/, '') : x.replace(/^0+(?=\d)/, '')))
 const DATA_LAYOUTS = new Set(['chart', 'table', 'metrics', 'big-number', 'case-study', 'pricing', 'funnel', 'data'])
 /** fields that are not figures: the slide's kind and title, notes, picture details, a chart's unit and type, and what code writes for a data slide (its dataset's id and the source line) */
-const SKIP_KEYS = new Set(['layout', 'title', 'speakerNotes', 'sources', 'imageUrl', 'imageAlt', 'imagePrompt', 'imageAttribution', 'unit', 'chartType', 'datasetId', 'note'])
+const SKIP_KEYS = new Set(['layout', 'title', 'speakerNotes', 'sources', 'imageUrl', 'imageAlt', 'imagePrompt', 'imageAttribution', 'unit', 'chartType', 'datasetId', 'note', 'colors'])
 const leaves = (v: unknown, key = ''): string[] => (SKIP_KEYS.has(key) ? [] : typeof v === 'number' ? [String(v)] : typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap((x) => leaves(x, key)) : v && typeof v === 'object' ? Object.entries(v as Record<string, unknown>).flatMap(([k, x]) => leaves(x, k)) : [])
 /** The figures a text contains, in the same form `figuresNotInSources` compares them (so "what was kept / dropped" is judged the same way "what was invented" is), limited to figures worth reporting. */
 export const figuresOf = (text: string): string[] => {

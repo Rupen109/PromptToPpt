@@ -76,6 +76,18 @@ export function stackLayout(series: { values: number[] }[], categories: number, 
   return { seg, max: mode === 'percent' ? 100 : Math.max(1, ...totals) * 1.1 }
 }
 
+/**
+ * Highlighted items ("highlight the highest value"): a bar chart of ONE series, side by side (each bar then has its own colour, which PowerPoint draws natively too). The highlighted
+ * bars take the chart's SECOND colour (`colors[1]`, else the deck's second chart colour), the others its first. Items are kept by NAME, so sorting or editing the figures keeps them.
+ * ONE rule for the screen, the PowerPoint file, the editor and the assistant.
+ */
+export const canHighlight = (c: { chartType: string; series: { length: number }; stack?: string | undefined }) => c.chartType === 'bar' && c.series.length === 1 && !c.stack
+const itemName = (s: string) => s.trim().toLowerCase()
+/** whether item `label` of the chart is highlighted (and the chart can show it) */
+export const isHighlighted = (c: { chartType: string; series: { length: number }; stack?: string | undefined; highlight?: readonly string[] | undefined }, label: string) => canHighlight(c) && !!c.highlight?.some((h) => itemName(h) === itemName(label))
+/** the colour of each bar of a highlighted chart: the highlighted ones in the second colour */
+export const barColors = (c: { chartType: string; labels: readonly string[]; series: { length: number }; stack?: string | undefined; highlight?: readonly string[] | undefined }, chosen: readonly string[] | undefined, deck: readonly string[]) => c.labels.map((l) => chartColor(chosen, isHighlighted(c, l) ? 1 : 0, deck))
+
 /** bars drawn sideways: a bar chart only (long category names, rankings, many items). ONE rule for the screen, the PowerPoint file, the editor and the assistant. */
 export const canGoHorizontal = (c: { chartType: string }) => c.chartType === 'bar'
 

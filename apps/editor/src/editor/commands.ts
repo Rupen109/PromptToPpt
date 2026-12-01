@@ -813,7 +813,7 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
   ;(r.elementChanges ?? []).forEach((c, i) => add(`element:${i}`, (d) => {
     const s = findSlide(d, c.slideId)
     if (c.add) { if (s && !s.locked) addPlannedShape(d, c.slideId, c.elementId, c.add); return }
-    if (c.addChart) { if (s && !s.locked && !s.elements.some((e) => e.id === c.elementId)) { const a = c.addChart; addElement(d, c.slideId, makeElement({ id: c.elementId, type: 'chart', x: a.x, y: a.y, width: a.width, height: a.height, rotation: 0, locked: false, zIndex: 0, opacity: 1, chartType: a.chartType, labels: a.labels, series: a.series, ...(a.unit ? { unit: a.unit } : {}), ...(a.horizontal ? { horizontal: true } : {}), ...(a.datasetId ? { datasetId: a.datasetId } : {}) })) } return }
+    if (c.addChart) { if (s && !s.locked && !s.elements.some((e) => e.id === c.elementId)) { const a = c.addChart; addElement(d, c.slideId, makeElement({ id: c.elementId, type: 'chart', x: a.x, y: a.y, width: a.width, height: a.height, rotation: 0, locked: false, zIndex: 0, opacity: 1, chartType: a.chartType, labels: a.labels, series: a.series, ...(a.unit ? { unit: a.unit } : {}), ...(a.horizontal ? { horizontal: true } : {}), ...(a.colors?.length ? { colors: a.colors } : {}), ...(a.highlight?.length ? { highlight: a.highlight } : {}), ...(a.datasetId ? { datasetId: a.datasetId } : {}) })) } return }
     if (c.addTable) { if (s && !s.locked && !s.elements.some((e) => e.id === c.elementId)) { const a = c.addTable; addElement(d, c.slideId, makeElement({ id: c.elementId, type: 'table', x: a.x, y: a.y, width: a.width, height: a.height, rotation: 0, locked: false, zIndex: 0, opacity: 1, header: a.header, rows: a.rows, fontSize: a.fontSize, ...(a.datasetId ? { datasetId: a.datasetId } : {}) })) } return }
     if (c.copy) {
       // a copy of an object of another slide (its effects are not copied)
@@ -877,6 +877,8 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
     if (own['strokeDash'] === null) own['strokeDash'] = undefined // (a solid border or line again: the field is taken off)
     if (own['legend'] === null) own['legend'] = undefined // (an automatic legend: the field is taken off)
     if (own['colors'] === null) own['colors'] = undefined // (a chart back in the deck's own colours)
+    if (own['highlight'] === null) own['highlight'] = undefined // (no highlighted bar left)
+    if (own['unit'] === null) own['unit'] = undefined // (figures without a unit)
     if (own['stack'] === null) own['stack'] = undefined // (bars side by side again)
     if (own['merges'] === null) own['merges'] = undefined // (a table with no merged cells left)
     if (own['aligns'] === null) own['aligns'] = undefined // (no cell with its own alignment left)

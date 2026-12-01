@@ -412,6 +412,8 @@ export const chartElementSchema = z.object({
   horizontal: z.boolean().optional(),
   /** the deck dataset (Presentation.datasets) this chart was made from: where its figures came from. The chart keeps its own copy of the figures, so editing either never changes the other */
   datasetId: z.string().min(1).max(40).optional(),
+  /** items drawn in the chart's second colour ("highlight the highest value"), by name; one-series bar charts only (chart-style.ts canHighlight) */
+  highlight: z.array(z.string().max(60)).max(24).optional(),
 })
 
 export const tableElementSchema = z.object({
@@ -654,6 +656,9 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
       unit: z.string().max(16).optional(),
       horizontal: z.boolean().optional(),
       stack: z.enum(['stacked', 'percent']).optional(),
+      /** the person's colours (one per series; with a highlight, the second is the highlight's) and the items highlighted (chart-style.ts canHighlight) */
+      colors: z.array(hex).max(6).optional(),
+      highlight: z.array(z.string().max(60)).max(24).optional(),
     }).optional(),
     table: z.object({ header: z.array(z.string().max(60)).min(2).max(8), rows: z.array(z.array(z.string().max(80))).min(1).max(16), columnWidths: z.array(z.number().positive().max(100)).max(8).optional() }).optional(),
     /** where the figures came from, small at the foot of the slide ("Source: Annual Report 2025, p. 18") */

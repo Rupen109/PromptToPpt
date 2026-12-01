@@ -42,3 +42,12 @@ describe('PowerPoint export of area and scatter charts', () => {
     expect(neg).not.toMatch(/<c:min val="0"\/>/)
   })
 })
+
+describe('PowerPoint export of a highlighted bar', () => {
+  it('a one-series bar chart with a highlight is PowerPoint\'s own per-bar colours (the highlighted bar in the second colour); without one, one colour for the series', async () => {
+    const [lit, plain] = await chartsOf([{ chartType: 'bar', labels: ['North', 'South', 'East'], colors: ['#1D4ED8', '#7C3AED'], highlight: ['East'] }, { chartType: 'bar', labels: ['North', 'South', 'East'], colors: ['#1D4ED8', '#7C3AED'] }])
+    const points = [...lit!.matchAll(/<c:dPt>[\s\S]*?<a:srgbClr val="([0-9A-F]{6})"\/>[\s\S]*?<\/c:dPt>/gi)].map((m) => m[1]!.toUpperCase())
+    expect(points).toEqual(['1D4ED8', '1D4ED8', '7C3AED'])
+    expect(plain).not.toContain('<c:dPt>')
+  })
+})

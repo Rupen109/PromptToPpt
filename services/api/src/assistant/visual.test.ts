@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { profileColumns } from '@prompttoppt/validation'
-import { build, buildCombined, chooseChart, itemKey, pairsFromMessage, readUnit } from './capabilities/visual.ts'
+import { build, buildCombined, chartLook, chooseChart, itemKey, pairsFromMessage, readUnit } from './capabilities/visual.ts'
 import type { DataTable } from './capabilities/types.ts'
 import { VALUES } from './understand.ts'
 import { figuresInTextNotIn } from '../generation/policy.ts'
@@ -359,5 +359,87 @@ describe('several sources joined into one dataset (P4: buildCombined)', () => {
     expect(itemKey('FY 2023-24')).toBe('2023-24')
     expect(itemKey('FY2024')).toBe('2024')
     expect(itemKey('Acme Ltd*')).toBe('acme ltd')
+  })
+})
+
+// ─── design wishes on a chart made from data (P5, C5: "blue and purple, highlight the highest") ─────────────────────────────────────────────
+describe('the person\'s colours and highlight (chartLook)', () => {
+  const theme = { primary: '#112233', secondary: '#445566', accent: '#778899', textPrimary: '#000000' } as never
+  const bar = () => ({ chartType: 'bar', labels: ['North', 'South', 'East'], series: [{ name: 'Sales', values: [120, 95, 150] }] }) as any
+  it('"blue and purple, highlight the highest": the first colour for the bars, the second for the highest one, worked out by code', () => {
+    const c = bar(), notes: string[] = []
+    chartLook(c, { colors: ['#2563eb', '#7C3AED'], highlight: 'highest' }, theme, notes)
+    expect(c).toMatchObject({ colors: ['#2563EB', '#7C3AED'], highlight: ['East'] })
+    expect(notes).toEqual(['The highest figure is highlighted (East).'])
+  })
+  it('the deck\'s own colour words are used; a word that is not a colour is said, never guessed; extra colours are said', () => {
+    const c = bar(), notes: string[] = []
+    chartLook(c, { colors: ['accent', 'sunset glow', '#7C3AED'] }, theme, notes)
+    expect(c.colors).toEqual(['#778899'])
+    expect(notes.join(' ')).toMatch(/"sunset glow" is not a colour I can use/)
+    expect(notes.join(' ')).toMatch(/one series, so one colour was not needed/)
+  })
+  it('a highlight that cannot show (several series, a line chart) is said, and nothing is highlighted', () => {
+    const two = { ...bar(), series: [{ name: 'A', values: [1, 2, 3] }, { name: 'B', values: [3, 2, 1] }] }, notes: string[] = []
+    chartLook(two, { highlight: 'highest' }, theme, notes)
+    expect(two.highlight).toBeUndefined(); expect(notes[0]).toMatch(/this one has 2/)
+    const line = { ...bar(), chartType: 'line' }, n2: string[] = []
+    chartLook(line, { highlight: 'lowest' }, theme, n2)
+    expect(line.highlight).toBeUndefined(); expect(n2[0]).toMatch(/this is a line chart/)
+  })
+  it('ties: every item with the highest figure is highlighted', () => {
+    const c = { ...bar(), series: [{ name: 'S', values: [150, 95, 150] }] }, notes: string[] = []
+    chartLook(c, { highlight: 'highest' }, theme, notes)
+    expect(c.highlight).toEqual(['North', 'East'])
+  })
+})
+
+// ─── CHANGE a chart made from data (P5: updateFromData) ──────────────────────────────────────────────────────────────────────────────────
+describe('a chart made from data, changed from its data ("add the expenses too")', () => {
+  const deck = (o: { colors?: string[]; highlight?: string[] } = {}) => {
+    const chart = { type: 'chart', id: 'dch', x: 120, y: 260, width: 820, height: 600, rotation: 0, locked: false, zIndex: 5, opacity: 1, chartType: 'bar', labels: ['North', 'South', 'East'], series: [{ name: 'Revenue', values: [120, 95, 150] }], datasetId: 'ds1', ...o }
+    const table = { type: 'table', id: 'dtb', x: 1000, y: 260, width: 800, height: 400, rotation: 0, locked: false, zIndex: 6, opacity: 1, header: ['Region', 'Revenue'], rows: [['North', '120'], ['South', '95'], ['East', '150']], datasetId: 'ds1' }
+    const full = { type: 'table', id: 'full', x: 120, y: 300, width: 1200, height: 400, rotation: 0, locked: false, zIndex: 5, opacity: 1, header: ['Region', 'Revenue', 'Expenses'], rows: [['North', '120', '80'], ['South', '95', '70'], ['East', '150', '90']] }
+    return { aspectRatio: '16:9', theme: { colors: { primary: '#112233', secondary: '#445566', accent: '#778899', textPrimary: '#000000' } }, sources: [], slides: [{ id: 'a', locked: false, elements: [chart, table] }, { id: 'b', locked: false, elements: [full] }], datasets: [{ id: 'ds1', title: 'Revenue by region', columns: [{ name: 'Region', kind: 'text' }, { name: 'Revenue', kind: 'number' }], rows: [], origin: 'slides', sources: [] }] }
+  }
+  const run = async (doc: object, answer: object, selected: string[] = []) => {
+    const { visual } = await import('./capabilities/visual.ts')
+    let seen: any
+    const ctx = { virtual: doc, instruction: 'add the expenses too', dataTables: async () => [], newId: id, state: { focus: { current: 'a' }, selection: { slideIds: ['a'], elementIds: selected } }, resolveAnchor: () => ({ ok: true, ids: ['a'] }), write: async (c: any) => { seen = c.input; return answer } } as never
+    return { step: await visual.run(ctx, [], v({ make: ['chart'], where: 'update' })), seen }
+  }
+  it('the chart and its table change IN PLACE with the other table\'s own figures, as ONE dataset (same id); the choosing call sees the chart as it is now', async () => {
+    const { step, seen } = await run(deck(), { table: 'slide2-full', items: 'rows', label: 'Region', series: ['Revenue', 'Expenses'], title: 'Revenue and expenses' })
+    expect(seen.current).toEqual({ table: 'slide1-dch', chartType: 'bar', items: ['North', 'South', 'East'], series: ['Revenue'] })
+    const [c, t] = step.slideOps!.elementChanges!
+    expect(c).toMatchObject({ slideId: 'a', elementId: 'dch', patch: { chartType: 'bar', labels: ['North', 'South', 'East'], series: [{ name: 'Revenue', values: [120, 95, 150] }, { name: 'Expenses', values: [80, 70, 90] }] } })
+    expect(t).toMatchObject({ elementId: 'dtb', patch: { header: ['Region', 'Revenue', 'Expenses'], rows: [['North', '120', '80'], ['South', '95', '70'], ['East', '150', '90']] } })
+    expect(step.slideOps!.datasets![0]!.id).toBe('ds1')
+    expect(step.ops).toEqual([])
+  })
+  it('the chart\'s look is kept where it still fits: its colours stay; a highlight that cannot show on two series is taken off', async () => {
+    const { step } = await run(deck({ colors: ['#111111', '#222222'], highlight: ['East'] }), { table: 'slide2-full', items: 'rows', label: 'Region', series: ['Revenue', 'Expenses'], title: 'x' })
+    const p = step.slideOps!.elementChanges![0]!.patch!
+    expect(p.colors).toBeUndefined() // (unchanged, so not in the change)
+    expect(p.highlight).toBeNull()
+  })
+  it('design wishes read by the choosing call ("make it blue and purple and highlight the highest") apply to the changed chart', async () => {
+    const { step } = await run(deck(), { table: 'slide1-dch', items: 'rows', label: 'Item', series: ['Revenue'], title: 'x', colors: ['#2563EB', '#7C3AED'], highlight: 'highest' })
+    expect(step.slideOps!.elementChanges![0]!.patch).toMatchObject({ colors: ['#2563EB', '#7C3AED'], highlight: ['East'] })
+    expect(step.notes!.join(' ')).toMatch(/highest figure is highlighted \(East\)/)
+  })
+  it('two charts on the slide and none selected: asked to select one, nothing changed; a locked chart is said', async () => {
+    const two = deck(); (two.slides[0]!.elements as any[]).push({ ...two.slides[0]!.elements[0], id: 'other' })
+    expect((await run(two, {})).step.refused?.[0]).toMatch(/Slide 1 has 2 charts: select the one/)
+    const locked = deck({}); (locked.slides[0]!.elements[0] as any).locked = true
+    expect((await run(locked, {})).step.refused?.[0]).toMatch(/locked/)
+  })
+  it('a chart MADE FROM DATA selected + a chart asked for = that chart changes (decided by code from the selection, not the words)', async () => {
+    const { retargetVisualToSelection } = await import('./pipeline.ts')
+    const state = { focus: { current: 's5' }, selection: { slideIds: ['s5'], elementIds: ['c5'] }, doc: { slides: [{ id: 's5', elements: [{ type: 'chart', id: 'c5', datasetId: 'd1' }] }] } } as never
+    const intent = (values: Record<string, unknown>) => ({ kind: 'edit', clarity: 'act', unsupported: [], tasks: [{ family: 'visual', targets: [], values }] }) as never
+    expect((retargetVisualToSelection(intent({ make: ['chart'], about: 'expenses' }), state, 'add the expenses too') as any).tasks[0]).toMatchObject({ family: 'visual', values: { where: 'update' } })
+    expect((retargetVisualToSelection(intent({ make: ['chart'], chartType: 'line' }), state, 'make it a line chart') as any).tasks[0].family).toBe('element')
+    expect((retargetVisualToSelection(intent({ make: ['table'] }), state, 'turn it into a table') as any).tasks[0].values.where).toBeUndefined()
   })
 })

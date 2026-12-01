@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { CHART_TYPES, cellValue, chartTypeProblem, isDateish, parseFigure, profileColumns, type Dataset, type DatasetColumn, type SlideContent } from '@prompttoppt/validation'
+import { CHART_TYPES, canHighlight, cellValue, chartTypeProblem, isDateish, parseFigure, profileColumns, type Dataset, type DatasetColumn, type SlideContent, type SlideElement, type Theme } from '@prompttoppt/validation'
+import type { ElementChange } from '@prompttoppt/validation'
 import { DATA_TOGETHER, dataFitsTogether, planDataOnSlide } from '@prompttoppt/theme'
 import { slideContentSchema } from '@prompttoppt/validation'
 import { tablesFromPipes, tableText } from '../../sources/tables.ts'
@@ -53,6 +54,9 @@ export const pickOutput = z.preprocess(asChoice, z.object({
   })).max(6).optional(),
   /** where the sources give different figures for the same thing: the table the person said to use */
   prefer: z.preprocess(asId, z.string().max(60)).optional(),
+  /** the person's DESIGN WISHES for the chart, read from their words: the colours they named, as hex, in order; a bar to highlight (the highest or lowest, worked out by code) */
+  colors: z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).max(6).optional().catch(undefined),
+  highlight: z.enum(['highest', 'lowest']).optional().catch(undefined),
 }))
 type Choice = z.infer<typeof pickOutput>
 
@@ -73,6 +77,8 @@ their kind and unit, the names of their rows, a few sample rows). Choose names O
   "as" names each of its series in the joined chart: the SAME name for the same measure continuing across tables (a company's report per year: ["Revenue"] in each), DIFFERENT
   names for different things (one per company: ["Acme"], ["Beta"]). Never combine when one table already holds everything.
 - prefer: when the person said which source to use where the sources disagree, that table's id.
+- colors: ONLY when the person names colours for the chart, as hex in their order ("blue and purple" → ["#2563EB","#7C3AED"]). highlight: "highest" or "lowest" when they ask to
+  highlight or emphasise the top or bottom figure. Leave both out otherwise.
 - input.problems, when present, lists what was wrong with your previous answer: fix exactly that.
 Answer with ONE JSON object, for example {"table":"t2","items":"rows","label":"Region","series":["Q4"],"only":["North","South"],"tableView":"same","title":"Q4 sales by region"} or {"items":"columns","table":"t1","label":"Model Name","series":["Tata Nexon","Tata Punch"],"tableView":"same","title":"Nexon and Punch by month"} or {"table":"none","missing":"profit figures: the tables have revenue only","title":"Profit"} or {"table":"combine","combine":[{"table":"t1","items":"rows","label":"Year","series":["Revenue"],"as":["Acme"]},{"table":"t2","items":"rows","label":"Year","series":["Revenue (USD m)"],"as":["Beta"]}],"title":"Revenue: Acme and Beta"}.`
 
@@ -579,9 +585,138 @@ async function readFromText(ctx: RunCtx, v: V, texts: Passage[]): Promise<{ tabl
   return { tables: [], read: true }
 }
 
+
+// ─── the person's COLOURS and HIGHLIGHT on a chart made from data (P5, C5: "blue and purple, highlight the highest") ─────────────────────────────
+type ChartLike = { chartType: string; labels: string[]; series: { name: string; values: number[] }[]; stack?: string | undefined; colors?: string[] | undefined; highlight?: string[] | undefined }
+/** the colours asked for, as hex: a hex as written, or one of the deck's own colours by its word; anything else is said, never guessed */
+function resolveColors(asked: string[] | undefined, theme: Theme['colors'], notes: string[]): string[] | undefined {
+  if (!asked?.length) return undefined
+  const out: string[] = []
+  for (const c of asked) {
+    const k = c.trim().toLowerCase()
+    const hex = /^#[0-9a-f]{6}$/i.test(k) ? k.toUpperCase() : ((theme as Record<string, string>)[k === 'text' ? 'textPrimary' : k] ?? '').toUpperCase()
+    if (/^#[0-9A-F]{6}$/.test(hex)) out.push(hex); else notes.push(`"${c}" is not a colour I can use, so it was left out.`)
+  }
+  return out.length ? out : undefined
+}
+/** puts the colours and the highlight on the chart (worked out from its own figures); what cannot be done is said */
+export function chartLook(chart: ChartLike, v: Pick<V, 'colors' | 'highlight'>, theme: Theme['colors'], notes: string[]): void {
+  const colors = resolveColors(v.colors, theme, notes)
+  const lit = v.highlight && canHighlight(chart)
+  if (v.highlight && !lit) notes.push(chart.chartType !== 'bar' ? `A highlight colours the bars of a bar chart; this is a ${chart.chartType} chart, so nothing is highlighted.` : chart.series.length !== 1 ? `A highlight colours single bars of a chart with one series; this one has ${chart.series.length}, so nothing is highlighted (each series has its own colour).` : 'A highlight needs the bars side by side, not stacked, so nothing is highlighted.')
+  if (lit) {
+    const vals = chart.series[0]!.values
+    const t = v.highlight === 'highest' ? Math.max(...vals) : Math.min(...vals)
+    chart.highlight = chart.labels.filter((_, k) => vals[k] === t)
+    notes.push(`The ${v.highlight} ${chart.highlight.length > 1 ? 'figures are' : 'figure is'} highlighted (${chart.highlight.join(', ')}).`)
+  }
+  if (colors) {
+    chart.colors = colors.slice(0, Math.max(chart.chartType === 'pie' || chart.chartType === 'doughnut' ? chart.labels.length : chart.series.length, lit ? 2 : 1))
+    const used = chart.colors.length
+    if (colors.length > used) notes.push(`The chart has ${chart.series.length === 1 ? 'one series' : `${chart.series.length} series`}${lit ? ' and a highlight' : ''}, so ${colors.length - used === 1 ? 'one colour was' : `${colors.length - used} colours were`} not needed.`)
+  }
+}
+
+// ─── CHANGE a chart made from data (P5: "add the expenses too", "only the top 5", "show profit instead") ─────────────────────────────────────────
+const UPDATE_RULES = `
+- input.current is the chart being CHANGED; its own figures are the table input.current.table. Answer the WHOLE chart as it must be AFTER the change: keep the items and series it shows
+  unless the person asks otherwise. To ADD figures from another table ("add the expenses too"), use combine: input.current.table with the series it has, plus the other table's
+  columns. When ONE table holds both what the chart shows and what is to be added, choose that table alone. To show other figures INSTEAD, choose the table that has them; to keep
+  only some items, use only.`
+
+/** a chart on the slide on screen, changed from data: the figures come from its own dataset's sources (or its own figures), chosen by names, built by code, applied in place */
+async function updateFromData(ctx: RunCtx, v: V): Promise<Step> {
+  const here = ctx.virtual.slides.find((x) => x.id === ctx.state.focus.current)
+  if (!here) return { ops: [], refused: ['Open the slide with the chart you want changed, select the chart, and ask again.'] }
+  const n = ctx.virtual.slides.indexOf(here) + 1
+  type ChartEl = Extract<SlideElement, { type: 'chart' }>
+  const charts = here.elements.filter((e): e is ChartEl => e.type === 'chart' && !e.placeholder)
+  const chosen = charts.filter((e) => ctx.state.selection.elementIds.includes(e.id))
+  const fromData = charts.filter((e) => e.datasetId)
+  const pool = chosen.length ? chosen : fromData.length ? fromData : charts
+  if (pool.length !== 1) return { ops: [], refused: [pool.length ? `Slide ${n} has ${pool.length} charts: select the one to change and ask again.` : `There is no chart on slide ${n} to change. Open the slide with the chart, or select it, and ask again.`] }
+  const chart = pool[0]!
+  if (here.locked || chart.locked) return { ops: [], refused: [`The chart on slide ${n} is locked, so I changed nothing. Unlock it first.`] }
+  const ds = chart.datasetId ? ctx.virtual.datasets?.find((d) => d.id === chart.datasetId) : undefined
+
+  // FIND: the chart's own figures (with its dataset's units), then where they came from: its sources, else every table within reach
+  const deck = deckTables(ctx)
+  const ownId = `slide${n}-${chart.id}`
+  const own = deck.find((t) => t.id === ownId)
+  if (!own) return { ops: [], refused: [`The chart on slide ${n} has no figures to start from.`] }
+  const unitOf = (name: string) => ds?.columns.find((c) => norm(c.name) === norm(name))?.unit ?? (chart.unit === '%' ? '%' : undefined)
+  const current: DataTable = { ...own, title: `The chart on slide ${n}`, where: `the chart on slide ${n}`, columns: own.columns.map((c, i) => (i > 0 && c.kind === 'number' && unitOf(c.name) ? { ...c, unit: unitOf(c.name) } : c)) }
+  const provided = (await ctx.dataTables?.()) ?? []
+  const fromSources = ds?.sources.length ? provided.filter((t) => t.sourceId && ds.sources.some((x) => x.sourceId === t.sourceId)) : []
+  const others = fromSources.length ? [...deck.filter((t) => t.origin === 'message'), ...fromSources] : [...provided, ...deck.filter((t) => t.id !== ownId)]
+  const tables = [current, ...others.filter((t) => t.id !== ownId && t.columns.some((c) => c.kind === 'number'))]
+
+  // the linked tables (made from the same dataset) change with it, so the chart and its table never disagree
+  const linked = chart.datasetId ? ctx.virtual.slides.flatMap((sl) => sl.elements.filter((e) => e.type === 'table' && e.datasetId === chart.datasetId).map((e) => ({ sl, e }))) : []
+  const make: V['make'] = linked.length ? ['chart', 'table'] : ['chart']
+  const vv: V = { ...v, make, chartType: v.chartType ?? chart.chartType, horizontal: v.horizontal ?? chart.horizontal }
+
+  let problems: string[] = []
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let pick: Choice
+    try { pick = await ctx.write({
+      card: 'visual_pick', rules: PICK_RULES + UPDATE_RULES, route: 'fast', schema: pickOutput,
+      input: { request: [v.about, ctx.instruction].filter(Boolean).join(' — ').slice(0, 600), make, current: { table: current.id, chartType: chart.chartType, items: chart.labels, series: chart.series.map((x) => x.name) }, tables: tables.slice(0, 12).map(describe), ...(problems.length ? { problems } : {}) },
+      material: tables.filter((t) => t.origin === 'page' || t.origin === 'source').slice(0, 4).map((t) => ({ id: t.id, title: t.title, text: tableText({ locator: t.locator, title: t.title, header: t.header, rows: t.rows.slice(0, 40) }) })),
+    }) } catch { return { ops: [], refused: [`I could not work out which figures to put on the chart just now (the AI service is busy). Please try again in a moment.`] } }
+    const several = (pick.combine?.length ?? 0) >= 2
+    if (!several && (pick.table === 'none' || pick.missing)) {
+      const names = [...new Set(tables.slice(1).map((t) => `${t.title} (${t.where})`))].slice(0, 3).join('; ')
+      return { ops: [], refused: [`I could not change the chart: ${pick.missing ?? 'the figures you asked for are not in the data I found'}.${names ? ` I looked at ${names}.` : ' It has no sources to take more figures from.'} Send those figures, or attach the file that has them.`] }
+    }
+    const srcs = several ? (pick.combine ?? []).map((c) => tables.find((x) => x.id === c.table)).filter((x): x is DataTable => !!x) : tables.filter((x) => x.id === pick.table)
+    if (!srcs.length) { problems = [`There is no table "${pick.table}"; the ids are: ${tables.map((x) => x.id).join(', ')}.`]; continue }
+    if (!pick.title) pick = { ...pick, title: ds?.title.slice(0, 90) ?? 'Chart' }
+    const b = several ? buildCombined(tables, pick, vv, ctx.newId, ctx.virtual.sources.map((x) => x.id)) : build(srcs[0]!, pick, vv, ctx.newId, ctx.virtual.sources.map((x) => x.id))
+    if ('ask' in b) return { ops: [], ask: b.ask }
+    if ('problems' in b) { problems = b.problems; continue }
+    type C = { chart?: ChartLike & { unit?: string; horizontal?: boolean }; table?: { header: string[]; rows: string[][] } }
+    const next = (b.content as C[]).find((c) => c.chart)?.chart
+    const table = (b.content as C[]).find((c) => c.table)?.table
+    if (!next) { problems = ['That choice leaves no chart to show.']; continue }
+    const notes = b.notes.filter((x) => !/own slide right after/.test(x))
+    // the look: what the person asked now, else what the chart had (its colours; its highlighted items that are still there)
+    const look = { colors: v.colors ?? pick.colors, highlight: v.highlight ?? pick.highlight }
+    if (look.colors || look.highlight) chartLook(next, look, ctx.virtual.theme.colors, notes)
+    else {
+      if (chart.colors) next.colors = chart.colors
+      const kept = (chart.highlight ?? []).filter((h) => next.labels.some((l) => norm(l) === norm(h)))
+      if (kept.length && canHighlight(next)) next.highlight = kept
+    }
+    const datasetId = chart.datasetId ?? b.dataset.id
+    const dataset = { ...b.dataset, id: datasetId }
+    const desc = 'the chart'
+    const patch: NonNullable<ElementChange['patch']> = { chartType: next.chartType as ChartEl['chartType'], labels: next.labels, series: next.series }
+    if ((next.unit ?? undefined) !== chart.unit) patch.unit = next.unit ?? null
+    if (!!next.horizontal !== !!chart.horizontal) patch.horizontal = !!next.horizontal
+    if (next.colors && JSON.stringify(next.colors) !== JSON.stringify(chart.colors ?? [])) patch.colors = next.colors
+    if (JSON.stringify(next.highlight ?? []) !== JSON.stringify(chart.highlight ?? [])) patch.highlight = next.highlight?.length ? next.highlight : null
+    if (!chart.datasetId) patch.datasetId = datasetId
+    const changes: ElementChange[] = [{ slideId: here.id, elementId: chart.id, desc, verb: 'Changed the figures of {}', patch }]
+    const applied = [`Changed the chart on slide ${n} from its data`]
+    for (const { sl, e } of linked) {
+      if (!table) break
+      const m = ctx.virtual.slides.indexOf(sl) + 1
+      if (sl.locked || e.locked) { notes.push(`The table on slide ${m} is locked, so it still shows the old figures.`); continue }
+      changes.push({ slideId: sl.id, elementId: e.id, desc: 'the table', verb: 'Changed the figures of {}', patch: { header: table.header, rows: table.rows } })
+      applied.push(`Changed the table on slide ${m} to the same figures`)
+    }
+    const src = srcs.length > 1 ? `${srcs.length} sources (${[...new Set(srcs.map((x) => x.where))].join('; ')})` : srcs[0]!.where
+    return { ops: [], traced: b.traced, written: 0, slideOps: { elementChanges: changes, datasets: [dataset] }, applied, notes: [`Changed the chart on slide ${n}${linked.length ? ' and its table' : ''} using the figures of ${src}.`, ...notes] }
+  }
+  return { ops: [], refused: [`I could not match your request to the chart's data (${problems[0] ?? 'no matching columns'}). Tell me which figures to show.`] }
+}
+
 export const visual: Capability<V> = {
   family: 'visual', values: VALUES.visual, scope: 'none', cost: 'writing',
   async run(ctx, _ids, v): Promise<Step> {
+    // CHANGE a chart already made ("add the expenses too"): its own figures and its sources, applied in place
+    if (v.where === 'update') return updateFromData(ctx, v)
     // 1. FIND
     const found = [...deckTables(ctx), ...((await ctx.dataTables?.()) ?? [])]
     // where the person said the figures are is a PREFERENCE, never a reason to miss them: an attached link is a source, a pasted link is a page, and people call both "the page" or
@@ -647,6 +782,9 @@ export const visual: Capability<V> = {
       const b = several ? buildCombined(tables, pick, v, ctx.newId, deckIds) : build(t, pick, v, ctx.newId, deckIds)
       if ('ask' in b) return { ops: [], ask: b.ask, written: readText ? 1 : 0 }
       if ('problems' in b) { problems = b.problems; continue }
+      // the person's colours and highlight ("blue and purple, highlight the highest"): on the chart, worked out by code
+      const look = { colors: v.colors ?? pick.colors, highlight: v.highlight ?? pick.highlight }
+      if (look.colors || look.highlight) for (const c of b.content as { chart?: ChartLike }[]) if (c.chart) chartLook(c.chart, look, ctx.virtual.theme.colors, b.notes)
       const fromWhere = srcs.length > 1 ? `${srcs.length} sources (${[...new Set(srcs.map((x) => x.where))].join('; ')})` : t.where
       const readWhere = srcs.filter((x) => x.id.startsWith('text')).map((x) => x.where)
       // 4. WHERE: after the slide they named, else after the slide on screen

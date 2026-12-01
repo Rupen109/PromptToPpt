@@ -211,7 +211,7 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
         // a chart built from a table: an object with its id, of that kind, with exactly the table's labels and figures
         const a = c.addChart
         if (!el) return no(e, s.locked ? 'locked' : 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: [s.locked ? 'the slide is locked' : 'the chart is not on the slide'] })
-        const right = el.type === 'chart' && el.chartType === a.chartType && JSON.stringify(el.labels) === JSON.stringify(a.labels) && JSON.stringify(el.series) === JSON.stringify(a.series)
+        const right = el.type === 'chart' && el.chartType === a.chartType && JSON.stringify(el.labels) === JSON.stringify(a.labels) && JSON.stringify(el.series) === JSON.stringify(a.series) && JSON.stringify(el.colors ?? []) === JSON.stringify(a.colors ?? []) && JSON.stringify(el.highlight ?? []) === JSON.stringify(a.highlight ?? [])
         return right ? ok(e, ['the chart is on the slide with the table\'s own figures'], { slideId: c.slideId, elementId: c.elementId }) : no(e, 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: ['the chart on the slide is not as planned'] })
       }
       if (c.addTable) {

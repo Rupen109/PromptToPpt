@@ -111,6 +111,15 @@ export function mockWrite(system: string, prompt: string): string {
     if (!t) return JSON.stringify({ table: 'none', missing: 'any figures', title: 'Data' })
     const cols = t.columns.map((c) => c.name)
     const numbers = t.columns.filter((c) => c.kind === 'number').map((c) => c.name)
+    // changing a chart made from data (P5): another table holding what the chart shows AND the measure asked for is taken alone; else the chart's own table joined with it
+    const cur = input['current'] as { table: string; series: string[] } | undefined
+    if (cur) {
+      const wanted = (x: { columns: { name: string; kind: string }[] }) => x.columns.find((c) => c.kind === 'number' && req.includes(c.name.toLowerCase()) && !cur.series.some((s) => s.toLowerCase() === c.name.toLowerCase()))
+      const other = tables.find((x) => x.id !== cur.table && wanted(x))
+      if (!other) return JSON.stringify({ table: 'none', missing: 'those figures are not in the data I found', title: 'Chart' })
+      const has = cur.series.every((s) => other.columns.some((c) => c.name.toLowerCase() === s.toLowerCase()))
+      return JSON.stringify(has ? { table: other.id, items: 'rows', label: other.columns[0]!.name, series: [...cur.series, wanted(other)!.name], title: 'Chart' } : { table: 'combine', title: 'Chart', combine: [{ table: cur.table, items: 'rows', label: 'Item', series: cur.series }, { table: other.id, items: 'rows', label: other.columns[0]!.name, series: [wanted(other)!.name] }] })
+    }
     // several tables compared or joined (P4): one part per table; "join … over the years" continues ONE measure, "compare" keeps one series per table
     const withFigures = tables.filter((x) => x.columns.some((c) => c.kind === 'number'))
     if (/\b(compar|join)/.test(req) && withFigures.length >= 2) {

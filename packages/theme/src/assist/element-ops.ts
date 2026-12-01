@@ -1,4 +1,4 @@
-import { CANVAS, HIGHLIGHTS, chartTypeProblem, type ChartType, TEXT_OUTLINE_MAX, canFlip, canRotate, normAngle, cellNumber, alignCells, describeArea, insertColumn, insertRow, mergeAt, mergeCells, removeColumn, removeRow, reorderRows, unmergeCells, validMerges, type CellArea, type GridParts, isRunBold, isRunItalic, styleWords, textBaseWeight, expandToGroups, formatCell, type ElementChange, type Presentation, type ShapeKind, type Slide, type SlideElement, type TextElement } from '@prompttoppt/validation'
+import { canHighlight, CANVAS, HIGHLIGHTS, chartTypeProblem, type ChartType, TEXT_OUTLINE_MAX, canFlip, canRotate, normAngle, cellNumber, alignCells, describeArea, insertColumn, insertRow, mergeAt, mergeCells, removeColumn, removeRow, reorderRows, unmergeCells, validMerges, type CellArea, type GridParts, isRunBold, isRunItalic, styleWords, textBaseWeight, expandToGroups, formatCell, type ElementChange, type Presentation, type ShapeKind, type Slide, type SlideElement, type TextElement } from '@prompttoppt/validation'
 import { estimateTextHeight, metricOptsFor } from '../text-metrics'
 import { EFFECTS, canStack, chartColor, chartLookOn, chartShowsFigures, shapeDef } from '@prompttoppt/validation'
 
@@ -67,7 +67,7 @@ export type ElementOp =
   | { op: 'match_size'; of?: unknown; dimension?: 'both' | 'width' | 'height' | undefined }
   | { op: 'same_size'; dimension?: 'both' | 'width' | 'height' | undefined }
   /** a chart's look beyond its data: the legend, a trend line, the figures on the marks, one series' (or slice's) colour */
-  | { op: 'chart_style'; legend?: 'none' | 'bottom' | 'right' | 'auto' | undefined; trendline?: boolean | undefined; dataLabels?: boolean | undefined; colors?: 'deck' | undefined; seriesColor?: { series: string | number; color: string } | undefined; stack?: 'stacked' | 'percent' | 'none' | undefined }
+  | { op: 'chart_style'; legend?: 'none' | 'bottom' | 'right' | 'auto' | undefined; trendline?: boolean | undefined; dataLabels?: boolean | undefined; colors?: 'deck' | undefined; seriesColor?: { series: string | number; color: string } | undefined; stack?: 'stacked' | 'percent' | 'none' | undefined; highlight?: string | undefined; highlightColor?: string | undefined }
   /** a new series or category with the PERSON's figures (the capability checks they are in the message) */
   | { op: 'chart_add'; kind: 'series' | 'category'; name: string; values: number[] }
   /** a table's text size */
@@ -688,17 +688,46 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       // back to the deck's own colours: the chart's own list is taken off, so it follows the slide's palette again (the editor's "Use deck colours")
       // (a chart that already has no colours of its own is reported as "already like that" by the usual check, not refused)
       if (o.colors === 'deck') { patch.colors = null; said.push("put {} back in the deck's own colours") }
+      const hexOf = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c.toUpperCase() : ((doc.theme.colors as Record<string, string>)[c === 'text' ? 'textPrimary' : c] ?? '').toUpperCase())
+      const deck = chartLookOn(doc.theme.colors, slide).palette // (the colours the chart shows on this slide)
       if (o.seriesColor) {
         const names = circular ? el.labels : el.series.map((x) => x.name)
         const i = columnIndex(names, o.seriesColor.series) ?? -1
         if (i < 0) return { ok: false, why: `${desc} has no ${circular ? 'slice' : 'series'} "${o.seriesColor.series}" (it has ${headersText(names)})` }
         const c = o.seriesColor.color
-        const hex = /^#[0-9a-f]{6}$/i.test(c) ? c.toUpperCase() : ((doc.theme.colors as Record<string, string>)[c === 'text' ? 'textPrimary' : c] ?? '').toUpperCase()
+        const hex = hexOf(c)
         if (!/^#[0-9A-F]{6}$/.test(hex)) return { ok: false, why: `"${c}" is not a colour I can use` }
-        const deck = chartLookOn(doc.theme.colors, slide).palette // (the colours the chart shows on this slide)
         const colors = names.map((_, k) => chartColor(el.colors, k, deck).toUpperCase())
         colors[i] = hex
         patch.colors = colors; said.push(`coloured "${names[i]}" in {}`)
+      }
+      // a HIGHLIGHT (chart-style.ts canHighlight): bars of a one-series bar chart in its second colour; the highest / lowest is worked out here from the chart's own figures
+      if (o.highlight !== undefined || o.highlightColor !== undefined) {
+        const after = { chartType: el.chartType, series: el.series, stack: 'stack' in patch ? (patch.stack ?? undefined) : el.stack }
+        if (o.highlight === 'none') { patch.highlight = null; said.push('took the highlight off {}') }
+        else {
+          if (!canHighlight(after)) return { ok: false, why: el.chartType !== 'bar' ? `${desc} is a ${el.chartType} chart, and a highlight colours bars of a bar chart` : el.series.length !== 1 ? `${desc} has ${el.series.length} series, and a highlight colours single bars of a one-series bar chart (each series can have its own colour instead)` : `${desc} has stacked bars, and a highlight needs them side by side` }
+          if (o.highlight !== undefined) {
+            const vals = el.series[0]!.values.slice(0, el.labels.length)
+            if (o.highlight === 'highest' || o.highlight === 'lowest') {
+              const t = o.highlight === 'highest' ? Math.max(...vals) : Math.min(...vals)
+              const items = el.labels.filter((_, k) => vals[k] === t)
+              patch.highlight = items; said.push(`highlighted the ${o.highlight} ${items.length > 1 ? 'bars' : 'bar'} of {} (${items.join(', ')})`)
+            } else {
+              const k = columnIndex(el.labels, o.highlight) ?? -1
+              if (k < 0) return { ok: false, why: `${desc} has no item "${o.highlight}" (its items are ${headersText(el.labels)})` }
+              patch.highlight = [el.labels[k]!]; said.push(`highlighted "${el.labels[k]}" in {}`)
+            }
+          } else if (!el.highlight?.length) return { ok: false, why: `${desc} has no highlighted bar yet: say which one (the highest, the lowest, or its name)` }
+          if (o.highlightColor !== undefined) {
+            const hex = hexOf(o.highlightColor)
+            if (!/^#[0-9A-F]{6}$/.test(hex)) return { ok: false, why: `"${o.highlightColor}" is not a colour I can use` }
+            const colors = (patch.colors ?? [0, 1].map((k) => chartColor(el.colors, k, deck))).map((c) => c.toUpperCase())
+            while (colors.length < 2) colors.push(chartColor(el.colors, colors.length, deck).toUpperCase())
+            colors[1] = hex
+            patch.colors = colors; said.push('coloured the highlight of {}')
+          }
+        }
       }
       if (!said.length) return { ok: false, why: 'I was not told what to change on the chart' }
       const verb = said.join(' and ')
@@ -901,7 +930,7 @@ export function alreadyAsked(el: SlideElement, c: ElementChange): boolean {
   const same = (a: unknown, b: unknown) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase()
   const sh = el.type === 'shape' ? el : null
   const look = (p.fill === undefined || (!!sh && same(sh.fill, p.fill))) && (p.gradient === undefined || (!!sh && !!sh.gradient && same(sh.gradient.from, p.gradient.from) && same(sh.gradient.to, p.gradient.to) && sh.gradient.angle === p.gradient.angle)) && (p.stroke === undefined || (!!sh && same(sh.stroke, p.stroke))) && (p.strokeWidth === undefined || (!!sh && (sh.strokeWidth ?? 0) === p.strokeWidth)) && (p.radius === undefined || (!!sh && sh.radius === p.radius) || (el.type === 'image' && (el.radius ?? -1) === p.radius)) && (p.clip === undefined || (el.type === 'image' && el.clip === p.clip)) && (p.fit === undefined || (el.type === 'image' && el.fit === p.fit)) && (p.opacity === undefined || Math.abs(el.opacity - p.opacity) < 0.01) && pictureLookAlready(el, p)
-  const chartLook = el.type === 'chart' ? ('legend' in p ? (p.legend ?? undefined) === el.legend : true) && (p.trendline === undefined || !!el.trendline === p.trendline) && (p.dataLabels === undefined || chartShowsFigures(el) === p.dataLabels) && ('stack' in p ? (p.stack ?? undefined) === el.stack : true) && ('colors' in p ? (p.colors === null ? !el.colors : JSON.stringify((el.colors ?? []).map((c) => c.toUpperCase())) === JSON.stringify(p.colors)) : true) : !('legend' in p) && !('stack' in p) && p.trendline === undefined && p.dataLabels === undefined && p.colors === undefined
+  const chartLook = el.type === 'chart' ? ('legend' in p ? (p.legend ?? undefined) === el.legend : true) && (p.trendline === undefined || !!el.trendline === p.trendline) && (p.dataLabels === undefined || chartShowsFigures(el) === p.dataLabels) && ('stack' in p ? (p.stack ?? undefined) === el.stack : true) && ('highlight' in p ? JSON.stringify(p.highlight ?? []) === JSON.stringify(el.highlight ?? []) : true) && ('unit' in p ? (p.unit ?? undefined) === el.unit : true) && (p.horizontal === undefined || !!el.horizontal === p.horizontal) && (p.datasetId === undefined || el.datasetId === p.datasetId) && ('colors' in p ? (p.colors === null ? !el.colors : JSON.stringify((el.colors ?? []).map((c) => c.toUpperCase())) === JSON.stringify(p.colors)) : true) : !('legend' in p) && !('stack' in p) && p.trendline === undefined && p.dataLabels === undefined && p.colors === undefined
   const data = chartLook && (el.type === 'chart' ? (p.chartType === undefined || el.chartType === p.chartType) && (p.labels === undefined || JSON.stringify(el.labels) === JSON.stringify(p.labels)) && (p.series === undefined || JSON.stringify(el.series) === JSON.stringify(p.series)) : p.chartType === undefined && p.labels === undefined && p.series === undefined)
     && (el.type === 'table' ? (p.header === undefined || JSON.stringify(el.header) === JSON.stringify(p.header)) && (p.rows === undefined || JSON.stringify(el.rows) === JSON.stringify(p.rows)) && (['headerFill', 'headerColor', 'rowFill', 'altRowFill', 'textColor', 'borderColor'] as const).every((k) => p[k] === undefined || same(el[k], p[k])) && (p.highlights === undefined || JSON.stringify(el.highlights ?? []) === JSON.stringify(p.highlights)) && (p.merges === undefined || JSON.stringify(validMerges(el)) === JSON.stringify(p.merges ?? [])) && (p.aligns === undefined || JSON.stringify(el.aligns ?? []) === JSON.stringify(p.aligns ?? [])) : p.header === undefined && p.rows === undefined && p.highlights === undefined && p.merges === undefined && p.aligns === undefined && p.headerFill === undefined && p.headerColor === undefined && p.rowFill === undefined && p.altRowFill === undefined && p.textColor === undefined && p.borderColor === undefined)
   const cropped = !c.crop || (c.crop.rect === null ? !(el.type === 'image' && el.crop) : el.type === 'image' && !!el.crop && (['x', 'y', 'w', 'h'] as const).every((k) => Math.abs(el.crop![k] - c.crop!.rect![k]) < 0.005))
@@ -1280,12 +1309,12 @@ export function planNewChart(doc: Presentation, slide: Slide, o: Extract<Element
  * A chart and/or a table made from data, put on THIS slide in its free room: the chart first (as large as it fits readably), then the table in the room left, its text at a readable
  * size (24, else 20, never under 18). Returns null when either does not fit readably: the caller then puts them on a new slide instead of shrinking them (docs/AI_DATA_VISUALS.md P2).
  */
-export function planDataOnSlide(doc: Presentation, slide: Slide, o: { chart?: { chartType: NonNullable<ElementChange['addChart']>['chartType']; labels: string[]; series: { name: string; values: number[] }[]; unit?: string | undefined; horizontal?: boolean | undefined } | undefined; table?: { header: string[]; rows: string[][] } | undefined; datasetId?: string | undefined }, ids: { chart: string; table: string }): { ok: true; changes: ElementChange[] } | { ok: false; why: string } {
+export function planDataOnSlide(doc: Presentation, slide: Slide, o: { chart?: { chartType: NonNullable<ElementChange['addChart']>['chartType']; labels: string[]; series: { name: string; values: number[] }[]; unit?: string | undefined; horizontal?: boolean | undefined; colors?: string[] | undefined; highlight?: string[] | undefined } | undefined; table?: { header: string[]; rows: string[][] } | undefined; datasetId?: string | undefined }, ids: { chart: string; table: string }): { ok: true; changes: ElementChange[] } | { ok: false; why: string } {
   const { width: W, height: H } = CANVAS[doc.aspectRatio]
   if (slide.locked) return { ok: false, why: 'the slide is locked' }
   if (slide.layoutId === 'morph' || slide.layoutId === 'morph-template') return { ok: false, why: 'the slide is part of a template animation' }
   const changes: ElementChange[] = []
-  const chartChange = (b: Box): ElementChange => { const ch = o.chart!; return { slideId: slide.id, elementId: ids.chart, desc: `a ${ch.chartType} chart`, verb: 'Added {}', addChart: { chartType: ch.chartType, labels: ch.labels, series: ch.series, ...(ch.unit ? { unit: ch.unit } : {}), ...(ch.horizontal ? { horizontal: true } : {}), ...(o.datasetId ? { datasetId: o.datasetId } : {}), x: b.x, y: b.y, width: b.width, height: b.height } } }
+  const chartChange = (b: Box): ElementChange => { const ch = o.chart!; return { slideId: slide.id, elementId: ids.chart, desc: `a ${ch.chartType} chart`, verb: 'Added {}', addChart: { chartType: ch.chartType, labels: ch.labels, series: ch.series, ...(ch.unit ? { unit: ch.unit } : {}), ...(ch.horizontal ? { horizontal: true } : {}), ...(ch.colors?.length ? { colors: ch.colors } : {}), ...(ch.highlight?.length ? { highlight: ch.highlight } : {}), ...(o.datasetId ? { datasetId: o.datasetId } : {}), x: b.x, y: b.y, width: b.width, height: b.height } } }
   const tableChange = (b: Box, font: number): ElementChange => ({ slideId: slide.id, elementId: ids.table, desc: 'a table', verb: 'Added {}', addTable: { header: o.table!.header, rows: o.table!.rows, fontSize: font, ...(o.datasetId ? { datasetId: o.datasetId } : {}), x: b.x, y: b.y, width: b.width, height: Math.min(b.height, Math.round(2.3 * font * (o.table!.rows.length + 1))) } })
   // A CHART AND A TABLE TOGETHER are laid out as one, in the open area under what is at the top of the slide (its title): side by side when the table is narrow, else stacked, the
   // table's text as large as its share allows (18-30). When that area is not free (pictures, text further down), each goes in free room on its own (below).

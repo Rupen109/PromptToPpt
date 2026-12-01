@@ -723,3 +723,26 @@ describe('W5: single words get their own style (one rule with the editor and the
     expect(change(plan(d, 0, 'w', { op: 'text_style', words: 'revenue', color: '#DC2626' })).verb).toBe('Made "revenue" red (#DC2626) in {}')
   })
 })
+
+describe('a highlighted bar ("highlight the highest value"): one-series bar charts, worked out from the chart\'s own figures', () => {
+  const withChart = (o: object = {}) => { const d = mk(); d.slides[0]!.elements.push({ id: 'ch', type: 'chart', x: 100, y: 100, width: 900, height: 500, rotation: 0, locked: false, zIndex: 3, opacity: 1, chartType: 'bar', labels: ['North', 'South', 'East'], series: [{ name: 'Sales', values: [120, 95, 150] }], ...o } as never); return d }
+  it('the highest (or lowest) item is named by code; the highlight colour is the chart\'s second colour; "none" takes it off; the check sees it done', () => {
+    const d = withChart()
+    const hi = change(plan(d, 0, 'ch', { op: 'chart_style', highlight: 'highest' }))
+    expect(hi.patch?.highlight).toEqual(['East'])
+    expect(hi.verb).toBe('Highlighted the highest bar of {} (East)')
+    const done = apply(d, hi)
+    expect(alreadyAsked(done.slides[0]!.elements.find((e) => e.id === 'ch')!, hi)).toBe(true)
+    expect(change(plan(d, 0, 'ch', { op: 'chart_style', highlight: 'lowest' })).patch?.highlight).toEqual(['South'])
+    expect(change(plan(d, 0, 'ch', { op: 'chart_style', highlight: 'south' })).patch?.highlight).toEqual(['South'])
+    const red = change(plan(done, 0, 'ch', { op: 'chart_style', highlightColor: '#E11D48' }))
+    expect(red.patch?.colors?.[1]).toBe('#E11D48')
+    expect(change(plan(done, 0, 'ch', { op: 'chart_style', highlight: 'none' })).patch?.highlight).toBeNull()
+  })
+  it('refused with the reason on a chart that cannot show it (several series, a pie, stacked bars, an item that is not there)', () => {
+    expect(plan(withChart({ series: [{ name: 'A', values: [1, 2, 3] }, { name: 'B', values: [3, 2, 1] }] }), 0, 'ch', { op: 'chart_style', highlight: 'highest' })).toMatchObject({ ok: false, why: expect.stringMatching(/has 2 series/) })
+    expect(plan(withChart({ chartType: 'pie' }), 0, 'ch', { op: 'chart_style', highlight: 'highest' })).toMatchObject({ ok: false, why: expect.stringMatching(/pie chart/) })
+    expect(plan(withChart(), 0, 'ch', { op: 'chart_style', highlight: 'West' })).toMatchObject({ ok: false, why: expect.stringMatching(/no item "West"/) })
+    expect(plan(withChart(), 0, 'ch', { op: 'chart_style', highlightColor: 'accent' })).toMatchObject({ ok: false, why: expect.stringMatching(/no highlighted bar yet/) })
+  })
+})

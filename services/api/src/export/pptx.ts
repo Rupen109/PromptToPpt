@@ -2,7 +2,7 @@ import sharp from 'sharp'
 import { xmlSafeFile } from './xml-safe.ts'
 import PptxGenJS from 'pptxgenjs'
 import { resolveColor, slideBase, slideTheme } from '@prompttoppt/theme'
-import { CANVAS, PICTURE_SHADOWS, patternSvg, pictureRadius, pptRoundAdj, TEXT_SHADOWS, flipOf, pptDash, pptLineMultiple, turnOf, canGoHorizontal, canStack, chartColor, columnShares, chartLookOn, chartShowsFigures, isRunBold, isRunItalic, deckChartColors, highlightText, cellSpans, alignOf, scatterXs, legendPlace, linearTrend, flattenShape, shapeDef, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
+import { CANVAS, PICTURE_SHADOWS, patternSvg, pictureRadius, pptRoundAdj, TEXT_SHADOWS, flipOf, pptDash, pptLineMultiple, turnOf, canGoHorizontal, canStack, canHighlight, isHighlighted, chartColor, columnShares, chartLookOn, chartShowsFigures, isRunBold, isRunItalic, deckChartColors, highlightText, cellSpans, alignOf, scatterXs, legendPlace, linearTrend, flattenShape, shapeDef, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
 import { gradientPng, imageSize, parseColor } from './png.ts'
 import { roundPictures, type PictureRounding } from './picture-geometry.ts'
 import { inkStackedLabels } from './chart-labels.ts'
@@ -279,7 +279,9 @@ function addChartEl(slide: PptxGenJS.Slide, el: Extract<SlideElement, { type: 'c
   } as PptxGenJS.IChartOpts
   const trends = el.trendline && !circular && !stacked && !sideways && !(el.chartType === 'scatter' && scatterXs(el.labels)) ? el.series.map((s, i) => ({ name: `${s.name || 'Series'} trend`, labels: el.labels, values: linearTrend(s.values.slice(0, el.labels.length)) ?? s.values, color: colorOf(i) })) : []
   if (circular) { slide.addChart(type, data, { ...common, chartColors: el.labels.map((_, i) => colorOf(i)) }); return null }
-  const seriesColors = el.series.map((_, i) => colorOf(i))
+  // highlighted items (chart-style.ts canHighlight): one colour per bar of the ONE series, which PowerPoint draws as its own per-bar colours
+  const lit = canHighlight(el) && !!el.highlight?.length && el.labels.length > 1
+  const seriesColors = lit ? el.labels.map((l) => colorOf(isHighlighted(el, l) ? 1 : 0)) : el.series.map((_, i) => colorOf(i))
   // a SCATTER: PowerPoint's own XY chart (the labels are its x values: chart-style.ts scatterXs), points only; a trend line is PowerPoint's own trendline, added after (scatter-trend.ts).
   // Labels that are not numbers are drawn as a line chart, as the screen does.
   const xs = type === 'scatter' ? scatterXs(el.labels) : null

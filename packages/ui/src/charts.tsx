@@ -1,4 +1,4 @@
-import { canGoHorizontal, canStack, chartColor, chartInk, chartPalette, chartShowsFigures, legendPlace, highlightText, linearFitXY, linearTrend, scatterXs, stackLayout, valueScale, type ChartType, type LegendPlace, type Theme } from '@prompttoppt/validation'
+import { canGoHorizontal, canStack, chartColor, isHighlighted, chartInk, chartPalette, chartShowsFigures, legendPlace, highlightText, linearFitXY, linearTrend, scatterXs, stackLayout, valueScale, type ChartType, type LegendPlace, type Theme } from '@prompttoppt/validation'
 
 type ChartProps = {
   chartType: ChartType; labels: string[]; series: { name: string; values: number[] }[]; unit?: string | undefined; width: number; height: number; theme: Theme
@@ -10,6 +10,8 @@ type ChartProps = {
   stack?: 'stacked' | 'percent' | undefined
   /** bars drawn sideways (bar charts only: chart-style.ts canGoHorizontal) */
   horizontal?: boolean | undefined
+  /** items drawn in the second colour (one-series bar charts: chart-style.ts canHighlight) */
+  highlight?: string[] | undefined
 }
 
 /** legend entries laid out in rows that fit `maxWidth` (each entry: a swatch and its text) */
@@ -26,11 +28,13 @@ function legendRows(items: string[], maxWidth: number, charW = 13): { x: number;
 }
 
 /** SVG charts (themed): the colour of each series or slice, the legend, a trend line and the figures on the marks are the person's choices (chart-style.ts), the rest follows the deck. */
-export function Chart({ chartType, labels, series, unit, width: W, height: H, theme, colors, legend, trendline, dataLabels: figures, stack, horizontal, backdrop: given }: ChartProps) {
+export function Chart({ chartType, labels, series, unit, width: W, height: H, theme, colors, legend, trendline, dataLabels: figures, stack, horizontal, highlight, backdrop: given }: ChartProps) {
   const dataLabels = chartShowsFigures({ dataLabels: figures, chartType, labels, series })
   const backdrop = given ?? [theme.colors.background]
   const deck = chartPalette(theme.colors, backdrop)
   const color = (i: number) => chartColor(colors, i, deck)
+  /** a bar's colour: a highlighted item of a one-series bar chart takes the second colour */
+  const barColor = (si: number, i: number) => (isHighlighted({ chartType, series, stack, highlight }, labels[i] ?? '') ? color(1) : color(si))
   const text = chartInk(theme.colors, backdrop)
   const font = { fontFamily: theme.fonts.body, fontSize: 24, fill: text }
   const circular = chartType === 'pie' || chartType === 'doughnut'
@@ -127,7 +131,7 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
                 const y0 = pad.t + gh * i + gh * 0.15 + bh * si, a = x(Math.min(0, v)), b = x(Math.max(0, v))
                 return (
                   <g key={`${si}-${i}`}>
-                    <rect x={a} y={y0} width={b - a} height={Math.max(1, bh - 4)} rx={4} fill={color(si)} />
+                    <rect x={a} y={y0} width={b - a} height={Math.max(1, bh - 4)} rx={4} fill={barColor(si, i)} />
                     {/* a negative figure goes inside the end of its bar when it fits, else beside it (the chart keeps room on the left for that) */}
                     {dataLabels && (v < 0 && b - a >= 70
                       ? <text x={a + 10} y={y0 + (bh - 4) / 2 + 7} textAnchor="start" {...font} fontSize={20} fill={highlightText(color(si))}>{fmt(v)}</text>
@@ -196,7 +200,7 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
               const top = y(Math.max(0, v)), h = y(Math.min(0, v)) - top
               return (
                 <g key={`${si}-${i}`}>
-                  <rect x={pad.l + gw * i + gw * 0.15 + bw * si} y={top} width={bw - 4} height={h} rx={4} fill={color(si)} />
+                  <rect x={pad.l + gw * i + gw * 0.15 + bw * si} y={top} width={bw - 4} height={h} rx={4} fill={barColor(si, i)} />
                   {/* a negative figure goes inside the end of its bar (below it would sit on the item names), or just above the zero line when the bar is too short */}
                   {dataLabels && <text x={pad.l + gw * i + gw * 0.15 + bw * si + (bw - 4) / 2} y={v >= 0 ? top - 8 : h >= 34 ? top + h - 10 : top - 8} textAnchor="middle" {...font} fontSize={20} {...(v < 0 && h >= 34 ? { fill: highlightText(color(si)) } : {})}>{fmt(v)}</text>}
                 </g>

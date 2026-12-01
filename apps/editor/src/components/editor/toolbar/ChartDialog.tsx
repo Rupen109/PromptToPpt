@@ -87,7 +87,7 @@ export function ChartDialog({ slideId, elementId, onClose }: { slideId: string; 
         <figure data-testid="chart-preview" className="shrink-0 overflow-hidden rounded-xl border border-border p-2" style={{ background: deckLook.backdrop[0] ?? '#fff' }}>
           <div style={{ width: previewW, height: Math.round(el.height * previewScale) }}>
             <div style={{ width: el.width, height: el.height, transform: `scale(${previewScale})`, transformOrigin: 'top left' }}>
-              <Chart chartType={el.chartType} labels={el.labels} series={el.series} unit={el.unit} width={el.width} height={el.height} theme={{ ...theme, colors: deckLook.colors as Theme['colors'] }} backdrop={deckLook.backdrop} colors={el.colors} legend={el.legend} trendline={el.trendline} dataLabels={el.dataLabels} stack={el.stack} horizontal={el.horizontal} />
+              <Chart chartType={el.chartType} labels={el.labels} series={el.series} unit={el.unit} width={el.width} height={el.height} theme={{ ...theme, colors: deckLook.colors as Theme['colors'] }} backdrop={deckLook.backdrop} colors={el.colors} legend={el.legend} trendline={el.trendline} dataLabels={el.dataLabels} stack={el.stack} horizontal={el.horizontal} highlight={el.highlight} />
             </div>
           </div>
           <figcaption className="sr-only">This chart as the slide draws it</figcaption>

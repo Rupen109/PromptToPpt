@@ -101,3 +101,14 @@ describe('area and scatter charts on screen', () => {
     expect(new Set(stackedSide.map((b) => b.props['y'])).size).toBe(3) // the two series share each bar
   })
 })
+
+describe('highlighted bars (chart-style.ts canHighlight)', () => {
+  it('a one-series bar chart draws its highlighted items in the second colour, the others in the first; sideways too', () => {
+    expect(fills({ colors: ['#1D4ED8', '#7C3AED'], highlight: ['C'] }).slice(0, 3)).toEqual(['#1D4ED8', '#1D4ED8', '#7C3AED'])
+    expect(fills({ colors: ['#1D4ED8', '#7C3AED'], highlight: ['b'], horizontal: true }).slice(0, 3)).toEqual(['#1D4ED8', '#7C3AED', '#1D4ED8'])
+  })
+  it('nothing changes where a highlight cannot show (two series: each series keeps its colour)', () => {
+    const two = fills({ colors: ['#1D4ED8', '#7C3AED'], highlight: ['C'], series: [{ name: 'A', values: [1, 2, 3] }, { name: 'B', values: [3, 2, 1] }] })
+    expect(two.slice(0, 3)).toEqual(['#1D4ED8', '#1D4ED8', '#1D4ED8'])
+  })
+})

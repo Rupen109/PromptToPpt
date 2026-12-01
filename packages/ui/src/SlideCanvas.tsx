@@ -234,7 +234,7 @@ export function ElementView({ el: given, theme, slide, play = false, fx }: { el:
     }
     case 'chart': {
       const chartOn = chartLookOn(slideBase(theme, slide).colors, slide) // (the slide's own colours and backdrop: chart-style.ts)
-      return wrap(<div {...(el.animation && play ? { 'data-pt-anim': '' } : {})} style={{ ...base, ...a() }}><Chart chartType={el.chartType} labels={el.labels} series={el.series} unit={el.unit} width={el.width} height={el.height} theme={{ ...st, colors: chartOn.colors as Theme["colors"] }} backdrop={chartOn.backdrop} colors={el.colors} legend={el.legend} trendline={el.trendline} dataLabels={el.dataLabels} stack={el.stack} horizontal={el.horizontal} /></div>)
+      return wrap(<div {...(el.animation && play ? { 'data-pt-anim': '' } : {})} style={{ ...base, ...a() }}><Chart chartType={el.chartType} labels={el.labels} series={el.series} unit={el.unit} width={el.width} height={el.height} theme={{ ...st, colors: chartOn.colors as Theme["colors"] }} backdrop={chartOn.backdrop} colors={el.colors} legend={el.legend} trendline={el.trendline} dataLabels={el.dataLabels} stack={el.stack} horizontal={el.horizontal} highlight={el.highlight} /></div>)
     }
     case 'table': {
       const tk = (el.fontSize ?? 30) / 30

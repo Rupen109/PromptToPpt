@@ -405,8 +405,12 @@ export function retargetVisualToSelection(intent: Intent, state: DeckState, inst
   if (!chart) return intent
   return { ...intent, tasks: intent.tasks.map((t) => {
     const v = t.values as { make?: string[]; chartType?: string; from?: string }
-    if (t.family !== 'visual' || !v.chartType || (v.make ?? ['chart']).some((m) => m !== 'chart') || (v.from && !['any', 'slides'].includes(v.from))) return t
-    return { ...t, family: 'element', targets: [], values: { elements: [{ by: 'selected' }], ops: [{ op: 'chart_type', to: v.chartType }] } } as typeof t
+    if (t.family !== 'visual' || (v.make ?? ['chart']).some((m) => m !== 'chart') || (v.from && !['any', 'slides', 'sources'].includes(v.from))) return t
+    // only a type asked ("make it a line chart"): a change of THAT chart's type, its own figures
+    if (v.chartType && (!v.from || ['any', 'slides'].includes(v.from)) && !(t.values as { about?: string }).about?.trim()) return { ...t, family: 'element', targets: [], values: { elements: [{ by: 'selected' }], ops: [{ op: 'chart_type', to: v.chartType }] } } as typeof t
+    // a chart MADE FROM DATA is selected and a chart is asked for ("add the expenses too"): that chart changes, from its data (capabilities/visual.ts updateFromData)
+    if ((chart as { datasetId?: string }).datasetId && (t.values as { where?: string }).where !== 'update') return { ...t, values: { ...(t.values as object), where: 'update' } } as typeof t
+    return t
   }) }
 }
 
