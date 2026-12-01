@@ -290,3 +290,19 @@ Rules (the round-4 rules, unchanged):
 
 Where things live: compositions `layout/r5/<category>.ts` (building blocks in `layout/r5/kit.ts`), design rows and sample decks `templates/r5/<category>.ts`. Look at slides with `node e2e/shoot-template-slides.mjs <out.png> <template-id,…>`.
 
+Built 2026-12-01 (catalogue 167 → 182; five agents, one per category, then reviewed by the lead slide by slide):
+
+| Category | Light, free | Dark | Dark |
+|---|---|---|---|
+| Marketing | Media Kit (magazine media kit: masthead cover, rate card, issue calendar) | Studio Reel (film clapper cover, viewfinder chart, call sheet, film strip, storyboard) | Moodboard (taped collage cover, sticker chart, swatch table, burst number) |
+| Sales | Quote Pad (estimate form cover, itemised invoice table and pricing) | Deal Radar (radar cover, sweep chart, ring funnel, priority matrix) | Leaderboard (podium cover, ticker chart, league table, roster) |
+| Pitch | Bento Pitch (bento tiles everywhere) | Deep Tech (lab instrument panels, scales, schematic) | Impact Fund (terrain and sun cover, stat ring, ladder, terraces) |
+| Business & Strategy | Swiss Grid (strict grid, red rules, figures) | Command Center (console, status lights, RAG roadmap, heat map) | Horizon Plan (rising sun, strategy stack, waypoints) |
+| Education | Syllabus (12-week grid cover, binder chart, bookmark table) | Observatory (orbit cover, plate chart, console table, lab log) | Art Room (paint-bar cover, framed canvas, rubric table, paint tubes) |
+
+105 new compositions (7 per template), none shared with any other template (test: variants.test.ts, now covering all 30 signature templates). Every deck is data-led (chart, table, a data slide, diagrams, a picture slide).
+
+Checks: theme 1,359 tests; full repo suite green; all 15 sample decks exported to .pptx and opened in the real PowerPoint (no repair, slide counts right); every slide of every template looked at in a rendered preview (also by its own agent).
+
+Found along the way: the preview page needed a `<!doctype html>` (quirks mode drew every table far too small, which is probably why round 4's Brand Book table looked tiny); the new tables size their own text (up to 44-52 px). Known limits: the preview does not load the web fonts (line wraps are approximate); a few small decorative labels on the Quote Pad cover are fixed English; the sample photos come from the shared category library and do not always match the sample topic (a real deck brings its own).
+

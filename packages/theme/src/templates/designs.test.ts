@@ -12,10 +12,10 @@ import { FONT_WIDTH } from '../text-metrics'
 import { SUPPORTED_FONTS } from '../themes'
 
 describe('template design catalogue', () => {
-  /** Pitch, Sales, Marketing and Education each gained 3 editorial designs (round 2) and 3 layout designs (round 3); Business & Strategy gained the same on top of its 14. */
-  const COUNTS: Record<string, number> = { pitch: 21, sales: 21, marketing: 21, education: 21, strategy: 23 }
-  it('has the expected number of designs per category (12 each, 21 in Pitch / Sales / Marketing / Education, 23 in Business & Strategy): 167 total', () => {
-    expect(DESIGNS).toHaveLength(167)
+  /** Pitch, Sales, Marketing and Education each gained 3 editorial designs (round 2) and 3 layout designs in each of rounds 3, 4 and 5; Business & Strategy gained the same on top of its 14. */
+  const COUNTS: Record<string, number> = { pitch: 24, sales: 24, marketing: 24, education: 24, strategy: 26 }
+  it('has the expected number of designs per category (12 each, 24 in Pitch / Sales / Marketing / Education, 26 in Business & Strategy): 182 total', () => {
+    expect(DESIGNS).toHaveLength(182)
     for (const c of CATEGORIES) expect(DESIGNS.filter((d) => d.category === c.id), c.id).toHaveLength(COUNTS[c.id] ?? 12)
   })
 
@@ -29,23 +29,24 @@ describe('template design catalogue', () => {
   })
 
   it('ids and names are unique; no two designs are the same look (kit + colours + fonts + motion + mode + signature style)', () => {
-    expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(167)
-    expect(new Set(DESIGNS.map((d) => `${d.category}/${d.name}`)).size).toBe(167)
+    expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(182)
+    expect(new Set(DESIGNS.map((d) => `${d.category}/${d.name}`)).size).toBe(182)
     const looks = new Set(DESIGNS.map((d) => [d.kit, d.theme.colors.primary, d.theme.colors.accent, d.theme.fonts.heading, d.motion, d.theme.colors.background, JSON.stringify(d.theme.style)].join('|')))
-    expect(looks.size).toBe(167)
+    expect(looks.size).toBe(182)
     // visual diversity across the whole catalogue, not just uniqueness
     expect(new Set(DESIGNS.map((d) => d.kit)).size).toBeGreaterThanOrEqual(22)
     expect(new Set(DESIGNS.map((d) => d.theme.fonts.heading)).size).toBeGreaterThanOrEqual(18)
     expect(new Set(DESIGNS.map((d) => d.theme.colors.primary)).size).toBeGreaterThanOrEqual(70)
   })
 
-  it('Starter gets the first 3 designs of every category, plus one of each later round of three (rounds 3 and 4: a light one); the rest are premium', () => {
-    for (const c of CATEGORIES) expect(DESIGNS.filter((d) => d.category === c.id && !d.premium), c.id).toHaveLength(COUNTS[c.id] ? 5 : 3)
+  it('Starter gets the first 3 designs of every category, plus one of each later round of three (rounds 3, 4 and 5: a light one); the rest are premium', () => {
+    for (const c of CATEGORIES) expect(DESIGNS.filter((d) => d.category === c.id && !d.premium), c.id).toHaveLength(COUNTS[c.id] ? 6 : 3)
     for (const d of DESIGNS.filter((x) => !x.premium && x.index >= 3)) expect(d.look.mode, d.id).toBe('light')
   })
 
-  it('galleries list the newest round first: round 4 (2026-11-30), then round 3, then the original catalogue, catalogue order inside each; index and free stay with the row', () => {
+  it('galleries list the newest round first: round 5 (2026-12-01), then round 4 (2026-11-30), then round 3, then the original catalogue, catalogue order inside each; index and free stay with the row', () => {
     const rounds = DESIGNS_NEWEST_FIRST.map((d) => d.added)
+    expect(rounds.filter((a) => a === '2026-12-01')).toHaveLength(15)
     expect(rounds.filter((a) => a === '2026-11-30')).toHaveLength(15)
     expect(rounds.filter((a) => a === '2026-11-29')).toHaveLength(15)
     expect(rounds, 'newest first').toEqual([...rounds].sort().reverse())
@@ -58,13 +59,14 @@ describe('template design catalogue', () => {
         expect(idx, `${cat.id} ${a || 'original'}: catalogue order inside a round`).toEqual([...idx].sort((x, y) => x - y))
       }
     }
-    expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'sales').slice(0, 3).map((d) => d.name)).toEqual(['Deal Memo', 'Proposal Brief', 'Close Plan'])
-    expect(DESIGNS.find((d) => d.name === 'Deal Memo')!.premium, 'a free round-4 design stays free when shown first').toBe(false)
+    expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'sales').slice(0, 3).map((d) => d.name)).toEqual(['Quote Pad', 'Deal Radar', 'Leaderboard'])
+    expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'sales').slice(3, 6).map((d) => d.name)).toEqual(['Deal Memo', 'Proposal Brief', 'Close Plan'])
+    for (const n of ['Deal Memo', 'Quote Pad']) expect(DESIGNS.find((d) => d.name === n)!.premium, `${n}: a free design of a later round stays free`).toBe(false)
   })
 
   it('a design with its own sample deck has one: valid, built from the slide types its compositions are for, and different from its neighbours', () => {
     const own = DESIGNS.filter((d) => d.ownSample)
-    expect(own).toHaveLength(30)
+    expect(own).toHaveLength(45)
     for (const d of own) {
       const deck = TEMPLATE_SAMPLES[d.id]
       expect(deck, d.id).toBeDefined()

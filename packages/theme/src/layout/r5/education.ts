@@ -168,8 +168,7 @@ function agendaSyUnits(c: Ctx, s: C<'agenda'>) {
 function splitSyDesk(c: Ctx, s: C<'split-image-text'>) {
   const pw = Math.round(c.W * 0.38)
   contentImage(c, s, 0, 0, pw, c.H, 0)
-  shape(c, solid(k(c).accent), 0, c.H - 150, pw * 0.55, 150, { animate: false })
-  text(c, 'metric', [para(n2(s.bullets.length - 1))], 40, c.H - 150, pw * 0.55 - 40, 150, 72, { color: inkOn(c, solid(k(c).accent)), valign: 'middle', min: 30, animate: false })
+  shape(c, solid(k(c).accent), 0, c.H - 40, pw * 0.55, 40, { animate: false })
   const x = pw + 80, w = c.W - c.M - x
   const y = header(c, s.title, { x, width: w })
   const n = s.bullets.length

@@ -13,9 +13,9 @@ const k = pal
 const G = 20
 
 /** a table text size that suits the room: rows of comfortable height, never tiny */
-const tFont = (rows: number, room: number, max = 44) => Math.max(26, Math.min(max, Math.floor(room / (rows + 1) / 2.15)))
+const tFont = (rows: number, room: number, max = 50) => Math.max(26, Math.min(max, Math.floor(room / (rows + 1) / 2.15)))
 /** the table's height for its rows and the room (a row is about 2.15 times the text size) */
-const tHeight = (rows: number, room: number, max = 44) => Math.min(room, Math.round((rows + 1) * tFont(rows, room, max) * 2.15))
+const tHeight = (rows: number, room: number, max = 50) => Math.min(room, Math.round((rows + 1) * tFont(rows, room, max) * 2.15))
 /** the first numeric column of a table (the one a reader compares) */
 function numericColumn(s: C<'table'>) {
   for (let col = 1; col < s.header.length; col++) if (s.rows.filter((r) => Number.isFinite(num(r[col] ?? ''))).length >= 2 && !s.rows.every((r) => /^(19|20)\d\d$/.test((r[col] ?? '').trim()))) return col
@@ -150,13 +150,13 @@ function bentoVersus(c: Ctx, s: C<'comparison'>) {
   tile(c, x0, y0 + th + G, lw, h - th - G, b.wash)
   const fgL = inkOn(c, b.wash)
   text(c, 'heading', [para(s.left.heading)], x0 + 44, y0 + th + G + 32, lw - 88, 70, 38, { color: fgL, min: 20, animate: false })
-  text(c, 'body', s.left.bullets.map((x) => para(x, 'bullet')), x0 + 44, y0 + th + G + 110, lw - 88, h - th - G - 140, 36, { color: fgL, min: 15, byParagraph: true })
+  text(c, 'body', s.left.bullets.map((x) => para(x, 'bullet')), x0 + 44, y0 + th + G + 110, lw - 88, h - th - G - 140, 36, { color: fgL, min: 15, byParagraph: true, valign: 'middle' })
   const rx = x0 + lw + G, rw = w - lw - G
   tile(c, rx, y0, rw, h, b.purple)
   const fg = inkOn(c, b.purple)
   shape(c, b.lemon, rx + rw - 150, y0 + 40, 90, 90, { shape: 'ellipse' })
   text(c, 'heading', [para(s.right.heading)], rx + 44, y0 + 44, rw - 220, th - 40, 52, { color: fg, valign: 'top', min: 26, animate: false })
-  text(c, 'body', s.right.bullets.map((x) => para(x, 'bullet')), rx + 44, y0 + th + G + 110, rw - 88, h - th - G - 140, 38, { color: fg, min: 15, byParagraph: true })
+  text(c, 'body', s.right.bullets.map((x) => para(x, 'bullet')), rx + 44, y0 + th + G + 110, rw - 88, h - th - G - 140, 38, { color: fg, min: 15, byParagraph: true, valign: 'middle' })
 }
 
 /** One person on a big purple tile, the others on tiles of other sizes, beside a title tile. */
@@ -175,10 +175,10 @@ function bentoTeam(c: Ctx, s: C<'team'>) {
     shape(c, disc, x + 36, y + 36, d, d, { shape: 'ellipse' })
     text(c, 'metric', [para(initialsOf(p.name))], x + 36, y + 36, d, d, Math.round(d * 0.38), { color: onBg(c, disc), align: 'center', valign: 'middle', min: 18, animate: false, weight: 800 })
     const tx = horizontal ? x + 36 + d + 32 : x + 36, ty = horizontal ? y + 28 : y + 36 + d + 20, tw = horizontal ? pw - d - 104 : pw - 72
-    const nameH = big ? 56 : 44
-    text(c, 'heading', [para(p.name)], tx, ty, tw, nameH + 10, big ? 38 : 30, { color: fg, min: 16, animate: false })
-    text(c, 'caption', [para(p.role)], tx, ty + nameH + 8, tw, 36, 22, { color: fill === b.purple ? accentOn(c, fill) : strong(c), min: 14, animate: false, weight: 700 })
-    if (p.bio) text(c, 'body', [para(p.bio)], tx, ty + nameH + 52, tw, Math.max(50, y + ph - (ty + nameH + 52) - 24), big ? 26 : 22, { color: fg, min: 14, animate: false })
+    const nameH = big ? 60 : 48
+    text(c, 'heading', [para(p.name)], tx, ty, tw, nameH + 10, big ? 44 : 36, { color: fg, min: 16, animate: false })
+    text(c, 'caption', [para(p.role)], tx, ty + nameH + 8, tw, 40, big ? 26 : 24, { color: fill === b.purple ? accentOn(c, fill) : strong(c), min: 14, animate: false, weight: 700 })
+    if (p.bio) text(c, 'body', [para(p.bio)], tx, ty + nameH + 56, tw, Math.max(50, y + ph - (ty + nameH + 56) - 24), big ? 30 : 26, { color: fg, min: 14, animate: false })
   }
   const [lead, ...rest] = s.people
   person(lead!, x0, y0 + th + G, lw, h - th - G, b.purple, true)
@@ -325,7 +325,7 @@ function labSchematic(c: Ctx, s: C<'process'> | C<'timeline'>) {
   const y = header(c, s.title)
   const n = s.steps.length
   const cw = inner(c) / n, bw = cw - 56, bh = 210
-  const by = y + 110
+  const by = y + Math.max(60, (c.bottom - y - 470) / 2 + 30)
   shape(c, l.line, c.M, by + bh / 2 - 1, inner(c), 3, { animate: false })
   s.steps.forEach((st, i) => {
     const x = c.M + i * cw + 28
@@ -440,8 +440,8 @@ function impactRegions(c: Ctx, s: C<'table'>) {
     })
     ty = sy + sh + 36
   }
-  const room = c.bottom - ty, th = tHeight(s.rows.length, room, 40)
-  tableEl(c, s, c.M, ty, inner(c), th, { headerFill: 'none', headerColor: t.sand, rowFill: 'none', altRowFill: mix(t.sand, c.bodyBg, 0.94), textColor: k(c).textPrimary, borderColor: mix(t.sand, c.bodyBg, 0.8), highlights: s.rows.map((_, r) => ({ row: r, column: 0, fill: mix(t.clay, c.bodyBg, 0.8) })), fontSize: tFont(s.rows.length, room, 40) } as never)
+  const room = c.bottom - ty, th = tHeight(s.rows.length, room, 44)
+  tableEl(c, s, c.M, ty, inner(c), th, { headerFill: 'none', headerColor: t.sand, rowFill: 'none', altRowFill: mix(t.sand, c.bodyBg, 0.94), textColor: k(c).textPrimary, borderColor: mix(t.sand, c.bodyBg, 0.8), highlights: s.rows.map((_, r) => ({ row: r, column: 0, fill: mix(t.clay, c.bodyBg, 0.8) })), fontSize: tFont(s.rows.length, room, 44) } as never)
 }
 
 /** A staircase rising to the right: every stage a block on its own step, the last one the highest. */

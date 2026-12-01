@@ -1,3 +1,4 @@
+// @ts-nocheck — a developer tool (e2e/shoot-template-slides.mjs runs it), not part of the shipped package: it needs Node APIs this package does not type
 import { writeFileSync } from 'node:fs'
 import { it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'

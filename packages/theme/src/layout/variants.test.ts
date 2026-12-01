@@ -58,10 +58,11 @@ describe('layout variants', () => {
       expect(bad.slice(0, 5)).toEqual([])
     }, 60_000)
   }
-  // round 4 (docs/TEMPLATE_REDESIGN_PLAN.md): every one of these templates is built its own way
+  // rounds 4 and 5 (docs/TEMPLATE_REDESIGN_PLAN.md): every one of these templates is built its own way
   const round4 = DESIGNS.filter((d) => d.theme.style?.layouts?.['title'])
-  it('round-4 templates: no cover and no slide composition is shared with any other template', () => {
-    expect(round4).toHaveLength(15)
+  it('round-4 and round-5 templates: no cover and no slide composition is shared with any other template', () => {
+    expect(round4).toHaveLength(30)
+    expect(round4.filter((d) => d.added === '2026-12-01')).toHaveLength(15)
     const owners = new Map<string, string[]>()
     for (const d of DESIGNS) for (const [layout, name] of Object.entries(d.theme.style?.layouts ?? {})) {
       const key = `${layout === 'timeline' ? 'process' : layout}/${name}`
