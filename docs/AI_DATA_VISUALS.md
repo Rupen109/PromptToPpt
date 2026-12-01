@@ -228,9 +228,9 @@ Proof:
 | P3 | **PDFs and prose** ("revenue grew from 100 to 150") | PDF text has no tables | the model reads candidate tables from page text and must quote the page; code checks every number against that page (D5) |
 | P4 | **Several sources compared** (3 annual reports): **built** | one table per chart | one dataset from several tables, with companies and periods matched by code, units normalised, conflicts asked (D5) |
 | P5 | **Change a chart made from data** ("add the expenses too"): **done** | chart edits accept only typed figures | read the figures from the chart's own dataset (`datasetId`) |
-| P6 | **Ask mode** ("which chart fits this data?") | Ask cannot see attached tables | answer from the same tables, no change (D7) |
-| P7 | **3D** | said as not available | true 3D column and pie (D6) |
-| P8 | **Waiting and duplicates** | no progress line for this step; the same link attached twice appears twice | progress lines "Reading the page…" and "Choosing the figures…"; an attached link already in the deck is not added again |
+| P6 | **Ask mode** ("which chart fits this data?"): **done** | Ask cannot see attached tables | answer from the same tables, no change (D7) |
+| P7 | **3D**: **done** | said as not available | true 3D column and pie (D6) |
+| P8 | **Waiting and duplicates**: **done** | no progress line for this step; the same link attached twice appears twice | progress lines "Reading the page…" and "Choosing the figures…"; an attached link already in the deck is not added again |
 
 **P1 real prompts: done 2026-11-30.** Browser suite 124: 31 real phrasings with the real model; the scorecard prints each case (`P1_ONLY=H1,C1` reruns some cases).
 
@@ -352,3 +352,13 @@ Full suite 124 after P5: 36/40 on the first run (55 of 216 AI calls timed out or
 - **P4 I1 and I4 now pass with the real model** (three companies with $bn converted; two currencies asked), so P4 is fully proven.
 
 Lessons: a test helper named like the suite's own (`num`) shadowed it and broke the figure check only on cases that change a chart. When the reading step splits a message, the understanding is held to every part: details of one thing must stay one part.
+
+**P6 Ask mode: done 2026-12-01.** The Ask digest (`deckDigest`) now carries each slide's table cells and chart figures (`[data: ...]`), and the Ask prompt says how to recommend a chart type from the data's shape (time → line, parts of 100 → doughnut, comparing items → bars, two measures → scatter), naming the slide, never changing anything. Real model through `/ask`: "which chart fits slide 4" (doughnut for shares), "the highest value on slide 3" (170, April). One weak answer: it called a bar chart of monthly visitors suitable where a line would also fit; its answer is a judgement, not a figure.
+
+**P7 true 3D: done 2026-12-01.** `chart.threeD`, for upright columns (side by side) and pies (`canThreeD`); a trend line and a highlight come off with it (PowerPoint's 3D bars colour differently).
+- **Screen:** 3D columns (lit top, shaded side, labels lifted above), a tilted pie with a wall; checked by looking at the render (the first pie overflowed its legend and the labels sat on the tops; fixed).
+- **PowerPoint:** native `bar3D` for columns; a pie is turned into PowerPoint's own `pie3DChart` with a 3D view after the file is built (`export/pie-3d.ts`, as for scatter trend lines). Opened in the real PowerPoint: no repair, both charts present.
+- **Assistant:** "a 3D bar chart / pie" builds one (it said "not available yet" before); "make it 3D" is a chart edit (`chart_style threeD`); other kinds (line, doughnut, sideways, stacked) stay flat and the reason is said. Editor: a 3D checkbox in the chart window.
+- Tests: rule, screen drawing, PowerPoint XML, planner, 3 scenarios, real model F2 (3D bars), F4 (3D pie), J5 (make it 3D) pass.
+
+**P8 waiting and duplicates: done 2026-12-01.** A data request reports "Reading the figures in your sources", "Choosing the figures", "Building the chart and table from the figures" (and "Reading the text of your documents for figures" when it does). A link in the message that the deck or the message already has as a source (same page, ignoring case, #fragment and trailing slash) is not read and charged again.

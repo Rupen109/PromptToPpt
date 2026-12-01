@@ -746,3 +746,23 @@ describe('a highlighted bar ("highlight the highest value"): one-series bar char
     expect(plan(withChart(), 0, 'ch', { op: 'chart_style', highlightColor: 'accent' })).toMatchObject({ ok: false, why: expect.stringMatching(/no highlighted bar yet/) })
   })
 })
+
+describe('a true 3D chart: upright columns and pies', () => {
+  const withChart = (o: object = {}) => { const d = mk(); d.slides[0]!.elements.push({ id: 'ch', type: 'chart', x: 100, y: 100, width: 900, height: 500, rotation: 0, locked: false, zIndex: 3, opacity: 1, chartType: 'bar', labels: ['A', 'B', 'C'], series: [{ name: 'S', values: [1, 2, 3] }], ...o } as never); return d }
+  it('"make it 3D" on columns or a pie; flat again; a trend line and a highlight come off with it', () => {
+    const d = withChart({ trendline: true, highlight: ['C'] })
+    const c = change(plan(d, 0, 'ch', { op: 'chart_style', threeD: true }))
+    expect(c).toMatchObject({ patch: { threeD: true, trendline: false, highlight: null } })
+    const done = apply(d, c)
+    expect(alreadyAsked(done.slides[0]!.elements.find((e) => e.id === 'ch')!, c)).toBe(true)
+    expect(change(plan(done, 0, 'ch', { op: 'chart_style', threeD: false })).patch?.threeD).toBe(false)
+    expect(change(plan(withChart({ chartType: 'pie' }), 0, 'ch', { op: 'chart_style', threeD: true })).patch?.threeD).toBe(true)
+  })
+  it('refused with the reason on charts it does not fit; no trend line or highlight on a 3D chart', () => {
+    expect(plan(withChart({ chartType: 'line' }), 0, 'ch', { op: 'chart_style', threeD: true })).toMatchObject({ ok: false, why: expect.stringMatching(/line chart, and 3D is for columns and pies/) })
+    expect(plan(withChart({ chartType: 'doughnut' }), 0, 'ch', { op: 'chart_style', threeD: true })).toMatchObject({ ok: false, why: expect.stringMatching(/doughnut/) })
+    expect(plan(withChart({ horizontal: true }), 0, 'ch', { op: 'chart_style', threeD: true })).toMatchObject({ ok: false, why: expect.stringMatching(/sideways/) })
+    expect(plan(withChart({ threeD: true }), 0, 'ch', { op: 'chart_style', trendline: true })).toMatchObject({ ok: false, why: expect.stringMatching(/in 3D, and a trend line/) })
+    expect(plan(withChart({ threeD: true }), 0, 'ch', { op: 'chart_style', highlight: 'highest' })).toMatchObject({ ok: false, why: expect.stringMatching(/in 3D, and a highlight/) })
+  })
+})

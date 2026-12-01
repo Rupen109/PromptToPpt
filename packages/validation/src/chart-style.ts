@@ -81,12 +81,25 @@ export function stackLayout(series: { values: number[] }[], categories: number, 
  * bars take the chart's SECOND colour (`colors[1]`, else the deck's second chart colour), the others its first. Items are kept by NAME, so sorting or editing the figures keeps them.
  * ONE rule for the screen, the PowerPoint file, the editor and the assistant.
  */
-export const canHighlight = (c: { chartType: string; series: { length: number }; stack?: string | undefined }) => c.chartType === 'bar' && c.series.length === 1 && !c.stack
+export const canHighlight = (c: { chartType: string; series: { length: number }; stack?: string | undefined; threeD?: boolean | undefined }) => c.chartType === 'bar' && c.series.length === 1 && !c.stack && !c.threeD
 const itemName = (s: string) => s.trim().toLowerCase()
 /** whether item `label` of the chart is highlighted (and the chart can show it) */
-export const isHighlighted = (c: { chartType: string; series: { length: number }; stack?: string | undefined; highlight?: readonly string[] | undefined }, label: string) => canHighlight(c) && !!c.highlight?.some((h) => itemName(h) === itemName(label))
+export const isHighlighted = (c: { chartType: string; series: { length: number }; stack?: string | undefined; threeD?: boolean | undefined; highlight?: readonly string[] | undefined }, label: string) => canHighlight(c) && !!c.highlight?.some((h) => itemName(h) === itemName(label))
 /** the colour of each bar of a highlighted chart: the highlighted ones in the second colour */
 export const barColors = (c: { chartType: string; labels: readonly string[]; series: { length: number }; stack?: string | undefined; highlight?: readonly string[] | undefined }, chosen: readonly string[] | undefined, deck: readonly string[]) => c.labels.map((l) => chartColor(chosen, isHighlighted(c, l) ? 1 : 0, deck))
+
+/**
+ * A TRUE 3D chart: upright columns (side by side: not sideways, not stacked) or a pie. Drawn with depth on screen, as PowerPoint's own 3D column / 3D pie in the file. A trend line is not
+ * drawn on a 3D chart (it would float in front of the columns). ONE rule for the screen, the PowerPoint file, the editor and the assistant.
+ */
+export const canThreeD = (c: { chartType: string; horizontal?: boolean | undefined; stack?: string | undefined }) => c.chartType === 'pie' || (c.chartType === 'bar' && !c.horizontal && !c.stack)
+/** a colour made darker (`f` below 1) or lighter (`f` above 1): the sides and tops of 3D columns and pie slices */
+export function shadeHex(hex: string, f: number): string {
+  const n = /^#?([0-9a-f]{6})$/i.exec(hex)?.[1]
+  if (!n) return hex
+  const ch = [0, 2, 4].map((i) => parseInt(n.slice(i, i + 2), 16))
+  return `#${ch.map((c) => Math.max(0, Math.min(255, Math.round(f <= 1 ? c * f : c + (255 - c) * (f - 1))))).map((c) => c.toString(16).padStart(2, '0')).join('')}`
+}
 
 /** bars drawn sideways: a bar chart only (long category names, rankings, many items). ONE rule for the screen, the PowerPoint file, the editor and the assistant. */
 export const canGoHorizontal = (c: { chartType: string }) => c.chartType === 'bar'

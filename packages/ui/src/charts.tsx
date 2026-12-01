@@ -1,4 +1,4 @@
-import { canGoHorizontal, canStack, chartColor, isHighlighted, chartInk, chartPalette, chartShowsFigures, legendPlace, highlightText, linearFitXY, linearTrend, scatterXs, stackLayout, valueScale, type ChartType, type LegendPlace, type Theme } from '@prompttoppt/validation'
+import { canGoHorizontal, canStack, canThreeD, shadeHex, chartColor, isHighlighted, chartInk, chartPalette, chartShowsFigures, legendPlace, highlightText, linearFitXY, linearTrend, scatterXs, stackLayout, valueScale, type ChartType, type LegendPlace, type Theme } from '@prompttoppt/validation'
 
 type ChartProps = {
   chartType: ChartType; labels: string[]; series: { name: string; values: number[] }[]; unit?: string | undefined; width: number; height: number; theme: Theme
@@ -12,6 +12,8 @@ type ChartProps = {
   horizontal?: boolean | undefined
   /** items drawn in the second colour (one-series bar charts: chart-style.ts canHighlight) */
   highlight?: string[] | undefined
+  /** a true 3D column or pie (chart-style.ts canThreeD) */
+  threeD?: boolean | undefined
 }
 
 /** legend entries laid out in rows that fit `maxWidth` (each entry: a swatch and its text) */
@@ -28,16 +30,17 @@ function legendRows(items: string[], maxWidth: number, charW = 13): { x: number;
 }
 
 /** SVG charts (themed): the colour of each series or slice, the legend, a trend line and the figures on the marks are the person's choices (chart-style.ts), the rest follows the deck. */
-export function Chart({ chartType, labels, series, unit, width: W, height: H, theme, colors, legend, trendline, dataLabels: figures, stack, horizontal, highlight, backdrop: given }: ChartProps) {
+export function Chart({ chartType, labels, series, unit, width: W, height: H, theme, colors, legend, trendline, dataLabels: figures, stack, horizontal, highlight, threeD: asked3D, backdrop: given }: ChartProps) {
   const dataLabels = chartShowsFigures({ dataLabels: figures, chartType, labels, series })
   const backdrop = given ?? [theme.colors.background]
   const deck = chartPalette(theme.colors, backdrop)
   const color = (i: number) => chartColor(colors, i, deck)
   /** a bar's colour: a highlighted item of a one-series bar chart takes the second colour */
-  const barColor = (si: number, i: number) => (isHighlighted({ chartType, series, stack, highlight }, labels[i] ?? '') ? color(1) : color(si))
+  const barColor = (si: number, i: number) => (isHighlighted({ chartType, series, stack, threeD: asked3D, highlight }, labels[i] ?? '') ? color(1) : color(si))
   const text = chartInk(theme.colors, backdrop)
   const font = { fontFamily: theme.fonts.body, fontSize: 24, fill: text }
   const circular = chartType === 'pie' || chartType === 'doughnut'
+  const threeD = !!asked3D && canThreeD({ chartType, horizontal, stack })
   const place = legendPlace({ legend, circular, series: series.length })
   const fmt = (v: number) => `${(Math.round(v * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}${unit ?? ''}` // (thousands separated: 21,966)
 
@@ -47,24 +50,35 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
     const entries = labels.slice(0, values.length).map((l, i) => `${l} (${fmt(values[i]!)})`)
     const rows = place === 'bottom' ? legendRows(entries, W - 40) : []
     const legendH = rows.length ? rows.at(-1)!.y + 38 : 0
-    const r = Math.min(place === 'right' ? W * 0.4 : W * 0.45, (H - legendH - 20) * 0.5)
+    // a 3D pie is the same circle seen from above at a slant: its height is squeezed (`tilt`) and it has a wall of `depth` below
+    const tilt = threeD ? 0.55 : 1
+    // (a 3D pie is wider than it is tall, so the room the legend needs on the right is kept: the flat pie was always limited by its height)
+    const legendW = place === 'right' ? Math.max(...entries.map((t) => t.length)) * 13 + 90 : 0
+    const r = Math.min(place === 'right' ? W * 0.4 : W * 0.45, threeD ? (H - legendH - 20 - H * 0.08) * 0.5 / tilt : (H - legendH - 20) * 0.5, ...(threeD && place === 'right' ? [(W - legendW - 50) / 2] : []))
+    const depth = threeD ? Math.round(r * 0.18) : 0
     const cx = place === 'right' ? r + 20 : W / 2
-    const cy = (H - legendH) / 2
+    const cy = (H - legendH - depth) / 2 + (threeD ? 0 : 0)
     const bounds = values.reduce<number[]>((acc, v) => [...acc, acc[acc.length - 1]! + (Math.max(0, v) / total) * Math.PI * 2], [-Math.PI / 2])
+    const slice = (i: number, dy = 0) => {
+      const a0 = bounds[i]!, a1 = bounds[i + 1]!
+      const large = a1 - a0 > Math.PI ? 1 : 0
+      const p = (a: number, rad: number) => `${cx + rad * Math.cos(a)} ${cy + dy + rad * tilt * Math.sin(a)}`
+      const hole = chartType === 'doughnut' ? r * 0.55 : 0
+      return `M ${p(a0, r)} A ${r} ${r * tilt} 0 ${large} 1 ${p(a1, r)} L ${p(a1, hole)} ${hole ? `A ${hole} ${hole * tilt} 0 ${large} 0 ${p(a0, hole)}` : ''} Z`
+    }
     return (
       <svg width={W} height={H}>
+        {/* the wall of a 3D pie: each slice's shape drawn again lower and darker, from the bottom up, before the tops */}
+        {threeD && Array.from({ length: depth }, (_, k) => depth - k).flatMap((dy) => values.map((_, i) => <path key={`w${dy}-${i}`} data-wall="" d={slice(i, dy)} fill={shadeHex(color(i), 0.62)} />))}
         {values.map((v, i) => {
           const a0 = bounds[i]!
           const a1 = bounds[i + 1]!
-          const large = a1 - a0 > Math.PI ? 1 : 0
-          const p = (a: number, rad: number) => `${cx + rad * Math.cos(a)} ${cy + rad * Math.sin(a)}`
           const hole = chartType === 'doughnut' ? r * 0.55 : 0
-          const d = `M ${p(a0, r)} A ${r} ${r} 0 ${large} 1 ${p(a1, r)} L ${p(a1, hole)} ${hole ? `A ${hole} ${hole} 0 ${large} 0 ${p(a0, hole)}` : ''} Z`
           const mid = (a0 + a1) / 2, lr = hole ? (r + hole) / 2 : r * 0.62
           return (
             <g key={i}>
-              <path d={d} fill={color(i)} stroke={backdrop[0]} strokeWidth={4} />
-              {dataLabels && v > 0 && a1 - a0 > 0.25 && <text x={cx + lr * Math.cos(mid)} y={cy + lr * Math.sin(mid) + 8} textAnchor="middle" {...font} fill={theme.colors.onPrimary}>{fmt(v)}</text>}
+              <path d={slice(i)} fill={color(i)} stroke={backdrop[0]} strokeWidth={threeD ? 2 : 4} />
+              {dataLabels && v > 0 && a1 - a0 > 0.25 && <text x={cx + lr * Math.cos(mid)} y={cy + lr * tilt * Math.sin(mid) + 8} textAnchor="middle" {...font} fill={theme.colors.onPrimary}>{fmt(v)}</text>}
             </g>
           )
         })}
@@ -158,7 +172,8 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
 
   // the left margin fits the widest axis figure ("30,000" needs more room than "30")
   const axisW = Math.max(...scale.ticks.map((t) => axisFmt(t).length)) * 14 + 24
-  const pad = { l: Math.max(70, axisW), r: 20 + rightW, t: 20 + (dataLabels ? 22 : 0), b: 60 + bottomH + (dataLabels && lo < 0 && chartType !== 'bar' ? 30 : 0) } // (figures under the lowest points need room above the item names)
+  const depth3 = threeD && chartType === 'bar' ? Math.round(Math.min(34, W * 0.025)) : 0 // (3D columns: how far back they go, up and to the right)
+  const pad = { l: Math.max(70, axisW), r: 20 + rightW + depth3, t: 20 + depth3 + (dataLabels ? 22 : 0), b: 60 + bottomH + (dataLabels && lo < 0 && chartType !== 'bar' ? 30 : 0) } // (figures under the lowest points need room above the item names)
   const iw = W - pad.l - pad.r
   const ih = H - pad.t - pad.b
   const y = (v: number) => pad.t + ih - ((v - lo) / span) * ih
@@ -200,9 +215,20 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
               const top = y(Math.max(0, v)), h = y(Math.min(0, v)) - top
               return (
                 <g key={`${si}-${i}`}>
-                  <rect x={pad.l + gw * i + gw * 0.15 + bw * si} y={top} width={bw - 4} height={h} rx={4} fill={barColor(si, i)} />
+                  {depth3 > 0
+                    ? (() => {
+                        const bx = pad.l + gw * i + gw * 0.15 + bw * si, bwid = bw - 4, c = barColor(si, i)
+                        return (
+                          <g data-3d="">
+                            <polygon points={`${bx + bwid},${top} ${bx + bwid + depth3},${top - depth3} ${bx + bwid + depth3},${top - depth3 + h} ${bx + bwid},${top + h}`} fill={shadeHex(c, 0.65)} />
+                            <polygon points={`${bx},${top} ${bx + depth3},${top - depth3} ${bx + bwid + depth3},${top - depth3} ${bx + bwid},${top}`} fill={shadeHex(c, 1.3)} />
+                            <rect x={bx} y={top} width={bwid} height={h} fill={c} />
+                          </g>
+                        )
+                      })()
+                    : <rect x={pad.l + gw * i + gw * 0.15 + bw * si} y={top} width={bw - 4} height={h} rx={4} fill={barColor(si, i)} />}
                   {/* a negative figure goes inside the end of its bar (below it would sit on the item names), or just above the zero line when the bar is too short */}
-                  {dataLabels && <text x={pad.l + gw * i + gw * 0.15 + bw * si + (bw - 4) / 2} y={v >= 0 ? top - 8 : h >= 34 ? top + h - 10 : top - 8} textAnchor="middle" {...font} fontSize={20} {...(v < 0 && h >= 34 ? { fill: highlightText(color(si)) } : {})}>{fmt(v)}</text>}
+                  {dataLabels && <text x={pad.l + gw * i + gw * 0.15 + bw * si + (bw - 4) / 2 + depth3 / 2} y={v >= 0 ? top - 8 - depth3 : h >= 34 ? top + h - 10 : top - 8 - depth3} textAnchor="middle" {...font} fontSize={20} {...(v < 0 && h >= 34 ? { fill: highlightText(color(si)) } : {})}>{fmt(v)}</text>}
                 </g>
               )
             })

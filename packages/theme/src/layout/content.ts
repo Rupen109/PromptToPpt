@@ -692,7 +692,7 @@ export function dataSlide(c: Ctx, s: C<'data'>) {
   const chartAnim = animationFor(c, 'image'), tableAnim = animationFor(c, 'card')
   const pushChart = (x: number, top: number, w: number, ht: number) => {
     const ch = s.chart!
-    c.els.push({ type: 'chart', id: c.id(), x, y: top, width: w, height: ht, rotation: 0, locked: false, zIndex: c.z++, opacity: 1, chartType: ch.chartType, labels: ch.labels, series: ch.series, ...(ch.unit ? { unit: ch.unit } : {}), ...(ch.horizontal ? { horizontal: true } : {}), ...(ch.stack ? { stack: ch.stack } : {}), ...(ch.colors?.length ? { colors: ch.colors } : {}), ...(ch.highlight?.length ? { highlight: ch.highlight } : {}), ...(s.datasetId ? { datasetId: s.datasetId } : {}), ...(chartAnim ? { animation: chartAnim } : {}) })
+    c.els.push({ type: 'chart', id: c.id(), x, y: top, width: w, height: ht, rotation: 0, locked: false, zIndex: c.z++, opacity: 1, chartType: ch.chartType, labels: ch.labels, series: ch.series, ...(ch.unit ? { unit: ch.unit } : {}), ...(ch.horizontal ? { horizontal: true } : {}), ...(ch.stack ? { stack: ch.stack } : {}), ...(ch.colors?.length ? { colors: ch.colors } : {}), ...(ch.highlight?.length ? { highlight: ch.highlight } : {}), ...(ch.threeD ? { threeD: true } : {}), ...(s.datasetId ? { datasetId: s.datasetId } : {}), ...(chartAnim ? { animation: chartAnim } : {}) })
   }
   const pushTable = (x: number, top: number, w: number, ht: number) => {
     const t = s.table!

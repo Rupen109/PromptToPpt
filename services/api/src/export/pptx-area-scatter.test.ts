@@ -51,3 +51,17 @@ describe('PowerPoint export of a highlighted bar', () => {
     expect(plain).not.toContain('<c:dPt>')
   })
 })
+
+describe('PowerPoint export of 3D charts', () => {
+  it('a 3D column chart is PowerPoint\'s own bar3D; a 3D pie is its own pie3DChart with a 3D view; flat charts stay flat; doughnuts and sideways bars ignore 3D', async () => {
+    const [col, pie, flat, side, dough] = await chartsOf([
+      { chartType: 'bar', threeD: true }, { chartType: 'pie', threeD: true, labels: ['A', 'B', 'C'] }, { chartType: 'bar' },
+      { chartType: 'bar', threeD: true, horizontal: true }, { chartType: 'doughnut', threeD: true },
+    ])
+    expect(col).toContain('<c:bar3DChart>'); expect(col).toContain('<c:view3D>')
+    expect(pie).toContain('<c:pie3DChart>'); expect(pie).toContain('<c:view3D>'); expect(pie).not.toContain('<c:pieChart>'); expect(pie).not.toContain('firstSliceAng')
+    expect(flat).toContain('<c:barChart>'); expect(flat).not.toContain('3D')
+    expect(side).toContain('<c:barChart>'); expect(side).not.toContain('bar3DChart')
+    expect(dough).toContain('<c:doughnutChart>')
+  })
+})

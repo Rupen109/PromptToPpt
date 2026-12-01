@@ -107,7 +107,8 @@ describe('rules', () => {
     expect(pie.notes.join(' ')).toMatch(/pie chart does not fit/)
     const d3 = build(t, { table: 't1', items: 'rows', label: 'Company', series: ['Revenue'], tableView: 'same', title: 'x' }, v({ make: ['chart'], threeD: true }), id, [])
     if ('problems' in d3) throw new Error('x')
-    expect(d3.notes.join(' ')).toMatch(/3D charts are not available yet/)
+    expect((d3.content[0] as any).chart.threeD).toBe(true) // (a true 3D column chart now)
+    expect(d3.notes.join(' ')).not.toMatch(/3D/)
   })
   it('chart choice: time = line, shares of 100% = doughnut, long names = sideways bars', () => {
     expect(chooseChart(MONTHS, [{ values: [1, 2, 3, 4, 5, 6] }])).toEqual({ type: 'line', horizontal: false })
@@ -471,5 +472,17 @@ describe('one name joins series only when they ARE one measure (G2: "Key statist
     expect((b.content[0] as any).table.header).toEqual(['Year', 'Revenue (USD m)', 'Employees'])
     expect((b.content[0] as any).table.rows).toEqual([['2021', '210', '1,200'], ['2022', '245', '1,350']])
     expect(b.notes.join(' ')).toMatch(/"Revenue \(USD m\)" and "Employees" are different figures, so they are kept apart/)
+  })
+})
+
+describe('the person waiting is told each step of a data request (P8)', () => {
+  it('reading the figures, choosing them and building the chart each say so, in order', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const lines: string[] = []
+    const doc = { aspectRatio: '16:9', theme: { colors: {} }, sources: [], slides: [{ id: 'a', locked: false, elements: [] }] }
+    const ctx = { virtual: doc, instruction: 'a bar chart: Alpha 5, Beta 7, Gamma 9', dataTables: async () => [], dataTexts: async () => [], newId: id, progress: (t: string) => lines.push(t), state: { focus: { current: 'a' }, selection: { slideIds: [], elementIds: [] } }, resolveAnchor: () => ({ ok: true, ids: ['a'] }),
+      write: async () => ({ table: 'message', items: 'rows', label: 'Item', series: ['Value'], tableView: 'same', title: 'Figures' }) } as never
+    await visual.run(ctx, [], v({ make: ['chart'], from: 'message' }))
+    expect(lines).toEqual(['Reading the figures in your sources', 'Choosing the figures', 'Building the chart and table from the figures'])
   })
 })

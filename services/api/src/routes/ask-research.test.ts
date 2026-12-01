@@ -195,3 +195,14 @@ describe('Ask knows where the person is working (the slide on screen, what they 
     expect(notAbout.data.answer).not.toMatch(/"picture":true/) // a question about the deck does not fetch the picture
   })
 })
+
+describe('Ask sees the figures of tables and charts (P6)', () => {
+  it('the digest carries each slide\'s table cells and chart figures, so "which chart fits this data" is answered from them', async () => {
+    const { deckDigest } = await import('../ai/ask-deck.ts')
+    const slide = { id: 'a', manual: true, locked: false, elements: [
+      { type: 'table', id: 't', header: ['Region', 'Q1'], rows: [['North', '120'], ['South', '95']] },
+      { type: 'chart', id: 'c', chartType: 'bar', labels: ['Jan', 'Feb'], series: [{ name: 'Sales', values: [10, 14] }], unit: 'USD' }] }
+    const d = deckDigest({ slides: [slide] } as never)
+    expect(d.text).toContain('[data: table: Region | Q1 / North | 120 / South | 95 || bar chart in USD: items Jan, Feb; Sales = 10, 14]')
+  })
+})

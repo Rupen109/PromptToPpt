@@ -16,6 +16,7 @@ import { aiAssistInput, aiAssistOutput, aiAssistPrompt, compileAssist, isSmallTa
 import { resolvePhoto } from '../ai/photo-resolve.ts'
 import { readLinkedPages } from '../ai/linked-pages.ts'
 import { aiEditInput, aiEditOutput, aiEditPrompt } from '../ai/ai-edit.ts'
+import { sameUrl } from '../sources/same-url.ts'
 import { askDeckInput, askDeckOutput, askDeckPrompt, deckDigest } from '../ai/ask-deck.ts'
 import { aiConfigured, catalog, gateway } from '../ai/gateway.ts'
 import { resolveAccess } from '../collab/access.ts'
@@ -563,7 +564,9 @@ presentations.post('/:id/ai-assist', rateLimit({ windowMs: 60_000, max: 15, key:
   assertModelTier(ent, tier)
   // Links in the message are read server-side (SSRF-safe) BEFORE charging; each page that is actually read adds one edit-price unit
   // (the prompt carries up to ~12k characters of page text per link).
-  const pages = await readLinkedPages(findUrls(input.instruction))
+  // a link the deck or this message already has as a SOURCE is not read (and charged) a second time: its words and tables come from the source
+  const haveUrls = new Set((await loadSources(userId, [...new Set([...(doc.sources ?? []).map((x) => x.id), ...input.sourceIds])])).flatMap((x) => (x.url ? [sameUrl(x.url)] : [])))
+  const pages = await readLinkedPages(findUrls(input.instruction).filter((u) => !haveUrls.has(sameUrl(u))))
   const readCount = pages.filter((p) => p.status === 'read').length
   const price = (await creditPrice('ai_edit', tier)) * ((input.scope === 'deck' && !aimsAtOneSlide(input.instruction, Boolean(input.activeSlideId)) ? 2 : 1) + readCount) // a message that names one slide costs one edit, a deck-wide one two
   await reserveCredits(userId, price, 'ai_assist', input.requestId, { strict: true })
@@ -641,7 +644,9 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
   if (!picked) return c.json({ success: false, error: { code: 'INVALID_MODEL', message: 'That model is not available.' } }, 400)
   const tier = picked.accessTier as AccessTier
   assertModelTier(ent, tier)
-  const pages = await readLinkedPages(findUrls(input.instruction))
+  // a link the deck or this message already has as a SOURCE is not read (and charged) a second time: its words and tables come from the source
+  const haveUrls = new Set((await loadSources(userId, [...new Set([...(doc.sources ?? []).map((x) => x.id), ...input.sourceIds])])).flatMap((x) => (x.url ? [sameUrl(x.url)] : [])))
+  const pages = await readLinkedPages(findUrls(input.instruction).filter((u) => !haveUrls.has(sameUrl(u))))
   const readCount = pages.filter((p) => p.status === 'read').length
   const unit = await creditPrice('ai_edit', tier)
   const perSlide = await creditPrice('ai_write_slide', tier) // each slide written after the first (docs/MARGIN_POLICY.md)

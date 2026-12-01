@@ -414,6 +414,8 @@ export const chartElementSchema = z.object({
   datasetId: z.string().min(1).max(40).optional(),
   /** items drawn in the chart's second colour ("highlight the highest value"), by name; one-series bar charts only (chart-style.ts canHighlight) */
   highlight: z.array(z.string().max(60)).max(24).optional(),
+  /** a true 3D column or pie (chart-style.ts canThreeD) */
+  threeD: z.boolean().optional(),
 })
 
 export const tableElementSchema = z.object({
@@ -659,6 +661,7 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
       /** the person's colours (one per series; with a highlight, the second is the highlight's) and the items highlighted (chart-style.ts canHighlight) */
       colors: z.array(hex).max(6).optional(),
       highlight: z.array(z.string().max(60)).max(24).optional(),
+      threeD: z.boolean().optional(),
     }).optional(),
     table: z.object({ header: z.array(z.string().max(60)).min(2).max(8), rows: z.array(z.array(z.string().max(80))).min(1).max(16), columnWidths: z.array(z.number().positive().max(100)).max(8).optional() }).optional(),
     /** where the figures came from, small at the foot of the slide ("Source: Annual Report 2025, p. 18") */

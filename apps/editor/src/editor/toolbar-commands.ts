@@ -1,5 +1,5 @@
 import { bestSpot, mix } from '@prompttoppt/theme'
-import { CANVAS, alignCells, canGoHorizontal, canStack, chartTypeProblem, type ChartType, insertColumn, insertRow, mergeCells, removeColumn, removeRow, shapeDef, unmergeCells, type CellArea, type GridParts, type Slide } from '@prompttoppt/validation'
+import { CANVAS, alignCells, canGoHorizontal, canStack, canThreeD, chartTypeProblem, type ChartType, insertColumn, insertRow, mergeCells, removeColumn, removeRow, shapeDef, unmergeCells, type CellArea, type GridParts, type Slide } from '@prompttoppt/validation'
 import { addElement, backToDeckBackground, makeElement, newId, plain, setSlideBackground, type D, type IdGen } from './commands'
 
 /** Commands of the top toolbar (Text, Shapes, Table, Chart, Background). Pure mutators like the ones in commands.ts: the store makes undo / redo from them. */
@@ -235,6 +235,7 @@ export function setChartTrendline(d: D, slideId: string, elId: string, on: boole
   if (!c || c.chartType === 'pie' || c.chartType === 'doughnut') return
   if (on && c.stack && canStack(c)) return // (no trend line over stacked bars: chart-style.ts)
   if (on && c.horizontal && canGoHorizontal(c)) return // (no trend line over sideways bars: PowerPoint cannot draw one)
+  if (on && c.threeD) return // (no trend line over 3D columns)
   if (on) c.trendline = true; else delete c.trendline
 }
 /** Bars stacked, or as shares of 100% (`mode` null = side by side). Only a bar chart with two series or more stacks; a trend line comes off (it would show figures the bars do not). */
@@ -247,6 +248,7 @@ export function setChartType(d: D, slideId: string, elId: string, to: ChartType)
   if (c.chartType === to) return null
   c.chartType = to
   if (to !== 'bar') { delete c.stack; delete c.horizontal } // (stacking and sideways are for bars)
+  if (c.threeD && !canThreeD(c)) delete c.threeD // (3D is for columns and pies)
   if (to === 'pie' || to === 'doughnut') delete c.trendline
   return null
 }
@@ -256,6 +258,7 @@ export function setChartStack(d: D, slideId: string, elId: string, mode: 'stacke
   if (!mode) { delete c.stack; return }
   if (!canStack(c)) return
   c.stack = mode
+  delete c.threeD // (3D columns are side by side)
   delete c.trendline
 }
 /** Bars drawn sideways (bar charts only: chart-style.ts canGoHorizontal); a trend line comes off (PowerPoint cannot draw one over sideways bars). */
@@ -265,7 +268,18 @@ export function setChartHorizontal(d: D, slideId: string, elId: string, on: bool
   if (!on) { delete c.horizontal; return }
   if (!canGoHorizontal(c)) return
   c.horizontal = true
+  delete c.threeD // (3D columns are upright)
   delete c.trendline
+}
+/** A true 3D column or pie (chart-style.ts canThreeD); a trend line comes off (it would float in front of the columns). */
+export function setChartThreeD(d: D, slideId: string, elId: string, on: boolean) {
+  const c = chartOf(d, slideId, elId)
+  if (!c) return
+  if (!on) { delete c.threeD; return }
+  if (!canThreeD(c)) return
+  c.threeD = true
+  delete c.trendline
+  delete c.highlight // (a highlighted bar is for flat bars)
 }
 /** `on` null = automatic. */
 export function setChartDataLabels(d: D, slideId: string, elId: string, on: boolean | null) {

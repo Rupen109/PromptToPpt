@@ -438,7 +438,7 @@ The chart and the table are ordinary, editable objects: double-click the chart t
 
 ## Good to know
 
-- 3D charts are not available yet; you get a flat chart with the same figures, and the reply says so.
+- **3D**: ask for "a 3D bar chart" or "a 3D pie", or tick **3D** in the chart window. 3D is for upright columns and pies; for other kinds you get a flat chart with the same figures, and the reply says so. A 3D chart has no trend line or highlighted bar.
 - Reading figures out of PDFs or sentences uses a little more credit than charting a table.`,
   },
   {

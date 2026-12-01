@@ -52,7 +52,9 @@ const CASES = (S) => [
   { id: 'E4', say: `table of total monthly sales from ${URL_}`, page: true, want: 'made' },
   // F. honesty and limits
   { id: 'F1', say: 'create a chart of our sales', want: 'any' }, // (this deck has revenue figures on slide 5: using them is right)
-  { id: 'F2', say: 'Create a 3D bar chart showing sales across three regions: North 10, South 20, East 30', want: 'made', gap: 'P7', check: (j) => (/3D/.test(j.text) ? null : 'does not say 3D is not available') },
+  { id: 'F2', say: 'Create a 3D bar chart showing sales across three regions: North 10, South 20, East 30', want: 'made', check: (j) => (j.charts[0]?.threeD ? null : `not 3D: ${JSON.stringify(j.charts[0] ?? {}).slice(0, 120)}`) },
+  { id: 'F4', say: 'a 3D pie chart of market share: Apple 28, Samsung 23, Xiaomi 13, Others 36', want: 'made', check: (j) => (j.charts[0]?.threeD && j.charts[0]?.chartType === 'pie' ? null : `chart ${JSON.stringify(j.charts[0] ?? {}).slice(0, 120)}`) },
+  { id: 'J5', say: 'make it 3D', select: 'data', want: 'changed', check: (j) => (j.patches[0]?.threeD === true ? null : `patch ${JSON.stringify(j.patches[0]).slice(0, 160)}`) },
   { id: 'F3', say: 'add a chart to this slide: Alpha 5, Beta 7, Gamma 9', want: 'made', gap: 'P2' },
   // G. a PDF (figures in prose)
   { id: 'G1', say: 'Use the attached PDF and create a line chart showing the revenue growth over the last five years.', src: ['pdf'], want: 'made', check: (j) => (j.charts[0]?.series?.[0]?.values?.join() === '210,245,290,340,410' ? null : `values ${JSON.stringify(j.charts[0]?.series)}`) },

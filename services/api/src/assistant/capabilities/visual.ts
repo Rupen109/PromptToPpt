@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CHART_TYPES, canHighlight, cellValue, chartTypeProblem, isDateish, parseFigure, profileColumns, type Dataset, type DatasetColumn, type SlideContent, type SlideElement, type Theme } from '@prompttoppt/validation'
+import { CHART_TYPES, canHighlight, canThreeD, cellValue, chartTypeProblem, isDateish, parseFigure, profileColumns, type Dataset, type DatasetColumn, type SlideContent, type SlideElement, type Theme } from '@prompttoppt/validation'
 import type { ElementChange } from '@prompttoppt/validation'
 import { DATA_TOGETHER, dataFitsTogether, planDataOnSlide } from '@prompttoppt/theme'
 import { slideContentSchema } from '@prompttoppt/validation'
@@ -271,8 +271,11 @@ function render(pk: Picked, srcs: DataTable[], p: Choice, v: V, newId: () => str
   let chartType = v.chartType ?? auto.type
   const why = cLabels.length ? chartTypeProblem({ labels: cLabels, series: cSeries }, chartType) : null
   if (why) { notes.push(`A ${chartType} chart does not fit these figures (${why}), so it is a ${auto.type} chart.`); chartType = auto.type }
-  if (v.threeD) notes.push(`3D charts are not available yet, so this is a flat ${chartType} chart with the same figures.`)
-  const horizontal = chartType === 'bar' && (v.horizontal ?? auto.horizontal)
+  // a TRUE 3D chart where the type allows it (chart-style.ts canThreeD: upright columns, a pie); else flat, and said why. Long names made the bars sideways by themselves: 3D columns stand upright.
+  let horizontal = chartType === 'bar' && (v.horizontal ?? auto.horizontal)
+  if (v.threeD && chartType === 'bar' && v.horizontal === undefined) horizontal = false
+  const threeDNow = !!v.threeD && canThreeD({ chartType, horizontal })
+  if (v.threeD && !threeDNow) notes.push(`3D is for columns and pies, so this is a flat ${chartType === 'bar' ? 'sideways bar' : chartType} chart with the same figures.`)
 
   const wantChart = v.make.includes('chart') && cLabels.length > 0
   const wantTable = v.make.includes('table')
@@ -306,7 +309,7 @@ function render(pk: Picked, srcs: DataTable[], p: Choice, v: V, newId: () => str
   const title = `${p.title}${unitWord}`.slice(0, 90)
   const note = sourceNote(srcs)
   const datasetId = newId()
-  const chart = wantChart ? { chartType, labels: cLabels.map((l) => l.slice(0, 40)), series: cSeries, ...(unit === '%' ? { unit: '%' } : {}), ...(horizontal ? { horizontal: true } : {}) } : undefined
+  const chart = wantChart ? { chartType, labels: cLabels.map((l) => l.slice(0, 40)), series: cSeries, ...(unit === '%' ? { unit: '%' } : {}), ...(horizontal ? { horizontal: true } : {}), ...(threeDNow ? { threeD: true } : {}) } : undefined
   const table = wantTable ? { header: tHeader.map((h) => h.slice(0, 60)), rows: tRows } : undefined
   const one = { layout: 'data' as const, title, ...(intro ? { intro } : {}), ...(kpis.length ? { kpis: kpis.slice(0, 4) } : {}), ...(note ? { note } : {}), datasetId, speakerNotes: '', sources: [] }
   const contents: unknown[] = []
@@ -598,7 +601,7 @@ async function readFromText(ctx: RunCtx, v: V, texts: Passage[]): Promise<{ tabl
 
 
 // ─── the person's COLOURS and HIGHLIGHT on a chart made from data (P5, C5: "blue and purple, highlight the highest") ─────────────────────────────
-type ChartLike = { chartType: string; labels: string[]; series: { name: string; values: number[] }[]; stack?: string | undefined; colors?: string[] | undefined; highlight?: string[] | undefined }
+type ChartLike = { chartType: string; threeD?: boolean | undefined; labels: string[]; series: { name: string; values: number[] }[]; stack?: string | undefined; colors?: string[] | undefined; highlight?: string[] | undefined }
 /** the colours asked for, as hex: a hex as written, or one of the deck's own colours by its word; anything else is said, never guessed */
 function resolveColors(asked: string[] | undefined, theme: Theme['colors'], notes: string[]): string[] | undefined {
   if (!asked?.length) return undefined
@@ -667,9 +670,10 @@ async function updateFromData(ctx: RunCtx, v: V): Promise<Step | 'no_chart'> {
   // the linked tables (made from the same dataset) change with it, so the chart and its table never disagree
   const linked = chart.datasetId ? ctx.virtual.slides.flatMap((sl) => sl.elements.filter((e) => e.type === 'table' && e.datasetId === chart.datasetId).map((e) => ({ sl, e }))) : []
   const make: V['make'] = linked.length ? ['chart', 'table'] : ['chart']
-  const vv: V = { ...v, make, chartType: v.chartType ?? chart.chartType, horizontal: v.horizontal ?? chart.horizontal }
+  const vv: V = { ...v, make, chartType: v.chartType ?? chart.chartType, horizontal: v.horizontal ?? chart.horizontal, threeD: v.threeD ?? chart.threeD }
 
   let problems: string[] = []
+  ctx.progress?.('Choosing the figures for the chart')
   for (let attempt = 0; attempt < 2; attempt++) {
     let pick: Choice
     try { pick = await ctx.write({
@@ -690,7 +694,7 @@ async function updateFromData(ctx: RunCtx, v: V): Promise<Step | 'no_chart'> {
     if ('ask' in b) return { ops: [], ask: b.ask }
     if ('problems' in b) { problems = b.problems; continue }
     type C = { chart?: ChartLike & { unit?: string; horizontal?: boolean }; table?: { header: string[]; rows: string[][] } }
-    const next = (b.content as C[]).find((c) => c.chart)?.chart
+    const next = (b.content as C[]).find((c) => c.chart)?.chart as (ChartLike & { unit?: string; horizontal?: boolean }) | undefined
     const table = (b.content as C[]).find((c) => c.table)?.table
     if (!next) { problems = ['That choice leaves no chart to show.']; continue }
     const notes = b.notes.filter((x) => !/own slide right after/.test(x))
@@ -708,6 +712,7 @@ async function updateFromData(ctx: RunCtx, v: V): Promise<Step | 'no_chart'> {
     const patch: NonNullable<ElementChange['patch']> = { chartType: next.chartType as ChartEl['chartType'], labels: next.labels, series: next.series }
     if ((next.unit ?? undefined) !== chart.unit) patch.unit = next.unit ?? null
     if (!!next.horizontal !== !!chart.horizontal) patch.horizontal = !!next.horizontal
+    if (!!next.threeD !== !!chart.threeD) patch.threeD = !!next.threeD
     if (next.colors && JSON.stringify(next.colors) !== JSON.stringify(chart.colors ?? [])) patch.colors = next.colors
     if (JSON.stringify(next.highlight ?? []) !== JSON.stringify(chart.highlight ?? [])) patch.highlight = next.highlight?.length ? next.highlight : null
     if (!chart.datasetId) patch.datasetId = datasetId
@@ -737,6 +742,7 @@ export const visual: Capability<V> = {
       v = { ...v, where: 'new_slide' }; fellBack = true
     }
     // 1. FIND
+    ctx.progress?.('Reading the figures in your sources')
     const found = [...deckTables(ctx), ...((await ctx.dataTables?.()) ?? [])]
     // where the person said the figures are is a PREFERENCE, never a reason to miss them: an attached link is a source, a pasted link is a page, and people call both "the page" or
     // "the attached data"; when nothing is where they said, every table found is used
@@ -748,7 +754,7 @@ export const visual: Capability<V> = {
     const texts = (await ctx.dataTexts?.()) ?? []
     // read at most ONCE per request (it is a model call, and charged)
     let textTried = false
-    const fromText = async () => { if (textTried) return []; textTried = true; const r = await readFromText(ctx, v, texts); readText ||= r.read; textMissing = r.missing; return r.tables }
+    const fromText = async () => { if (textTried) return []; textTried = true; ctx.progress?.('Reading the text of your documents for figures'); const r = await readFromText(ctx, v, texts); readText ||= r.read; textMissing = r.missing; return r.tables }
     // WHAT THE PERSON POINTS AT COMES FIRST: a file attached to this message (or the documents they say the figures are in) with figures only in its text is read BEFORE choosing
     // among the deck's own tables ("use the attached PDF" must never chart the template's sample chart)
     const docTables = tables.filter((t) => t.attached || (t.origin === 'page'))
@@ -765,6 +771,7 @@ export const visual: Capability<V> = {
       return { ops: [], refused: [`I found no table of figures to chart${looked.length ? ` in ${looked.slice(0, 3).join(', ')}` : ' in your message, your slides or anything attached'}. Type the figures, or attach the file or link that has them, and I will build it from those.`] }
     }
     // 2. CHOOSE (names only), with one more try when a name does not exist
+    ctx.progress?.('Choosing the figures')
     let problems: string[] = []
     for (let attempt = 0; attempt < 2; attempt++) {
       let pick: Choice
@@ -793,6 +800,7 @@ export const visual: Capability<V> = {
         return { ops: [], refused: [`I could not make that: ${pick.missing ?? 'the figures you asked for are not in the data I found'}. I looked at ${names}. Send those figures, or tell me to chart what is there.`] }
       }
       // 3. BUILD: from one table, or from several joined into one dataset (SEVERAL SOURCES COMPARED)
+      ctx.progress?.('Building the chart and table from the figures')
       const srcs = several ? (pick.combine ?? []).map((c) => tables.find((x) => x.id === c.table)).filter((x): x is DataTable => !!x) : tables.filter((x) => x.id === pick.table)
       const t = srcs[0]
       if (!t) { problems = [`There is no table "${pick.table}"; the ids are: ${tables.map((x) => x.id).join(', ')}.`]; continue }

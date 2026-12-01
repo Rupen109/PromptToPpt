@@ -112,3 +112,21 @@ describe('highlighted bars (chart-style.ts canHighlight)', () => {
     expect(two.slice(0, 3)).toEqual(['#1D4ED8', '#1D4ED8', '#1D4ED8'])
   })
 })
+
+describe('3D charts (chart-style.ts canThreeD)', () => {
+  it('upright columns are drawn with a lit top and a shaded side, behind a front face', () => {
+    const t = tree({ threeD: true })
+    expect(t.filter((n) => n.type === 'g' && n.props['data-3d'] !== undefined)).toHaveLength(3)
+    expect(t.filter((n) => n.type === 'polygon')).toHaveLength(6) // a top and a side for each column
+  })
+  it('a pie in 3D is tilted (squeezed) with a wall under it; flat charts are unchanged', () => {
+    const wall = (o: object) => tree({ chartType: 'pie', ...o }).filter((n) => n.type === 'path' && n.props['data-wall'] !== undefined).length
+    expect(wall({ threeD: true })).toBeGreaterThan(10)
+    expect(wall({})).toBe(0)
+    expect(tree({}).filter((n) => n.type === 'polygon')).toHaveLength(0)
+  })
+  it('3D is ignored where it does not apply (sideways or stacked bars, a doughnut)', () => {
+    expect(tree({ threeD: true, horizontal: true }).filter((n) => n.type === 'polygon')).toHaveLength(0)
+    expect(tree({ chartType: 'doughnut', threeD: true }).filter((n) => n.props['data-wall'] !== undefined)).toHaveLength(0)
+  })
+})

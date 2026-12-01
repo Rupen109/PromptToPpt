@@ -44,6 +44,8 @@ export const CATALOGUE: Entry[] = [
   // design wishes belong to the chart they are about (its own step reads the colours and the highlight): ONE task, never a deck colour change beside it (C5, 2026-12-01)
   { say: 'Use the attached spreadsheet to create a modern bar chart, use blue and purple colours, highlight the highest value and add a table below showing the exact figures.', read: { tasks: [T('visual', [], { make: ['chart', 'table'], chartType: 'bar', where: 'new_slide', from: 'sources', about: 'the figures of the spreadsheet' })] }, loose: ['about'] },
   { say: 'make a bar chart of these in green and orange and highlight the lowest: Mon 12, Tue 9, Wed 15', read: { tasks: [T('visual', [], { make: ['chart'], chartType: 'bar', where: 'new_slide', from: 'message', about: 'figures by day' })] }, loose: ['about'] },
+  { say: 'Create a 3D bar chart showing sales across three regions: North 10, South 20, East 30', read: { tasks: [T('visual', [], { make: ['chart'], chartType: 'bar', threeD: true, where: 'new_slide', from: 'message', about: 'sales by region' })] }, loose: ['about'] },
+  { say: 'make this chart 3D', read: { tasks: [T('element', [], {})] }, context: 'with a chart selected' },
   // CHANGING a chart made from data: its figures = visual "update"; its look = element (never the deck palette)
   { say: 'add the expenses too', read: { tasks: [T('visual', [], { make: ['chart'], where: 'update', about: 'expenses' })] }, loose: ['about'], context: 'with a chart made from data selected' },
   { say: 'show only the top 3 regions', read: { tasks: [T('visual', [], { make: ['chart'], where: 'update', about: 'the top 3 regions' })] }, loose: ['about'], context: 'with a chart made from data selected' },
