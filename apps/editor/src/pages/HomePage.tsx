@@ -284,7 +284,7 @@ export function HomePage() {
                 />
                 <label className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-white pl-3 pr-1 text-sm text-slate-700 hover:border-slate-400 transition" title="The language the deck is written in">
                   <Globe aria-hidden size={16} className="shrink-0" />
-                  <select value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Deck language" className="bg-transparent py-1 pr-1 text-sm font-medium focus:outline-none max-w-[140px]">
+                  <select value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Deck language" className="bg-transparent py-1 pointer-coarse:py-2.5 pr-1 text-sm font-medium focus:outline-none max-w-[140px]">
                     <option value="">Auto-detect language</option>
                     {OFFERED_DECK_LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name === l.native ? l.name : `${l.name} — ${l.native}`}</option>)}
                   </select>

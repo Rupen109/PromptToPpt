@@ -255,7 +255,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
   }
 
   return (
-    <aside aria-label="AI assistant" className="w-[360px] max-lg:fixed max-lg:z-40 max-lg:inset-x-0 max-lg:bottom-0 max-lg:top-auto max-lg:h-[55vh] max-lg:w-auto max-lg:shadow-2xl max-lg:rounded-t-2xl max-lg:border-t max-lg:max-w-full shrink-0 bg-white border-l border-border flex flex-col h-full min-h-0">
+    <aside aria-label="AI assistant" className="w-[360px] max-lg:fixed max-lg:z-40 max-lg:inset-x-0 max-lg:bottom-0 max-lg:top-auto max-lg:h-[55vh] max-lg:w-auto max-lg:short:inset-x-auto max-lg:short:right-0 max-lg:short:top-12 max-lg:short:bottom-0 max-lg:short:h-auto max-lg:short:w-[46%] max-lg:short:rounded-none max-lg:short:border-l max-lg:shadow-2xl max-lg:rounded-t-2xl max-lg:border-t max-lg:max-w-full shrink-0 bg-white border-l border-border flex flex-col h-full min-h-0">
       <div className="flex items-center justify-between px-4 py-3 border-b border-border">
         <h2 className="font-semibold inline-flex items-center gap-1.5"><Sparkles aria-hidden size={16} />AI assistant</h2>
         <div className="flex items-center gap-3">{msgs.length > 0 && <button onClick={() => void clearChat()} className="text-xs text-slate-500 hover:text-slate-800 underline">Clear chat</button>}<button onClick={onClose} aria-label="Close AI panel" className="text-xl leading-none text-slate-500 hover:text-slate-800"><X aria-hidden size={18} /></button></div>
@@ -361,7 +361,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
             }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text) } }}
             placeholder={`e.g. make slide ${slideNo} shorter, or add a slide about pricing`}
-            className="block w-full min-h-[96px] max-h-56 bg-transparent px-3.5 pt-3 pb-1 text-sm leading-relaxed resize-none focus:outline-none placeholder:text-slate-400"
+            className="block w-full min-h-[96px] max-lg:min-h-[60px] max-lg:h-[64px] max-h-56 bg-transparent px-3.5 pt-3 pb-1 text-sm leading-relaxed resize-none focus:outline-none placeholder:text-slate-400"
           />
           <div className="flex items-center gap-2 px-2.5 pb-2.5">
             <button type="button" onClick={() => setSourcesOpen(true)} aria-label="Attach a file or link" title="Attach a PDF, website or notes" disabled={waiting} className="grid h-9 w-9 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40"><Paperclip aria-hidden size={16} /></button>
@@ -373,7 +373,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
           <p data-testid="many-changes" className="text-[11px] text-amber-800" aria-live="polite">That looks like about {countRequests(text)} changes. I do {ASSIST_LIMITS.changesPerMessage} per message, in a sensible order, then list what is left so you can send it next.</p>
         )}
         {text.length > ASSIST_LIMITS.instruction * 0.8 && <p className={`text-[11px] ${text.length >= ASSIST_LIMITS.instruction ? 'text-red-700' : 'text-slate-500'}`} aria-live="polite">{text.length.toLocaleString('en')} / {ASSIST_LIMITS.instruction.toLocaleString('en')} characters · attach longer text as a source</p>}
-        <p className="text-[11px] text-slate-500">Enter to send · Shift+Enter for a new line{links.length > 0 && <> (includes reading {links.length === 1 ? 'the linked page' : `${links.length} linked pages`})</>} · changes apply live (⌘Z to undo)</p>
+        <p className="text-[11px] text-slate-500"><span className="pointer-coarse:hidden">Enter to send · Shift+Enter for a new line</span>{links.length > 0 && <> (includes reading {links.length === 1 ? 'the linked page' : `${links.length} linked pages`})</>}<span className="pointer-coarse:hidden"> · </span>changes apply live<span className="pointer-coarse:hidden"> (⌘Z to undo)</span></p>
       </div>
       </>)}
       {sourcesOpen && <SourcesDialog count={attached.length + doc.sources.length} onAdd={(src) => setAttached((x) => [...x, src])} onClose={() => setSourcesOpen(false)} />}

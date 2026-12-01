@@ -18,5 +18,5 @@ export default {
     },
   },
   // `pointer-coarse:` = a touch screen (a finger, not a mouse): bigger tap targets only there, the desktop layout stays as it is
-  plugins: [plugin(({ addVariant }) => addVariant('pointer-coarse', '@media (pointer: coarse)'))],
+  plugins: [plugin(({ addVariant }) => { addVariant('pointer-coarse', '@media (pointer: coarse)'); addVariant('short', '@media (max-height: 520px)') })], // (`short:` = a landscape phone: panels sit beside the slide, not under it)
 } satisfies Config
