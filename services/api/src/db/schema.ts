@@ -1,4 +1,4 @@
-import { boolean, check, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
+import { boolean, check, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import type { PlanFeatures, Presentation } from '@prompttoppt/validation'
 
@@ -1049,4 +1049,20 @@ export const userTemplate = pgTable(
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (t) => [index('user_template_user_idx').on(t.userId, t.createdAt)],
+)
+
+/**
+ * The website's own text in other languages (routes/i18n.ts): one row per (language, source text), translated once by the model and then served to everyone from here, so a language
+ * switch costs a database read, not a model call. `hash` is the hash of the source text (the table stays small: the sources are the site's own sentences).
+ */
+export const uiTranslation = pgTable(
+  'ui_translation',
+  {
+    lang: text('lang').notNull(),
+    hash: text('hash').notNull(),
+    source: text('source').notNull(),
+    text: text('text').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.lang, t.hash] })],
 )

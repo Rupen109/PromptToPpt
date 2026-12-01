@@ -129,12 +129,6 @@ input, textarea, select { font-family: inherit; font-size: inherit; }
   }
 }
 
-/* ─── Page translation (Google widget): hide its own toolbar and tooltips, keep the page where it is ─────────────────── */
-.goog-te-banner-frame, iframe.goog-te-banner-frame, .skiptranslate > iframe, #goog-gt-tt, .goog-tooltip, .goog-te-balloon-frame { display: none !important; }
-body { top: 0 !important; }
-.goog-te-spinner-pos, .VIpgJd-ZVi9od-aZ2wEe-wOHMyf, .VIpgJd-ZVi9od-aZ2wEe-OiiCO, [class^="VIpgJd-ZVi9od"] { display: none !important; }
-.goog-text-highlight { background: none !important; box-shadow: none !important; }
-
 /* the dim behind an open header menu fades in */
 @keyframes menu-dim { from { opacity: 0 } to { opacity: 1 } }
 

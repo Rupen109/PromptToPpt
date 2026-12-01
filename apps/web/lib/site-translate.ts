@@ -1,118 +1,202 @@
 import { deckLanguage } from '@prompttoppt/validation/languages' // the language list alone: the package root also holds every Zod schema (about 100 KB) that no page of the website needs
+import { API_URL } from './env'
 
 /**
- * Translating the website itself uses Google's free page-translate widget (the visible text of the page is sent to Google to be translated; nothing else).
- * The language the visitor picks in the header (those in SITE_LANGUAGES) is both the language of their decks and the language of this site.
- * English leaves the site as written. The script is fetched only when the visitor shows interest (focus or press on the language button) or already chose a language: a plain visit loads nothing from Google (no third-party script, no Google cookies), which keeps the page fast.
+ * The website's own text in the language the visitor picked in the header (the same choice is the language of their decks).
+ *
+ * How it stays fast:
+ *  - OUR service, no third-party script: the page's text goes to our API (routes/i18n.ts), which answers from a table of earlier translations and asks the model only for sentences nobody
+ *    has needed yet. After the first visitor in a language a page is a database read.
+ *  - The answers are kept in this browser (localStorage), so a visitor who comes back, or switches back and forth, sees the page translated at once, with no request at all.
+ *  - What is on screen goes first (one small request), the rest of the page follows; a page that changes (menus, a new page of the site) is translated as it appears.
+ *  - English is the page as written: switching back puts every text back in place, instantly (no reload).
+ * Nothing but the visible words is sent (never a form's values, cookies or the account).
  */
-const COOKIE = 'googtrans'
+const MAX_CHARS = 1500
+const CHUNK = { strings: 60, chars: 6000 } // (a request's translation is about as long as its text: kept small so the answer comes back fast, several run side by side)
+const STORE = 'slidesdone:i18n:'
+const SKIP = 'script,style,noscript,textarea,code,pre,svg,[translate="no"],.notranslate,[contenteditable="true"]'
+const ATTRS = ['placeholder', 'title', 'alt', 'aria-label'] as const
 
-/** the codes Google's widget translates to (English is the page's own language) */
-const SUPPORTED = new Set(('af sq am ar hy as ay az bm eu be bn bho bs bg ca ceb ny zh-CN zh-TW co hr cs da dv doi nl eo et ee tl fi fr fy gl ka de el gn gu ht ha haw iw hi hmn hu is ig ilo id ga it ja jw kn kk km rw gom ko kri ku ckb ky lo la lv ln lt lg lb mk mai mg ms ml mt mi mr lus mn my ne no or om ps fa pl pt pa qu ro ru sm sa gd nso sr st sn sd si sk sl so es su sw sv tg ta tt te th ti ts tr tk ak uk ur ug uz vi cy xh yi yo zu').split(' '))
-/** our language code → Google's, where they differ */
-const RENAME: Record<string, string> = { zh: 'zh-CN', he: 'iw', jv: 'jw', nb: 'no', fil: 'tl' }
+/** our language code → true when the site can be shown in it (English is the page as written) */
+export const siteLanguageCode = (code: string): string | null => (!code || code === 'en' || !deckLanguage(code) ? null : code)
 
-/** Google's code for one of our language codes, or null when the site should stay as written (English, Auto-detect, or a language Google does not offer) */
-export function googleCodeFor(code: string): string | null {
-  if (!code || code === 'en' || !deckLanguage(code)) return null
-  const g = RENAME[code] ?? code
-  return SUPPORTED.has(g) ? g : null
+// ─── what is translated, per language: memory first, then this browser's storage ──────────────────────────────────────────────────────────────────────
+const memory = new Map<string, Map<string, string>>()
+function cacheFor(lang: string): Map<string, string> {
+  let m = memory.get(lang)
+  if (m) return m
+  m = new Map()
+  try { const raw = localStorage.getItem(STORE + lang); if (raw) for (const [k, v] of Object.entries(JSON.parse(raw) as Record<string, string>)) m.set(k, v) } catch { /* private mode: kept for this visit only */ }
+  memory.set(lang, m)
+  return m
+}
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+function persist(lang: string): void {
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    const m = cacheFor(lang)
+    try {
+      // bounded: the newest 3,000 sentences (a few hundred KB at most)
+      const entries = [...m].slice(-3000)
+      localStorage.setItem(STORE + lang, JSON.stringify(Object.fromEntries(entries)))
+    } catch { /* storage full or blocked: still fast during this visit */ }
+  }, 400)
 }
 
-/** the language the page is being translated to right now (from Google's cookie), or null */
-export function currentTranslation(): string | null {
-  const m = new RegExp(`(?:^|; )${COOKIE}=/[^/]+/([^;]+)`).exec(document.cookie)
-  return m ? decodeURIComponent(m[1]!) : null
-}
+// ─── the text nodes and attributes of the page ──────────────────────────────────────────────────────────────────────────────────────────────────────
+type Slot = { kind: 'text'; node: Text; src: string } | { kind: 'attr'; el: Element; attr: string; src: string }
+/** what we put on the page (so we can tell our own writing from a change by the page, and put the original back) */
+const done = new Map<Text, { src: string; out: string }>()
+const doneAttr = new Map<Element, Map<string, { src: string; out: string }>>()
 
-const hostVariants = () => {
-  const h = location.hostname
-  return h === 'localhost' || /^[\d.]+$/.test(h) ? [''] : ['', `; domain=${h}`, `; domain=.${h.replace(/^www\./, '')}`]
-}
-export function writeTranslationCookie(google: string | null): void {
-  for (const d of hostVariants()) document.cookie = google ? `${COOKIE}=/en/${google}; path=/${d}` : `${COOKIE}=; path=/${d}; expires=Thu, 01 Jan 1970 00:00:00 GMT`
-}
+const worthTranslating = (s: string) => s.length > 1 && s.length <= MAX_CHARS && /\p{L}/u.test(s)
+const inSkipped = (el: Element | null) => !!el?.closest(SKIP) || !!el?.closest('#google_translate_element')
 
-let loading: Promise<void> | null = null
-/** load Google's widget once; resolves when its (hidden) language list is ready */
-export function loadWidget(): Promise<void> {
-  if (loading) return loading
-  loading = new Promise<void>((resolve, reject) => {
-    const w = window as unknown as { googleTranslateElementInit?: () => void; google?: { translate: { TranslateElement: new (o: object, id: string) => unknown } } }
-    w.googleTranslateElementInit = () => {
-      new w.google!.translate.TranslateElement({ pageLanguage: 'en', autoDisplay: false }, 'google_translate_element')
-      const t0 = Date.now()
-      const wait = () => (document.querySelector('select.goog-te-combo') ? resolve() : Date.now() - t0 > 12_000 ? reject(new Error('translate widget did not start')) : void setTimeout(wait, 150))
-      wait()
+/** every piece of visible text (and the words of placeholders, titles, alt texts) under `root` that is not translated yet, with the English it started as */
+function collect(root: ParentNode, lang: string): Slot[] {
+  const out: Slot[] = []
+  const walker = document.createTreeWalker(root as Node, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (inSkipped(n.parentElement) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
+  for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+    const value = n.nodeValue ?? ''
+    const st = done.get(n)
+    // our own translation is left alone; if the page changed the text since, the new text is a new original
+    const src = st && value === st.out ? st.src : value
+    if (st && value === st.out && cacheFor(lang).get(st.src.trim()) === st.out.trim()) continue
+    if (worthTranslating(src.trim())) out.push({ kind: 'text', node: n, src })
+  }
+  const els = (root instanceof Element ? [root, ...root.querySelectorAll('[placeholder],[title],[alt],[aria-label]')] : [...root.querySelectorAll('[placeholder],[title],[alt],[aria-label]')])
+  for (const el of els) {
+    if (inSkipped(el)) continue
+    for (const attr of ATTRS) {
+      const v = el.getAttribute(attr)
+      if (!v) continue
+      const st = doneAttr.get(el)?.get(attr)
+      const src = st && v === st.out ? st.src : v
+      if (st && v === st.out && cacheFor(lang).get(st.src.trim()) === st.out.trim()) continue
+      if (worthTranslating(src.trim())) out.push({ kind: 'attr', el, attr, src })
     }
-    const s = document.createElement('script')
-    s.src = 'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit'
-    s.async = true
-    s.onerror = () => reject(new Error('translate widget blocked'))
-    document.head.appendChild(s)
-  }).catch((e) => { loading = null; throw e })
-  return loading
+  }
+  return out
 }
 
-/**
- * Start loading Google's widget ahead of the choice, so picking a language does not wait for it. Measured: a pick with the widget not loaded yet takes
- * about 4.6 s to show the new language (download + start-up, longer far from the server); with it loaded, about 0.9 s. Called when the visitor reaches for
- * the language button (hover, focus or press: on a computer, hover comes a second or more before the pick) and, for likely switchers only, when the page is idle.
- */
-export function preloadWidget(): void {
-  void loadWidget().catch(() => undefined)
+/** writes the translation of a slot (the page's own spacing around the words is kept) */
+function write(slot: Slot, lang: string): boolean {
+  const t = cacheFor(lang).get(slot.src.trim())
+  if (!t) return false
+  const lead = /^\s*/.exec(slot.src)![0], trail = /\s*$/.exec(slot.src)![0]
+  const out = `${lead}${t}${trail}`
+  if (slot.kind === 'text') { if (!slot.node.isConnected) return false; slot.node.nodeValue = out; done.set(slot.node, { src: slot.src, out }) }
+  else { slot.el.setAttribute(slot.attr, out); let m = doneAttr.get(slot.el); if (!m) doneAttr.set(slot.el, (m = new Map())); m.set(slot.attr, { src: slot.src, out }) }
+  return true
 }
 
-/**
- * Visitors whose browser is set to one of our other languages are the ones likely to switch, so for them the widget is loaded quietly once the page
- * is idle. Everyone else (an English browser) still loads nothing from Google until they reach for the language button: no third-party script and
- * no Google cookies on a plain visit, which keeps the page fast.
- */
-export function likelyToTranslate(): boolean {
-  const langs = typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language]
-  return langs.some((l) => { const code = (l ?? '').toLowerCase().split('-')[0] ?? ''; return code !== 'en' && googleCodeFor(code) !== null })
+// ─── asking our service for what is not in this browser yet ─────────────────────────────────────────────────────────────────────────────────────────
+async function fetchChunk(lang: string, strings: string[]): Promise<boolean> {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), 25_000)
+  try {
+    const r = await fetch(`${API_URL}/api/v1/i18n/translate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang, strings }), signal: ctl.signal })
+    if (!r.ok) return false
+    const j = (await r.json()) as { data?: { t: string[]; partial: boolean } }
+    const t = j.data?.t
+    if (!t || t.length !== strings.length) return false
+    const m = cacheFor(lang)
+    // a complete answer is remembered as it is (a word that is the same in the other language too, like "PDF", is an answer); an incomplete one only for what changed, so the next visit asks again for the rest
+    const complete = j.data?.partial === false
+    if (!complete) incomplete = true
+    strings.forEach((s, i) => { if (t[i] && (complete || t[i] !== s)) m.set(s, t[i]!) })
+    persist(lang)
+    return true
+  } catch { return false } finally { clearTimeout(timer) }
 }
 
-/** true while a translation is being set up or applied: the language button shows a spinner */
-let busy = false
+/** the strings in requests of bounded size */
+function chunks(strings: string[]): string[][] {
+  const out: string[][] = []
+  let cur: string[] = [], chars = 0
+  for (const s of strings) {
+    if (cur.length && (cur.length >= CHUNK.strings || chars + s.length > CHUNK.chars)) { out.push(cur); cur = []; chars = 0 }
+    cur.push(s); chars += s.length
+  }
+  if (cur.length) out.push(cur)
+  return out
+}
+
+let busyCount = 0
 const listeners = new Set<() => void>()
-const setBusy = (v: boolean) => { if (busy !== v) { busy = v; listeners.forEach((l) => l()) } }
-export const isTranslating = () => busy
+const setBusy = (d: number) => { const was = busyCount > 0; busyCount = Math.max(0, busyCount + d); if (was !== busyCount > 0) listeners.forEach((l) => l()) }
+/** true while the page is being translated: the language button shows a spinner */
+export const isTranslating = () => busyCount > 0
 export const onTranslating = (fn: () => void) => { listeners.add(fn); return () => void listeners.delete(fn) }
 
-/** translate the page now (no reload): set Google's cookie, start the widget, and pick the language in its hidden list */
-export async function translateTo(google: string): Promise<void> {
-  writeTranslationCookie(google)
-  await loadWidget()
-  const combo = document.querySelector<HTMLSelectElement>('select.goog-te-combo')
-  if (combo && combo.value !== google) { combo.value = google; combo.dispatchEvent(new Event('change')) }
-  // Google adds "translated-ltr" / "translated-rtl" to <html> once the text has changed; when switching between two languages the class is already there, so give it a moment
-  const root = document.documentElement
-  const t0 = Date.now()
-  await new Promise<void>((done) => { const tick = () => (/translated-(ltr|rtl)/.test(root.className) && Date.now() - t0 > 500) || Date.now() - t0 > 8000 ? done() : void setTimeout(tick, 100); tick() })
-}
+let active: string | null = null
+let incomplete = false // the service answered only part of a request (busy): the rest is asked again shortly, up to twice
+let retries = 0
+let failedAt = 0
+let running = false
+let rerun = false
 
-/**
- * Back to the page as written, in place: Google's own "show original" button (in its hidden toolbar) puts every text node back at once — measured 29 ms,
- * against a full page reload before (slow far from the server). If the widget ever stops offering that button, or the text does not come back, reload.
- */
-async function restoreOriginal(): Promise<void> {
-  writeTranslationCookie(null)
-  const root = document.documentElement
-  const frame = document.querySelector<HTMLIFrameElement>('iframe.goog-te-banner-frame, iframe[id$=".container"], iframe.skiptranslate')
-  const restore = frame?.contentDocument?.querySelector<HTMLElement>('[id$=".restore"], button[id*="restore"]')
-  if (restore) {
-    restore.click()
-    const t0 = Date.now()
-    await new Promise<void>((done) => { const tick = () => (!/translated-(ltr|rtl)/.test(root.className) || Date.now() - t0 > 1500 ? done() : void setTimeout(tick, 50)); tick() })
-    if (!/translated-(ltr|rtl)/.test(root.className)) return
+/** brings the page under `root` into the active language: what is remembered is written at once, the rest is asked for (what is on screen first) */
+async function translateTree(root: ParentNode, lang: string): Promise<void> {
+  const slots = collect(root, lang)
+  if (!slots.length) return
+  const cache = cacheFor(lang)
+  const missing: Slot[] = []
+  for (const s of slots) if (!write(s, lang)) missing.push(s)
+  if (!missing.length) return
+  if (Date.now() - failedAt < 8000) return // the service just failed: not hammered, the page stays as written for now
+  // what the visitor can see first, then the rest
+  const top = (s: Slot) => { const el = s.kind === 'text' ? s.node.parentElement : s.el; return el ? el.getBoundingClientRect().top : 1e9 }
+  const seen = missing.filter((s) => { const t = top(s); return t > -50 && t < innerHeight * 1.2 })
+  const unseen = missing.filter((s) => !seen.includes(s))
+  const wanted = (list: Slot[]) => [...new Set(list.map((s) => s.src.trim()))].filter((s) => !cache.has(s))
+  const run = async (list: Slot[]) => {
+    const ask = wanted(list)
+    const ok = (await Promise.all(chunks(ask).map((c) => fetchChunk(lang, c)))).every(Boolean)
+    if (!ok) failedAt = Date.now()
+    if (active === lang) for (const s of list) write(s, lang)
   }
-  location.reload()
+  setBusy(1)
+  try { await run(seen); await run(unseen) } finally { setBusy(-1) }
+  if (incomplete && retries < 2 && active === lang) { incomplete = false; retries++; setTimeout(() => void pass(), 3500 * retries) }
 }
 
-/** bring the page in line with the chosen language: translate, or go back to the original */
+/** translate the whole page now, and again whenever it changes; one run at a time */
+async function pass(): Promise<void> {
+  if (running) { rerun = true; return }
+  running = true
+  try {
+    do { rerun = false; if (active) await translateTree(document.body, active) } while (rerun)
+  } finally { running = false }
+}
+
+let observer: MutationObserver | null = null
+let debounce: ReturnType<typeof setTimeout> | undefined
+function watch(on: boolean): void {
+  observer?.disconnect(); observer = null
+  if (!on) return
+  observer = new MutationObserver(() => { clearTimeout(debounce); debounce = setTimeout(() => void pass(), 120) })
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: [...ATTRS] })
+}
+
+/** back to the page as written: every text and attribute we changed gets its original back (no reload) */
+function restoreOriginal(): void {
+  observer?.disconnect()
+  for (const [node, st] of done) { if (node.isConnected && node.nodeValue === st.out) node.nodeValue = st.src }
+  done.clear()
+  for (const [el, m] of doneAttr) for (const [attr, st] of m) { if (el.isConnected && el.getAttribute(attr) === st.out) el.setAttribute(attr, st.src) }
+  doneAttr.clear()
+}
+
+/** bring the page in line with the chosen language: translate (and keep translating what appears), or go back to the original */
 export async function syncSiteLanguage(code: string): Promise<void> {
-  const g = googleCodeFor(code)
-  if (g) { setBusy(true); try { await translateTo(g) } catch { /* blocked or offline: the site stays in English and the deck language still applies */ } finally { setBusy(false) } return }
-  if (currentTranslation() || /translated-(ltr|rtl)/.test(document.documentElement.className)) { setBusy(true); try { await restoreOriginal() } finally { setBusy(false) } }
+  const lang = siteLanguageCode(code)
+  document.documentElement.lang = lang ?? 'en'
+  if (!lang) { active = null; clearTimeout(debounce); watch(false); restoreOriginal(); return }
+  if (active && active !== lang) restoreOriginal() // from one language to another: start from the English text
+  active = lang
+  failedAt = 0; retries = 0; incomplete = false
+  watch(true)
+  await pass()
 }

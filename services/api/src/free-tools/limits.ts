@@ -28,6 +28,9 @@ export async function freeToolsSpendDay(now = Date.now()): Promise<number> {
   return cache.usd
 }
 
+/** true once the public AI spend of the last 24 hours has reached the cap (the free tools and the website's translation share it) */
+export const freeToolsOverBudget = async () => (await freeToolsSpendDay()) >= cap
+
 const daily = new Map<string, { day: number; n: number }>()
 const busy = (c: Parameters<MiddlewareHandler>[0]) => c.json({ success: false, error: { code: 'BUSY', message: 'The free tools are very busy right now. Please try again in a little while — or sign up for instant access.' } }, 503)
 

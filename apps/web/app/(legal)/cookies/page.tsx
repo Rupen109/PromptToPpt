@@ -37,7 +37,7 @@ export default function Page() {
 
       <h2 id="third">3. Other third-party requests</h2>
       <ul>
-        <li><strong>Translation.</strong> If you choose a language other than English, Google’s Website Translator is loaded and stores a <code>googtrans</code> cookie to remember it. Nothing is loaded for English.</li>
+        <li><strong>Translation.</strong> If you choose a language other than English, the words on the page are sent to our own server to be translated, and the translations are kept to be shown again. Your choice is remembered in your browser’s storage (no cookie), together with the translations, so the page opens quickly next time. No third-party translator is used, and nothing is sent for English.</li>
         <li><strong>Fonts.</strong> The editor app loads fonts from Google Fonts, which can see your IP address.</li>
         <li><strong>Payments.</strong> When you subscribe, Razorpay’s checkout opens and Razorpay sets its own cookies under its notice.</li>
       </ul>

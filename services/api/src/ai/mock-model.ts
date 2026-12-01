@@ -27,6 +27,10 @@ export function mockRespond(req: TextRequest): string {
       requiredSections: [], specificity: n > 12 ? 'detailed' : 'broad_topic', missing: n > 12 ? [] : ['audience', 'objective'],
     })
   }
+  if (task === 'sitetranslate') {
+    const strings: string[] = JSON.parse(req.prompt.match(/<strings>([\s\S]*?)<\/strings>/)?.[1] ?? '[]')
+    return JSON.stringify({ t: strings.map((s) => `[${p['language']}] ${s}`) })
+  }
   if (task === 'free_outline') {
     const n: number = p['slides'] ?? 8
     return JSON.stringify({ title: words(req.prompt).slice(0, 100) || 'Untitled', slides: Array.from({ length: n }, (_, i) => ({ title: `Point ${i + 1}`, points: ['First idea', 'Second idea', 'Third idea'] })) })

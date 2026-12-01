@@ -407,6 +407,13 @@
       "when": 1796024594020,
       "tag": "0057_draft_attachment_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796110994020,
+      "tag": "0058_ui_translation",
+      "breakpoints": true
     }
   ]
 }

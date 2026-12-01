@@ -22,6 +22,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { reviews } from './routes/reviews.ts'
 import { content } from './routes/content.ts'
 import { support } from './routes/support.ts'
+import { i18n } from './routes/i18n.ts'
 import { media } from './routes/media.ts'
 import { exportsRoute } from './routes/exports.ts'
 import { models } from './routes/models.ts'
@@ -191,6 +192,7 @@ app.route('/api/v1/flags', flagsPublic)
 app.route('/api/v1/reviews', reviews)
 app.route('/api/v1/content', content)
 app.route('/api/v1/support', support)
+app.route('/api/v1/i18n', i18n)
 app.route('/api/v1/media', media)
 app.route('/api/v1/admin', admin)
 

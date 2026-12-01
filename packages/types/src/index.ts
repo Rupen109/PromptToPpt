@@ -132,6 +132,7 @@ export type AIRequestType =
   | 'media_read'
   | 'free_media'
   | 'free_script'
+  | 'free_translate'
   | 'video_read'
   | 'web_research'
   | 'source_analysis'

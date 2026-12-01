@@ -3,7 +3,7 @@ import { API, EDITOR, WEB, expect, launch, suite } from '../lib.mjs'
 import { api, person, png, tsx } from '../kits-lib.mjs'
 
 /**
- * The Support page (form → owner's dashboard inbox) and the header language button translating the website itself with Google's translate widget
+ * The Support page (form → owner's dashboard inbox) and the header language button translating the website itself (our own service)
  * (real internet). No AI is called. Flow ids: docs/CONTENT_FUNCTIONAL_FLOWS.md.
  */
 const SHOTS = new URL('../results/', import.meta.url).pathname
@@ -84,13 +84,12 @@ export default async function () {
       await U.p.waitForFunction((e) => document.querySelector('#support-email')?.value === e, U.email, { timeout: 10000 })
     })
 
-    await s.check('B1 Header language: choosing Hindi translates the website itself (Google widget): Devanagari text, no Google toolbar, brand name untouched, menus and typing still work, survives a reload', v, async () => {
+    await s.check('B1 Header language: choosing Hindi translates the website itself (our own service): Devanagari text, brand name untouched, menus and typing still work, survives a reload, no Google script', v, async () => {
+      const google = []; v.on('request', (r) => { if (/translate\.google|translate\.googleapis/.test(r.url())) google.push(r.url()) })
       await v.goto(WEB + '/', { waitUntil: 'networkidle' })
       await v.locator('header').getByLabel('Presentation language').selectOption('hi')
-      await v.waitForFunction(() => /[ऀ-ॿ]/.test(document.querySelector('h1')?.innerText ?? ''), null, { timeout: 30000 })
+      await v.waitForFunction(() => /[ऀ-ॿ]/.test(document.querySelector('h1')?.innerText ?? ''), null, { timeout: 45000 })
       expect(DEVANAGARI.test(await v.locator('main h1').innerText()) && DEVANAGARI.test(await v.locator('main p').first().innerText()), 'the page text is not Hindi')
-      expect(await v.evaluate(() => getComputedStyle(document.body).top === '0px'), 'the page is pushed down by Google\'s toolbar')
-      expect(await v.locator('iframe.goog-te-banner-frame:visible').count() === 0, 'Google toolbar visible')
       expect((await v.locator('header a[aria-label="SlidesDone home"]').innerText()).includes('SlidesDone') || await v.locator('header svg').count() > 0, 'brand name changed')
       await v.screenshot({ path: join(SHOTS, '43-hindi.png') })
       // the page keeps working while translated
@@ -98,77 +97,77 @@ export default async function () {
       await v.waitForTimeout(500)
       await v.locator('main textarea').first().fill('सौर ऊर्जा पर प्रस्तुति'); expect(await v.locator('main textarea').first().inputValue() === 'सौर ऊर्जा पर प्रस्तुति', 'typing broke')
       await v.reload({ waitUntil: 'networkidle' })
-      await v.waitForFunction(() => /[ऀ-ॿ]/.test(document.querySelector('h1')?.innerText ?? ''), null, { timeout: 30000 })
+      await v.waitForFunction(() => /[ऀ-ॿ]/.test(document.querySelector('h1')?.innerText ?? ''), null, { timeout: 15000 })
       // the hand-off to the editor still carries the language code
       let target = null; await v.route(/\/start\?draft=/, (r) => { target = r.request().url(); void r.abort() })
       await v.locator('main textarea').first().fill('A deck about solar energy'); await v.locator('main button:has(svg.lucide-send)').click(); await v.waitForTimeout(3000)
       expect(target && /[?&]lang=hi\b/.test(target), `hand-off: ${target}`); await v.unroute(/\/start\?draft=/)
+      expect(google.length === 0, `the page asked Google ${google.length} time(s)`)
     })
 
-    await s.check('B2 Choosing English again brings the original text back: no translation cookie, nothing translated (the script may still sit loaded in the background)', v, async () => {
+    await s.check('B2 Choosing English again brings the original text back in place: nothing translated, still English after a reload', v, async () => {
       await v.goto(WEB + '/', { waitUntil: 'networkidle' })
       await v.locator('header').getByLabel('Presentation language').selectOption('en')
       await v.waitForFunction(() => /Turn Messy Documents/.test(document.querySelector('h1')?.innerText ?? ''), null, { timeout: 20000 })
       expect(!DEVANAGARI.test(await v.locator('main h1').innerText()) && !DEVANAGARI.test(await v.locator('main p').first().innerText()), 'still Hindi') // (the language list itself shows native names, so only the headings and text are checked)
-      expect(await v.evaluate(() => !document.cookie.includes('googtrans=/en/')), 'the translate cookie is still set')
-      await v.reload({ waitUntil: 'networkidle' }); await v.waitForTimeout(2500)
-      expect(await v.evaluate(() => !/translated-(ltr|rtl)/.test(document.documentElement.className)), 'the page is marked as translated')
+      await v.reload({ waitUntil: 'networkidle' }); await v.waitForTimeout(1500)
       expect(!DEVANAGARI.test(await v.locator('main h1').innerText()), 'the heading changed on its own')
+      expect(await v.evaluate(() => document.documentElement.lang === 'en'), 'the page language attribute is not en')
     })
 
-    await s.check('B3 Every offered language translates the website (a sample of the 13 is checked against English) and a language saved earlier that is no longer offered leaves the site in English', v, async () => {
+    await s.check('B3 Every offered language translates the website (a sample is checked against English) and a language saved earlier that is no longer offered leaves the site in English', v, async () => {
       await v.goto(WEB + '/', { waitUntil: 'networkidle' })
       const english = await v.locator('main h1').innerText()
       for (const code of ['de', 'zh']) {
         await v.locator('header').getByLabel('Presentation language').selectOption(code)
-        await v.waitForFunction((e) => (document.querySelector('main h1')?.innerText ?? e) !== e, english, { timeout: 30000 })
+        await v.waitForFunction((e) => (document.querySelector('main h1')?.innerText ?? e) !== e, english, { timeout: 45000 })
         expect((await v.locator('main h1').innerText()) !== english, `${code}: not translated`)
         await v.locator('header').getByLabel('Presentation language').selectOption('en')
-        await v.waitForFunction((e) => document.querySelector('main h1')?.innerText === e, english, { timeout: 25000 })
+        await v.waitForFunction((e) => document.querySelector('main h1')?.innerText === e, english, { timeout: 10000 })
       }
       await v.evaluate(() => localStorage.setItem('slidesdone:deck-language', 'ta')); await v.reload({ waitUntil: 'networkidle' }); await v.waitForTimeout(2000)
       expect((await v.locator('main h1').innerText()) === english, 'a language that is no longer offered translated the site')
       await v.evaluate(() => localStorage.removeItem('slidesdone:deck-language'))
     })
 
-    await s.check('B4 Not laggy, and private by default: an English browser loads nothing from Google until the visitor reaches for the language button (hover starts it); a browser set to one of our other languages gets the translator ready while the page is idle, so its pick applies at once (spinner meanwhile); going back to English restores the page in place, without a reload', v, async () => {
-      // every Google file is 0.7 s slower, like a visitor far from Google's servers
-      const page = async (locale) => {
-        const pg = await (await b.newContext({ viewport: { width: 1440, height: 900 }, locale })).newPage()
-        await pg.route(/translate\.google|translate\.googleapis|translate-pa\.googleapis|www\.gstatic/, (r) => { setTimeout(() => void r.continue().catch(() => undefined), 700) })
-        const google = []; pg.on('request', (r) => { if (/translate\.google\.com\/translate_a\/element\.js/.test(r.url())) google.push(r.url()) })
-        await pg.goto(WEB + '/', { waitUntil: 'networkidle' })
-        return { pg, google, english: await pg.locator('main h1').innerText() }
-      }
-      // an English browser, reading the page: nothing is loaded from Google (the privacy page promises this)
-      const en = await page('en-US')
-      await en.pg.waitForTimeout(5000)
-      expect(en.google.length === 0, `an English visitor loaded Google's script ${en.google.length} time(s) without touching the language button`)
-      // reaching for the button starts it
-      await en.pg.locator('header').getByLabel('Presentation language').hover()
-      await en.pg.waitForTimeout(300)
-      expect(en.google.length === 1, 'hovering the language button did not start loading the translator')
-      await en.pg.context().close()
-
-      // a Hindi browser: ready while the page is idle, so picking applies fast
-      const hi = await page('hi-IN')
-      await hi.pg.waitForFunction(() => !!document.querySelector('select.goog-te-combo'), null, { timeout: 20000 })
-      expect((await hi.pg.locator('main h1').innerText()) === hi.english && await hi.pg.evaluate(() => !document.cookie.includes('googtrans')), 'the page was translated without a choice')
-      const t0 = Date.now()
-      await hi.pg.locator('header').getByLabel('Presentation language').selectOption('de')
-      await hi.pg.waitForFunction((e) => (document.querySelector('main h1')?.innerText ?? e) !== e, hi.english, { timeout: 15000 })
-      const took = Date.now() - t0
-      expect(took < 2500, `choosing is still slow although the translator was ready: ${took} ms`)
-      await hi.pg.waitForFunction(() => document.querySelector('header label')?.getAttribute('aria-busy') === 'false', null, { timeout: 15000 })
-      // back to English: in place (Google's own "show original"), no reload, nothing left behind
-      let reloaded = false; hi.pg.on('framenavigated', (f) => { if (f === hi.pg.mainFrame()) reloaded = true })
+    await s.check('B4 Fast and private: an English visitor sends nothing to be translated; a language already seen is applied from this browser with no request, back to English is in place and instant; a returning visitor sees the page translated without asking again', v, async () => {
+      const pg = await (await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })).newPage()
+      const asks = []; const asked = []; pg.on('request', (r) => { if (r.url().includes('/i18n/translate')) { asks.push(r.url()); try { asked.push(...JSON.parse(r.postData()).strings) } catch { /* not ours */ } } })
+      await pg.goto(WEB + '/', { waitUntil: 'networkidle' }); await pg.waitForTimeout(2500)
+      const english = await pg.locator('main h1').innerText()
+      expect(asks.length === 0, `an English visitor sent text to be translated (${asks.length} request(s))`)
+      // first time in this browser: translated (the server's table, or the model once)
+      await pg.locator('header').getByLabel('Presentation language').selectOption('de')
+      await pg.waitForFunction((e) => (document.querySelector('main h1')?.innerText ?? e) !== e, english, { timeout: 45000 })
+      await pg.waitForFunction(() => document.querySelector('header label')?.getAttribute('aria-busy') === 'false', null, { timeout: 45000 })
+      // let the whole page appear first (lazy parts only exist once scrolled to), so everything on it is translated in this first visit
+      for (let y = 0; y <= 9000; y += 900) { await pg.mouse.wheel(0, 900); await pg.waitForTimeout(150) }
+      await pg.waitForTimeout(2500)
+      await pg.waitForFunction(() => document.querySelector('header label')?.getAttribute('aria-busy') === 'false', null, { timeout: 45000 })
+      await pg.evaluate(() => window.scrollTo(0, 0))
+      // back to English in place: no reload, no request
+      let reloaded = false; pg.on('framenavigated', (f) => { if (f === pg.mainFrame()) reloaded = true })
+      const before = asks.length
       const t1 = Date.now()
-      await hi.pg.locator('header').getByLabel('Presentation language').selectOption('en')
-      await hi.pg.waitForFunction((e) => document.querySelector('main h1')?.innerText === e, hi.english, { timeout: 10000 })
-      expect(!reloaded, 'going back to English reloaded the page')
-      expect(Date.now() - t1 < 1500, `going back to English took ${Date.now() - t1} ms`)
-      expect(await hi.pg.evaluate(() => !/translated-(ltr|rtl)/.test(document.documentElement.className) && !document.cookie.includes('googtrans=/')), 'the page still counts as translated')
-      await hi.pg.context().close()
+      await pg.locator('header').getByLabel('Presentation language').selectOption('en')
+      await pg.waitForFunction((e) => document.querySelector('main h1')?.innerText === e, english, { timeout: 10000 })
+      expect(!reloaded, 'going back to English reloaded the page'); expect(Date.now() - t1 < 1500, `going back to English took ${Date.now() - t1} ms`)
+      // the language again: from this browser's memory, no request
+      const t2 = Date.now()
+      await pg.locator('header').getByLabel('Presentation language').selectOption('de')
+      await pg.waitForFunction((e) => (document.querySelector('main h1')?.innerText ?? e) !== e, english, { timeout: 10000 })
+      expect(Date.now() - t2 < 1000, `a language seen before took ${Date.now() - t2} ms`)
+      expect(asks.length === before, `a language seen before asked the server again (${asks.length - before} request(s))`)
+      // a returning visitor: reload; translated at once, still no request
+      const after = asks.length; const askedBefore = asked.length
+      await pg.reload({ waitUntil: 'domcontentloaded' })
+      const t3 = Date.now()
+      await pg.waitForFunction((e) => (document.querySelector('main h1')?.innerText ?? e) !== e, english, { timeout: 10000 })
+      expect(Date.now() - t3 < 2000, `a returning visitor waited ${Date.now() - t3} ms`)
+      await pg.waitForTimeout(1500)
+      // (only text that did not exist in the first visit may be asked: the sliders' dot labels appear once their section mounts; the page itself comes from this browser)
+      expect(asks.length - after <= 1 && asked.length - askedBefore <= 30, `a returning visitor asked the server again (${asks.length - after} request(s), ${asked.length - askedBefore} sentences)`)
+      await pg.context().close()
     })
   } finally { await b.close() }
   return s.done()
