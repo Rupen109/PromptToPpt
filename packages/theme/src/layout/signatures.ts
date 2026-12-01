@@ -1041,3 +1041,6 @@ export const SIGNATURE_COVERS: Record<string, { draw: (c: Ctx, s: Cover) => void
 export const ALL_COVERS = { ...COVERS, ...SIGNATURE_COVERS }
 void contrastRatio
 void box
+
+/** the building blocks of the signature compositions, for the round-5 sets (layout/r5) */
+export { chartEl, tableEl, tableH, num, maxCells, seriesStats, T, tint, fmt, withUnit, lineRule, wide, k, W }

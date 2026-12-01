@@ -1,11 +1,12 @@
 import type { ThemeStyle } from '@prompttoppt/validation'
 import type { CategoryId } from './categories'
 import type { FontKey, KitKey, MotionKey } from './kits'
+import { R5_ROWS } from './r5'
 
 /** [name, tagline, primary, accent, mode, bg, fonts, kit, motion, extra?] — one line per design. */
-type Row = [string, string, string, string, 'light' | 'dark', 'white' | 'warm' | 'cool' | 'sun' | '-' | `#${string}`, FontKey, KitKey, MotionKey, { radius?: number; /** fixed photo seed (see TemplateDesign.photoSeed) */ seed?: number; /** overrides on top of the kit: this is how a design gets its category signature (motif, card, photo frame, header) */ style?: Partial<ThemeStyle>; /** free for Starter although it is not among the category's first three (one of each later round is free) */ free?: boolean; /** its own sample deck (templates/samples.ts) instead of the category's */ sample?: boolean; /** the day it joined the catalogue (YYYY-MM-DD); galleries list the newest first. Rows without one are the original catalogue */ added?: string }?]
+export type Row = [string, string, string, string, 'light' | 'dark', 'white' | 'warm' | 'cool' | 'sun' | '-' | `#${string}`, FontKey, KitKey, MotionKey, { radius?: number; /** fixed photo seed (see TemplateDesign.photoSeed) */ seed?: number; /** overrides on top of the kit: this is how a design gets its category signature (motif, card, photo frame, header) */ style?: Partial<ThemeStyle>; /** free for Starter although it is not among the category's first three (one of each later round is free) */ free?: boolean; /** its own sample deck (templates/samples.ts) instead of the category's */ sample?: boolean; /** the day it joined the catalogue (YYYY-MM-DD); galleries list the newest first. Rows without one are the original catalogue */ added?: string }?]
 
-export const DESIGN_ROWS: Record<CategoryId, Row[]> = {
+const BASE_ROWS: Record<CategoryId, Row[]> = {
   pitch: [
     ['Launchpad', 'Bold, gradient-lit pitch for first-time founders', '#5B5BF0', '#22D3EE', 'dark', '-', 'grotesk', 'orbSplit', 'zoom', { style: { decor: 'contours',card:'shadow',photo: 'wash', diagram: 'editorial', header: 'accent' } }],
     ['Seed Round', 'Warm, trustworthy deck for pre-seed conversations', '#0F766E', '#F59E0B', 'light', 'warm', 'jakarta', 'classicBar', 'rise', { style: { decor:'organic',card:'tint',photo:'arch',header:'italic' } }],
@@ -204,3 +205,6 @@ export const DESIGN_ROWS: Record<CategoryId, Row[]> = {
     ['Values', 'Bold, typographic values statement', '#111827', '#F43F5E', 'light', 'white', 'bebas', 'stackLight', 'wipe', { style: { decor: 'hexgrid',card:'flat',photo: 'hex',header:'italic' } }],
   ],
 }
+
+/** every design row: the catalogue, then round 5's rows appended per category (templates/r5) */
+export const DESIGN_ROWS: Record<CategoryId, Row[]> = Object.fromEntries((Object.keys(BASE_ROWS) as CategoryId[]).map((c) => [c, [...BASE_ROWS[c], ...(R5_ROWS[c] ?? [])]])) as Record<CategoryId, Row[]>

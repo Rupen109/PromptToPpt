@@ -4,7 +4,7 @@ import { THEMES, applyValidation, composeSlide } from '../index'
 import { SAMPLES } from '../samples'
 import { DESIGNS } from '../templates/build'
 import { VARIANTS, VARIANT_NAMES } from './variants'
-import { ALL_COVERS as COVERS } from './signatures'
+import { ALL_COVERS as COVERS } from './r5'
 import { TEMPLATE_SAMPLES } from '../templates/template-samples'
 import { initialsOf } from './content'
 

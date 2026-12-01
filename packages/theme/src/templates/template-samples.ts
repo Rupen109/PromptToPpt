@@ -1,3 +1,4 @@
+import { R5_SAMPLES } from './r5'
 import type { SlideContent } from '@prompttoppt/validation'
 
 /**
@@ -8,7 +9,7 @@ import type { SlideContent } from '@prompttoppt/validation'
 const SAMPLE = 'Sample figures — replace with your own numbers before presenting.'
 const n = (speakerNotes: string) => ({ speakerNotes, sources: [] })
 
-export const TEMPLATE_SAMPLES: Record<string, SlideContent[]> = {
+const BASE_SAMPLES: Record<string, SlideContent[]> = {
   // ── Business & Strategy ────────────────────────────────────────────────────
   'strategy-keystone': [
     { layout: 'title', title: 'Harbourline 2027: the plan on one page', subtitle: 'Annual strategy · Leadership offsite', ...n('Set the frame: one year, three choices, one scorecard.') },
@@ -360,3 +361,6 @@ export const TEMPLATE_SAMPLES: Record<string, SlideContent[]> = {
     { layout: 'thank-you', title: 'Look like you, on your best day', subtitle: 'brand@lumen.example', ...n('Close on the promise.') },
   ],
 }
+
+/** every template's own sample deck: the catalogue's, and round 5's (templates/r5) */
+export const TEMPLATE_SAMPLES: Record<string, SlideContent[]> = { ...BASE_SAMPLES, ...R5_SAMPLES }

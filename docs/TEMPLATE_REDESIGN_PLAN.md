@@ -276,3 +276,17 @@ Status (2026-11-30): ☑ compositions (`layout/signatures.ts`: 13 covers, 15 cha
 Found and fixed on the way (older code): `inkPanel` had its light/dark test reversed; quote slides on gradient designs recorded the wrong background; a column of years is no longer "highlighted as largest". Chart units that are currencies go in the title (the chart prints the unit after the number).
 
 **Gallery order (owner, 2026-11-30): newest templates first.** Each round's rows carry `added` (round 3 `2026-11-29`, round 4 `2026-11-30`); `galleryOrder` / `DESIGNS_NEWEST_FIRST` (templates/build.ts) sorts newest round first, catalogue order inside a round. Used by every list a person browses: website gallery, `/free-templates/[slug]`, the templates page ItemList, the header menu, "related" on a template page, the editor's templates page, Style drawer and Brand themes picker. Only display order changes — `index` (and with it which designs are free and their photos) stays the row position. A new round: give its rows the day's `added` date. Back-end picks (AI design choice, assistant lists) keep catalogue order.
+
+## Round 5 — 15 more templates, three per category (2026-12-01)
+
+Owner: 3 completely new templates in each of Marketing, Sales, Pitch, Business & Strategy and Education; each with its own recognisable identity, no colour-only variants of an existing layout, working with generation, the editor and every element type (text, pictures, charts, tables, shapes).
+
+Rules (the round-4 rules, unchanged):
+- Every template has its OWN cover and its OWN composition for every slide type in its sample deck; no composition (`layout/name`) is shared by any two templates, old or new (test: `variants.test.ts`).
+- Every sample deck is data-led: a chart, a table and a data slide (figures, big number, funnel, pricing or metrics), three diagrams, a picture slide, cover and closing (9-10 slides). Fictional organisations only, sample figures flagged.
+- Per category: 1 light (free for Starter) + 2 dark, which keeps every category within one of half-and-half light/dark (11/10 → 12/12; strategy 12/11 → 13/13).
+- New rows are appended per category (`templates/r5/<category>.ts`), `added: '2026-12-01'`; photo seeds 0-15 from the category's own library (no AI images).
+- Text sizes follow the type scale (no tiny table or label text); every text box is checked against the colour really behind it (`legible`).
+
+Where things live: compositions `layout/r5/<category>.ts` (building blocks in `layout/r5/kit.ts`), design rows and sample decks `templates/r5/<category>.ts`. Look at slides with `node e2e/shoot-template-slides.mjs <out.png> <template-id,…>`.
+

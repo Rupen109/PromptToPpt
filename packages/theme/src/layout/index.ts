@@ -14,7 +14,7 @@ import { IMAGE_BG_LAYOUTS, photoSlide } from './photo'
 import { PHOTO_LAYOUTS, groundOf, photoNumber, photoQuote, photoTitle, type Photo } from './photoKit'
 import { titleSlide } from './title'
 import { drawVariant, variantFits } from './variants'
-import { ALL_COVERS as COVERS } from './signatures'
+import { ALL_COVERS as COVERS } from './r5'
 
 export type { IdGen } from './primitives'
 
@@ -176,4 +176,4 @@ export { PHOTO_LAYOUTS, type Photo } from './photoKit'
 export { brandLogoElements } from './brand'
 export { CANVAS, header, rect, text, para, IMAGE_BG_LAYOUTS }
 export { VARIANTS, VARIANT_NAMES, type VariantLayout } from './variants'
-export { ALL_COVERS as COVERS } from './signatures'
+export { ALL_COVERS as COVERS } from './r5'
