@@ -109,7 +109,7 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
       <div className="relative max-md:shrink-0 max-md:w-36">
         <div className="flex">
           <button onClick={() => { closeGallery(); addAfter(here, 'content') }} className="flex-1 border border-border rounded-l-lg py-2 text-sm font-semibold hover:bg-slate-50">+ New slide</button>
-          <button onClick={(e) => { if (galleryOpen) { closeGallery(); return } const r = e.currentTarget.closest('nav')!.getBoundingClientRect(); const wide = window.innerWidth >= 768; setAddAt({ x: wide ? r.right + 8 : r.left + 8, y: wide ? e.currentTarget.getBoundingClientRect().top : r.top }); setAddOpen(true) }} aria-label="Choose a layout" aria-haspopup="menu" aria-expanded={galleryOpen} className="px-2 border border-l-0 border-border rounded-r-lg hover:bg-slate-50 grid place-items-center"><ChevronDown aria-hidden size={16} /></button>
+          <button onClick={(e) => { if (galleryOpen) { closeGallery(); return } const r = e.currentTarget.closest('nav')!.getBoundingClientRect(); const wide = window.innerWidth >= 768; setAddAt({ x: wide ? r.right + 8 : r.left + 8, y: wide ? e.currentTarget.getBoundingClientRect().top : r.top }); setAddOpen(true) }} aria-label="Choose a layout" aria-haspopup="menu" aria-expanded={galleryOpen} className="px-2 pointer-coarse:px-3.5 border border-l-0 border-border rounded-r-lg hover:bg-slate-50 grid place-items-center"><ChevronDown aria-hidden size={16} /></button>
         </div>
         {galleryOpen && <div aria-hidden className="fixed inset-0 z-20" onClick={closeGallery} />}
         {galleryOpen && previews && (
@@ -165,7 +165,7 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
             {s.locked && <span aria-label="Locked" className="absolute right-1.5 top-1.5 z-10 text-[11px] inline-flex"><Lock aria-hidden size={12} /></span>}
             <SlideCanvas slide={s} theme={doc.theme} aspect={doc.aspectRatio} width={172} watermark={watermark} footer={{ index: i, total: doc.slides.length, title: doc.title }} />
           </button>
-          <button aria-label={`Slide ${i + 1} options`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setActiveSlide(s.id); setMenu({ x: r.right + 4, y: r.top, slideId: s.id }) }} className="absolute right-1 bottom-1 z-10 w-6 h-6 rounded bg-white/90 border border-border text-xs hover:bg-white grid place-items-center"><MoreHorizontal aria-hidden size={14} /></button>
+          <button aria-label={`Slide ${i + 1} options`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setActiveSlide(s.id); setMenu({ x: r.right + 4, y: r.top, slideId: s.id }) }} className="absolute right-1 bottom-1 z-10 w-6 h-6 pointer-coarse:w-9 pointer-coarse:h-9 rounded bg-white/90 border border-border text-xs hover:bg-white grid place-items-center"><MoreHorizontal aria-hidden size={14} /></button>
         </div>
       ))}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.slideId)} onClose={() => setMenu(null)} />}

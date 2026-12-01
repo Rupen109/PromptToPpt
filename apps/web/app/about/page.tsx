@@ -4,7 +4,6 @@ import { ContentPage } from '@/components/content/parts'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { SITE_URL } from '@/lib/env'
 import { FREE_TOOLS } from '@/lib/free-tool-list'
-import { LEGAL, missingOwnerFields } from '@/lib/legal'
 import { modified } from '@/lib/page-dates'
 import { FEATURES, ORG_ID, SITE_DESCRIPTION, SUPPORT_MAIL, breadcrumbLd, withShare } from '@/lib/seo'
 
@@ -19,7 +18,6 @@ export const metadata: Metadata = withShare({
  * structured data uses (lib/seo.ts), the tools come from the one tool list, and the company name and address show only once the owner has filled them in.
  */
 export default function Page() {
-  const company = missingOwnerFields().some((k) => k === 'entityName' || k === 'registeredAddress') ? null : { name: LEGAL.entityName, address: LEGAL.registeredAddress }
   return (
     <ContentPage eyebrow="About" title="About SlidesDone" intro={`SlidesDone is an ${SITE_DESCRIPTION}`}>
       <JsonLd data={{
@@ -42,7 +40,7 @@ export default function Page() {
         <p>Your presentations and uploaded sources are private to your account. To write your slides, the text of your prompt and sources is sent to the AI model provider that generates them. The details are in the <Link href="/privacy">privacy policy</Link>.</p>
 
         <h2>Who runs SlidesDone</h2>
-        {company ? <p>SlidesDone is run by <strong>{company.name}</strong>, {company.address}.</p> : <p>The company details are on the <Link href="/legal">legal page</Link>.</p>}
+        <p>Contact and legal information are on the <Link href="/legal">legal page</Link>.</p>
 
         <h2>Contact</h2>
         <p>Write to <a href={`mailto:${SUPPORT_MAIL}`}>{SUPPORT_MAIL}</a> or use the <Link href="/support">support form</Link>. Common questions are answered in the <Link href="/faq">FAQ</Link>.</p>

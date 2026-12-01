@@ -23,15 +23,11 @@ export function Owner({ k }: { k: OwnerField }) {
 export const Mail = ({ address }: { address: string }) => <a href={`mailto:${address}`}>{address}</a>
 export const SupportMail = () => <Mail address={LEGAL.supportEmail} />
 
-/** Who runs the service: used at the top of every legal page and in the contact section. */
 /** " GSTIN: …" after the operator's address; nothing when the operator is not registered for GST (a TODO still shows, marked, so it gets filled in) */
 export function Gstin() {
   return (LEGAL.gstin as string) === NOT_REGISTERED ? null : <> GSTIN: <Owner k="gstin" />.</>
 }
 
-export function Operator() {
-  return <><strong><Owner k="entityName" /></strong>, <Owner k="registeredAddress" /></>
-}
 
 export function LegalPage({ path, title, intro, children }: { path: string; title: string; intro: string; children: ReactNode }) {
   assertLegalReady() // production build with an unfilled owner field fails here

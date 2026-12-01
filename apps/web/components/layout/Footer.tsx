@@ -23,7 +23,7 @@ export function Footer() {
             <nav key={c.title} aria-label={c.title}>
               <h5 className="font-heading font-extrabold text-xs uppercase tracking-[0.6px] text-foreground mb-3">{c.title}</h5>
               <ul className="flex flex-col gap-2">
-                {c.links.map(([label, href]) => <li key={label}><Link href={href} className="font-heading font-bold text-xs leading-4 text-[#475569] hover:text-primary transition-colors">{label}</Link></li>)}
+                {c.links.map(([label, href]) => <li key={label}><Link href={href} className="font-heading font-bold text-xs leading-4 text-[#475569] hover:text-primary transition-colors inline-block pointer-coarse:py-2.5">{label}</Link></li>)}
               </ul>
             </nav>
           ))}
@@ -31,13 +31,13 @@ export function Footer() {
             <h5 className="font-heading font-extrabold text-xs uppercase tracking-[0.6px] text-foreground mb-3">Trust & Privacy</h5>
             <p className="text-xs leading-4 text-[#475569] max-w-[270px] mb-3">Your decks and sources are private to your account, and never go into analytics tools.</p>
             <ul className="flex flex-col gap-2">
-              {LEGAL_LINKS.map(([label, href]) => <li key={href}><Link href={href} className="font-heading font-bold text-xs leading-4 text-[#475569] hover:text-primary transition-colors">{label}</Link></li>)}
+              {LEGAL_LINKS.map(([label, href]) => <li key={href}><Link href={href} className="font-heading font-bold text-xs leading-4 text-[#475569] hover:text-primary transition-colors inline-block pointer-coarse:py-2.5">{label}</Link></li>)}
             </ul>
           </div>
         </div>
         <div className="py-8 flex flex-col sm:flex-row items-center justify-between gap-3 font-heading font-bold text-xs text-[#475569]">
           <span>© {new Date().getFullYear()} SlidesDone. All rights reserved.</span>
-          <span className="flex gap-6"><Link href="/pricing" className="text-[#475569] hover:text-primary">Pricing</Link><Link href="/templates" className="text-[#475569] hover:text-primary">Templates</Link><Link href="/login" className="text-[#475569] hover:text-primary">Log in</Link></span>
+          <span className="flex gap-6"><Link href="/pricing" className="text-[#475569] hover:text-primary inline-block pointer-coarse:py-2.5">Pricing</Link><Link href="/templates" className="text-[#475569] hover:text-primary inline-block pointer-coarse:py-2.5">Templates</Link><Link href="/login" className="text-[#475569] hover:text-primary">Log in</Link></span>
         </div>
       </div>
     </footer>

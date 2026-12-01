@@ -5,14 +5,14 @@ import { LEGAL, NOT_REGISTERED, OWNER_FIELDS, TODO, assertLegalReady, gstRegiste
 
 const filled = Object.fromEntries(OWNER_FIELDS.map((f) => [f.key, 'x']))
 const full = { ...LEGAL, ...filled }
-const partial = { ...full, gstin: TODO, entityName: '  ' }
+const partial = { ...full, gstin: TODO, dataProtectionEmail: '  ' }
 
-test('every owner field is listed and is text (the owner filled them on 2026-11-27; the phone number was added for Razorpay)', () => {
-  assert.equal(OWNER_FIELDS.length, 11)
+test('every owner field is listed and is text (the owner filled them on 2026-11-27; no personal name, address or phone is kept: owner decision 2026-12-01)', () => {
+  assert.equal(OWNER_FIELDS.length, 6)
   for (const f of OWNER_FIELDS) assert.equal(typeof LEGAL[f.key], 'string')
 })
 test('missingOwnerFields finds TODO, empty and lower-case todo', () => {
-  assert.deepEqual(missingOwnerFields(partial).sort(), ['entityName', 'gstin'])
+  assert.deepEqual(missingOwnerFields(partial).sort(), ['dataProtectionEmail', 'gstin'])
   assert.deepEqual(missingOwnerFields({ ...full, gstin: 'todo' }), ['gstin'])
   assert.deepEqual(missingOwnerFields(full), [])
 })

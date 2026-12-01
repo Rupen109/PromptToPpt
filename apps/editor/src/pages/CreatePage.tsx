@@ -48,7 +48,7 @@ function PickLength({ result, direction, models, modelId, choice, lengths, onSta
       <div className="mt-4"><BriefCard analysis={result.analysis} /></div>
       {morph && (morph.allowed ? (
         <label className={`mt-6 flex items-start gap-3 bg-white border rounded-xl px-4 py-3 w-fit max-w-full cursor-pointer ${morph.checked ? 'border-primary ring-2 ring-primary/20' : 'border-border'}`}>
-          <input type="checkbox" className="mt-1" checked={morph.checked} onChange={(e) => morph.onChange(e.target.checked)} aria-label="Morph animation" />
+          <input type="checkbox" className="mt-1 size-4 pointer-coarse:size-6 shrink-0" checked={morph.checked} onChange={(e) => morph.onChange(e.target.checked)} aria-label="Morph animation" />
           <span className="text-sm"><span className="flex items-center gap-1.5 font-semibold"><Sparkles aria-hidden size={15} /> Morph animation</span><span className="block text-slate-600">Slides built from the same pieces, which move and morph into each other when you present.</span></span>
         </label>
       ) : (

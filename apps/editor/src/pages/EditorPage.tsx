@@ -317,7 +317,7 @@ export function EditorPage() {
   return (
     <div className="h-screen flex flex-col bg-[#eeeeee]">
       <header className="h-14 bg-white border-b border-border flex items-center gap-2 sm:gap-3 px-3 sm:px-4 shrink-0">
-        <Link to="/" aria-label="Home" className="font-bold text-lg w-8 h-9 grid place-items-center shrink-0"><Home aria-hidden size={20} /></Link>
+        <Link to="/" aria-label="Home" className="font-bold text-lg w-8 h-9 pointer-coarse:w-10 pointer-coarse:h-10 grid place-items-center shrink-0"><Home aria-hidden size={20} /></Link>
         <input aria-label="Presentation title" readOnly={viewer} defaultValue={doc.title} key={doc.title} maxLength={200} onBlur={(e) => e.target.value.trim() !== doc.title && apply('Rename', (d) => C.setTitle(d, e.target.value))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} style={{ width: `${Math.min(Math.max(doc.title.length, 14) + 4, 44)}ch` }} className="font-semibold min-w-0 max-w-[45vw] h-9 px-3 rounded-lg bg-slate-100 border border-transparent hover:border-slate-300 focus:bg-white focus:border-primary focus:outline focus:outline-2 focus:outline-primary/30 truncate" />
         <span role="status" aria-live="polite" title={autosave.message ?? undefined} className={`hidden sm:inline text-xs shrink-0 ${st.cls}`}>{st.text}</span>
         <div className="ml-auto flex items-center gap-2">
@@ -363,7 +363,7 @@ export function EditorPage() {
       )}
       <div className="flex-1 flex max-md:flex-col min-h-0 relative">
         <SlideRail doc={doc} watermark={watermark} />
-        <main className="flex-1 min-w-0 flex flex-col relative">
+        <main className={`flex-1 min-w-0 flex flex-col relative ${drawer ? 'max-lg:mb-[55vh]' : ''}`}>
           <div data-stage-scroll className="flex-1 overflow-y-auto p-3 sm:p-6 pb-24 flex flex-col">
             {/* the slide sits in the middle of the room it has (sized by EditorCanvas to fit both ways), the notes toggle under it */}
             <div className="w-full max-w-[1600px] mx-auto my-auto">
@@ -375,7 +375,7 @@ export function EditorPage() {
                 <ul className="mt-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-1">{slide.validation.issues.map((x, i) => <li key={i} className="flex items-start gap-1.5">{x.severity === 'error' ? <Ban aria-hidden size={14} className="mt-0.5 shrink-0" /> : <AlertTriangle aria-hidden size={14} className="mt-0.5 shrink-0" />}{x.message}</li>)}</ul>
               )}
               <div className="mt-4">
-                <button onClick={() => toggleNotes()} aria-expanded={notesOpen} className="text-sm font-medium text-slate-600 inline-flex items-center gap-1">{notesOpen ? <ChevronDown aria-hidden size={16} /> : <ChevronRight aria-hidden size={16} />} Speaker notes</button>
+                <button onClick={() => toggleNotes()} aria-expanded={notesOpen} className="text-sm font-medium text-slate-600 inline-flex items-center gap-1 pointer-coarse:min-h-10">{notesOpen ? <ChevronDown aria-hidden size={16} /> : <ChevronRight aria-hidden size={16} />} Speaker notes</button>
                 {notesOpen && (
                   <textarea aria-label="Speaker notes" readOnly={viewer} value={slide.speakerNotes} maxLength={5000} rows={4} placeholder="What you'll say on this slide…" onChange={(e) => apply('Speaker notes', (d) => C.setSpeakerNotes(d, slide.id, e.target.value), { mergeKey: `notes:${slide.id}` })} className="mt-2 w-full bg-white border border-border rounded-xl p-3 text-sm" />
                 )}
@@ -398,7 +398,7 @@ export function EditorPage() {
         {!viewer && drawer === 'morph' && <MorphPanel doc={doc} slide={slide} onClose={() => setDrawer('morph')} />}
         {!viewer && drawer === 'style' && <StyleDrawer doc={doc} slide={slide} onClose={() => setDrawer('style')} />}
         {!viewer && drawer === 'ai' && !aiAvailable && (
-          <aside aria-label="AI assistant" className="w-[360px] max-lg:fixed max-lg:z-40 max-lg:right-0 max-lg:top-14 max-lg:bottom-0 max-lg:shadow-2xl max-md:left-0 max-md:top-auto max-md:h-[60vh] max-md:rounded-t-2xl max-md:border-t max-lg:max-w-full shrink-0 bg-white border-l border-border p-5 text-sm">
+          <aside aria-label="AI assistant" className="w-[360px] max-lg:fixed max-lg:z-40 max-lg:inset-x-0 max-lg:bottom-0 max-lg:top-auto max-lg:h-[55vh] max-lg:w-auto max-lg:shadow-2xl max-lg:rounded-t-2xl max-lg:border-t max-lg:max-w-full shrink-0 bg-white border-l border-border p-5 text-sm">
             <h2 className="font-semibold mb-2">AI is paused</h2>
             <p className="text-slate-600">{maintenance ? "We're doing some quick maintenance, so the AI assistant is paused for a short while. Your work is safe — please try again soon." : 'The AI assistant is switched off right now. You can keep editing by hand.'}</p>
           </aside>

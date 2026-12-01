@@ -65,7 +65,7 @@ export default function Page() {
       <p>Every account starts on a <strong>Free plan</strong> with monthly credits, so you can try making presentations before you pay. We encourage you to use it to check that SlidesDone suits you; the free plan has nothing to refund.</p>
 
       <h2 id="contact">7. Contact us</h2>
-      <p>Questions about this policy, or a refund request: <SupportMail />, phone <Owner k="phone" />, or the <Link href="/support">contact form</Link>. SlidesDone is run by <Owner k="entityName" />, <Owner k="registeredAddress" />. Complaints: our Grievance Officer <Owner k="grievanceOfficerName" />, <Owner k="grievanceOfficerEmail" />.</p>
+      <p>Questions about this policy, or a refund request: <SupportMail /> or the <Link href="/support">contact form</Link>. Complaints: write to the same address.</p>
       <p className="text-sm">These rules were last confirmed on <Owner k="refundPolicyConfirmed" />.</p>
     </LegalPage>
   )

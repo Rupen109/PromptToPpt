@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss'
+import plugin from 'tailwindcss/plugin'
 
 // Colours/fonts resolve to the shared tokens in @prompttoppt/theme so web and editor stay in sync.
 export default {
@@ -16,4 +17,6 @@ export default {
       fontFamily: { sans: ['var(--font-body)'], heading: ['var(--font-heading)'] },
     },
   },
+  // `pointer-coarse:` = a touch screen (a finger, not a mouse): bigger tap targets only there, the desktop layout stays as it is
+  plugins: [plugin(({ addVariant }) => addVariant('pointer-coarse', '@media (pointer: coarse)'))],
 } satisfies Config

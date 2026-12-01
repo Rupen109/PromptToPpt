@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 const config: Config = {
   content: [
@@ -37,6 +38,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  // `pointer-coarse:` = a touch screen (a finger, not a mouse): bigger tap targets only there
+  plugins: [plugin(({ addVariant }) => addVariant('pointer-coarse', '@media (pointer: coarse)'))],
 };
 export default config;

@@ -15,18 +15,9 @@ export const LEGAL = {
   productName: 'SlidesDone',
   websiteHost: 'slidesdone.app',
 
-  // ── Owner fields: replace every 'TODO' ───────────────────────────────────
-  /** full legal name of whoever runs SlidesDone, as on the Razorpay account: a registered company's name, or, for an individual, the person's own full name */
-  entityName: 'Rupen Bhimani',
-  /** registered office or principal place of business, one line (for an individual: the Indian address on the Razorpay account) */
-  registeredAddress: '4th Floor, Binori B Square 3, Sindhu Bhavan Marg, Bodakdev, Ahmedabad, Gujarat 380059, India',
-  /** a working support phone number, with the country code (Razorpay requires one on the Contact us page) */
-  phone: '+91 93138 26043',
+  // ── Owner fields: replace every 'TODO' (no personal name, address or phone is kept: owner decision 2026-12-01; the support e-mail is the contact) ──
   /** GST registration number, or NOT_REGISTERED when not registered for GST (then no GSTIN is shown and the terms say no GST is charged) */
   gstin: NOT_REGISTERED,
-  /** Grievance Officer (India IT Rules, Consumer Protection E-Commerce Rules, DPDP Act) */
-  grievanceOfficerName: 'Rupen Bhimani',
-  grievanceOfficerEmail: 'support@slidesdone.app',
   /** where privacy / data requests (access, export, deletion) go; may be the same address as support */
   dataProtectionEmail: 'support@slidesdone.app',
   /** city whose courts have jurisdiction, e.g. "Mumbai, Maharashtra" */
@@ -54,16 +45,11 @@ export const LEGAL = {
 }
 
 export type LegalConfig = typeof LEGAL
-export type OwnerField = 'entityName' | 'registeredAddress' | 'phone' | 'gstin' | 'grievanceOfficerName' | 'grievanceOfficerEmail' | 'dataProtectionEmail' | 'governingLawCity' | 'effectiveDate' | 'refundPolicyConfirmed' | 'aiNoTrainingConfirmed'
+export type OwnerField = 'gstin' | 'dataProtectionEmail' | 'governingLawCity' | 'effectiveDate' | 'refundPolicyConfirmed' | 'aiNoTrainingConfirmed'
 
 /** The fields that block a release while they are TODO, with the wording used in the visible marker. */
 export const OWNER_FIELDS: readonly { key: OwnerField; label: string }[] = [
-  { key: 'entityName', label: 'legal entity name' },
-  { key: 'registeredAddress', label: 'registered address' },
-  { key: 'phone', label: 'support phone number' },
   { key: 'gstin', label: 'GSTIN' },
-  { key: 'grievanceOfficerName', label: 'grievance officer name' },
-  { key: 'grievanceOfficerEmail', label: 'grievance officer email' },
   { key: 'dataProtectionEmail', label: 'data protection contact email' },
   { key: 'governingLawCity', label: 'governing-law city' },
   { key: 'effectiveDate', label: 'effective date' },

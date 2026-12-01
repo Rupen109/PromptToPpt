@@ -41,7 +41,7 @@ function Row({ icon, title, meta, children, open: start = false, testId }: { ico
     <li className="relative pl-7" data-testid={testId}>
       <span aria-hidden className="absolute left-0 top-[3px] grid h-4 w-4 place-items-center">{icon}</span>
       {children
-        ? <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex items-center gap-1.5 text-left text-[14px] hover:text-slate-900">{head}</button>
+        ? <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex items-center gap-1.5 text-left text-[14px] hover:text-slate-900 pointer-coarse:min-h-10">{head}</button>
         : <p className="flex items-center gap-1.5 text-[14px]">{head}</p>}
       {children && open && <div className="mt-2 mb-1 text-[13.5px] leading-relaxed text-slate-600">{children}</div>}
     </li>

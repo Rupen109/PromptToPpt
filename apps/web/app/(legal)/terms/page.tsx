@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { withShare } from '@/lib/seo'
 import Link from 'next/link'
-import { Gstin, LegalPage, Operator, Owner, SupportMail } from '@/components/legal/LegalPage'
+import { LegalPage, Owner, SupportMail } from '@/components/legal/LegalPage'
 import { LEGAL, gstRegistered } from '@/lib/legal'
 
 export const metadata: Metadata = withShare({
@@ -14,7 +14,7 @@ export default function Page() {
   return (
     <LegalPage path="/terms" title="Terms of Service" intro="These terms are the agreement between you and us when you use SlidesDone. Please read them; they are written to be understood.">
       <h2 id="who">1. Who we are and what this covers</h2>
-      <p>SlidesDone (the “service”) is an AI presentation maker available at {LEGAL.websiteHost} and its sub-domains (the website, the editor and the free tools). It is run by <Operator /> (“we”, “us”). By creating an account or using the service you agree to these terms and to our <Link href="/privacy">Privacy Policy</Link>, <Link href="/cookies">Cookie notice</Link> and <Link href="/refunds">Cancellation and refund policy</Link>, which form part of this agreement. If you do not agree, please do not use the service.</p>
+      <p>SlidesDone (the “service”) is an AI presentation maker available at {LEGAL.websiteHost} and its sub-domains (the website, the editor and the free tools). (“we”, “us”). By creating an account or using the service you agree to these terms and to our <Link href="/privacy">Privacy Policy</Link>, <Link href="/cookies">Cookie notice</Link> and <Link href="/refunds">Cancellation and refund policy</Link>, which form part of this agreement. If you do not agree, please do not use the service.</p>
 
       <h2 id="account">2. Your account</h2>
       <ul>
@@ -99,7 +99,7 @@ export default function Page() {
       <p>These terms and the policies they refer to are the whole agreement between us about the service. If a part is found unenforceable, the rest stays in force. If we do not enforce a right straight away, we have not given it up. You may not transfer your rights under these terms without our consent; we may transfer ours as part of a business transfer. We may notify you by e-mail, in the product or on this website.</p>
 
       <h2 id="contact">17. Contact and grievances</h2>
-      <p>Questions: <SupportMail /> or the <Link href="/support">support form</Link>. Complaints: our Grievance Officer is <Owner k="grievanceOfficerName" />, <Owner k="grievanceOfficerEmail" />. We acknowledge complaints within {LEGAL.grievanceAcknowledgeHours} hours and aim to resolve them within {LEGAL.grievanceResolveDays} days. Address: <Operator />.<Gstin /></p>
+      <p>Questions: <SupportMail /> or the <Link href="/support">support form</Link>. Complaints: write to <SupportMail />. We acknowledge complaints within {LEGAL.grievanceAcknowledgeHours} hours and aim to resolve them within {LEGAL.grievanceResolveDays} days.</p>
     </LegalPage>
   )
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { withShare } from '@/lib/seo'
 import Link from 'next/link'
-import { LegalPage, Operator, Owner, SupportMail } from '@/components/legal/LegalPage'
+import { LegalPage, Owner, SupportMail } from '@/components/legal/LegalPage'
 import { GOOGLE_AUTH, MICROSOFT_AUTH, TURNSTILE_SITE_KEY } from '@/lib/env'
 import { LEGAL } from '@/lib/legal'
 
@@ -30,7 +30,7 @@ export default function Page() {
   return (
     <LegalPage path="/privacy" title="Privacy Policy" intro="What we collect when you use SlidesDone, why, who else sees it, how long we keep it, and what you can ask us to do with it.">
       <h2 id="who">1. Who is responsible</h2>
-      <p>The service is run by <Operator />. We decide why and how your personal data is used, so we are the “data fiduciary” (controller) for it. Privacy contact: <Owner k="dataProtectionEmail" />. General support: <SupportMail />.</p>
+      <p>We decide why and how your personal data is used, so we are the “data fiduciary” (controller) for it. Privacy contact: <Owner k="dataProtectionEmail" />. General support: <SupportMail />.</p>
 
       <h2 id="collect">2. What we collect</h2>
       <ul>
@@ -100,7 +100,7 @@ export default function Page() {
         <li><strong>Delete your account and data.</strong> Write to <Owner k="dataProtectionEmail" /> from the e-mail address of your account. We confirm that it is you, then delete your account and the content linked to it within {LEGAL.dataRequestDays} days, except records we must keep by law (section 7). Remaining copies in backups expire as described above.</li>
         <li><strong>Get a copy of your data.</strong> Write to the same address. We send you your account details, your presentations and your sources in a common file format within {LEGAL.dataRequestDays} days.</li>
         <li><strong>Cookies and analytics.</strong> Change your choice any time (see the <Link href="/cookies">Cookie notice</Link>).</li>
-        <li><strong>Complaints.</strong> Contact our Grievance Officer, <Owner k="grievanceOfficerName" />, <Owner k="grievanceOfficerEmail" />. We acknowledge within {LEGAL.grievanceAcknowledgeHours} hours and aim to resolve within {LEGAL.grievanceResolveDays} days. If you are not satisfied you may contact the Data Protection Board of India or the data protection authority where you live.</li>
+        <li><strong>Complaints.</strong> Write to us at <SupportMail />. We acknowledge within {LEGAL.grievanceAcknowledgeHours} hours and aim to resolve within {LEGAL.grievanceResolveDays} days. If you are not satisfied you may contact the Data Protection Board of India or the data protection authority where you live.</li>
       </ul>
 
       <h2 id="where">9. Where data is processed</h2>
@@ -116,7 +116,7 @@ export default function Page() {
       <p>We will update this policy when what we do changes. The effective date is at the top and we will give notice of material changes by e-mail or in the product.</p>
 
       <h2 id="contact">13. Contact</h2>
-      <p><Operator />. Privacy: <Owner k="dataProtectionEmail" />. Support: <SupportMail />.</p>
+      <p>Privacy: <Owner k="dataProtectionEmail" />. Support: <SupportMail />.</p>
     </LegalPage>
   )
 }

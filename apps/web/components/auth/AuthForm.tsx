@@ -133,7 +133,7 @@ export function AuthForm({ mode, next, defaultEmail, failed }: { mode: Mode; nex
           <input name="email" type="email" required autoComplete="email" defaultValue={defaultEmail ?? ''} className={field} />
         </label>
         <label className="block">
-          <span className="flex items-baseline justify-between text-sm font-bold mb-1">Password{mode === 'login' && <Link href="/forgot-password" className="font-bold text-primary hover:underline">Forgot password?</Link>}</span>
+          <span className="flex items-baseline justify-between text-sm font-bold mb-1">Password{mode === 'login' && <Link href="/forgot-password" className="font-bold text-primary hover:underline pointer-coarse:py-2.5">Forgot password?</Link>}</span>
           <input
             name="password"
             type="password"
@@ -166,7 +166,7 @@ export function AuthForm({ mode, next, defaultEmail, failed }: { mode: Mode; nex
 
       <p className="mt-6 text-sm text-center text-slate-600">
         {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
-        <Link href={otherHref} className="font-bold text-primary hover:underline">
+        <Link href={otherHref} className="font-bold text-primary hover:underline inline-block pointer-coarse:py-2.5">
           {mode === 'login' ? 'Sign up' : 'Log in'}
         </Link>
       </p>

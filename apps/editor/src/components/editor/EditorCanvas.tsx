@@ -21,6 +21,9 @@ import { TypingBar } from './TypingBar'
 import { handleAngle, handleCursor, resizeTurned, rotateElements, snapAngle } from '@/editor/rotate'
 import { snapMoveToGrid, snapResizeToGrid, useGrid } from '@/editor/grid'
 
+/** a finger needs a bigger handle than a mouse: on a touch screen (coarse pointer) the resize and rotate handles are about twice the size */
+const COARSE = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+const HANDLE_PX = COARSE ? 22 : 12
 const HANDLES: C.Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 /** the box all the selected objects take on the slide, as seen (the toolbar keeps clear of all of them, not only the first) */
 const selBox = (els: SlideElement[]) => {
@@ -397,7 +400,7 @@ export function EditorCanvas({ slide, theme, aspect, watermark, requireAdvanced 
                   <div aria-hidden data-testid="group-box" style={{ position: 'absolute', zIndex: 9590, pointerEvents: 'none', left: groupBox.x, top: groupBox.y, width: groupBox.w, height: groupBox.h, outline: `${2 / scale}px dashed #6366f1` }} />
                   {HANDLES.map((h) => (
                     <div key={h} role="button" aria-label={`Resize group ${h}`} data-group-handle={h} onPointerDown={(e) => begin(e, primary!, 'resize', h)} onPointerMove={move} onPointerUp={end}
-                      style={{ position: 'absolute', zIndex: 9600, pointerEvents: 'auto', width: 12 / scale, height: 12 / scale, left: groupBox.x + HANDLE_POS[h][0] * groupBox.w - 6 / scale, top: groupBox.y + HANDLE_POS[h][1] * groupBox.h - 6 / scale, background: '#fff', border: `${1.5 / scale}px solid #6366f1`, borderRadius: 3 / scale, cursor: handleCursor(h) }} />
+                      style={{ position: 'absolute', zIndex: 9600, pointerEvents: 'auto', width: HANDLE_PX / scale, height: HANDLE_PX / scale, left: groupBox.x + HANDLE_POS[h][0] * groupBox.w - HANDLE_PX / 2 / scale, top: groupBox.y + HANDLE_POS[h][1] * groupBox.h - HANDLE_PX / 2 / scale, background: '#fff', border: `${1.5 / scale}px solid #6366f1`, borderRadius: 3 / scale, cursor: handleCursor(h) }} />
                   ))}
                 </>
               )}
@@ -413,7 +416,7 @@ export function EditorCanvas({ slide, theme, aspect, watermark, requireAdvanced 
                       onPointerDown={(e) => begin(e, primary, 'resize', h)}
                       onPointerMove={move}
                       onPointerUp={end}
-                      style={{ position: 'absolute', pointerEvents: 'auto', width: 12 / scale, height: 12 / scale, left: HANDLE_POS[h][0] * primary.width - 6 / scale, top: HANDLE_POS[h][1] * primary.height - 6 / scale, background: '#fff', border: `${Math.max(1, 2 / scale)}px solid #2563eb`, borderRadius: 2, cursor: handleCursor(h, primary.rotation), touchAction: 'none' }}
+                      style={{ position: 'absolute', pointerEvents: 'auto', width: HANDLE_PX / scale, height: HANDLE_PX / scale, left: HANDLE_POS[h][0] * primary.width - HANDLE_PX / 2 / scale, top: HANDLE_POS[h][1] * primary.height - HANDLE_PX / 2 / scale, background: '#fff', border: `${Math.max(1, 2 / scale)}px solid #2563eb`, borderRadius: 2, cursor: handleCursor(h, primary.rotation), touchAction: 'none' }}
                     />
                   ))}
                   {canRotate(primary) && !drag && !resize && (
@@ -431,7 +434,7 @@ export function EditorCanvas({ slide, theme, aspect, watermark, requireAdvanced 
                         onPointerDown={(e) => begin(e, primary, 'rotate')}
                         onPointerMove={move}
                         onPointerUp={end}
-                        style={{ position: 'absolute', pointerEvents: 'auto', width: 18 / scale, height: 18 / scale, left: primary.width / 2 - 9 / scale, top: primary.height + 22 / scale, borderRadius: '50%', background: '#fff', border: `${Math.max(1, 2 / scale)}px solid #2563eb`, cursor: turn ? 'grabbing' : 'grab', touchAction: 'none', display: 'grid', placeItems: 'center' }}
+                        style={{ position: 'absolute', pointerEvents: 'auto', width: (COARSE ? 28 : 18) / scale, height: (COARSE ? 28 : 18) / scale, left: primary.width / 2 - (COARSE ? 14 : 9) / scale, top: primary.height + (COARSE ? 30 : 22) / scale, borderRadius: '50%', background: '#fff', border: `${Math.max(1, 2 / scale)}px solid #2563eb`, cursor: turn ? 'grabbing' : 'grab', touchAction: 'none', display: 'grid', placeItems: 'center' }}
                       >
                         <RotateCw aria-hidden size={11 / scale} color="#2563eb" strokeWidth={2.5} />
                       </div>
