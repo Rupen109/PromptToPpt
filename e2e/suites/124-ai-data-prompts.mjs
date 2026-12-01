@@ -102,11 +102,11 @@ export default async function () {
     // slide 7: a chart made from the sheet's Q1 figures and its table, one dataset that names the sheet (P5 changes it)
     const sheet = ((await api.get(A, `/sources/${SRC.xlsx.id}/tables`)).data ?? [])[0]
     const regions = sheet.rows.filter((r) => !/total/i.test(r[0])), q1 = sheet.header.findIndex((h) => /Q1/.test(h))
-    const num = (x) => Number(String(x).replace(/[^0-9.-]/g, ''))
+    const toNumber = (x) => Number(String(x).replace(/[^0-9.-]/g, ''))
     d.slides[6].manual = true
-    d.slides[6].elements.push({ type: 'chart', ...base('c7', 63), x: 100, chartType: 'bar', labels: regions.map((r) => r[0]), series: [{ name: sheet.header[q1], values: regions.map((r) => num(r[q1])) }], datasetId: 'dsq1' })
+    d.slides[6].elements.push({ type: 'chart', ...base('c7', 63), x: 100, chartType: 'bar', labels: regions.map((r) => r[0]), series: [{ name: sheet.header[q1], values: regions.map((r) => toNumber(r[q1])) }], datasetId: 'dsq1' })
     d.slides[6].elements.push({ type: 'table', ...base('t7', 64), header: [sheet.header[0], sheet.header[q1]], rows: regions.map((r) => [r[0], r[q1]]), datasetId: 'dsq1' })
-    d.datasets = [{ id: 'dsq1', title: 'Q1 sales by region', columns: [{ name: sheet.header[0], kind: 'text' }, { name: sheet.header[q1], kind: 'number' }], rows: regions.map((r) => [r[0], num(r[q1])]), origin: 'sources', sources: [{ sourceId: SRC.xlsx.id, locator: 'sheet 1' }] }]
+    d.datasets = [{ id: 'dsq1', title: 'Q1 sales by region', columns: [{ name: sheet.header[0], kind: 'text' }, { name: sheet.header[q1], kind: 'number' }], rows: regions.map((r) => [r[0], toNumber(r[q1])]), origin: 'sources', sources: [{ sourceId: SRC.xlsx.id, locator: 'sheet 1' }] }]
     const put = await A.ctx.request.put(`${API}/api/v1/presentations/${id}`, { headers: { origin: EDITOR }, data: { baseRevision: cur.revision, document: d, snapshot: false } })
     expect(put.ok(), `seed ${put.status()}`)
     const slides = d.slides
@@ -128,7 +128,8 @@ export default async function () {
         const x = r.data ?? {}
         const adds = (x.additions ?? []).map((a) => a.content)
         const charts = [...adds.map((a) => a.chart ?? (a.layout === 'chart' ? a : null)), ...(x.elementChanges ?? []).map((e) => e.addChart)].filter(Boolean)
-        const tables = adds.map((a) => a.table ?? (a.layout === 'table' ? a : null)).filter(Boolean)
+        // (a table goes on a new slide, or on the slide on screen when it has room: P2)
+        const tables = [...adds.map((a) => a.table ?? (a.layout === 'table' ? a : null)), ...(x.elementChanges ?? []).map((e) => e.addTable)].filter(Boolean)
         const kpis = adds.flatMap((a) => a.kpis ?? [])
         // changes to objects already there (a chart changed from its data: P5)
         const patches = (x.elementChanges ?? []).map((e) => e.patch).filter(Boolean)

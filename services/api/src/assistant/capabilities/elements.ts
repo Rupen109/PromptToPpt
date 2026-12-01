@@ -85,7 +85,13 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
     }
     rest = rest.flatMap((o) => {
       if (o.op === 'text_style' && o.color !== undefined) { const c = word(o.color); if (c === undefined && Object.keys(o).length === 2) return []; return [{ ...o, color: c }] }
-      if (o.op === 'chart_style' && o.seriesColor) { const k = o.seriesColor.color.trim().toLowerCase(); const named = COLOUR_NAMES[k]; const c = named ?? (/^brand_/.test(k) ? word(k, 'hex') : o.seriesColor.color); if (c === undefined) return []; return [{ ...o, seriesColor: { ...o.seriesColor, color: c } }] }
+      if (o.op === 'chart_style' && (o.seriesColor || o.highlightColor)) {
+        // a colour WORD ("purple") is the shared named colour; a brand word is the brand's; anything else is checked by the planner
+        const colourOf = (raw: string) => { const k = raw.trim().toLowerCase(); return COLOUR_NAMES[k] ?? (/^brand_/.test(k) ? word(k, 'hex') : raw) }
+        const s = o.seriesColor ? colourOf(o.seriesColor.color) : undefined, h = o.highlightColor ? colourOf(o.highlightColor) : undefined
+        if ((o.seriesColor && s === undefined) || (o.highlightColor && h === undefined)) return []
+        return [{ ...o, ...(o.seriesColor ? { seriesColor: { ...o.seriesColor, color: s! } } : {}), ...(o.highlightColor ? { highlightColor: h! } : {}) }]
+      }
       if (o.op === 'shape_style' && (o.fill !== undefined || o.stroke !== undefined)) { const f = o.fill !== undefined && /^brand_/.test(o.fill) ? word(o.fill, 'hex') : o.fill, k = o.stroke !== undefined && /^brand_/.test(o.stroke) ? word(o.stroke, 'hex') : o.stroke; return [{ ...o, fill: f, stroke: k }] }
       return [o]
     })

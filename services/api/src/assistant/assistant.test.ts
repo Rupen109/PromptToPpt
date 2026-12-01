@@ -77,6 +77,19 @@ describe('stage 1: the deck state is facts, not guesses', () => {
   })
 })
 
+describe('rule 12: a chart\'s LOOK vs its FIGURES, told only when a chart is in focus (P5)', () => {
+  const chartOn = (dataset: boolean) => { const d = deck(); d.slides[6]!.elements.push({ type: 'chart', id: 'ch', x: 100, y: 100, width: 800, height: 500, rotation: 0, locked: false, zIndex: 9, opacity: 1, chartType: 'bar', labels: ['A', 'B'], series: [{ name: 'S', values: [1, 2] }], ...(dataset ? { datasetId: 'd1' } : {}) } as never); return d }
+  it('a selected chart, or the one chart made from data on screen, adds rule 12 (and "made from data" in the selection); any other message gets the same short prompt as before', () => {
+    const sel = understandPrompt(buildState(chartOn(true), { activeSlideId: 's7', selection: { slideIds: ['s7'], elementIds: ['ch'] } }), 'add the expenses too', [], { examples: false })
+    expect(sel.system).toMatch(/12\. A CHART is selected: its LOOK .* NEVER palette; its FIGURES .* where "update"/)
+    expect(sel.prompt).toMatch(/made from data; bar/)
+    expect(understandPrompt(buildState(chartOn(true), { activeSlideId: 's7' }), 'add the expenses too', [], { examples: false }).system).toMatch(/12\. A CHART made from data is on the slide on screen/)
+    // a plain chart on screen, nothing selected: no rule 12 (the chart is not what every message there is about)
+    expect(understandPrompt(buildState(chartOn(false), { activeSlideId: 's7' }), 'make slide 7 shorter', [], { examples: false }).system).not.toMatch(/^12\./m)
+    expect(understandPrompt(buildState(deck(), { activeSlideId: 's7' }), 'make slide 7 shorter', [], { examples: false }).system).not.toMatch(/^12\./m)
+  })
+})
+
 describe('stage 3: references become real slides by code', () => {
   const s = buildState(deck(), { activeSlideId: 's2', recent: [{ theme: false, slideIds: ['s12'], summary: ['Added a new slide at the end'] }] })
   const r = (refs: any[], defaultToCurrent?: boolean) => resolveTargets(s, refs, { instruction: 'make it blue', defaultToCurrent })

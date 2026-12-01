@@ -41,6 +41,14 @@ export const CATALOGUE: Entry[] = [
   { say: 'make a table from the attached sheet with company, revenue and growth', read: { tasks: [T('visual', [], { make: ['table'], where: 'new_slide', from: 'sources', about: 'company, revenue and growth' })] }, loose: ['about'] },
   { say: 'create a chart of our sales', read: { tasks: [T('visual', [], { make: ['chart'], where: 'new_slide', about: 'sales' })] }, loose: ['about'] },
   { say: 'sales ka chart banao: jan 10, feb 12, mar 15', read: { tasks: [T('visual', [], { make: ['chart'], where: 'new_slide', from: 'message', about: 'sales by month' })] }, loose: ['about'] },
+  // design wishes belong to the chart they are about (its own step reads the colours and the highlight): ONE task, never a deck colour change beside it (C5, 2026-12-01)
+  { say: 'Use the attached spreadsheet to create a modern bar chart, use blue and purple colours, highlight the highest value and add a table below showing the exact figures.', read: { tasks: [T('visual', [], { make: ['chart', 'table'], chartType: 'bar', where: 'new_slide', from: 'sources', about: 'the figures of the spreadsheet' })] }, loose: ['about'] },
+  { say: 'make a bar chart of these in green and orange and highlight the lowest: Mon 12, Tue 9, Wed 15', read: { tasks: [T('visual', [], { make: ['chart'], chartType: 'bar', where: 'new_slide', from: 'message', about: 'figures by day' })] }, loose: ['about'] },
+  // CHANGING a chart made from data: its figures = visual "update"; its look = element (never the deck palette)
+  { say: 'add the expenses too', read: { tasks: [T('visual', [], { make: ['chart'], where: 'update', about: 'expenses' })] }, loose: ['about'], context: 'with a chart made from data selected' },
+  { say: 'show only the top 3 regions', read: { tasks: [T('visual', [], { make: ['chart'], where: 'update', about: 'the top 3 regions' })] }, loose: ['about'], context: 'with a chart made from data selected' },
+  { say: 'make it blue and purple and highlight the highest bar', read: { tasks: [T('element', [], {})] }, context: 'with a chart selected' },
+  { say: 'highlight the highest bar', read: { tasks: [T('element', [], {})] }, context: 'with a chart selected' },
   { say: 'build a dashboard with kpi cards, a revenue chart and a summary table from the excel', read: { tasks: [T('visual', [], { make: ['kpis', 'chart', 'table'], where: 'new_slide', from: 'sources', about: 'revenue' })] }, loose: ['about'] },
   { say: 'add 4 more slides after slide 6', read: { tasks: [T('add_slide', [], { count: 4, where: 'after', after: n(6) })] } },
   { say: 'add 4 more slides in between', read: { tasks: [T('add_slide', [], { count: 4, where: 'spread' })] } },

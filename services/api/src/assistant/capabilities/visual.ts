@@ -4,6 +4,7 @@ import type { ElementChange } from '@prompttoppt/validation'
 import { DATA_TOGETHER, dataFitsTogether, planDataOnSlide } from '@prompttoppt/theme'
 import { slideContentSchema } from '@prompttoppt/validation'
 import { tablesFromPipes, tableText } from '../../sources/tables.ts'
+import { COLOUR_NAMES } from '../resolve.ts'
 import { VALUES } from '../understand.ts'
 import { figuresInTextNotIn } from '../../generation/policy.ts'
 import type { Capability, DataTable, Passage, RunCtx, Step } from './types.ts'
@@ -396,7 +397,14 @@ export function buildCombined(tables: DataTable[], p: Choice, v: V, newId: () =>
 
   // 2. NAMES: each series is called what the choice says (the same name = the same measure continuing across sources); two different series with one name get their source's name
   const flat = got.flatMap((g, gi) => g.pk.series.map((s, j) => ({ gi, s, name: (g.as[j]?.trim() || s.name).slice(0, 60), named: !!g.as[j]?.trim() })))
-  const clash = flat.map((f) => !f.named && flat.some((o) => o !== f && o.gi !== f.gi && norm(o.name) === norm(f.name)))
+  // ONE name joins series of different tables only when they ARE one measure: their own column names agree, units aside (a report per year: "Revenue (USD m)" twice). The
+  // choice's word is checked, never trusted: "Revenue" and "Employees" both called "Key statistics" stay apart, each under its own column name
+  const own = (f: (typeof flat)[number]) => norm(f.s.name.replace(/\s*[([].*?[)\]]\s*/g, ' '))
+  const sameMeasure = (a: (typeof flat)[number], b: (typeof flat)[number]) => a.named && b.named && own(a) === own(b)
+  const apart = flat.filter((f) => f.named && flat.some((o) => o.gi !== f.gi && norm(o.name) === norm(f.name) && !sameMeasure(o, f)))
+  const apartNote = apart.length ? `${apart.map((f) => `"${f.s.name}"`).filter((x, i, a) => a.indexOf(x) === i).join(' and ')} are different figures, so they are kept apart rather than joined under "${apart[0]!.name}".` : ''
+  apart.forEach((f) => { f.name = f.s.name.slice(0, 60) })
+  const clash = flat.map((f) => flat.some((o) => o !== f && o.gi !== f.gi && norm(o.name) === norm(f.name) && !sameMeasure(o, f)))
   flat.forEach((f, i) => { if (clash[i]) f.name = `${f.name} (${shortWhere(got[f.gi]!.t)})`.slice(0, 60) })
 
   // 3. UNITS: one currency (never converted between currencies); one scale (code converts $bn to $m, crore to lakh... and says so)
@@ -407,7 +415,7 @@ export function buildCombined(tables: DataTable[], p: Choice, v: V, newId: () =>
     return only(`The sources use different currencies (${where}). I do not convert between currencies, since that needs an exchange rate you choose. Which should I use?`)
   }
   const extraTraced: string[] = []
-  const notes: string[] = [...new Set(got.flatMap((g) => g.pk.notes))]
+  const notes: string[] = [...new Set(got.flatMap((g) => g.pk.notes)), ...(apartNote ? [apartNote] : [])]
   const groups = new Map<string, number[]>() // the same currency and rest: convertible to one scale
   parsedUnits.forEach((u, i) => { if (!flat[i]!.s.unit) return; const k = `${u.currency ?? ''}|${u.rest}`; groups.set(k, [...(groups.get(k) ?? []), i]) })
   const converted = flat.map((f) => ({ values: [...f.s.values], raw: [...f.s.raw], unit: f.s.unit }))
@@ -561,8 +569,11 @@ export function extractedProblems(t: { header: string[]; rows: string[][] }, pas
 /** reads figures written in text into tables, checked by code; one more try with the problems named; what is still wrong is dropped, never used */
 async function readFromText(ctx: RunCtx, v: V, texts: Passage[]): Promise<{ tables: DataTable[]; missing?: string | undefined; read: boolean }> {
   const all = [...texts, ...slidePassages(ctx), ...(/\d/.test(ctx.instruction) ? [{ id: 'message', title: 'Your message', where: 'your message', locator: 'your message', text: ctx.instruction, origin: 'message' as const }] : [])]
-  // what the person attached or linked is ALL the reader sees when it holds figures ("use the attached PDF" never reads a slide's sentence instead); otherwise every passage
-  const pointed = all.filter((p) => p.attached && /\d/.test(p.text))
+  // what the person POINTS AT is ALL the reader sees when it holds figures: a file attached or a page linked ("use the attached PDF" never reads a slide's sentence instead), else
+  // figures written in the message itself ("our revenue was 120 in 2023 and 150 in 2024" never reads the slide that says something similar); otherwise every passage
+  const ownFigures = (t: string) => (t.match(/\d[\d,.]*/g) ?? []).filter((x) => !/^(19|20)\d{2}$/.test(x)).length
+  const attached = all.filter((p) => p.attached && /\d/.test(p.text))
+  const pointed = attached.length ? attached : all.filter((p) => p.origin === 'message' && ownFigures(p.text) >= 2)
   const passages = rankPassages(pointed.length ? pointed : all, [v.about, ctx.instruction].join(' '))
   if (!passages.length) return { tables: [], read: false }
   let problems: string[] = []
@@ -594,7 +605,7 @@ function resolveColors(asked: string[] | undefined, theme: Theme['colors'], note
   const out: string[] = []
   for (const c of asked) {
     const k = c.trim().toLowerCase()
-    const hex = /^#[0-9a-f]{6}$/i.test(k) ? k.toUpperCase() : ((theme as Record<string, string>)[k === 'text' ? 'textPrimary' : k] ?? '').toUpperCase()
+    const hex = /^#[0-9a-f]{6}$/i.test(k) ? k.toUpperCase() : (COLOUR_NAMES[k] ?? (theme as Record<string, string>)[k === 'text' ? 'textPrimary' : k] ?? '').toUpperCase()
     if (/^#[0-9A-F]{6}$/.test(hex)) out.push(hex); else notes.push(`"${c}" is not a colour I can use, so it was left out.`)
   }
   return out.length ? out : undefined
@@ -625,7 +636,7 @@ const UPDATE_RULES = `
   only some items, use only.`
 
 /** a chart on the slide on screen, changed from data: the figures come from its own dataset's sources (or its own figures), chosen by names, built by code, applied in place */
-async function updateFromData(ctx: RunCtx, v: V): Promise<Step> {
+async function updateFromData(ctx: RunCtx, v: V): Promise<Step | 'no_chart'> {
   const here = ctx.virtual.slides.find((x) => x.id === ctx.state.focus.current)
   if (!here) return { ops: [], refused: ['Open the slide with the chart you want changed, select the chart, and ask again.'] }
   const n = ctx.virtual.slides.indexOf(here) + 1
@@ -634,7 +645,9 @@ async function updateFromData(ctx: RunCtx, v: V): Promise<Step> {
   const chosen = charts.filter((e) => ctx.state.selection.elementIds.includes(e.id))
   const fromData = charts.filter((e) => e.datasetId)
   const pool = chosen.length ? chosen : fromData.length ? fromData : charts
-  if (pool.length !== 1) return { ops: [], refused: [pool.length ? `Slide ${n} has ${pool.length} charts: select the one to change and ask again.` : `There is no chart on slide ${n} to change. Open the slide with the chart, or select it, and ask again.`] }
+  // no chart at all to change: the person is asking for a NEW one (the caller makes it, and says so)
+  if (!pool.length) return 'no_chart'
+  if (pool.length !== 1) return { ops: [], refused: [`Slide ${n} has ${pool.length} charts: select the one to change and ask again.`] }
   const chart = pool[0]!
   if (here.locked || chart.locked) return { ops: [], refused: [`The chart on slide ${n} is locked, so I changed nothing. Unlock it first.`] }
   const ds = chart.datasetId ? ctx.virtual.datasets?.find((d) => d.id === chart.datasetId) : undefined
@@ -672,6 +685,7 @@ async function updateFromData(ctx: RunCtx, v: V): Promise<Step> {
     const srcs = several ? (pick.combine ?? []).map((c) => tables.find((x) => x.id === c.table)).filter((x): x is DataTable => !!x) : tables.filter((x) => x.id === pick.table)
     if (!srcs.length) { problems = [`There is no table "${pick.table}"; the ids are: ${tables.map((x) => x.id).join(', ')}.`]; continue }
     if (!pick.title) pick = { ...pick, title: ds?.title.slice(0, 90) ?? 'Chart' }
+    pick = { ...pick, tableView: 'same' } // (the table made from the same data shows exactly the chart's figures, never the whole sheet)
     const b = several ? buildCombined(tables, pick, vv, ctx.newId, ctx.virtual.sources.map((x) => x.id)) : build(srcs[0]!, pick, vv, ctx.newId, ctx.virtual.sources.map((x) => x.id))
     if ('ask' in b) return { ops: [], ask: b.ask }
     if ('problems' in b) { problems = b.problems; continue }
@@ -716,7 +730,12 @@ export const visual: Capability<V> = {
   family: 'visual', values: VALUES.visual, scope: 'none', cost: 'writing',
   async run(ctx, _ids, v): Promise<Step> {
     // CHANGE a chart already made ("add the expenses too"): its own figures and its sources, applied in place
-    if (v.where === 'update') return updateFromData(ctx, v)
+    let fellBack = false
+    if (v.where === 'update') {
+      const u = await updateFromData(ctx, v)
+      if (u !== 'no_chart') return u
+      v = { ...v, where: 'new_slide' }; fellBack = true
+    }
     // 1. FIND
     const found = [...deckTables(ctx), ...((await ctx.dataTables?.()) ?? [])]
     // where the person said the figures are is a PREFERENCE, never a reason to miss them: an attached link is a source, a pasted link is a page, and people call both "the page" or
@@ -810,7 +829,7 @@ export const visual: Capability<V> = {
       let prev = afterId
       for (const content of b.content) { const id = ctx.newId(); ops.push({ op: 'add_slide', id, afterSlideId: prev, content }); added.push(id); prev = id }
       const what = [v.make.includes('chart') ? 'a chart' : '', v.make.includes('table') ? 'a table' : '', v.make.includes('kpis') ? 'figure cards' : ''].filter(Boolean).join(' and ').replace(/ and (?=.* and )/, ', ')
-      return { ops, added, written: b.content.length + (readText ? 1 : 0), traced: b.traced, slideOps: { datasets: [b.dataset] }, notes: [`Made ${what} from ${fromWhere}, using ${srcs.length > 1 ? 'their' : 'its'} own figures.`, ...(readWhere.length ? [`The figures were read from the text of ${readWhere.join('; ')}, and each one was checked against it.`] : []), ...b.notes] }
+      return { ops, added, written: b.content.length + (readText ? 1 : 0), traced: b.traced, slideOps: { datasets: [b.dataset] }, notes: [...(fellBack ? ['There was no chart on this slide to change, so this is a new one.'] : []), `Made ${what} from ${fromWhere}, using ${srcs.length > 1 ? 'their' : 'its'} own figures.`, ...(readWhere.length ? [`The figures were read from the text of ${readWhere.join('; ')}, and each one was checked against it.`] : []), ...b.notes] }
     }
     return { ops: [], refused: [`I could not match your request to the data I found (${problems[0] ?? 'no matching columns'}). Tell me which figures to show.`] }
   },

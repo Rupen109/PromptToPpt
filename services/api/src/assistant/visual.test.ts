@@ -374,7 +374,7 @@ describe('the person\'s colours and highlight (chartLook)', () => {
   })
   it('the deck\'s own colour words are used; a word that is not a colour is said, never guessed; extra colours are said', () => {
     const c = bar(), notes: string[] = []
-    chartLook(c, { colors: ['accent', 'sunset glow', '#7C3AED'] }, theme, notes)
+    chartLook(c, { colors: ['accent', 'sunset glow', 'purple'] }, theme, notes)
     expect(c.colors).toEqual(['#778899'])
     expect(notes.join(' ')).toMatch(/"sunset glow" is not a colour I can use/)
     expect(notes.join(' ')).toMatch(/one series, so one colour was not needed/)
@@ -441,5 +441,35 @@ describe('a chart made from data, changed from its data ("add the expenses too")
     expect((retargetVisualToSelection(intent({ make: ['chart'], about: 'expenses' }), state, 'add the expenses too') as any).tasks[0]).toMatchObject({ family: 'visual', values: { where: 'update' } })
     expect((retargetVisualToSelection(intent({ make: ['chart'], chartType: 'line' }), state, 'make it a line chart') as any).tasks[0].family).toBe('element')
     expect((retargetVisualToSelection(intent({ make: ['table'] }), state, 'turn it into a table') as any).tasks[0].values.where).toBeUndefined()
+  })
+})
+
+describe('figures written in the MESSAGE are read from the message (G4: a slide saying something similar is not read instead)', () => {
+  it('"our revenue was 120 in 2023 and 150 in 2024": the reader sees only the message, so the chart is 120, 150', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const prose = { type: 'text', id: 'p', role: 'body', x: 0, y: 0, width: 800, height: 100, rotation: 0, locked: false, zIndex: 1, opacity: 1, color: 'textPrimary', fontSize: 28, paragraphs: [{ runs: [{ text: 'Revenue grew every year: 2022 120, 2023 150, 2024 210.' }] }] }
+    const doc = { aspectRatio: '16:9', theme: { colors: {} }, sources: [], slides: [{ id: 'a', locked: false, elements: [] }, { id: 'b', locked: false, elements: [prose] }] }
+    const seen: string[][] = []
+    const ctx = { virtual: doc, instruction: 'our revenue was 120 in 2023 and 150 in 2024, show it as a bar chart', dataTables: async () => [], dataTexts: async () => [], newId: id, state: { focus: { current: 'a' }, selection: { slideIds: [], elementIds: [] } }, resolveAnchor: () => ({ ok: true, ids: ['a'] }),
+      write: async (c: any) => {
+        if (c.card === 'visual_extract') { seen.push(c.input.passages.map((p: any) => p.id)); return { tables: [{ passage: 'message', title: 'Revenue', header: ['Year', 'Revenue'], rows: [['2023', '120'], ['2024', '150']] }] } }
+        return { table: 'text1', items: 'rows', label: 'Year', series: ['Revenue'], title: 'Revenue' }
+      } } as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], chartType: 'bar' }))
+    expect(seen).toEqual([['message']])
+    expect((step.ops[0] as any).content.chart.series[0].values).toEqual([120, 150])
+  })
+})
+
+describe('one name joins series only when they ARE one measure (G2: "Key statistics" for revenue and employees)', () => {
+  it('the choice\'s shared name is checked against the columns: different figures stay apart under their own names, said; the same measure still joins', () => {
+    const p1 = table(['Year', 'Revenue (USD m)'], [['2021', '210'], ['2022', '245']], { id: 'p1', where: 'annual-report — p. 1', origin: 'source', locator: 'p. 1' })
+    const p2 = table(['Year', 'Employees'], [['2021', '1,200'], ['2022', '1,350']], { id: 'p2', where: 'annual-report — p. 2', origin: 'source', locator: 'p. 2' })
+    const pick = { table: 'combine', items: 'rows' as const, series: [], tableView: 'same' as const, title: 'Key statistics', combine: [{ table: 'p1', items: 'rows' as const, label: 'Year', series: ['Revenue (USD m)'], as: ['Key statistics'] }, { table: 'p2', items: 'rows' as const, label: 'Year', series: ['Employees'], as: ['Key statistics'] }] }
+    const b = buildCombined([p1, p2], pick, v({ make: ['table'] }), id, [])
+    if (!('content' in b)) throw new Error(JSON.stringify(b))
+    expect((b.content[0] as any).table.header).toEqual(['Year', 'Revenue (USD m)', 'Employees'])
+    expect((b.content[0] as any).table.rows).toEqual([['2021', '210', '1,200'], ['2022', '245', '1,350']])
+    expect(b.notes.join(' ')).toMatch(/"Revenue \(USD m\)" and "Employees" are different figures, so they are kept apart/)
   })
 })
