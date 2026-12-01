@@ -414,6 +414,13 @@
       "when": 1796110994020,
       "tag": "0058_ui_translation",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796200000000,
+      "tag": "0059_ai_source",
+      "breakpoints": true
     }
   ]
 }

@@ -15,6 +15,7 @@ import { exportsRoutes } from '../admin/routes/exports.ts'
 import { promptsRoutes } from '../admin/routes/prompts.ts'
 import { performanceRoutes } from '../admin/routes/performance.ts'
 import { providersRoutes } from '../admin/routes/providers.ts'
+import { aiSourcesRoutes } from '../admin/routes/ai-sources.ts'
 import { auditRoutes } from '../admin/routes/audit.ts'
 import { flagsRoutes } from '../admin/routes/flags.ts'
 import { reviewsRoutes } from '../admin/routes/reviews.ts'
@@ -68,6 +69,7 @@ admin.route('/exports', exportsRoutes)
 admin.route('/prompts', promptsRoutes)
 admin.route('/performance', performanceRoutes)
 admin.route('/providers', providersRoutes)
+admin.route('/ai-sources', aiSourcesRoutes)
 admin.route('/audit', auditRoutes)
 admin.route('/flags', flagsRoutes)
 admin.route('/cloud', cloudRoutes)

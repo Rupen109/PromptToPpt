@@ -4,6 +4,7 @@ import { recordUsage } from './ledger.ts'
 import { mockImage, mockRespond } from './mock-model.ts'
 import { withLatency } from './mock-latency.ts'
 import { loadCatalog } from './registry-db.ts'
+import { activeOrder, loadSources } from './sources.ts'
 
 /**
  * ONE main backend serves the catalogue per deployment (mock serves all, for tests/key-less dev):
@@ -19,12 +20,12 @@ function refusing(p: AIProvider, status: number): AIProvider {
 }
 function buildProviders(): Record<string, AIProvider> {
   const main = buildMain()
-  if (env.AI_TEST_MAIN_REFUSAL) for (const k of Object.keys(main)) main[k] = refusing(main[k]!, Number(env.AI_TEST_MAIN_REFUSAL))
+  if (env.AI_TEST_MAIN_REFUSAL) for (const k of Object.keys(main)) if (k !== 'openrouter' || env.AI_PROVIDER !== 'gemini') main[k] = refusing(main[k]!, Number(env.AI_TEST_MAIN_REFUSAL))
   if (backupProvider) main['openrouter'] = openRouter()
   return main
 }
-/** the backup is used only behind Gemini, with its key */
-export const backupProvider = env.AI_BACKUP_PROVIDER === 'openrouter' && (env.AI_PROVIDER === 'gemini' || env.AI_PROVIDER === 'vertex') && env.OPENROUTER_API_KEY && env.GEMINI_API_KEY ? 'openrouter' : undefined
+/** the backup behind a Vertex main (the old single-backup setup); with AI_PROVIDER=gemini the owner's source order decides instead (ai/sources.ts) */
+export const backupProvider = env.AI_BACKUP_PROVIDER === 'openrouter' && env.AI_PROVIDER === 'vertex' && env.OPENROUTER_API_KEY && env.GEMINI_API_KEY ? 'openrouter' : undefined
 function buildMain(): Record<string, AIProvider> {
   if (env.AI_PROVIDER === 'mock') {
     const mock = new MockProvider(mockRespond, mockImage)
@@ -38,11 +39,22 @@ function buildMain(): Record<string, AIProvider> {
     const local = /^https?:\/\/(localhost|127\.0\.0\.1)/.test(env.OLLAMA_BASE_URL)
     return env.OLLAMA_API_KEY || local ? { ollama: new OllamaProvider({ apiKey: local ? '' : env.OLLAMA_API_KEY!, baseUrl: env.OLLAMA_BASE_URL, ...(env.OLLAMA_MODEL_OVERRIDE ? { modelOverride: env.OLLAMA_MODEL_OVERRIDE } : {}) }) } : {}
   }
+  if (env.AI_PROVIDER === 'gemini') return sourceProviders()
   if (!env.GEMINI_API_KEY) return {} // API still boots; AI endpoints answer AI_NOT_CONFIGURED
-  if (env.AI_PROVIDER === 'vertex') return { vertex: geminiKeys(VERTEX) }
-  // AI Studio (a key made at aistudio.google.com): the catalogue's local-dev Gemini rows are filed under "vertex" (same model ids), so this backend serves them too
-  const studio = geminiKeys(AI_STUDIO)
-  return { gemini: studio, vertex: studio }
+  return { vertex: geminiKeys(VERTEX) }
+}
+
+/**
+ * AI Studio reached through the doors this server has keys for (the owner picks which are used and in what order: ai/sources.ts): the free keys (one key, or a ring of several that
+ * hand over when one's quota is used up), the paid key, and OpenRouter. Their VALUES are read here, once, from env and handed to the providers: nothing else sees them.
+ */
+function sourceProviders(): Record<string, AIProvider> {
+  const keys = env.AI_SOURCE_KEYS
+  const out: Record<string, AIProvider> = {}
+  if (keys.free.length) out['gemini_free'] = ringOf(keys.free, AI_STUDIO)
+  if (keys.paid) out['gemini_paid'] = new GeminiProvider(keys.paid, AI_STUDIO)
+  if (keys.openrouter) out['openrouter'] = openRouter()
+  return out
 }
 
 /**
@@ -50,7 +62,10 @@ function buildMain(): Record<string, AIProvider> {
  * a key ring (packages/ai/src/key-ring.ts) that moves a call to the next key when a key's quota for that model is used up. Logs name keys, never show them.
  */
 function geminiKeys(backend: typeof AI_STUDIO): AIProvider {
-  const keys = env.GEMINI_KEYS.map((k) => ({ name: k.name, provider: new GeminiProvider(k.key, backend) }))
+  return ringOf(env.GEMINI_KEYS, backend)
+}
+function ringOf(list: { name: string; key: string }[], backend: typeof AI_STUDIO): AIProvider {
+  const keys = list.map((k) => ({ name: k.name, provider: new GeminiProvider(k.key, backend) }))
   if (keys.length === 1) return keys[0]!.provider
   console.info(`[ai] ${keys.length} Gemini keys, used in this order: ${keys.map((k) => k.name).join(' → ')}`)
   return new KeyRingProvider(keys, { onRest: (key, model, ms, why, next) => console.warn(`[ai] key ${key}: ${why} for ${model} (resting ${Math.round(ms / 60_000)} min) → ${next ? `using ${next}` : 'no key left for this model'}`) })
@@ -61,17 +76,19 @@ export const configuredProviders = new Set(Object.keys(providers))
 export const aiConfigured = configuredProviders.size > 0
 
 export const catalog = () => loadCatalog(configuredProviders, backupProvider)
+/** with the owner's source order, every source after the first is a backup (the owner gets the ALERT line when one of them answers) */
+const firstSource = async () => activeOrder(await loadSources())[0]
 
 /** every model call takes its turn here: steady admission, back-off on a 429, a cap on retries (packages/ai/src/limiter.ts) */
 /**
  * A free-tier key's per-minute caps (Google's AI Studio rate-limit page shows the project's exact numbers; these sit at or under the published free tier), so calls
  * wait their turn instead of being refused. AI_LIMITS overrides any of them. Paid keys start with no fixed caps (the limiter adapts to what the provider allows).
  */
-const FREE_TIER_LIMITS: Record<string, LimitConfig> = { 'vertex:gemini-3.1-flash-lite': { rpm: 10 }, 'vertex:gemini-3.6-flash': { rpm: 5 }, 'vertex:gemini-3.8-flash': { rpm: 5 } }
+const FREE_TIER_LIMITS: Record<string, LimitConfig> = { 'gemini_free:gemini-3.1-flash-lite': { rpm: 10 }, 'gemini_free:gemini-3.6-flash': { rpm: 5 }, 'gemini_free:gemini-3.8-flash': { rpm: 5 } }
 const perKeys = (m: Record<string, LimitConfig>, n: number) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, { ...v, ...(v.rpm ? { rpm: v.rpm * Math.max(1, n) } : {}) }]))
 export const limiter = new ProviderLimiter({
   // the caps are per key (per Google project): with several free keys the pace is that many times faster
-  limits: limitsFromMap({ ...(env.AI_KEY_TIER === 'free' ? perKeys(FREE_TIER_LIMITS, env.GEMINI_KEYS.length) : {}), ...(JSON.parse(env.AI_LIMITS) as Record<string, LimitConfig>) }),
+  limits: limitsFromMap({ ...perKeys(FREE_TIER_LIMITS, env.AI_SOURCE_KEYS.free.length), ...(JSON.parse(env.AI_LIMITS) as Record<string, LimitConfig>) }),
 })
 
 export const gateway = new AIGateway({
@@ -80,8 +97,15 @@ export const gateway = new AIGateway({
   registry: async () => (await catalog()).registry,
   recordUsage,
   onFallback: (from, to, reason) => console.warn(`[ai] fallback ${from} -> ${to}: ${reason}`),
-  ...(backupProvider ? { backupProvider, onBackup: backupAlert } : {}),
+  ...(env.AI_PROVIDER === 'gemini' ? { isBackup: (d: { provider: string }) => d.provider !== lastFirst, onBackup: backupAlert } : backupProvider ? { backupProvider, onBackup: backupAlert } : {}),
 })
+let lastFirst: string | undefined
+// (kept fresh in the background so the check above stays synchronous)
+if (env.AI_PROVIDER === 'gemini') {
+  const refresh = () => void firstSource().then((f) => { lastFirst = f }).catch(() => {})
+  refresh()
+  setInterval(refresh, 10_000).unref()
+}
 
 /**
  * The owner's signal that Gemini's own limits (tier, credit, an outage) were reached: an ALERT line, at most once every 10 minutes, with how many calls the backup answered
@@ -89,11 +113,11 @@ export const gateway = new AIGateway({
  */
 let backupCalls = 0
 let lastBackupAlert = 0
-function backupAlert(used: { model: string }, why: string) {
+function backupAlert(used: { model: string; provider: string }, why: string) {
   backupCalls++
   const now = Date.now()
   if (now - lastBackupAlert < 10 * 60_000) return
-  console.error(`[ai] ALERT: the BACKUP (OpenRouter) answered ${backupCalls} call(s) since the last alert, latest on ${used.model}. Why Gemini did not: ${why}. Check the Gemini credit balance, tier limits and AI Studio status.`)
+  console.error(`[ai] ALERT: a BACKUP source (${used.provider}) answered ${backupCalls} call(s) since the last alert, latest on ${used.model}. Why the first source did not: ${why}. Check its credit balance, limits and status (owner dashboard → AI sources).`)
   lastBackupAlert = now
   backupCalls = 0
 }

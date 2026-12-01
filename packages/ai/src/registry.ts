@@ -72,18 +72,27 @@ export class ModelRegistry {
   constructor(
     models: ModelDefinition[] = GEMINI_MODELS,
     private readonly routing: RoutingConfig = DEFAULT_ROUTING,
-    private readonly backups: ReadonlyMap<string, ModelDefinition> = new Map(),
+    private readonly backups: ReadonlyMap<string, ModelDefinition | ModelDefinition[]> = new Map(),
   ) {
     for (const m of models) this.byModel.set(m.id ?? m.model, m)
   }
-  /** the chain's models, then the backup of each in the same order (a model without a backup adds nothing) */
+  /**
+   * the chain's models, then the backups of each: first every model's FIRST backup in the chain's order, then every model's second one, and so on (the owner's source order:
+   * a model without a backup adds nothing)
+   */
   private withBackups(list: ModelDefinition[]): ModelDefinition[] {
-    const twins = list.map((m) => this.backups.get(m.id ?? m.model)).filter((m): m is ModelDefinition => !!m)
+    const doors = list.map((m) => this.backupsOf(m.id ?? m.model))
+    const twins: ModelDefinition[] = []
+    for (let k = 0; doors.some((d) => d.length > k); k++) for (const d of doors) if (d[k]) twins.push(d[k]!)
     return [...list, ...twins.filter((t, i) => twins.indexOf(t) === i)]
   }
-  /** the backup of one main model, if the deployment has one */
+  private backupsOf(modelId: string): ModelDefinition[] {
+    const b = this.backups.get(modelId)
+    return b ? (Array.isArray(b) ? b : [b]) : []
+  }
+  /** the first backup of one main model, if the deployment has one */
   backupOf(modelId: string): ModelDefinition | undefined {
-    return this.backups.get(modelId)
+    return this.backupsOf(modelId)[0]
   }
   /**
    * Chain for a model the user picked: that model first, then other text models of the SAME access tier.

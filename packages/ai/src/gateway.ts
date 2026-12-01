@@ -55,6 +55,8 @@ export interface GatewayOptions {
    * one of them gives the answer, with why the main models did not (the owner's signal to raise the main provider's limits).
    */
   backupProvider?: string
+  /** the same, decided per model when the backups are several (the owner's source order): true for every model that is not on the first source */
+  isBackup?: (used: ModelDefinition) => boolean
   onBackup?: (used: ModelDefinition, why: string) => void
   /** a model whose queue would make a new call wait longer than this goes behind the ready models (default 5 s): overflow, before the provider refuses */
   overflowAfterMs?: number
@@ -189,7 +191,7 @@ export class AIGateway {
   }
   /** the backup answered: tell the owner why the main models did not */
   private usedBackup(def: ModelDefinition, causes: string[]) {
-    if (this.o.backupProvider && def.provider === this.o.backupProvider) this.o.onBackup?.(def, causes.length ? causes.join(' | ').slice(0, 300) : 'main models busy (overflow)')
+    if ((this.o.isBackup ? this.o.isBackup(def) : !!this.o.backupProvider && def.provider === this.o.backupProvider)) this.o.onBackup?.(def, causes.length ? causes.join(' | ').slice(0, 300) : 'main models busy (overflow)')
   }
 
   /** one provider call, taking its turn at the limiter; the outcome teaches the limiter (a 429 pauses the model and shrinks its share) and the circuit breaker */

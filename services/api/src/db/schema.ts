@@ -1066,3 +1066,16 @@ export const uiTranslation = pgTable(
   },
   (t) => [primaryKey({ columns: [t.lang, t.hash] })],
 )
+
+/**
+ * Which door Gemini is reached through, and in which order (owner dashboard → AI sources): `gemini_free` (the free keys), `gemini_paid` (the paid AI Studio key), `openrouter`.
+ * Only the choice lives here; the KEYS stay in the server's secrets and are never stored, returned or logged. One row per source, seeded on first read.
+ */
+export const aiSource = pgTable('ai_source', {
+  id: text('id').primaryKey(),
+  /** 0 = tried first */
+  position: integer('position').notNull(),
+  enabled: boolean('enabled').notNull(),
+  updatedBy: text('updated_by'),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+})

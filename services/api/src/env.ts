@@ -243,5 +243,22 @@ export const aiKeyFor = (e: KeyEnv) => {
   const list = keys.length ? keys : named('GEMINI_API_KEY', e.GEMINI_API_KEY)
   return { AI_KEY_TIER: e.IS_QA ? ('free' as const) : ('paid' as const), GEMINI_API_KEY: list[0]?.key, GEMINI_KEYS: list }
 }
-export const env = { ...parsed.data, ...aiKeyFor(parsed.data) }
+/**
+ * The three places Gemini can be reached from, all read side by side (the owner's dashboard switches between them; IS_QA only decides the starting order):
+ *  - free: the free keys in FREE_KEY_ORDER (Google never charges them; Google may use what is sent through them to improve its products); with none set and IS_QA, GEMINI_API_KEY (the free local key)
+ *  - paid: GEMINI_API_KEY_PAID, else GEMINI_API_KEY where the server keeps it (IS_QA false)
+ *  - openrouter: OPENROUTER_API_KEY
+ * Key VALUES stay here, on the server: the dashboard only ever hears which sources exist and how many free keys there are.
+ */
+export const aiSourceKeysFor = (e: KeyEnv & { OPENROUTER_API_KEY?: string | undefined }) => {
+  const named = (name: string, key: string | undefined) => (key?.trim() ? [{ name: name.replace(/^GEMINI_API_KEY_?/, '') || 'GEMINI_API_KEY', key: key.trim() }] : [])
+  const free = FREE_KEY_ORDER.flatMap((n) => named(n, e[n])).filter((k, i, all) => all.findIndex((x) => x.key === k.key) === i)
+  const paid = e.GEMINI_API_KEY_PAID?.trim() || (!e.IS_QA ? e.GEMINI_API_KEY?.trim() : undefined) || undefined
+  return {
+    free: free.length ? free : e.IS_QA ? named('GEMINI_API_KEY', e.GEMINI_API_KEY) : [],
+    paid,
+    openrouter: e.OPENROUTER_API_KEY?.trim() || undefined,
+  }
+}
+export const env = { ...parsed.data, ...aiKeyFor(parsed.data), AI_SOURCE_KEYS: aiSourceKeysFor(parsed.data) }
 export const isProd = env.NODE_ENV === 'production'

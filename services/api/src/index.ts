@@ -2,8 +2,7 @@ import { serve } from '@hono/node-server'
 import { app } from './app.ts'
 import { env } from './env.ts'
 import { seedBilling } from './billing/seed.ts'
-import { configuredProviders, aiConfigured } from './ai/gateway.ts'
-import { listCatalog } from './ai/registry-db.ts'
+import { aiConfigured, catalog } from './ai/gateway.ts'
 import { startWorker } from './generation/worker.ts'
 import { startMediaWorker } from './media/worker.ts'
 import { purgeExpiredDrafts } from './routes/drafts.ts'
@@ -12,7 +11,7 @@ import { reclaimRefunded, settleStaleRequests } from './assistant/settle.ts'
 
 await seedBilling() // idempotent: inserts the default plan catalogue only if missing
 // A key with no models to serve (AI_PROVIDER names a backend the catalogue has no rows for) would otherwise show up only as "the AI service is busy" on every request: say it at startup
-if (aiConfigured && (await listCatalog(configuredProviders)).length === 0) console.error(`[ai] AI_PROVIDER=${env.AI_PROVIDER} is configured but the model catalogue has no enabled models for it, so every AI request will fail. Use vertex (dev), openrouter (production) or ollama, or add catalogue rows.`)
+if (aiConfigured && (await catalog()).rows.length === 0) console.error(`[ai] AI_PROVIDER=${env.AI_PROVIDER} is configured but the model catalogue has no enabled models for it, so every AI request will fail. Check the AI sources in the owner dashboard (at least one with a key must be on), or add catalogue rows.`)
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`API listening on http://localhost:${info.port}`)

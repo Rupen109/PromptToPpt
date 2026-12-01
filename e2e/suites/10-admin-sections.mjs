@@ -6,7 +6,7 @@ import { ACCOUNT, STATE } from './02-auth.mjs'
 const SECTIONS = [
   ['Sales & revenue', '/admin/sales', /Sales|revenue/i], ['Subscriptions', '/admin/subscriptions', /Subscriptions/i], ['Cost & margin', '/admin/margin', /margin/i],
   ['Presentations', '/admin/presentations', /Presentations/i], ['Prompts / use cases', '/admin/prompts', /Prompts|use case/i], ['Images', '/admin/images', /Images/i],
-  ['Exports', '/admin/exports', /Exports/i], ['Providers', '/admin/providers', /Providers/i], ['Performance', '/admin/performance', /Performance|latency/i],
+  ['Exports', '/admin/exports', /Exports/i], ['Providers', '/admin/providers', /Providers/i], ['AI sources', '/admin/ai-sources', /AI sources/i], ['Performance', '/admin/performance', /Performance|latency/i],
   ['Google Cloud', '/admin/cloud', /Google Cloud/i], ['Feature flags', '/admin/flags', /flag/i], ['Audit logs', '/admin/audit', /Audit/i],
 ]
 
@@ -24,9 +24,9 @@ export default async function () {
   const main = () => p.locator('main').innerText()
   await p.goto(EDITOR + '/admin', { waitUntil: 'networkidle' })
 
-  await s.check('sidebar lists all 18 sections in 4 groups and no "COMING" placeholders', p, async () => {
+  await s.check('sidebar lists all 19 sections in 5 groups and no "COMING" placeholders', p, async () => {
     const nav = p.getByRole('navigation', { name: 'Owner dashboard' }); await nav.waitFor({ timeout: 10000 })
-    const links = await nav.getByRole('link').count(); expect(links === 18, `${links} links`)
+    const links = await nav.getByRole('link').count(); expect(links === 19, `${links} links`)
     expect(!/COMING/.test(await nav.innerText()), 'placeholders still listed')
   })
 
