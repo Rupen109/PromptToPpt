@@ -27,7 +27,7 @@ export function DeckSources({ presentationId, known, onAdd, onDetach, onSwap, di
   }
   async function render(s: DeckSource) {
     setBusyId(s.id); setMessage(null)
-    try { const r = await api.renderSource(s.id); say(`${r.message}${r.limitations.length ? ` Could not be read: ${r.limitations.join(' ')}` : ''}`); setReload((x) => x + 1) } catch (e) { say(e instanceof ApiError ? e.message : 'Could not read the page with a browser.') } finally { setBusyId(null) }
+    try { const r = await api.renderSource(s.id); say(`${r.message}${r.creditsCharged ? ` ${r.creditsCharged} credits for reading chart pictures.` : ''}${r.limitations.length ? ` ${r.limitations.join(' ')}` : ''}`); setReload((x) => x + 1) } catch (e) { say(e instanceof ApiError ? e.message : 'Could not read the page with a browser.') } finally { setBusyId(null) }
   }
   async function replace(s: DeckSource, f: File) {
     setBusyId(s.id); setMessage(null)
@@ -90,7 +90,7 @@ export function DeckSources({ presentationId, known, onAdd, onDetach, onSwap, di
                       </div>
                     )}
                     <p className="flex flex-wrap gap-x-3">
-                      {s.readMode === 'browser' && <p data-testid="source-browser">Read with a browser{s.limitations?.length ? <span className="text-amber-800"> · could not be read: {s.limitations.join(' ')}</span> : null}</p>}
+                      {s.readMode === 'browser' && <p data-testid="source-browser">Read with a browser{s.limitations?.length ? <span className="text-amber-800"> · {s.limitations.join(' ')}</span> : null}</p>}
                     {s.canRender && s.readMode !== 'browser' && !s.newer && <button type="button" disabled={disabled || busyId === s.id} onClick={() => void render(s)} className="font-semibold text-primary hover:underline disabled:opacity-40">{busyId === s.id ? 'Reading…' : 'Read charts drawn by script (browser)'}</button>}
                     {s.canRefetch && !s.newer && <button type="button" disabled={disabled || busyId === s.id} onClick={() => void check(s)} className="font-semibold text-primary hover:underline disabled:opacity-40">{busyId === s.id ? 'Checking…' : 'Check the page for changes'}</button>}
                       {s.canReplace && !s.newer && <label className="font-semibold text-primary hover:underline cursor-pointer">{busyId === s.id ? 'Reading…' : 'Replace with a new file…'}<input type="file" className="sr-only" disabled={disabled || busyId === s.id} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void replace(s, f) }} /></label>}

@@ -131,6 +131,11 @@ const schema = z
     //    must install one, docs/SOURCE_AWARE_EDITING.md); in development the browser Playwright already downloaded is used. `off` turns the feature off even when a browser exists.
     RENDER_BROWSER_PATH: z.string().optional(),
     RENDER_BROWSER: z.enum(['auto', 'off']).default('auto'),
+    /** production: the page reader runs in ITS OWN container (sources/render-server.ts) with its own memory limit, so a heavy page can never take the API down. The API calls it here, with the token. */
+    RENDER_URL: z.string().url().optional(),
+    RENDER_TOKEN: z.string().min(24).optional(),
+    /** the page reader's container: Chromium's own sandbox needs privileges a container does not give; the container is the sandbox there (no capabilities, no new privileges, own network rules) */
+    RENDER_SANDBOX: z.enum(['on', 'off']).default('on'),
     /** wall-clock limit for one page render, and how many may wait behind the one running */
     RENDER_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(60_000).default(25_000),
     RENDER_QUEUE: z.coerce.number().int().min(0).max(10).default(3),

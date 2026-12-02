@@ -709,9 +709,9 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged }: ApiCl
       }
     },
     /** `render`: the page draws its content with script, so it is read in a browser (charts and tables a script builds); what could not be read comes back in `limitations`. */
-    addUrlSource: (url: string, render?: boolean) => request<SourceSummary & { limitations?: string[] }>('/api/v1/sources/url', { method: 'POST', body: JSON.stringify({ url, ...(render ? { render: true } : {}) }) }),
+    addUrlSource: (url: string, render?: boolean) => request<SourceSummary & { limitations?: string[]; creditsCharged?: number }>('/api/v1/sources/url', { method: 'POST', body: JSON.stringify({ url, ...(render ? { render: true } : {}) }) }),
     /** Read a web page source again in a browser: saved as a new version (the first is kept). */
-    renderSource: (id: string) => request<VersionResult & { limitations: string[] }>(`/api/v1/sources/${encodeURIComponent(id)}/render`, { method: 'POST' }),
+    renderSource: (id: string) => request<VersionResult & { limitations: string[]; creditsCharged?: number }>(`/api/v1/sources/${encodeURIComponent(id)}/render`, { method: 'POST' }),
     addPdfSource: (file: File) => {
       const body = new FormData()
       body.set('file', file)

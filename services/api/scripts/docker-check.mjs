@@ -14,8 +14,9 @@ if (!(await sharp(png).resize(4).webp().toBuffer()).length) throw new Error('sha
 
 const builtin = new Set(builtinModules)
 const specs = new Set()
+// (spaces only, never a line break, between the keyword and the name: a comment ending in "came from" above a line starting with "data" is not an import)
 for (const f of readdirSync('dist').filter((n) => n.endsWith('.js'))) {
-  for (const m of readFileSync(`dist/${f}`, 'utf8').matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s+)["']([^"'./][^"']*)["']/gm)) {
+  for (const m of readFileSync(`dist/${f}`, 'utf8').matchAll(/(?:\bfrom[ \t]*|\bimport[ \t]*\([ \t]*|^[ \t]*import[ \t]+)["']([^"'./][^"']*)["']/gm)) {
     const s = m[1]
     if (s.startsWith('node:') || builtin.has(s.split('/')[0])) continue
     if (/^(@[a-z0-9._-]+\/)?[a-z0-9._-]+(\/[\w./-]+)?$/i.test(s)) specs.add(s) // a package name, not a sentence that happens to follow the word "from"

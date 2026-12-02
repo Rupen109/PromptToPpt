@@ -42,6 +42,10 @@ mv .env.new .env
 PW="$(grep '^POSTGRES_PASSWORD=' .env | cut -d= -f2-)"
 [ -n "$PW" ] || { echo "POSTGRES_PASSWORD is missing in Parameter Store: run infra/scripts/put-secrets.sh first" >&2; exit 1; }
 echo "DATABASE_URL=postgres://slidesdone:$PW@postgres:5432/slidesdone" >> .env
+# the page reader's token (API ↔ renderer, private network): made once on this server and kept (root only), so a redeploy never changes it mid-request
+[ -s render.token ] || head -c 32 /dev/urandom | base64 | tr -d '/+=\n' > render.token
+chmod 600 render.token
+echo "RENDER_TOKEN=$(cat render.token)" >> .env
 # the OpenRouter backup stays off until a real OpenRouter key is stored and checked (docs/AI_EDIT_V3_ARCHITECTURE.md, "AI provider")
 sed -i '/^AI_BACKUP_PROVIDER=/d' .env
 echo "AI_BACKUP_PROVIDER=none" >> .env

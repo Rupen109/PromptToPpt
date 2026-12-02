@@ -39,13 +39,15 @@ RUN node services/api/scripts/fetch-geoip.mjs /out/data/dbip-country-lite.mmdb
 FROM ${NODE_IMAGE}
 ENV NODE_ENV=production
 # ffmpeg: pulls the sound and still frames out of uploaded videos (video to slides)
-RUN apk add --no-cache ffmpeg
+# chromium + fonts: the page reader (dist/render-server.js, its own container) reads pages that draw their charts with script and photographs charts that hide their data.
+# The API container never starts it (it calls the reader over the private network); the fonts make the text inside a chart picture readable (Latin, Indian scripts, CJK, emoji).
+RUN apk add --no-cache ffmpeg chromium nss freetype harfbuzz ttf-freefont font-noto font-noto-devanagari font-noto-gujarati font-noto-cjk font-noto-emoji
 WORKDIR /app
 COPY --from=build /out .
 # Build-time proof (the build fails instead of the first deploy): Node is new enough, sharp loads on this libc, every package dist imports resolves.
 COPY services/api/scripts/docker-check.mjs ./docker-check.mjs
 RUN node docker-check.mjs && rm docker-check.mjs \
- && test -f dist/index.js -a -f dist/worker.js -a -f dist/parse-worker.js -a -f dist/migrate.js -a -f dist/review-account.js -a -f drizzle/meta/_journal.json -a -f data/dbip-country-lite.mmdb
+ && test -f dist/index.js -a -f dist/worker.js -a -f dist/parse-worker.js -a -f dist/migrate.js -a -f dist/review-account.js -a -f dist/render-server.js -a -x /usr/bin/chromium -a -f drizzle/meta/_journal.json -a -f data/dbip-country-lite.mmdb
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s CMD wget -qO- http://127.0.0.1:4000/health || exit 1

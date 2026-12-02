@@ -86,7 +86,7 @@ export function SourcesDialog({ count, language, initialTab, initialUrl, onAdd, 
     if (tab === 'link') {
       const u = String(f.get('url'))
       if (isYouTubeLink(u)) { setYtUrl(u.trim()); setTab('youtube'); return setError(null) } // YouTube links are handled with the transcript
-      return void run(() => api.addUrlSource(u, f.get('render') === 'on'))
+      return void run(async () => { const s = await api.addUrlSource(u, f.get('render') === 'on'); if (s.creditsCharged) void refresh(); return s })
     }
     if (tab === 'text') return void run(() => api.addTextSource(String(f.get('text')), String(f.get('title') ?? '')))
     const picked = file.current?.files?.[0]
@@ -148,7 +148,7 @@ export function SourcesDialog({ count, language, initialTab, initialUrl, onAdd, 
             </>
           )}
           {tab === 'link' && <input name="url" type="url" required placeholder="https://example.com/article or a Google Doc link" aria-label="Page URL" className={input} />}
-          {tab === 'link' && <label className="flex items-start gap-2 text-sm text-slate-700"><input type="checkbox" name="render" className="mt-0.5" /><span>The page draws its charts or tables with script (read it with a browser; takes longer)</span></label>}
+          {tab === 'link' && <label className="flex items-start gap-2 text-sm text-slate-700"><input type="checkbox" name="render" className="mt-0.5" /><span>The page draws its charts or tables with script: read it with a browser (takes longer). A chart that hides its data is read from a picture of it: printed values only, 4 credits per chart that has some.</span></label>}
           {tab === 'link' && <p className="text-xs text-slate-500">Websites, or a Google Doc, Sheet or Slides shared with “Anyone with the link”.</p>}
           {tab === 'file' && (
             <>

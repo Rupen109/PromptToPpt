@@ -18,7 +18,7 @@ import { capTables, type RawTable } from './tables.ts'
  * fails), service workers, downloads, popups, permissions and WebSockets are off, a page has a time limit, a request count, a byte budget and a size limit per resource, images, media and
  * fonts are never loaded, one render runs at a time (a short queue behind it, then "busy"), and every render has its own throw-away browser context.
  */
-export const renderConfig = { timeoutMs: env.RENDER_TIMEOUT_MS, queue: env.RENDER_QUEUE, maxRequests: 80, maxBytes: 12 * 1024 * 1024, maxResourceBytes: 3 * 1024 * 1024, scrolls: 8 }
+export const renderConfig = { timeoutMs: env.RENDER_TIMEOUT_MS, queue: env.RENDER_QUEUE, maxRequests: 80, maxBytes: 12 * 1024 * 1024, maxResourceBytes: 3 * 1024 * 1024, scrolls: 8, /** pictures of charts that expose no data, per page */ shots: 4 }
 
 /** how a request is answered: the safe fetcher in production; a test supplies the pages it serves (the browser still never touches the network) */
 export const renderTransport: { fetch: (url: string, init: { method: string; headers: Record<string, string>; body?: Buffer | undefined; signal: AbortSignal }) => Promise<Response> } = {
@@ -37,7 +37,35 @@ export async function renderBrowserPath(): Promise<string | null> {
   if (env.NODE_ENV === 'production') return (browserPath = null)
   try { const { chromium } = await import('playwright-core'); const p = chromium.executablePath(); return (browserPath = existsSync(p) ? p : null) } catch { return (browserPath = null) }
 }
-export const renderAvailable = async () => (await renderBrowserPath()) !== null
+/** remote mode (production): the reader container answers its health check; cached for a minute so the sources panel does not ask on every view */
+let remoteHealth: { at: number; ok: boolean } | null = null
+async function remoteAvailable(): Promise<boolean> {
+  if (remoteHealth && Date.now() - remoteHealth.at < 60_000) return remoteHealth.ok
+  let ok = false
+  try { const r = await fetch(`${env.RENDER_URL}/health`, { signal: AbortSignal.timeout(2000), headers: { 'x-render-token': env.RENDER_TOKEN ?? '' } }); ok = r.ok } catch { ok = false }
+  remoteHealth = { at: Date.now(), ok }
+  return ok
+}
+export const renderAvailable = async () => (env.RENDER_BROWSER === 'off' ? false : env.RENDER_URL ? remoteAvailable() : (await renderBrowserPath()) !== null)
+
+/** a page read by the reader container: the same answer as a local render, over the private network */
+async function renderRemote(rawUrl: string): Promise<Rendered> {
+  assertPublicUrl(rawUrl) // (refused here too, before anything is sent)
+  let res: Response
+  try {
+    res = await fetch(`${env.RENDER_URL}/render`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-render-token': env.RENDER_TOKEN ?? '' }, body: JSON.stringify({ url: rawUrl }), signal: AbortSignal.timeout(renderConfig.timeoutMs * (renderConfig.queue + 1) + 10_000) })
+  } catch { remoteHealth = null; throw new RenderUnavailableError('Reading pages with a browser is not available right now.') }
+  const j = (await res.json().catch(() => null)) as { ok?: boolean; code?: string; message?: string; result?: Omit<Rendered, 'shots'> & { shots: { index: number; png: string }[] } } | null
+  if (res.ok && j?.result) return { ...j.result, shots: j.result.shots.map((s) => ({ index: s.index, png: Buffer.from(s.png, 'base64') })) }
+  const message = j?.message ?? 'The page could not be read with a browser.'
+  if (j?.code === 'BUSY') throw new RenderBusyError(message)
+  if (j?.code === 'BLOCKED') throw new BlockedUrlError(message)
+  if (j?.code === 'UNAVAILABLE' || res.status >= 500) throw new RenderUnavailableError(message)
+  throw new SourceError(message)
+}
+
+/** reads a page with a browser: in the reader container when one is configured (production), else here (development, tests) */
+export const renderPage = (rawUrl: string): Promise<Rendered> => (env.RENDER_URL ? renderRemote(rawUrl) : renderLocal(rawUrl))
 
 let browser: Browser | null = null
 let renders = 0
@@ -49,7 +77,7 @@ async function getBrowser(): Promise<Browser> {
     const { chromium } = await import('playwright-core')
     browser = await chromium.launch({
       executablePath: path, headless: true,
-      args: ['--disable-gpu', '--disable-dev-shm-usage', '--no-first-run', '--disable-extensions', '--disable-background-networking', '--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=<-loopback>', '--mute-audio', '--disable-features=WebRtcHideLocalIpsWithMdns', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])],
+      args: ['--disable-gpu', '--disable-dev-shm-usage', '--no-first-run', '--disable-extensions', '--disable-background-networking', '--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=<-loopback>', '--mute-audio', '--disable-features=WebRtcHideLocalIpsWithMdns', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', ...(process.getuid?.() === 0 || env.RENDER_SANDBOX === 'off' ? ['--no-sandbox'] : [])],
     })
   }
   renders++
@@ -70,7 +98,9 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
   try { return await fn() } finally { running--; waiting.shift()?.(); closeSoon() }
 }
 
-export interface Rendered { extracted: Extracted; limitations: string[]; stats: { requests: number; blocked: number; bytes: number; charts: number; canvasesUnread: number; scrolled: number } }
+/** a picture of one chart that exposes no data (the caller may read its printed values with the picture reader) */
+export interface Shot { index: number; png: Buffer }
+export interface Rendered { extracted: Extracted; limitations: string[]; shots: Shot[]; stats: { requests: number; blocked: number; bytes: number; charts: number; canvasesUnread: number; scrolled: number } }
 
 // What the page tells us about itself once it has run. Plain JavaScript in a string, evaluated IN the page (a TypeScript function would be rewritten by the build and could not be sent as it is).
 const INPAGE = String.raw`(() => {
@@ -141,14 +171,16 @@ const INPAGE = String.raw`(() => {
     if (labels.length >= 3) { claimed.add(svg); svgFindings.push({ title: str(svg.getAttribute('aria-label') || (st && st.textContent) || ''), labels, values }) }
     else svgUnread++
   }
-  const canvasesUnread = Array.from(document.querySelectorAll('canvas')).filter((c) => { const b = c.getBoundingClientRect(); return !claimed.has(c) && b.width >= 150 && b.height >= 100 }).length
-  return { findings, svgFindings, canvasesUnread, svgUnread, chartLike: document.querySelectorAll('canvas, svg').length }
+  const unread = Array.from(document.querySelectorAll('canvas')).filter((c) => { const b = c.getBoundingClientRect(); return !claimed.has(c) && b.width >= 150 && b.height >= 100 })
+  // each unread chart is marked so its picture can be taken (the person's charts that expose no data are read from what they SHOW: printed values only)
+  unread.forEach((c, i) => c.setAttribute('data-sd-unread', String(i)))
+  return { findings, svgFindings, canvasesUnread: unread.length, svgUnread, chartLike: document.querySelectorAll('canvas, svg').length }
 })()`
 
 /**
  * Renders `rawUrl` and returns what could be read, and what could not. The text and tables come from the same reader as a plain fetch (fromHtml), run on the page AFTER its script ran.
  */
-export async function renderPage(rawUrl: string): Promise<Rendered> {
+export async function renderLocal(rawUrl: string): Promise<Rendered> {
   const start = assertPublicUrl(rawUrl)
   return slot(async () => {
     const b = await getBrowser()
@@ -210,6 +242,16 @@ export async function renderPage(rawUrl: string): Promise<Rendered> {
       await page.evaluate('window.scrollTo(0, 0)')
       await page.waitForLoadState('networkidle', { timeout: Math.max(500, Math.min(2500, deadline - Date.now())) }).catch(() => {})
       const seen = (await page.evaluate(INPAGE)) as { findings: ChartFinding[]; svgFindings: { title: string; labels: string[]; values: (number | null)[] }[]; canvasesUnread: number; svgUnread: number; chartLike: number }
+      // pictures of the charts that expose no data (canvas only), largest budget first: a chart is photographed as it is drawn, never "measured"
+      const shots: Shot[] = []
+      for (let i = 0; i < Math.min(seen.canvasesUnread, renderConfig.shots) && Date.now() < deadline - 1000; i++) {
+        try {
+          const el = page.locator(`[data-sd-unread="${i}"]`)
+          await el.scrollIntoViewIfNeeded({ timeout: 1500 })
+          const png = await el.screenshot({ type: 'png', timeout: Math.max(1000, Math.min(4000, deadline - Date.now())), animations: 'disabled' })
+          if (png.length > 300 && png.length <= 7.5 * 1024 * 1024) shots.push({ index: i, png })
+        } catch { /* a chart that cannot be photographed stays a limitation */ }
+      }
       const html = await page.content()
       const title = await page.title()
 
@@ -232,7 +274,7 @@ export async function renderPage(rawUrl: string): Promise<Rendered> {
       const parts = extracted.parts.length ? extracted.parts : []
       if (!parts.length && !tables.length) throw new SourceError('Nothing readable was found on that page, even after it ran its script.')
       const out: Extracted = { title: extracted.title || title || start.hostname, parts: parts.length ? parts : [{ locator: null, text: tables.slice(0, 3).map((t) => `${t.title}: ${t.header.join(' | ')}`).join('\n') }], ...(tables.length ? { tables } : {}) }
-      return { extracted: out, limitations, stats: { requests, blocked, bytes, charts: fresh.length, canvasesUnread: seen.canvasesUnread, scrolled } }
+      return { extracted: out, limitations, shots, stats: { requests, blocked, bytes, charts: fresh.length, canvasesUnread: seen.canvasesUnread, scrolled } }
     } finally {
       clearTimeout(killer)
       await ctx.close().catch(() => {})

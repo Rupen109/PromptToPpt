@@ -97,6 +97,9 @@ real('pages that draw with script, read in a real headless Chromium', () => {
     const r = await renderPage(url('/canvas-only'))
     expect(r.extracted.tables ?? []).toEqual([])
     expect(r.limitations.join(' ')).toMatch(/drawn on a canvas that does not expose its data/)
+    // the chart is photographed (a real PNG of the canvas) so its printed values can be read by the picture reader
+    expect(r.shots).toHaveLength(1)
+    expect(r.shots[0]!.png.subarray(1, 4).toString()).toBe('PNG'); expect(r.shots[0]!.png.length).toBeGreaterThan(300)
     expect(r.extracted.parts.map((p) => p.text).join(' ')).toContain('drawn pixel by pixel')
   })
   it('a hostile page cannot reach private or metadata addresses or open sockets: every such request is refused (counted), nothing from inside is returned', async () => {

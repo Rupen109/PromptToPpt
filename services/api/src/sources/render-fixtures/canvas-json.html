@@ -1,0 +1,9 @@
+<!doctype html><html><head><title>Revenue dashboard</title></head><body>
+<h1>Revenue dashboard</h1><p>The revenue chart below is drawn on a canvas from data the page loads after it opens, the way most finance dashboards work.</p>
+<canvas id="cv" width="600" height="300"></canvas>
+<script>
+fetch('/api/revenue-history?period=quarterly').then((r) => r.json()).then((d) => {
+  const x = document.getElementById('cv').getContext('2d'); x.fillStyle = '#2266cc'
+  d.rows.forEach((r, i) => x.fillRect(20 + i * 120, 280 - r.revenue / 25, 80, r.revenue / 25))
+})
+</script></body></html>

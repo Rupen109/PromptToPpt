@@ -1,4 +1,7 @@
 # Runs on the server (4 GB of memory since 2026-12-02 + 2 GB swap). Memory limits keep one hungry container from taking the others down.
+# Budget (2026-12-03): caddy 64 + postgres 512 + api 1,280 + renderer 768 + web 256 = 2,880 MB of 3,829, the rest for the system and its file cache.
+# The API was measured at 365 MB with 1,500 people arriving in a minute and 687 MB with all of them at the same second (docs/LOAD_TEST_DECKS_2026-11-03.md):
+# 1,280 MB holds that burst plus two uploaded files read at once (256 MB each) and the deck builder that runs inside it.
 services:
   caddy:
     image: caddy:2-alpine
@@ -22,7 +25,7 @@ services:
       POSTGRES_USER: slidesdone
       POSTGRES_DB: slidesdone
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    command: ['postgres', '-c', 'shared_buffers=64MB', '-c', 'effective_cache_size=256MB', '-c', 'work_mem=4MB', '-c', 'maintenance_work_mem=32MB', '-c', 'max_connections=40']
+    command: ['postgres', '-c', 'shared_buffers=128MB', '-c', 'effective_cache_size=1GB', '-c', 'work_mem=4MB', '-c', 'maintenance_work_mem=64MB', '-c', 'max_connections=60']
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -30,17 +33,51 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-    mem_limit: 256m
+    mem_limit: 512m
 
   api:
     image: ${API_IMAGE}
     restart: unless-stopped
     env_file: .env
     environment:
-      NODE_OPTIONS: --max-old-space-size=300
+      NODE_OPTIONS: --max-old-space-size=700
+      # two uploaded files are read at once (each in its own worker with a 256 MB heap), the rest wait in a short line
+      SOURCE_PARSE_CONCURRENCY: "2"
+      DB_POOL_MAX: "20"
+      # the page reader runs in its own container (below): the API only calls it
+      RENDER_URL: http://renderer:4200
     depends_on:
       postgres: { condition: service_healthy }
-    mem_limit: 420m
+    mem_limit: 1280m
+
+  # The PAGE READER: a headless Chromium that reads pages which draw their charts with script, and photographs charts that hide their data
+  # (services/api/src/sources/render-server.ts). Its own container and memory limit: a heavy or hostile page can at worst restart THIS container,
+  # never the API. Not published on any port; the API reaches it on the private network with the shared token (RENDER_TOKEN in .env).
+  # One page at a time, three waiting, then "busy". Every request the page makes goes through the same safe fetcher as the API (no private addresses).
+  renderer:
+    image: ${API_IMAGE}
+    command: ["node", "dist/render-server.js"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_OPTIONS: --max-old-space-size=256
+      RENDER_BROWSER_PATH: /usr/bin/chromium
+      # Chromium's own sandbox needs privileges a container does not give: the container is the sandbox (no capabilities, no new privileges, read-only files, few processes)
+      RENDER_SANDBOX: "off"
+      HOME: /tmp
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- --header "x-render-token: $$RENDER_TOKEN" http://127.0.0.1:4200/health || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    read_only: true
+    tmpfs: ['/tmp:size=256m']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 256
+    shm_size: 64m
+    mem_limit: 768m
 
   # The deck-building worker as its own service (docker compose --profile worker up). The 1 GB test server runs the worker inside the API (RUN_WORKER=true);
   # on a larger server set RUN_WORKER=false for `api` and start this: decks then never compete with page loads, and `docker compose up --scale worker=N` adds slots.

@@ -11,7 +11,7 @@ const FIX = (f: string) => readFileSync(new URL(`../sources/render-fixtures/${f}
 const LIB = (p: string) => readFileSync(new URL(`../../node_modules/${p}`, import.meta.url))
 const page = (name: string) => new Response(FIX(name), { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })
 const FILES: Record<string, () => Response> = {
-  '/chartjs': () => page('chartjs.html'), '/xhr': () => page('xhr.html'), '/spa': () => page('spa.html'),
+  '/chartjs': () => page('chartjs.html'), '/xhr': () => page('xhr.html'), '/spa': () => page('spa.html'), '/canvas-only': () => page('canvas-only.html'), '/canvas-json': () => page('canvas-json.html'),
   '/static/chart.umd.js': () => new Response(LIB('chart.js/dist/chart.umd.js'), { headers: { 'content-type': 'text/javascript' } }),
   '/api/revenue-history': () => new Response(JSON.stringify({ rows: [{ period: 'Q1', revenue: 4206 }, { period: 'Q2', revenue: 5405 }, { period: 'Q3', revenue: 5533 }] }), { headers: { 'content-type': 'application/json' } }),
 }
@@ -44,7 +44,9 @@ describe.skipIf(!available)('web pages that draw with script, added as sources',
     expect(r.status).toBe(201)
     const d = (await json(r)).data
     expect(d).toMatchObject({ changed: true, version: 2 })
-    expect(d.limitations.join(' ')).toMatch(/canvas that does not expose its data/)
+    // no credits yet (the allowance is granted on first use of the app): the chart picture is NOT read, said with the reason, nothing charged, nothing estimated
+    expect(d.limitations.join(' ')).toMatch(/1 chart drawn on a canvas could not be read \(there are not enough credits to read them\); nothing was estimated/)
+    expect(d.creditsCharged).toBe(0)
     const t2 = (await json(await api(u.cookie, 'GET', `/sources/${d.id}/tables`))).data
     expect(t2.some((t: any) => t.rows.some((row: string[]) => row[0] === 'Q2' && row[1] === '5405'))).toBe(true)
     expect((await json(await api(u.cookie, 'GET', `/sources/${v1}/tables`))).data).toEqual([])
@@ -60,5 +62,30 @@ describe.skipIf(!available)('web pages that draw with script, added as sources',
     const t = (await json(await api(u.cookie, 'GET', `/sources/${id}/tables`))).data
     expect(t[0].rows).toEqual([['Jan', '1200'], ['Feb', '1500'], ['Mar', '1900']])
     expect((await api(other.cookie, 'POST', `/sources/${id}/render`)).status).toBe(404)
+  })
+
+  it('a chart drawn on a canvas with no data is photographed and its PRINTED values read (one picture charged); a picture with nothing is free', async () => {
+    const u = await signUp('rnd5'); await api(u.cookie, 'GET', '/me/entitlements')
+    const balance = async () => (await json(await api(u.cookie, 'GET', '/me/entitlements'))).data.credits?.balance
+    const before = await balance()
+    const r = await api(u.cookie, 'POST', '/sources/url', { url: 'https://charts.example.com/canvas-only', render: true })
+    expect(r.status).toBe(201)
+    const d = (await json(r)).data
+    expect(d.creditsCharged).toBe(4)
+    expect(d.limitations.join(' ')).toMatch(/1 chart was read from a picture of the chart: only the values printed on it were taken/)
+    expect(d.limitations.join(' ')).not.toMatch(/does not expose its data/)
+    const t = (await json(await api(u.cookie, 'GET', `/sources/${d.id}/tables`))).data
+    const pic = t.find((x: any) => x.locator === 'chart picture 1')
+    expect(pic.rows).toEqual([['Alpha', '42'], ['Beta', '35'], ['Gamma', '23']])
+    if (before !== undefined) expect(await balance()).toBe(before - 4)
+  })
+
+  it('a canvas chart drawn from data the page loaded: the loaded data is taken exactly and the picture is NOT read again (no credits, said)', async () => {
+    const u = await signUp('rnd6'); await api(u.cookie, 'GET', '/me/entitlements')
+    const d = (await json(await api(u.cookie, 'POST', '/sources/url', { url: 'https://charts.example.com/canvas-json', render: true }))).data
+    expect(d.creditsCharged).toBe(0)
+    expect(d.limitations.join(' ')).toMatch(/The page's 1 canvas chart was not read as pictures: the chart data the page itself loaded \(1 series table\) was taken instead, exactly/)
+    const t = (await json(await api(u.cookie, 'GET', `/sources/${d.id}/tables`))).data
+    expect(t.find((x: any) => x.locator.startsWith('chart data:')).rows).toEqual([['Q1', '4206'], ['Q2', '5405'], ['Q3', '5533']])
   })
 }, 300_000)

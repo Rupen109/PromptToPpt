@@ -9,7 +9,7 @@ import { aiUsageEvent, sourceChunk, sourceDocument, sourceTable } from '../db/sc
 import { GateError } from '../billing/errors.ts'
 import { byUser, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
-import { BlockedUrlError, SourceError, fromText, isScannedPdfError, FILE_MAX_BYTES, PDF_MAX_BYTES, SCANNED_PDF_MESSAGE } from '../sources/extract.ts'
+import { BlockedUrlError, SourceError, fromText, type Extracted, isScannedPdfError, FILE_MAX_BYTES, PDF_MAX_BYTES, SCANNED_PDF_MESSAGE } from '../sources/extract.ts'
 import { BusyError, parseUpload } from '../sources/parse-pool.ts'
 import { busyAnswer, uploadGate } from '../middleware/upload-gate.ts'
 import { readLink } from '../sources/link.ts'
@@ -18,7 +18,7 @@ import { RenderBusyError, RenderUnavailableError, renderAvailable, renderPage } 
 import { assetUrl, storeAsset } from '../brand/assets.ts'
 import { saveSource, tableRows } from '../sources/store.ts'
 import { samePdf, storedPages } from '../sources/pdf-page.ts'
-import { capTables, tablesFromPipes } from '../sources/tables.ts'
+import { capTables, tablesFromPipes, type RawTable } from '../sources/tables.ts'
 import { sourceTables } from '../sources/source-tables.ts'
 import { canonicalYouTubeUrl, fromTranscript, youtubeId } from '../sources/transcript.ts'
 import { MEDIA_MAX_BYTES, MediaError, inspectMedia, mediaBlocks, mediaReadOutput, mediaReadPrompt } from '../sources/media-read.ts'
@@ -113,16 +113,63 @@ sources.post('/research', rateLimit({ windowMs: 60_000, max: 6, key: byUser('res
   }
 })
 
+/**
+ * A page read with the browser, plus its CHART PICTURES: a chart drawn on a canvas that exposes no data was photographed by the reader; each picture is read by the picture reader
+ * (printed values only, never estimated) and, when it shows values, becomes a table of this source ("chart picture N"). One picture's price per chart that gave values; a picture
+ * that shows none is free. Within the person's daily picture limit; past it, or without credits, the charts stay listed as not read (the page itself is still added).
+ */
+async function renderWithPictures(userId: string, url: string): Promise<{ extracted: Extracted; limitations: string[]; charged: number; picturesRead: number }> {
+  const r = await renderPage(url)
+  if (!r.shots.length || !aiConfigured) return { extracted: r.extracted, limitations: r.limitations, charged: 0, picturesRead: 0 }
+  // the page's OWN chart data (what it loaded to draw its charts) already covers as many charts as it has canvases: those canvases draw that data, so their pictures are not read
+  // again (exact figures beat printed labels, and a picture read costs the person credits and us a model call)
+  const loaded = (r.extracted.tables ?? []).filter((t) => t.locator.startsWith('chart data:')).length
+  if (loaded >= r.stats.canvasesUnread) {
+    const limitations = r.limitations.map((l) => (/drawn on a canvas that does not expose its data/.test(l) ? `The page's ${r.stats.canvasesUnread} canvas chart${r.stats.canvasesUnread === 1 ? '' : 's'} ${r.stats.canvasesUnread === 1 ? 'was' : 'were'} not read as pictures: the chart data the page itself loaded (${loaded} series table${loaded === 1 ? '' : 's'}) was taken instead, exactly.` : l))
+    return { extracted: r.extracted, limitations, charged: 0, picturesRead: 0 }
+  }
+  const found: RawTable[] = []
+  let charged = 0, tried = 0, stopped = ''
+  for (const shot of r.shots) {
+    const [{ n: today } = { n: 0 }] = await db.select({ n: count() }).from(aiUsageEvent).where(and(eq(aiUsageEvent.userId, userId), eq(aiUsageEvent.requestType, 'image_read'), gte(aiUsageEvent.createdAt, new Date(Date.now() - 24 * 3600_000))))
+    if (today >= IMAGES_PER_DAY) { stopped = `today's limit of ${IMAGES_PER_DAY} pictures was reached`; break }
+    let info
+    try { info = inspectImage(new Uint8Array(shot.png)) } catch { continue }
+    const price = await creditPrice('read_image', 'starter')
+    const ref = nanoid()
+    try { await reserveCredits(userId, price, 'read_image', ref, { strict: true }) } catch { stopped = 'there are not enough credits to read them'; break }
+    tried++
+    try {
+      const out = await gateway.run({ route: 'fast', requestType: 'image_read', ...imageReadPrompt(`chart ${shot.index + 1} of ${new URL(url).hostname}`), images: [{ mimeType: info.mime, data: new Uint8Array(shot.png) }], schema: imageReadOutput, maxOutputTokens: 6000, ctx: { userId } })
+      const base = `chart picture ${shot.index + 1}`
+      const t = out.legible ? capTables(tablesFromPipes(out.text, base, out.title || `Chart ${shot.index + 1}`)) : []
+      if (!t.length) { await refundCredits(userId, 'read_image', ref); continue }
+      found.push(...t.map((x, k) => ({ ...x, locator: t.length > 1 ? `${base}.${k + 1}` : base })))
+      charged += price
+    } catch { await refundCredits(userId, 'read_image', ref) }
+  }
+  const unreadCharts = r.stats.canvasesUnread
+  const limitations = r.limitations.filter((l) => !/drawn on a canvas that does not expose its data/.test(l))
+  const readCharts = new Set(found.map((t) => t.locator.replace(/\.\d+$/, ''))).size
+  if (readCharts) limitations.unshift(`${readCharts} chart${readCharts === 1 ? ' was' : 's were'} read from a picture of the chart: only the values printed on ${readCharts === 1 ? 'it' : 'them'} were taken, nothing was estimated.`)
+  const left = unreadCharts - readCharts
+  if (left > 0) limitations.push(`${left} chart${left === 1 ? '' : 's'} drawn on a canvas could not be read${stopped ? ` (${stopped})` : tried ? ' (no values are printed on ' + (left === 1 ? 'it' : 'them') + ')' : ''}; nothing was estimated.`)
+  const tables = capTables([...(r.extracted.tables ?? []), ...found])
+  return { extracted: { ...r.extracted, ...(tables.length ? { tables } : {}) }, limitations, charged, picturesRead: readCharts }
+}
+
+/** what to do when the page reader cannot run: a screenshot of the chart is read by the picture reader (printed values) */
+const RENDER_FALLBACK = 'Reading pages with a browser is not available right now. Take a screenshot of the chart or table and add it as a picture (Add sources → Upload file): the values printed on it are read.'
 const RENDERS_PER_DAY = 30
 /** reading a page with a headless browser: heavy, so limited per person and per minute; refused plainly when this server has no browser */
 async function renderGate(userId: string) {
-  if (!(await renderAvailable())) throw new RenderUnavailableError('Reading pages with a browser is not available on this server yet.')
+  if (!(await renderAvailable())) throw new RenderUnavailableError(RENDER_FALLBACK)
   const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(sourceDocument).where(and(eq(sourceDocument.userId, userId), eq(sourceDocument.readMode, 'browser'), gte(sourceDocument.createdAt, new Date(Date.now() - 24 * 3600_000))))
   if (n >= RENDERS_PER_DAY) throw new GateError('LIMIT_REACHED', `You have reached today's limit of ${RENDERS_PER_DAY} pages read with a browser. Please try again tomorrow.`, 429, { feature: 'render', limit: RENDERS_PER_DAY })
 }
 const renderFail = (c: any, e: unknown) => {
-  if (e instanceof RenderUnavailableError) return c.json({ success: false, error: { code: 'RENDER_UNAVAILABLE', message: e.message } }, 503)
-  if (e instanceof RenderBusyError) return c.json({ success: false, error: { code: 'BUSY', message: e.message } }, 503)
+  if (e instanceof RenderUnavailableError) return c.json({ success: false, error: { code: 'RENDER_UNAVAILABLE', message: RENDER_FALLBACK } }, 503)
+  if (e instanceof RenderBusyError) return c.json({ success: false, error: { code: 'BUSY', message: `${e.message} Or take a screenshot of the chart and add it as a picture.` } }, 503)
   if (e instanceof BlockedUrlError) return fail(c, 400, 'URL_NOT_ALLOWED', e.message)
   if (e instanceof SourceError) return fail(c, 422, 'FETCH_FAILED', e.message)
   console.warn('[sources] render failed:', (e as Error).message)
@@ -136,16 +183,16 @@ sources.post('/url', rateLimit({ windowMs: 60_000, max: 12, key: byUser('urlsour
   try {
     if (render) {
       await renderGate(userId)
-      const r = await renderPage(url)
-      return c.json({ success: true, data: { ...(await save(userId, 'url', r.extracted, url, { readMode: 'browser', limitations: r.limitations })), limitations: r.limitations } }, 201)
+      const r = await renderWithPictures(userId, url)
+      return c.json({ success: true, data: { ...(await save(userId, 'url', r.extracted, url, { readMode: 'browser', limitations: r.limitations })), limitations: r.limitations, creditsCharged: r.charged } }, 201)
     }
     let ex
     try { ex = await readLink(url) } catch (e) {
       // nothing readable in the page as fetched: it may be drawn by script
       if (!(e instanceof BlockedUrlError) && /Could not find readable content/.test((e as Error).message) && (await renderAvailable())) {
         await renderGate(userId)
-        const r = await renderPage(url)
-        return c.json({ success: true, data: { ...(await save(userId, 'url', r.extracted, url, { readMode: 'browser', limitations: r.limitations })), limitations: r.limitations } }, 201)
+        const r = await renderWithPictures(userId, url)
+        return c.json({ success: true, data: { ...(await save(userId, 'url', r.extracted, url, { readMode: 'browser', limitations: r.limitations })), limitations: r.limitations, creditsCharged: r.charged } }, 201)
       }
       throw e
     }
@@ -173,11 +220,11 @@ sources.post('/:id/render', rateLimit({ windowMs: 60_000, max: 4, key: byUser('r
   if (!latest.url || latest.type !== 'url') return fail(c, 422, 'NOT_A_PAGE', 'Only a web page can be read with a browser.')
   try {
     await renderGate(userId)
-    const r = await renderPage(latest.url)
+    const r = await renderWithPictures(userId, latest.url)
     const made = await saveVersion(userId, base, 'url', r.extracted, latest.url, { readMode: 'browser', limitations: r.limitations })
-    if ('unchanged' in made) return c.json({ success: true, data: { changed: false, id: made.id, version: made.version, limitations: r.limitations, message: 'Reading the page with a browser found nothing more than the latest version already has.' } })
+    if ('unchanged' in made) return c.json({ success: true, data: { changed: false, id: made.id, version: made.version, limitations: r.limitations, creditsCharged: r.charged, message: 'Reading the page with a browser found nothing more than the latest version already has.' } })
     const diff = await diffVersions(userId, latest.id, made.id)
-    return c.json({ success: true, data: { changed: true, id: made.id, version: made.version, limitations: r.limitations, description: diff ? describeChange(diff.summary) : '', message: `The page was read with a browser and saved as version ${made.version}; the earlier version is kept.` } }, 201)
+    return c.json({ success: true, data: { changed: true, id: made.id, version: made.version, limitations: r.limitations, creditsCharged: r.charged, description: diff ? describeChange(diff.summary) : '', message: `The page was read with a browser and saved as version ${made.version}; the earlier version is kept.` } }, 201)
   } catch (e) {
     if (e instanceof GateError) throw e
     return renderFail(c, e)

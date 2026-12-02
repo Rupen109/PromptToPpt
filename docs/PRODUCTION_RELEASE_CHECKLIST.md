@@ -144,6 +144,9 @@ Review it before every release; add a date and initials when an item is ticked o
 | `EDGE_SHARED_SECRET` | CDN → origin secret (`X-Origin-Verify`); required in production |
 | `RAZORPAY_API_BASE` | **must NOT be set** (test stand-in only; the API refuses to boot with it in production) |
 
+- ✅ **Server resized to t4g.medium (4 GB) on 2026-12-02** (snapshot `snap-02c785bfe7842d21e` taken first; about $31 a month, from the AWS credit). Memory budget in `infra/compose/docker-compose.yml`: api 1,280 MB, postgres 512 MB, page reader 768 MB, web 256 MB, caddy 64 MB.
+- ◐ **Page reader container** (`renderer`, Chromium, `dist/render-server.js`): its own memory limit, no public port, shared token `RENDER_TOKEN` made on the server by `render-env.sh`. Goes live with the next deploy. ☐ After the deploy: `docker compose ps` shows `renderer` healthy, and one script-drawn page is read from the editor.
+
 ## 6. Performance and load
 
 - ◐ Deck generation: a 12-slide premium deck took **23 s** in the last real run (was 54–107 s); pictures add ≈0 s after the last slide is written. Target to hold: p50 ≤ ~35 s. ☐ Measure p50/p95 on the production provider and region, not only on a dev machine.
