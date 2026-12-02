@@ -20,9 +20,9 @@ variable "aws_profile" {
   default = "goldenhour"
 }
 variable "instance_type" {
-  description = "t4g.small = 2 GB, ARM (images are built for arm64). 1 GB (t4g.micro) is too small for the live site: reading uploaded files alone needs about 1 GB."
+  description = "t4g.medium = 4 GB, ARM (images are built for arm64); resized from t4g.small (2 GB) on 2026-12-02 to make room for page rendering (Chromium). 1 GB (t4g.micro) is too small for the live site."
   type        = string
-  default     = "t4g.small"
+  default     = "t4g.medium"
 }
 variable "use_cloudfront" {
   description = "Serve the editor from CloudFront. AWS must first verify the account (support case); until then the server serves the editor itself."
