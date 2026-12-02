@@ -126,7 +126,11 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
           if (el.type !== 'text') continue
           const was = lineOf(el)
           const lines = byId.get(el.id) ?? []
-          const lost = figuresOf(was.join(' ')).filter((f) => !figuresOf(lines.join(' ')).includes(f))
+          const nowFigs = figuresOf(lines.join(' '))
+          // a figure the PERSON names is a change they asked for ("update the 25 to 21"): when the new text carries every figure of theirs that was not there before, the old figures may go
+          const asked = figuresOf(request).filter((f) => !figuresOf(was.join(' ')).includes(f))
+          const edited = asked.length > 0 && asked.every((f) => nowFigs.includes(f))
+          const lost = edited ? [] : figuresOf(was.join(' ')).filter((f) => !nowFigs.includes(f))
           const why = !lines.length ? 'it came back empty' : lines.join('\n') === was.join('\n') ? 'it came back with the same words' : lost.length ? `it dropped the figure${lost.length === 1 ? '' : 's'} ${lost.slice(0, 5).join(', ')}` : lines.join(' ').length > Math.max(400, was.join(' ').length * 3) ? 'it came back far longer than the box can hold' : ''
           if (why) { refused.push(`I couldn't rewrite ${describeElement(el)} (${why}), so I left it exactly as it was.`); continue }
           elementChanges.push({ slideId: i.slideId, elementId: el.id, patch: { paragraphs: rebuiltParagraphs(el.paragraphs, lines) }, verb: 'Rewrote the words of {}', desc: describeElement(el) })
@@ -432,7 +436,7 @@ const rewriteOut = zod.object({ objects: zod.array(zod.object({ id: zod.string()
 
 const REWRITE_RULES = `Return {"objects":[{"id":"<the object's id>","lines":["<line 1>", "..."]}]}: one entry for EVERY object in input.objects, with its new words.
 - Do exactly what input.request asks, to those words only. Keep the meaning and every fact.
-- KEEP EVERY FIGURE in input.objects[].mustKeepFigures exactly as written. Never add a figure, name, date or claim that is not already in the object, in input.slide, or in a <source> block.
+- KEEP EVERY FIGURE in input.objects[].mustKeepFigures exactly as written, EXCEPT a figure the request itself tells you to change ("update the 25 to 21", "show 2021-26"): then write the figure the request gives, in the same style as the old one ("FY25-FY26" with "21" becomes "FY21-FY26"). Never add a figure, name, date or claim that is not already in the object, in input.slide, or in a <source> block.
 - "lines" are plain text, one per line of the box (input.objects[].lines are the lines it has now). Keep roughly the same number of lines unless the request asks otherwise ("as bullet points" may make more, "one line" fewer). No markdown, no bullet characters: the slide draws the bullets.
 - Keep each line about as long as the box can hold: a title stays a title (a few words), a body line stays a line. input.objects[].role says what the box is.
 - input.slide gives the slide's title and its other text, so your words fit the slide: never repeat the other text, and never write words for the other objects.

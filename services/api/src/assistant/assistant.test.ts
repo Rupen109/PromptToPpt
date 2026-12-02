@@ -911,6 +911,15 @@ describe('context: the words of a SELECTED text box (and nothing else)', () => {
     expect(r.slideOps.elementChanges).toEqual([])
     expect(r.refused.join(' ')).toMatch(/I couldn't rewrite .* \(it dropped the figures 40, 2.5, 2025\), so I left it exactly as it was/)
   })
+  it('a figure the person names is a change they asked for: "update the 25 to 21" may drop the old figure, but a rewrite that does not carry the new one is still refused', async () => {
+    const d = deck()
+    const el = pick(d, 2) as { id: string; paragraphs: { runs: { text: string }[] }[] }
+    el.paragraphs = [{ runs: [{ text: 'Revenue and profit FY25-FY26 (INR crore)' }] }]
+    const ok = await runOn(d, el.id, 's2', 'i am telling you man update the 25 to 21', (input) => ({ objects: input.objects.map((o: any) => ({ id: o.id, lines: ['Revenue and profit FY21-FY26 (INR crore)'] })) }))
+    expect(done(ok.out).slideOps.elementChanges).toHaveLength(1)
+    const bad = await runOn(d, el.id, 's2', 'update the 25 to 21', (input) => ({ objects: input.objects.map((o: any) => ({ id: o.id, lines: ['Revenue and profit over the years'] })) }))
+    expect(done(bad.out).slideOps.elementChanges).toEqual([])
+  })
   it('an answer that comes back the same, or empty, changes nothing and says so', async () => {
     for (const [lines, why] of [[['First point here'], /came back with the same words/], [[], /came back empty/]] as const) {
       const d = deck()
