@@ -268,7 +268,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       </div>
       {mode === 'ask' ? <AskDeck doc={doc} presentationId={presentationId} slideId={slide.id} onEdit={(t) => { setMode('edit'); void send(t) }} /> : (<>
       {doc.sources.length > 0 && <p className="px-4 pt-2 text-[11px] text-slate-600" aria-label="Deck sources"><Paperclip aria-hidden size={12} className="inline mr-1 -mt-0.5" />Using {doc.sources.length === 1 ? '1 source' : `${doc.sources.length} sources`} from this deck: {doc.sources.map((x) => x.title).join(', ').slice(0, 120)}</p>}
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 min-h-0" role="log" aria-live="polite" aria-label="Conversation">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-3 space-y-3 min-h-0" role="log" aria-live="polite" aria-label="Conversation">
         {historyLoaded && msgs.length === 0 && (
           <div className="text-sm text-slate-600 space-y-3">
             <p>Tell me what to change and I&apos;ll do it right on your slides. Paste a web link and I&apos;ll read that page and use it. I can restyle the whole deck, add animations and rewrite slides. If you don't say which slide, I'll ask.</p>
@@ -285,11 +285,11 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
         )}
         {msgs.map((m, i) =>
           m.role === 'user' ? (
-            <div key={i} className="ml-8 bg-primary text-white rounded-2xl rounded-br-sm px-3 py-2 text-sm whitespace-pre-wrap">{m.text}</div>
+            <div key={i} className="ml-8 bg-primary text-white rounded-2xl rounded-br-sm px-3 py-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{m.text}</div>
           ) : m.role === 'error' ? (
-            <div key={i} role="alert" className="mr-4 bg-red-50 text-red-700 rounded-2xl px-3 py-2 text-sm">{errorText(m.text)}</div>
+            <div key={i} role="alert" className="mr-4 bg-red-50 text-red-700 rounded-2xl px-3 py-2 text-sm [overflow-wrap:anywhere]">{errorText(m.text)}</div>
           ) : (
-            <div key={i} className="mr-4 bg-slate-100 rounded-2xl rounded-bl-sm px-3 py-2 text-sm space-y-2">
+            <div key={i} className="mr-4 bg-slate-100 rounded-2xl rounded-bl-sm px-3 py-2 text-sm space-y-2 [overflow-wrap:anywhere]">
               <p className="whitespace-pre-line">{m.reply}</p>
               {m.applied.length > 0 && (
                 <ul className="text-xs text-green-800 space-y-0.5">{m.applied.map((a) => <li key={a} className="flex items-start gap-1.5"><Check aria-hidden size={14} className="mt-0.5 shrink-0" />{a}</li>)}</ul>
