@@ -6,7 +6,7 @@ import { Hono } from 'hono'
 import { nothingChangedReply } from '../assistant/replies.ts'
 import { bodyLimit } from 'hono/body-limit'
 import { zValidator } from '../lib/validate.ts'
-import { and, desc, eq, gte, isNull, notInArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNull, notInArray, sql } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { AIUnavailableError } from '@prompttoppt/ai'
@@ -30,7 +30,7 @@ import { db } from '../db/index.ts'
 import { env } from '../env.ts'
 import { isFlagOn, refuseIfOff, refuseIfOn } from '../flags/flags.ts'
 import { audit, ipOf } from '../lib/audit.ts'
-import { aiAssistRequest, aiChatMessage, creditLedger, generationJob, presentation, presentationVersion, project, sourceTable } from '../db/schema.ts'
+import { aiAssistRequest, aiChatMessage, creditLedger, generationJob, presentation, presentationVersion, project, sourceChunk, sourceDocument, sourceTable } from '../db/schema.ts'
 import { settleAssistRequest } from '../assistant/settle.ts'
 import { buildAnswer, changesTheDeck } from '../assistant/answer.ts'
 import { capabilitiesGreeting, quickActions } from '../assistant/registry.ts'
@@ -53,8 +53,10 @@ import { elementOpsAnswer, intentSchema } from '../assistant/understand.ts'
 import { readingSchema } from '../assistant/reading.ts'
 import { joinParts } from '../assistant/context.ts'
 import { deckSourceRegistry } from '../sources/registry.ts'
+import { versionInfo } from '../sources/versions.ts'
 import { buildSourceBrief } from '../assistant/context.ts'
-import { searchPassages } from '../sources/search.ts'
+import { searchChunks, searchPassages } from '../sources/search.ts'
+import type { SourcePiece } from '../assistant/capabilities/types.ts'
 import { acquireExtraction, releaseExtraction } from '../sources/extraction-lock.ts'
 import { continuationView } from '../assistant/capabilities/extract-all.ts'
 import { runAssistant } from '../assistant/pipeline.ts'
@@ -718,8 +720,22 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
         texts: got.flatMap((p) => p.text.split(/\n{2,}/).reduce<string[]>((acc, para) => { const last = acc.at(-1); if (last !== undefined && last.length + para.length < 1500) acc[acc.length - 1] = `${last}\n\n${para}`; else acc.push(para); return acc }, []).map((t, k): Passage => ({ id: `${p.id}:${k}`, title: p.title, where: `${host(p.url)} — part ${k + 1}`, locator: `part ${k + 1}`, text: t, origin: 'page', url: p.url }))),
       }
     }
+    // the kept text of a page / slide / section of the person's sources, exactly as stored ("add the exact text of page 12"): read from the database, never through a model
+    const sourcePieces = async (q: { page?: number | undefined; about?: string | undefined; sourceId?: string | undefined }): Promise<SourcePiece[]> => {
+      const ids = [...new Set([...deckIds, ...input.sourceIds])].filter((x) => !q.sourceId || x === q.sourceId)
+      if (!ids.length) return []
+      const titles = new Map(sources.map((x) => [x.id, x.title]))
+      if (q.page) {
+        const locs = [`p. ${q.page}`, `slide ${q.page}`, `p. ${q.page} (picture)`]
+        const rows = await db.select({ sourceId: sourceChunk.sourceId, locator: sourceChunk.locator, text: sourceChunk.text, ordinal: sourceChunk.ordinal }).from(sourceChunk).innerJoin(sourceDocument, eq(sourceDocument.id, sourceChunk.sourceId))
+          .where(and(eq(sourceDocument.userId, userId), inArray(sourceChunk.sourceId, ids), inArray(sourceChunk.locator, locs))).orderBy(asc(sourceChunk.sourceId), asc(sourceChunk.ordinal))
+        return rows.map((r) => ({ sourceId: r.sourceId, title: titles.get(r.sourceId) ?? 'Source', locator: r.locator ?? `p. ${q.page}`, text: r.text }))
+      }
+      if (q.about) return (await searchChunks(userId, ids, q.about, 3)).map((h) => ({ sourceId: h.sourceId, title: titles.get(h.sourceId) ?? 'Source', locator: h.locator, text: h.text }))
+      return []
+    }
     const outcome = await runAssistant(
-      { dataTables, dataTexts, earlierData, sourceBrief: buildSourceBrief(doc, sources, deckIds, input.sourceIds), doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, hasSources: sources.length > 0, selection: input.selection, uploads: await loadUploads(userId), confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand: brandAllowed(ent) ? await loadBrand(userId) : null, brandKits: brandAllowed(ent) ? await loadBrandKits(userId) : [], brandThemeList: brandAllowed(ent) ? await listBrandThemes(userId) : [], comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: await isFlagOn('background_removal', { userId }), image_generation: await isFlagOn('image_generation', { userId }) } },
+      { dataTables, dataTexts, earlierData, sourcePieces, maxSlides: ent.limits.maxSlides, sourceBrief: buildSourceBrief(doc, sources, deckIds, input.sourceIds, await versionInfo(userId, [...deckIds, ...input.sourceIds])), doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, hasSources: sources.length > 0, selection: input.selection, uploads: await loadUploads(userId), confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand: brandAllowed(ent) ? await loadBrand(userId) : null, brandKits: brandAllowed(ent) ? await loadBrandKits(userId) : [], brandThemeList: brandAllowed(ent) ? await listBrandThemes(userId) : [], comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: await isFlagOn('background_removal', { userId }), image_generation: await isFlagOn('image_generation', { userId }) } },
       {
         read: (p) => gateway.run({ route: 'fast', requestType: 'assist_read', ...p, schema: readingSchema, ctx, maxOutputTokens: 300, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.read, signal: AbortSignal.timeout(ASSIST_TIMEOUT_MS.readTotal) }), // (only helps: past its cap the message is understood on its own)
         understand: (p, o) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: intentSchema, ctx, maxOutputTokens: Math.min(3000, 900 + 250 * (o?.parts ?? 0)), thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand }), // (a long message, read into many parts, needs a longer answer)
@@ -888,7 +904,7 @@ presentations.post('/:id/ai-assist/:requestId/outcome', rateLimit({ windowMs: 60
 // ─── AI assistant conversation (persisted per presentation) ──────────────────────────────────────────────
 /** a saved chat message. What the assistant wrote (reply, change lines, notes) is trimmed to the sizes kept, never a reason to lose the message; hard caps stop unbounded data */
 const kept = (max: number) => z.string().max(20_000).transform((t) => clip(t, max))
-const chatBody = z.object({ role: z.enum(['user', 'ai', 'error']), text: kept(ASSIST_LIMITS.instruction).optional(), reply: kept(4000).optional(), applied: z.array(kept(300)).max(200).transform((a) => a.slice(0, 30)).optional(), notes: z.array(kept(400)).max(200).transform((a) => a.slice(0, 20)).optional(), credits: z.number().optional(), undo: z.string().max(100_000).optional(), revertedUndo: z.array(z.string().max(64)).max(10).optional(), images: z.array(z.record(z.string().max(40), z.union([z.string().max(600), z.number(), z.boolean(), z.null()])).refine((o) => Object.keys(o).length <= 12, 'too many fields')).max(6).optional() })
+const chatBody = z.object({ role: z.enum(['user', 'ai', 'error']), text: kept(ASSIST_LIMITS.instruction).optional(), reply: kept(4000).optional(), applied: z.array(kept(300)).max(200).transform((a) => a.slice(0, 30)).optional(), notes: z.array(kept(400)).max(200).transform((a) => a.slice(0, 20)).optional(), credits: z.number().optional(), undo: z.string().max(100_000).optional(), revertedUndo: z.array(z.string().max(64)).max(10).optional(), images: z.array(z.record(z.string().max(40), z.union([z.string().max(600), z.number(), z.boolean(), z.null()])).refine((o) => Object.keys(o).length <= 12, 'too many fields')).max(6).optional(), /** a long job done in parts: its progress and the button for the next part survive a refresh (the part itself is read from the deck, so a stale button is harmless) */ continuation: z.object({ finished: z.boolean().optional(), part: z.number(), parts: z.number(), total: z.number(), done: z.number(), remaining: z.number(), charts: z.number(), tables: z.number(), title: z.string().max(300), label: z.string().max(120), reply: z.string().max(400), confirm: z.object({ kind: z.literal('proceed'), tasks: z.array(z.object({ family: z.string().max(40), targets: z.array(z.unknown()).max(0), values: z.record(z.string().max(40), z.unknown()) })).max(1), later: z.array(z.string().max(200)).max(0) }) }).optional() })
 const MAX_CHAT = 200
 const MAX_VERSIONS = 100
 const MAX_FREE_PLANNING_PER_DAY = 25

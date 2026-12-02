@@ -84,6 +84,16 @@ describe('add every chart and table of a source (in parts)', () => {
     expect(part.ops).toHaveLength(3)
     expect(part.continuation).toMatchObject({ done: 1, remaining: 1, total: 2 })
   })
+  it('the plan\'s slide limit: a part stops before it (what does not fit waits, with its dataset), and a deck that is full says so and adds nothing', async () => {
+    const tables = Array.from({ length: 8 }, (_, k) => tbl(k + 1))
+    const withSlides = (n: number, max: number) => { const c = ctxOf(tables) as any; c.virtual.slides = Array.from({ length: n }, (_, i) => ({ id: `s${i}`, layoutId: 'blank', locked: false, elements: [] })); c.maxSlides = max; return c }
+    const near = await runAll(withSlides(13, 15), v({ make: ['table'] }))
+    expect(near.ops).toHaveLength(2); expect(near.slideOps!.datasets).toHaveLength(2) // (room for two: two items, two datasets)
+    expect(near.continuation).toMatchObject({ done: 2, remaining: 6 })
+    expect(near.notes!.join(' ')).toMatch(/plan allows up to 15 slides/)
+    const full = await runAll(withSlides(15, 15), v({ make: ['table'] }))
+    expect(full.ops).toEqual([]); expect(full.refused!.join(' ')).toMatch(/plan allows up to 15 slides per presentation and this deck has 15.*8 of 8 items are still left/)
+  })
   it('a repeated click on the same part (the deck not yet changed) builds the same part, so applying it twice cannot add a different item', async () => {
     const tables = Array.from({ length: 8 }, (_, k) => tbl(k + 1))
     const a = await runAll(ctxOf(tables), v({ make: ['table'] })), b = await runAll(ctxOf(tables), v({ make: ['table'] }))

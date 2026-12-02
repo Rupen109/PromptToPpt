@@ -1,0 +1,10 @@
+<!doctype html><html><head><title>Revenue history</title></head><body>
+<h1>Revenue history</h1><p>The figures below are loaded after the page opens, from the company's own data service, and drawn by script.</p>
+<div id="chart" style="width:600px;height:300px"><canvas id="cv" width="600" height="300"></canvas></div>
+<div id="out">Loading…</div>
+<script>
+fetch('/api/revenue-history?period=quarterly').then((r) => r.json()).then((d) => {
+  const cv = document.getElementById('cv').getContext('2d'); cv.fillRect(10, 10, 100, 200) // a hand-drawn canvas: no data the page exposes
+  document.getElementById('out').innerHTML = '<table><caption>Quarterly revenue</caption><thead><tr><th>Quarter</th><th>Revenue (₹ crore)</th></tr></thead><tbody>' + d.rows.map((r) => '<tr><td>' + r.period + '</td><td>' + r.revenue + '</td></tr>').join('') + '</tbody></table>'
+})
+</script></body></html>

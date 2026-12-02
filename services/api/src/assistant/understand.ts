@@ -23,7 +23,7 @@ export const FAMILIES = [
   'background', 'readability', 'picture', 'refresh_pictures',
   'palette', 'template', 'fonts', 'motion', 'transition', 'restructure', 'combine', 'repair', 'footer',
   'undo', 'rewrite_deck', 'enrich', 'transform',
-  'element', 'brand', 'workflow', 'brand_kit', 'comment', 'history', 'visual',
+  'element', 'brand', 'workflow', 'brand_kit', 'comment', 'history', 'visual', 'source_text',
 ] as const
 export type Family = (typeof FAMILIES)[number]
 
@@ -169,6 +169,8 @@ export const VALUES = {
   brand_kit: z.object({ action: z.enum(['create', 'update', 'delete', 'set_default', 'theme']), /** theme: a saved THEME from a kit (brand/themes.ts) */ design: z.string().max(60).optional(), mode: z.enum(['light', 'dark']).optional(), /** create: its name; else the kit meant */ name: z.string().max(60).optional(), kit: z.string().max(60).optional(), newName: z.string().max(60).optional(), primary: z.string().max(20).optional(), accent: z.string().max(20).optional(), secondary: z.string().max(20).optional(), headingFont: z.string().max(40).optional(), bodyFont: z.string().max(40).optional(), fromDeck: z.boolean().optional() }),
   comment: z.object({ action: z.enum(['add', 'summarise', 'unresolved', 'draft_replies', 'resolve']), /** add: the words of the comment, THE PERSON's */ text: z.string().max(2000).optional(), /** add: the OBJECT it is on ("comment on the chart"), as in element tasks; absent = the selected object, else the slide */ on: z.lazy(() => elementRefSchema).optional() }),
   history: z.object({ since: z.literal('last_version').default('last_version') }),
+  /** the EXACT words of a source (capabilities/source-text.ts): a page or slide number, or a section by name; `from` and `sourceId` are set by the button / the question, never guessed */
+  source_text: z.object({ page: z.number().int().min(1).max(1000).optional(), about: z.string().max(200).optional(), sourceId: z.string().max(64).optional(), from: z.number().int().min(0).max(100000).optional(), after: refSchema.optional() }),
   workflow: z.object({ action: z.enum(['present', 'export', 'share', 'invite']), format: z.enum(['pptx', 'pdf', 'png', 'jpg', 'html']).optional(), fromSlide: z.union([z.number().int().min(1).max(500), z.literal('current')]).optional(), /** export: only these slides, as said ("3", "1-3, 5", "current") */ slides: z.string().max(60).optional(), email: z.string().email().max(200).optional(), /** invite: they may only view and comment ("as a viewer", "view only") */ viewOnly: z.boolean().optional() }),
   brand: z.object({ colors: z.boolean().default(true), fonts: z.boolean().default(true), logo: z.boolean().default(true), site: z.string().max(200).optional(), /** the name of one of THEIR uploaded pictures (or "latest") to use as the company logo, and take the deck's colours from */ logoFile: z.string().max(80).optional(), /** one of their saved kits, by its name ("my Acme kit") */ kit: z.string().max(60).optional(), /** only these slides, AS SAID ("1-5", "2, 4"); absent = the whole deck */ slides: z.string().max(60).optional(), /** take the brand OFF those slides (back to the deck's own look) */ remove: z.boolean().optional() }),
 } satisfies Record<Family, z.ZodTypeAny>
@@ -268,6 +270,7 @@ element        change, add or animate OBJECTS on a slide (different changes on d
 brand_kit      their SAVED brand kits and themes, never the deck ("a dark theme from my kit" = action theme): {"action":"create|update|delete|set_default|theme","design","mode":"light|dark","name","kit","newName","primary","accent" (colour word or code AS SAID),"headingFont","bodyFont","fromDeck":true}
 comment        COMMENTS: {"action":"add|summarise|unresolved|draft_replies|resolve","text":"<their words>","on":<object>}
 history        changes since the last saved version: {}
+source_text    the EXACT words of a source, not a summary ("add the exact text of page 12", "the pricing section word for word"): {"page":12,"about":"<section>","after":<ref>}
 workflow       present, export or share/invite (confirmed). values: {"action":"present|export|share|invite","format":"pptx|pdf|png|jpg|html","fromSlide":N|"current","slides":"1-3, 5"|"current","email":"<typed by them>","viewOnly":true}
 brand          apply their SAVED brand kit (colours, fonts, logo) to the deck, OR the brand of a website they NAME ("match acme.com": values.site = the address as written; never guess one; none given: clarity "ask"). values: {"colors":true,"fonts":true,"logo":true,"site":"acme.com"} (false only if they asked to leave that part out; no site for the SAVED brand). "use my uploaded logo" = values.logoFile (the upload's name, or "latest"). Some slides only = values.slides as said ("1-5"); "remove":true takes it off them`
 

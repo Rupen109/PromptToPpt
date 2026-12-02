@@ -268,7 +268,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
         ))}
       </div>
       {mode === 'ask' ? <AskDeck doc={doc} presentationId={presentationId} slideId={slide.id} onEdit={(t) => { setMode('edit'); void send(t) }} /> : (<>
-      <DeckSources presentationId={presentationId} known={doc.sources.map((x) => ({ id: x.id, title: x.title, type: x.type }))} disabled={waiting} onAdd={() => setSourcesOpen(true)} onDetach={(sid) => apply('Detach source', (d) => C.removeSource(d, sid))} />
+      <DeckSources presentationId={presentationId} known={doc.sources.map((x) => ({ id: x.id, title: x.title, type: x.type }))} disabled={waiting} onAdd={() => setSourcesOpen(true)} onDetach={(sid) => apply('Detach source', (d) => C.removeSource(d, sid))} onSwap={(from, to) => apply('Use newer source version', (d) => C.swapSource(d, from, to as never))} />
       <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-3 space-y-3 min-h-0" role="log" aria-live="polite" aria-label="Conversation">
         {historyLoaded && msgs.length === 0 && (
           <div className="text-sm text-slate-600 space-y-3">
@@ -300,9 +300,9 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
               {m.continueWith && <button data-testid="ai-continue" className="self-start text-xs font-semibold px-3 py-1.5 rounded-md border border-border hover:bg-slate-50" onClick={() => void send(m.continueWith!)}>Do the next step</button>}
               {m.continuation && (
                 <div data-testid="ai-extraction" className="rounded-lg border border-border bg-white p-2.5 text-xs space-y-2" role="group" aria-label={`Adding everything from ${m.continuation.title}`}>
-                  <p className="font-semibold">{m.continuation.title}: {m.continuation.done} of {m.continuation.total} added <span className="font-normal text-slate-600">· {m.continuation.charts} chart{m.continuation.charts === 1 ? '' : 's'}, {m.continuation.tables} table{m.continuation.tables === 1 ? '' : 's'} · {m.continuation.remaining} left</span></p>
+                  <p className="font-semibold">{m.continuation.title}: {m.continuation.done} of {m.continuation.total} {m.continuation.charts + m.continuation.tables > 0 ? '' : 'lines '}added <span className="font-normal text-slate-600">{m.continuation.charts + m.continuation.tables > 0 ? `· ${m.continuation.charts} chart${m.continuation.charts === 1 ? '' : 's'}, ${m.continuation.tables} table${m.continuation.tables === 1 ? '' : 's'} ` : ''}· {m.continuation.remaining} left</span></p>
                   <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden" aria-hidden><div className="h-full bg-primary" style={{ width: `${Math.round((m.continuation.done / Math.max(1, m.continuation.total)) * 100)}%` }} /></div>
-                  {m.continuation.finished && <p data-testid="ai-extraction-done" className="font-semibold text-emerald-700">All charts and tables have been added successfully.</p>}
+                  {m.continuation.finished && <p data-testid="ai-extraction-done" className="font-semibold text-emerald-700">{m.continuation.charts + m.continuation.tables > 0 ? 'All charts and tables have been added successfully.' : 'All of it has been added.'}</p>}
                   {!m.continuation.finished && i === msgs.length - 1 && !pending && <button data-testid="ai-part-next" className="text-xs font-semibold px-3 py-1.5 rounded-md bg-primary text-white hover:opacity-90" onClick={() => void send(m.continuation!.reply, m.continuation!.confirm as never)}>{m.continuation.label}</button>}
                 </div>
               )}

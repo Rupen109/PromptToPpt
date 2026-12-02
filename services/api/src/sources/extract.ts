@@ -134,7 +134,7 @@ export const SCANNED_PDF_MESSAGE = 'This PDF has no text to read: it is a scan, 
 export const isScannedPdfError = (e: unknown) => (e as Error | undefined)?.message === SCANNED_PDF_MESSAGE
 
 export const PDF_MAX_BYTES = SOURCE_MAX_BYTES.pdf // packages/validation/src/source-limits.ts
-export const PDF_MAX_PAGES = 100
+export const PDF_MAX_PAGES = 200
 const PDF_PARSE_MS = 25_000
 
 export async function fromPdf(bytes: Uint8Array, filename: string): Promise<Extracted> {

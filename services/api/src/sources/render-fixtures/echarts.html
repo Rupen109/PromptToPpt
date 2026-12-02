@@ -1,0 +1,7 @@
+<!doctype html><html><head><title>Regional sales (ECharts)</title><script src="/static/echarts.min.js"></script></head><body>
+<h1>Regional sales</h1><p>Sales by region for the last four quarters, drawn by the dashboard from live data and shown below as a line chart.</p>
+<div id="e" style="width:700px;height:380px"></div>
+<script>
+const chart = echarts.init(document.getElementById('e'));
+chart.setOption({ animation: false, title: { text: 'Sales by quarter' }, xAxis: { type: 'category', data: ['Q1', 'Q2', 'Q3', 'Q4'] }, yAxis: {}, series: [{ name: 'North', type: 'line', data: [120, 135, 150, 170] }, { name: 'South', type: 'line', data: [95, 100, 110, 118] }] });
+</script></body></html>

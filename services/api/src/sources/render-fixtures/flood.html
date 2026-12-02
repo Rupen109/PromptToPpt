@@ -1,0 +1,2 @@
+<!doctype html><html><head><title>Flood</title></head><body><h1>Many requests</h1><p>This page asks for far more resources than one page reasonably needs, to see that the count limit holds and says so.</p><div id="o"></div>
+<script>for (let i = 0; i < 250; i++) fetch('/api/n?i=' + i).catch(() => {}); document.getElementById('o').textContent = 'sent'</script></body></html>

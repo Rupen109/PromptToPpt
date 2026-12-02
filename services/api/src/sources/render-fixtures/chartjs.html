@@ -1,0 +1,6 @@
+<!doctype html><html><head><title>Acme results (Chart.js)</title><script src="/static/chart.umd.js"></script></head><body>
+<h1>Acme annual results</h1><p>Revenue and profit grew every year as the company expanded into new regions and launched new products across the country.</p>
+<div style="width:700px;height:360px"><canvas id="c" width="700" height="360"></canvas></div>
+<script>
+new Chart(document.getElementById('c'), { type: 'bar', data: { labels: ['2023', '2024', '2025'], datasets: [{ label: 'Revenue', data: [120.5, 150, 171.25] }, { label: 'Profit', data: [18, 24.5, 36.4] }] }, options: { animation: false, plugins: { title: { display: true, text: 'Revenue and profit (INR crore)' } } } })
+</script></body></html>

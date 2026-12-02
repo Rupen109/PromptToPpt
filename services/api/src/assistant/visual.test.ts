@@ -355,6 +355,35 @@ describe('a link the person pasted is what is charted (the Zomato case: slide 12
     expect(r2.ambiguous!.map((t) => t.sourceId)).toEqual(['a', 'b'])
     expect(rankForChart(chart, [rev, { ...rev, id: 'rev3' }]).ambiguous).toBeNull() // (the same source twice is not a question)
   })
+  it('a long series over time shows the LATEST 24 periods (not the oldest), says so, and the table keeps every row', async () => {
+    const { build } = await import('./capabilities/visual.ts')
+    const rows = Array.from({ length: 30 }, (_, k) => { const m = k % 12, y = 2020 + Math.floor(k / 12); return [`${y}-${String(m + 1).padStart(2, '0')}-28`, String(1000 + k * 10)] })
+    const t = table(['date', 'revenue'], rows, { id: 'long', title: 'Revenue history', where: 'x', origin: 'source' })
+    const b = build(t, { table: 'long', items: 'rows', label: 'date', series: ['revenue'], tableView: 'full', title: 'Revenue history' } as never, v({ make: ['chart', 'table'] }), id, [])
+    if ('problems' in b) throw new Error(b.problems.join())
+    const chart = (b.content as { chart?: { labels: string[] } }[]).find((c) => c.chart)!.chart!
+    expect(chart.labels).toHaveLength(24)
+    expect(chart.labels[0]).toBe(rows[6]![0]); expect(chart.labels.at(-1)).toBe(rows[29]![0])
+    expect(b.notes.join(' ')).toMatch(/shows the latest 24 of 30 items/)
+    expect(b.dataset.rows).toHaveLength(30)
+  })
+  it('two sources that both hold the figure: asked which (never picked silently), unless one is named or only one is attached', async () => {
+    const { rivalSource, visual } = await import('./capabilities/visual.ts')
+    const a = table(['Year', 'Revenue'], [['2023', '100'], ['2024', '120']], { id: 'a', title: 'Report A revenue', where: 'Acme report.xlsx — Sheet1', sourceId: 'sa', origin: 'source' })
+    const b = table(['Year', 'Revenue'], [['2023', '90'], ['2024', '110']], { id: 'b', title: 'Report B revenue', where: 'Beta report.xlsx — Sheet1', sourceId: 'sb', origin: 'source' })
+    const pick = { series: ['Revenue'], label: 'Year' }
+    expect(rivalSource(a, pick, [a, b], 'make a chart of revenue')!.id).toBe('b')
+    expect(rivalSource(a, pick, [a, b], 'make a chart of revenue from the Beta report')).toBeNull() // (a word only one of them has: named)
+    expect(rivalSource(a, pick, [a, { ...b, attached: undefined }], 'chart of revenue')!.id).toBe('b')
+    expect(rivalSource({ ...a, attached: true }, pick, [{ ...a, attached: true }, b], 'chart of revenue')).toBeNull() // (one attached to this message)
+    expect(rivalSource(a, { series: ['Profit'], label: 'Year' }, [a, b], 'chart')).toBeNull() // (the other has no such column)
+    const ctx = { ...base, instruction: 'make a chart of revenue', dataTables: async () => [a, b], dataTexts: async () => [], write: async (req: { input: any }) => ({ table: 'a', items: 'rows', label: 'Year', series: ['Revenue'], tableView: 'same', title: 'Revenue' }) } as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], from: 'sources' }))
+    expect(step.ops).toEqual([])
+    expect(step.ask!.text).toMatch(/Both Acme report.xlsx and Beta report.xlsx have Revenue/)
+    expect(step.ask!.options.map((o) => o.label)).toEqual(['Acme report.xlsx', 'Beta report.xlsx'])
+    expect(step.ask!.options[1]!.reply).toContain('(use "Beta report.xlsx")')
+  })
   it('an update from the data says what changed: old → new per figure, items added or removed, a changed unit; and when nothing differs it says so', async () => {
     const { changeReport } = await import('./capabilities/visual.ts')
     const before = { labels: ['FY23', 'FY24', 'FY25'], series: [{ name: 'Revenue', values: [100, 120, 130] }], unit: 'INR crore' }

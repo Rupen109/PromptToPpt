@@ -737,6 +737,13 @@ export function removeSource(d: D, id: string) {
   d.sources = d.sources.filter((x) => x.id !== id)
 }
 
+/** moves THIS deck from one version of a source to another (same family): the citation is replaced in place; slides and datasets keep citing the version they were made from */
+export function swapSource(d: D, fromId: string, to: { id: string; type: 'pdf' | 'url' | 'text'; title: string; url?: string }) {
+  const i = d.sources.findIndex((x) => x.id === fromId)
+  if (i < 0 || d.sources.some((x) => x.id === to.id)) return
+  d.sources[i] = { ...d.sources[i]!, ...to, retrievedAt: new Date().toISOString() }
+}
+
 export interface AssistChanges {
   theme: Theme | null
   edits: { slideId: string; content: SlideContent }[]

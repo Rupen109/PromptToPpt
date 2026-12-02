@@ -244,9 +244,13 @@ function render(pk: Picked, srcs: DataTable[], p: Choice, v: V, newId: () => str
   const gaps = labels.map((_, k) => series.some((s) => s.values[k] === null))
   const missingItems = labels.filter((_, k) => gaps[k])
   if (missingItems.length) notes.push(`${missingItems.slice(0, 5).join(', ')} ${missingItems.length === 1 ? 'has' : 'have'} no figure in the source, so ${missingItems.length === 1 ? 'it is' : 'they are'} left out of the chart (not shown as 0).`)
-  let cLabels = labels.filter((_, k) => !gaps[k]).slice(0, 24)
-  let cSeries = series.map((s) => ({ name: s.name.slice(0, 60), values: s.values.filter((_, k) => !gaps[k]).slice(0, 24) as number[] }))
-  if (labels.length - missingItems.length > 24) notes.push(`The chart shows the first 24 of ${labels.length - missingItems.length} items.`)
+  // a chart shows at most 24 items. Over time (every item is a date or period, oldest first) it is the LATEST 24 that matter; otherwise the first 24. The table and the dataset keep all of them.
+  const plotted = labels.filter((_, k) => !gaps[k])
+  const latest = plotted.length > 24 && plotted.every((l) => isDateish(l))
+  const window24 = <T,>(xs: T[]): T[] => (latest ? xs.slice(-24) : xs.slice(0, 24))
+  let cLabels = window24(plotted)
+  let cSeries = series.map((s) => ({ name: s.name.slice(0, 60), values: window24(s.values.filter((_, k) => !gaps[k])) as number[] }))
+  if (plotted.length > 24) notes.push(`The chart shows the ${latest ? 'latest' : 'first'} 24 of ${plotted.length} items.`)
   // READABLE: a slide chart shows at most 24 bars (items × series) and 4 series. When the series are periods (months across the top: "May 2026 … Oct 2026") the chart turns round:
   // the periods along the axis, one line per item, the biggest items in the latest period; otherwise the first series are kept. The table and the dataset keep everything.
   if (cSeries.length > 4 || (cLabels.length * cSeries.length > 24 && (v.chartType ?? 'bar') === 'bar')) {
@@ -707,6 +711,24 @@ export function changeReport(before: { labels: string[]; series: { name: string;
   return lines
 }
 
+/**
+ * Another SOURCE'S table that holds the same figure as the one chosen: the same series name in its header and most of the same items. null when the person pointed at one (named it, or only one
+ * of the two is attached to this message), because then there is nothing to ask.
+ */
+export function rivalSource(chosen: DataTable, pick: Pick<Choice, 'series' | 'label'>, tables: DataTable[], said: string): DataTable | null {
+  if (!chosen.sourceId || chosen.origin !== 'source') return null
+  const want = new Set(chosen.rows.map((r) => norm(r[0] ?? '')))
+  const series = pick.series.map(norm)
+  const rivals = tables.filter((x) => x.id !== chosen.id && x.origin === 'source' && x.sourceId && x.sourceId !== chosen.sourceId && series.every((s) => x.header.some((h) => norm(h) === s)) && [...want].filter((l) => l && x.rows.some((r) => norm(r[0] ?? '') === l)).length >= Math.max(1, Math.ceil(want.size * 0.5)))
+  if (!rivals.length) return null
+  const group = [chosen, ...rivals]
+  if (group.filter((x) => x.attached).length === 1) return null
+  const words = (x: DataTable) => new Set((x.where.split(' — ')[0] ?? '').toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])
+  const heard = new Set(said.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])
+  const named = group.some((x) => [...words(x)].some((w) => heard.has(w) && group.filter((y) => y !== x && words(y).has(w)).length === 0))
+  return named ? null : rivals[0]!
+}
+
 async function updateFromData(ctx: RunCtx, v: V): Promise<Step | 'no_chart'> {
   const here = ctx.virtual.slides.find((x) => x.id === ctx.state.focus.current)
   if (!here) return { ops: [], refused: ['Open the slide with the chart you want changed, select the chart, and ask again.'] }
@@ -898,6 +920,14 @@ export const visual: Capability<V> = {
       const srcs = several ? (pick.combine ?? []).map((c) => tables.find((x) => x.id === c.table)).filter((x): x is DataTable => !!x) : tables.filter((x) => x.id === pick.table)
       const t = srcs[0]
       if (!t) { problems = [`There is no table "${pick.table}"; the ids are: ${tables.map((x) => x.id).join(', ')}.`]; continue }
+      // TWO SOURCES THAT BOTH HOLD THIS FIGURE and the person named neither (nor attached just one): the choice is theirs, never made silently
+      if (!several) {
+        const rival = rivalSource(t, pick, tables, ctx.instruction) // (the PERSON's words: a source name the understanding added to `about` is not the person naming one)
+        if (rival) {
+          const nm = (x: DataTable) => x.where.split(' — ')[0] ?? x.where
+          return { ops: [], ask: { text: `Both ${nm(t)} and ${nm(rival)} have ${pick.series.slice(0, 2).join(' / ') || 'those figures'}, and they may differ. Which one should the chart use?`, options: [t, rival].map((x) => ({ label: nm(x).slice(0, 50), reply: `${ctx.instruction.replace(/[.!?\s]+$/, '')} (use "${nm(x)}")` })) }, written: readText ? 1 : 0 }
+        }
+      }
       if (!pick.title) pick = { ...pick, title: (several ? srcs.map((x) => x.title).join(' and ') : t.title).slice(0, 90) }
       const deckIds = ctx.virtual.sources.map((s) => s.id)
       const b = several ? buildCombined(tables, pick, v, ctx.newId, deckIds) : build(t, pick, v, ctx.newId, deckIds)

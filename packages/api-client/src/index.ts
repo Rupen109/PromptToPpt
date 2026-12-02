@@ -6,7 +6,18 @@ export interface DeckSource {
   id: string; kind: 'file' | 'link' | 'picture' | 'text' | 'recording'; type: string; title: string; url?: string
   status: 'ready' | 'partial' | 'failed' | 'missing'; error?: string; missingPages?: number[]; truncated?: boolean
   parts: number; tables: number; charts: number; can: string; usedOn: number[]; addedAt?: string
+  version: number; retrievedAt?: string; lastAccessedAt?: string; lastCheckedAt?: string
+  newer?: { id: string; version: number; retrievedAt: string; change: string }
+  canRefetch: boolean; canReplace: boolean; canRender: boolean; readMode: 'static' | 'browser'; limitations?: string[]; chartPages?: number[]; picturePages?: number[]
 }
+export interface SourceDiff {
+  older: { id: string; version: number; retrievedAt: string }; newer: { id: string; version: number; retrievedAt: string }
+  added: { locator: string; text: string }[]; removed: { locator: string; text: string }[]; modified: { before: { locator: string; text: string }; after: { locator: string; text: string } }[]
+  tablesAdded: { title: string; locator: string }[]; tablesRemoved: { title: string; locator: string }[]
+  tablesChanged: { title: string; locator: string; rowsAdded: number; rowsRemoved: number; cellsChanged: number; examples: { row: string; column: string; before: string; after: string }[] }[]
+  description: string; same: boolean
+}
+export interface VersionResult { changed: boolean; id: string; version: number; message: string; description?: string }
 
 export interface AiContinuation {
   /** nothing is left: the panel shows the final totals and no button */
@@ -637,6 +648,12 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged }: ApiCl
       body.set('file', file)
       return request<SourceSummary & { creditsCharged: number }>('/api/v1/sources/image', { method: 'POST', body })
     },
+    /** Fetch a web page source again: a changed page is saved as a NEW version (the first is kept), an unchanged one is not. */
+    refetchSource: (id: string) => request<VersionResult>(`/api/v1/sources/${encodeURIComponent(id)}/refetch`, { method: 'POST' }),
+    /** Replace a file source with a new file: saved as the next version, the earlier one is kept. */
+    replaceSource: (id: string, file: File) => { const body = new FormData(); body.set('file', file); return request<VersionResult>(`/api/v1/sources/${encodeURIComponent(id)}/replace`, { method: 'POST', body }) },
+    /** What changed between two versions (default: this one and the one before it). */
+    sourceDiff: (id: string, against?: string) => request<SourceDiff>(`/api/v1/sources/${encodeURIComponent(id)}/diff${against ? `?against=${encodeURIComponent(against)}` : ''}`),
     /** One page of a PDF source drawn as a picture by the browser (with the page's text and the file's page count): its printed chart and table values are read into that source (1 picture's price; refunded when nothing is found). */
     readPdfPage: (sourceId: string, body: { picture: Blob; page: number; pages: number; text: string }) => {
       const form = new FormData()
@@ -691,7 +708,10 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged }: ApiCl
         throw e
       }
     },
-    addUrlSource: (url: string) => request<SourceSummary>('/api/v1/sources/url', { method: 'POST', body: JSON.stringify({ url }) }),
+    /** `render`: the page draws its content with script, so it is read in a browser (charts and tables a script builds); what could not be read comes back in `limitations`. */
+    addUrlSource: (url: string, render?: boolean) => request<SourceSummary & { limitations?: string[] }>('/api/v1/sources/url', { method: 'POST', body: JSON.stringify({ url, ...(render ? { render: true } : {}) }) }),
+    /** Read a web page source again in a browser: saved as a new version (the first is kept). */
+    renderSource: (id: string) => request<VersionResult & { limitations: string[] }>(`/api/v1/sources/${encodeURIComponent(id)}/render`, { method: 'POST' }),
     addPdfSource: (file: File) => {
       const body = new FormData()
       body.set('file', file)

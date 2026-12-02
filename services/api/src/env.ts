@@ -127,6 +127,13 @@ const schema = z
     PHOTOROOM_API_KEY: z.string().optional(),
     /** live-editing event bus: `memory` (one API process) or `pg` (Postgres LISTEN/NOTIFY — use whenever more than one API task runs). */
     LIVE_BUS: z.enum(['memory', 'pg']).default(PROD ? 'pg' : 'memory'),
+    // ── reading pages that draw their content with script: a headless Chromium (sources/render.ts). Off unless a browser is available: set RENDER_BROWSER_PATH to the chromium binary (the production image
+    //    must install one, docs/SOURCE_AWARE_EDITING.md); in development the browser Playwright already downloaded is used. `off` turns the feature off even when a browser exists.
+    RENDER_BROWSER_PATH: z.string().optional(),
+    RENDER_BROWSER: z.enum(['auto', 'off']).default('auto'),
+    /** wall-clock limit for one page render, and how many may wait behind the one running */
+    RENDER_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(60_000).default(25_000),
+    RENDER_QUEUE: z.coerce.number().int().min(0).max(10).default(3),
     // ── reading uploaded files (Word / Excel / CSV / email / PDF / PowerPoint) happens in short-lived worker threads so a heavy or hostile file cannot freeze or exhaust the API ──
     /** `worker` (default) or `inline` (same thread; for debugging only) */
     SOURCE_PARSE_MODE: z.enum(['worker', 'inline']).default('worker'),

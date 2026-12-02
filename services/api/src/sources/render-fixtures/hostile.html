@@ -1,0 +1,8 @@
+<!doctype html><html><head><title>Hostile page</title></head><body>
+<h1>A page that tries to reach inside</h1><p>This page asks the server's browser to fetch private and metadata addresses and to open sockets, which must all be refused.</p>
+<div id="o">waiting</div>
+<script>
+const tries = ['http://169.254.169.254/latest/meta-data/iam/', 'http://127.0.0.1:4000/api/v1/health', 'http://10.0.0.5/admin', 'http://localhost:5432/']
+Promise.allSettled(tries.map((u) => fetch(u).then((r) => r.text()))).then((rs) => { document.getElementById('o').textContent = 'reached: ' + rs.filter((r) => r.status === 'fulfilled').length })
+try { new WebSocket('ws://127.0.0.1:4000/') } catch (e) {}
+</script></body></html>

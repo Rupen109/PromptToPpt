@@ -316,9 +316,29 @@ export const sourceDocument = pgTable(
     pagesTotal: integer('pages_total'),
     pagesRead: integer('pages_read'),
     truncated: boolean('truncated').notNull().default(false),
+    /**
+     * VERSIONS (docs/SOURCE_AWARE_EDITING.md). A replaced file or a page fetched again is a NEW row of the same family (`rootId` = the first version's id, `version` counts up, `previousId` is the
+     * one it replaces); a row is never changed afterwards, so what a deck was made from is always still there. A deck cites one row (the version it used) until the person moves it to a newer one.
+     */
+    version: integer('version').notNull().default(1),
+    rootId: text('root_id'),
+    previousId: text('previous_id'),
+    /** a fingerprint of the normalised text and tables: the same content fetched again is not a new version */
+    contentHash: text('content_hash'),
+    /** when the content was read (a web page: the moment it was fetched) */
+    retrievedAt: timestamp('retrieved_at'),
+    /** last time the assistant or a person used it, and last time a page was fetched again to look for changes */
+    lastAccessedAt: timestamp('last_accessed_at'),
+    lastCheckedAt: timestamp('last_checked_at'),
+    /** what changed from the previous version, counted when the version was made: { added, modified, removed, tablesAdded, tablesRemoved, tablesChanged } */
+    /** how the content was read: 'static' (the page as fetched, or a file) or 'browser' (a page that ran its script in a headless browser: sources/render.ts) */
+    readMode: text('read_mode').notNull().default('static'),
+    /** what could NOT be read, in plain sentences (a canvas chart that exposes no data, requests refused, the time limit): shown to the person and told to the assistant */
+    limitations: jsonb('limitations').$type<string[]>(),
+    changeSummary: jsonb('change_summary').$type<{ added: number; modified: number; removed: number; tablesAdded: number; tablesRemoved: number; tablesChanged: number }>(),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
-  (t) => [index('source_user_idx').on(t.userId)],
+  (t) => [index('source_user_idx').on(t.userId), index('source_root_idx').on(t.rootId)],
 )
 
 /** One long extraction part at a time per deck, across API servers (capabilities/extract-all.ts). A row is taken for the length of a part; a row older than two minutes is a crashed holder and is taken over. */

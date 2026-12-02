@@ -70,3 +70,16 @@ describe('a source read in small parts', () => {
     expect(joinParts(['part 1', long, 'part 2', long, 'part 3', 'tail']).map((g) => g.locator)).toEqual(['part 1', 'part 2–3'])
   })
 })
+
+describe('versions in the brief', () => {
+  it('the assistant is told which version the deck uses and that a newer one exists, with what changed; it is told to use only the listed version', () => {
+    const d = deck()
+    const versions = new Map([['b', { version: 1, newer: { version: 2, retrievedAt: '2026-12-02T10:00:00.000Z', change: 'paragraphs: 1 changed; 1 table changed' } }]])
+    const block = sourceBriefBlock(buildSourceBrief(d, [src('b', 'url', 'Acme pricing', undefined, 'https://acme.example/pricing')], ['b'], [], versions))
+    expect(block).toContain('a NEWER version 2 (read 2026-12-02) exists, changes: paragraphs: 1 changed; 1 table changed; this deck still uses its own version')
+    expect(block).toMatch(/never mix the two/)
+    expect(block).toMatch(/Use version N/)
+    const plain = sourceBriefBlock(buildSourceBrief(d, [src('b', 'url', 'Acme pricing')], ['b'], [], new Map([['b', { version: 3 }]])))
+    expect(plain).toContain('; version 3'); expect(plain).not.toContain('NEWER version 2')
+  })
+})

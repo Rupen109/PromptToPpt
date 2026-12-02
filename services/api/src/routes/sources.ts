@@ -13,6 +13,8 @@ import { BlockedUrlError, SourceError, fromText, isScannedPdfError, FILE_MAX_BYT
 import { BusyError, parseUpload } from '../sources/parse-pool.ts'
 import { busyAnswer, uploadGate } from '../middleware/upload-gate.ts'
 import { readLink } from '../sources/link.ts'
+import { describeChange, diffVersions, familyOf, saveVersion } from '../sources/versions.ts'
+import { RenderBusyError, RenderUnavailableError, renderAvailable, renderPage } from '../sources/render.ts'
 import { assetUrl, storeAsset } from '../brand/assets.ts'
 import { saveSource, tableRows } from '../sources/store.ts'
 import { samePdf, storedPages } from '../sources/pdf-page.ts'
@@ -111,16 +113,74 @@ sources.post('/research', rateLimit({ windowMs: 60_000, max: 6, key: byUser('res
   }
 })
 
-sources.post('/url', zValidator('json', z.object({ url: z.string().trim().max(2000) })), async (c) => {
-  const { url } = c.req.valid('json')
+const RENDERS_PER_DAY = 30
+/** reading a page with a headless browser: heavy, so limited per person and per minute; refused plainly when this server has no browser */
+async function renderGate(userId: string) {
+  if (!(await renderAvailable())) throw new RenderUnavailableError('Reading pages with a browser is not available on this server yet.')
+  const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(sourceDocument).where(and(eq(sourceDocument.userId, userId), eq(sourceDocument.readMode, 'browser'), gte(sourceDocument.createdAt, new Date(Date.now() - 24 * 3600_000))))
+  if (n >= RENDERS_PER_DAY) throw new GateError('LIMIT_REACHED', `You have reached today's limit of ${RENDERS_PER_DAY} pages read with a browser. Please try again tomorrow.`, 429, { feature: 'render', limit: RENDERS_PER_DAY })
+}
+const renderFail = (c: any, e: unknown) => {
+  if (e instanceof RenderUnavailableError) return c.json({ success: false, error: { code: 'RENDER_UNAVAILABLE', message: e.message } }, 503)
+  if (e instanceof RenderBusyError) return c.json({ success: false, error: { code: 'BUSY', message: e.message } }, 503)
+  if (e instanceof BlockedUrlError) return fail(c, 400, 'URL_NOT_ALLOWED', e.message)
+  if (e instanceof SourceError) return fail(c, 422, 'FETCH_FAILED', e.message)
+  console.warn('[sources] render failed:', (e as Error).message)
+  return fail(c, 422, 'FETCH_FAILED', 'Could not read that page with a browser')
+}
+
+/** `render: true` = "this page draws its content with script": it is read in a headless browser (sources/render.ts). Without it the page is read as fetched, and if that finds nothing readable and a browser is available, the browser is tried once. */
+sources.post('/url', rateLimit({ windowMs: 60_000, max: 12, key: byUser('urlsource'), message: 'You are adding pages very quickly. Wait a moment and try again.' }), zValidator('json', z.object({ url: z.string().trim().max(2000), render: z.boolean().optional() })), async (c) => {
+  const { url, render } = c.req.valid('json')
+  const userId = c.get('session')!.user.id
   try {
-    const ex = await readLink(url)
-    return c.json({ success: true, data: await save(c.get('session')!.user.id, ex.kind ?? 'url', ex, url) }, 201)
+    if (render) {
+      await renderGate(userId)
+      const r = await renderPage(url)
+      return c.json({ success: true, data: { ...(await save(userId, 'url', r.extracted, url, { readMode: 'browser', limitations: r.limitations })), limitations: r.limitations } }, 201)
+    }
+    let ex
+    try { ex = await readLink(url) } catch (e) {
+      // nothing readable in the page as fetched: it may be drawn by script
+      if (!(e instanceof BlockedUrlError) && /Could not find readable content/.test((e as Error).message) && (await renderAvailable())) {
+        await renderGate(userId)
+        const r = await renderPage(url)
+        return c.json({ success: true, data: { ...(await save(userId, 'url', r.extracted, url, { readMode: 'browser', limitations: r.limitations })), limitations: r.limitations } }, 201)
+      }
+      throw e
+    }
+    return c.json({ success: true, data: await save(userId, ex.kind ?? 'url', ex, url) }, 201)
   } catch (e) {
+    if (e instanceof RenderUnavailableError || e instanceof RenderBusyError) return renderFail(c, e)
     if (e instanceof BlockedUrlError) return fail(c, 400, 'URL_NOT_ALLOWED', e.message)
     if (e instanceof SourceError) return fail(c, 422, 'FETCH_FAILED', e.message)
+    if (e instanceof GateError) throw e
     console.warn('[sources] url fetch failed:', (e as Error).message)
     return fail(c, 422, 'FETCH_FAILED', (e as Error).message.startsWith('Could not') || (e as Error).message.startsWith('The page') || (e as Error).message.startsWith('That URL') || (e as Error).message.startsWith('Page is') ? (e as Error).message : 'Could not read that page')
+  }
+})
+
+/**
+ * Read a web page source AGAIN IN A BROWSER (charts and tables a script draws). The result is stored as the next VERSION (readMode "browser", with what could not be read listed); the page as first
+ * fetched stays exactly as it was. When the browser finds nothing the plain fetch did not, nothing is stored and the limits are returned.
+ */
+sources.post('/:id/render', rateLimit({ windowMs: 60_000, max: 4, key: byUser('render'), message: 'You are reading pages very quickly. Wait a moment and try again.' }), async (c) => {
+  const userId = c.get('session')!.user.id
+  const family = await familyOf(userId, c.req.param('id'))
+  const base = family.find((f) => f.id === c.req.param('id'))
+  const latest = family.at(-1)
+  if (!base || !latest) return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Source not found' } }, 404)
+  if (!latest.url || latest.type !== 'url') return fail(c, 422, 'NOT_A_PAGE', 'Only a web page can be read with a browser.')
+  try {
+    await renderGate(userId)
+    const r = await renderPage(latest.url)
+    const made = await saveVersion(userId, base, 'url', r.extracted, latest.url, { readMode: 'browser', limitations: r.limitations })
+    if ('unchanged' in made) return c.json({ success: true, data: { changed: false, id: made.id, version: made.version, limitations: r.limitations, message: 'Reading the page with a browser found nothing more than the latest version already has.' } })
+    const diff = await diffVersions(userId, latest.id, made.id)
+    return c.json({ success: true, data: { changed: true, id: made.id, version: made.version, limitations: r.limitations, description: diff ? describeChange(diff.summary) : '', message: `The page was read with a browser and saved as version ${made.version}; the earlier version is kept.` } }, 201)
+  } catch (e) {
+    if (e instanceof GateError) throw e
+    return renderFail(c, e)
   }
 })
 
@@ -207,12 +267,84 @@ sources.post('/pdf-scanned', zValidator('json', z.object({ title: z.string().tri
   return c.json({ success: true, data: { id, type: 'pdf', title: title.replace(/\.pdf$/i, '').slice(0, 200), chunks: 0, parts: 0, tables: 0 } }, 201)
 })
 
+// ─── versions: a replaced file or a page fetched again is a NEW version; nothing is overwritten ────────────────────────────────────────────────
+
+/** every version of a source's family, oldest first, with when it was read and what it changed */
+sources.get('/:id/versions', async (c) => {
+  const family = await familyOf(c.get('session')!.user.id, c.req.param('id'))
+  if (!family.length) return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Source not found' } }, 404)
+  const latest = family.at(-1)!.id
+  return c.json({ success: true, data: family.map((f) => ({ id: f.id, version: f.version, title: f.title, url: f.url ?? undefined, retrievedAt: (f.retrievedAt ?? f.createdAt).toISOString(), lastCheckedAt: f.lastCheckedAt?.toISOString(), latest: f.id === latest, change: f.changeSummary ? describeChange(f.changeSummary) : undefined, summary: f.changeSummary ?? undefined })) })
+})
+
+/** what changed between this version and another of the same family (default: the one before it) */
+sources.get('/:id/diff', async (c) => {
+  const userId = c.get('session')!.user.id
+  const family = await familyOf(userId, c.req.param('id'))
+  const me = family.find((f) => f.id === c.req.param('id'))
+  if (!me) return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Source not found' } }, 404)
+  const against = family.find((f) => f.id === c.req.query('against')) ?? family.find((f) => f.version === me.version - 1)
+  if (!against) return fail(c, 422, 'NO_EARLIER_VERSION', 'There is no earlier version to compare with.')
+  const [older, newer] = against.version < me.version ? [against, me] : [me, against]
+  const diff = await diffVersions(userId, older.id, newer.id)
+  return c.json({ success: true, data: { older: { id: older.id, version: older.version, retrievedAt: (older.retrievedAt ?? older.createdAt).toISOString() }, newer: { id: newer.id, version: newer.version, retrievedAt: (newer.retrievedAt ?? newer.createdAt).toISOString() }, ...diff, description: diff ? describeChange(diff.summary) : '' } })
+})
+
+/**
+ * Fetch a web page source AGAIN. The page is read with the same safe fetcher; when its content differs from the newest version a new version is stored (the original and every earlier
+ * version stay exactly as they were) and what changed is returned; when it is the same, nothing is stored and the check is only noted.
+ */
+sources.post('/:id/refetch', rateLimit({ windowMs: 60_000, max: 6, key: byUser('refetch'), message: 'You are checking pages very quickly. Wait a moment and try again.' }), async (c) => {
+  const userId = c.get('session')!.user.id
+  const family = await familyOf(userId, c.req.param('id'))
+  const base = family.find((f) => f.id === c.req.param('id'))
+  const latest = family.at(-1)
+  if (!base || !latest) return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Source not found' } }, 404)
+  if (!latest.url || !['url'].includes(latest.type)) return fail(c, 422, 'NOT_A_PAGE', 'Only a web page can be fetched again. To update a file, replace it with the new file.')
+  try {
+    const ex = await readLink(latest.url)
+    const made = await saveVersion(userId, base, 'url', ex, latest.url)
+    await db.update(sourceDocument).set({ lastCheckedAt: new Date() }).where(eq(sourceDocument.id, 'unchanged' in made ? made.id : latest.id))
+    if ('unchanged' in made) return c.json({ success: true, data: { changed: false, id: made.id, version: made.version, message: 'The page has not changed since the latest version was read.' } })
+    const diff = await diffVersions(userId, latest.id, made.id)
+    return c.json({ success: true, data: { changed: true, id: made.id, version: made.version, description: diff ? describeChange(diff.summary) : '', summary: made.summary, message: `The page has changed. Version ${made.version} was saved; the version your slides were made from is kept.` } }, 201)
+  } catch (e) {
+    if (e instanceof BlockedUrlError) return fail(c, 400, 'URL_NOT_ALLOWED', e.message)
+    return fail(c, 422, 'FETCH_FAILED', (e as Error).message.startsWith('Could not') || (e as Error).message.startsWith('The page') || (e as Error).message.startsWith('That URL') || (e as Error).message.startsWith('Page ') ? (e as Error).message : 'Could not read that page now. The earlier versions are kept.')
+  }
+})
+
+/** Replace a FILE source with a new file: stored as the next version (same kind of file); the earlier version is kept. */
+sources.post('/:id/replace', uploadGate, bodyLimit({ maxSize: FILE_MAX_BYTES + 64 * 1024, onError: (c) => fail(c, 413, 'TOO_LARGE', 'That file is too large (up to 15 MB; text files up to 1 MB)') }), async (c) => {
+  const userId = c.get('session')!.user.id
+  const family = await familyOf(userId, c.req.param('id'))
+  const base = family.find((f) => f.id === c.req.param('id'))
+  const latest = family.at(-1)
+  if (!base || !latest) return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Source not found' } }, 404)
+  if (!['pdf', 'pptx', 'docx', 'xlsx', 'csv', 'text', 'email'].includes(latest.type)) return fail(c, 422, 'NOT_A_FILE', 'Only a file can be replaced by a file. A web page is fetched again instead.')
+  const file = (await c.req.parseBody())['file']
+  if (!(file instanceof File)) return fail(c, 400, 'NO_FILE', 'Attach the new file as "file"')
+  try {
+    const { kind, extracted } = await parseUpload(new Uint8Array(await file.arrayBuffer()), file.name)
+    const type = kind === 'text' ? 'text' : kind
+    if (type !== latest.type) return fail(c, 422, 'WRONG_KIND', `That is ${type === 'pdf' ? 'a PDF' : `a ${type} file`}, but this source is ${latest.type === 'pdf' ? 'a PDF' : `a ${latest.type} file`}. Add it as a new source instead.`)
+    const made = await saveVersion(userId, base, type, extracted)
+    if ('unchanged' in made) return c.json({ success: true, data: { changed: false, id: made.id, version: made.version, message: 'That file has the same content as the latest version, so nothing was added.' } })
+    const diff = await diffVersions(userId, latest.id, made.id)
+    return c.json({ success: true, data: { changed: true, id: made.id, version: made.version, description: diff ? describeChange(diff.summary) : '', summary: made.summary, message: `Saved as version ${made.version}. The version your slides were made from is kept.` } }, 201)
+  } catch (e) {
+    if (e instanceof BusyError) return busyAnswer(c)
+    if (isScannedPdfError(e)) return fail(c, 422, 'SCANNED_PDF', SCANNED_PDF_MESSAGE)
+    return fail(c, 422, 'PARSE_FAILED', fileErrorMessage(e))
+  }
+})
+
 /**
  * "Read the charts on this page" of a PDF source (docs/SOURCE_AWARE_EDITING.md). The browser draws one page of the PDF the person chose again and sends the picture, the page's text and the
  * file's page count. After the same-document check the picture is read by the picture reader (printed values only, never estimated; 1 picture = the price of a picture), and the tables
  * it shows are added to THIS source under "p. N (picture)", replacing an earlier reading of that page. The text of the source and its other tables are never changed.
  */
-sources.post('/:id/page-picture', uploadGate, rateLimit({ windowMs: 60_000, max: 8, key: byUser('imageread'), message: 'You are reading pictures very quickly. Wait a moment and try again.' }), bodyLimit({ maxSize: IMAGE_MAX_BYTES + 256 * 1024, onError: (c) => fail(c, 413, 'TOO_LARGE', 'That page picture is larger than 8 MB.') }), async (c) => {
+sources.post('/:id/page-picture', uploadGate, rateLimit({ windowMs: 60_000, max: 30, key: byUser('pagepicture'), message: 'You are reading pictures very quickly. Wait a moment and try again.' }), bodyLimit({ maxSize: IMAGE_MAX_BYTES + 256 * 1024, onError: (c) => fail(c, 413, 'TOO_LARGE', 'That page picture is larger than 8 MB.') }), async (c) => {
   const userId = c.get('session')!.user.id
   const [own] = await db.select().from(sourceDocument).where(and(eq(sourceDocument.id, c.req.param('id')), eq(sourceDocument.userId, userId)))
   if (!own) return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Source not found' } }, 404)

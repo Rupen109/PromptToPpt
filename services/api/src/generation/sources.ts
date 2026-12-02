@@ -1,3 +1,4 @@
+import { touchAccessed } from '../sources/versions.ts'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import { sourceChunk, sourceDocument } from '../db/schema.ts'
@@ -31,6 +32,7 @@ export async function productPictures(userId: string, ids: string[]): Promise<{ 
 
 export async function loadSources(userId: string, ids: string[]): Promise<LoadedSource[]> {
   if (ids.length === 0) return []
+  void touchAccessed(userId, ids).catch(() => {}) // ("last used": best effort, at most once an hour per source)
   const docs = await db.select().from(sourceDocument).where(and(eq(sourceDocument.userId, userId), eq(sourceDocument.status, 'ready'), inArray(sourceDocument.id, ids)))
   if (docs.length === 0) return []
   const chunks = await db.select().from(sourceChunk).where(inArray(sourceChunk.sourceId, docs.map((d) => d.id))).orderBy(asc(sourceChunk.sourceId), asc(sourceChunk.ordinal))

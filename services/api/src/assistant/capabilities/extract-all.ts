@@ -113,6 +113,9 @@ export async function runAll(ctx: RunCtx, v: V): Promise<Step> {
   const doneItems = items.filter((i) => done.has(i.key))
   if (!pending.length) return { ops: [], already: [`Every ${WORDS(items.length, 'chart or table', 'charts and tables')} of ${g.title} is already in this deck.`] }
 
+  // the plan's slide limit per deck: a part never adds slides the server would refuse to save
+  const room = ctx.maxSlides ? ctx.maxSlides - ctx.virtual.slides.length : Number.POSITIVE_INFINITY
+  if (room <= 0) return { ops: [], refused: [`Your plan allows up to ${ctx.maxSlides} slides per presentation and this deck has ${ctx.virtual.slides.length}, so nothing more can be added. ${pending.length} of ${items.length} ${pending.length === 1 ? 'item is' : 'items are'} still left from ${g.title}: delete slides you do not need, or move to a bigger plan, and ask for the next part.`] }
   const batch = partition(pending)[0]!
   const part = partition(doneItems).length + 1
   const parts = part - 1 + partition(pending).length
@@ -158,17 +161,19 @@ export async function runAll(ctx: RunCtx, v: V): Promise<Step> {
     }
     if (!contents) { failed.push(it.table.title); continue }
     // an answer may add only so many slides: an item that would not fit whole waits for the next part (its dataset is not kept either)
-    if (added.length && added.length + contents.length > PART.slides) { datasets.pop(); skippedForRoom++; continue }
+    if (added.length + contents.length > Math.min(PART.slides, room) && (added.length || contents.length > room)) { datasets.pop(); skippedForRoom++; continue }
     if (it.kind !== 'table') charts++
     if (it.kind !== 'chart') tables++
     for (const content of contents) { const id = ctx.newId(); ops.push({ op: 'add_slide', id, afterSlideId: prev, content }); added.push(id); prev = id }
   }
+  if (!ops.length && skippedForRoom) return { ops: [], refused: [`Your plan allows up to ${ctx.maxSlides} slides per presentation and the next item needs more room than this deck has left (${Math.max(0, room)}). Delete slides you do not need, or move to a bigger plan.`] }
   if (!ops.length) return { ops: [], refused: [`I could not build ${failed.slice(0, 3).join(', ')} from the source's own figures, so nothing was added. Tell me which figures to chart.`] }
 
   const madeNow = batch.length - failed.length - skippedForRoom
   const remaining = pending.length - madeNow
   const doneNow = doneItems.length + madeNow
   const counts = [charts ? WORDS(charts, 'chart', 'charts') : '', tables ? WORDS(tables, 'table', 'tables') : ''].filter(Boolean).join(' and ')
+  if (skippedForRoom && Number.isFinite(room)) notes.push(`Your plan allows up to ${ctx.maxSlides} slides per presentation, so this part stops at ${ctx.virtual.slides.length + added.length}; the rest waits for room.`)
   if (failed.length) notes.push(`Could not build ${failed.slice(0, 3).join(', ')} from the source's figures; ${failed.length === 1 ? 'it stays' : 'they stay'} in the list of what is left.`)
   if (left.length) notes.push(`${WORDS(left.length, 'table', 'tables')} of the source ${left.length === 1 ? 'is' : 'are'} not included: ${v.make.includes('chart') && !v.make.includes('table') ? 'tables of words are not drawn as charts (ask for tables to add them)' : 'not asked for'}.`)
   const step: Step = {

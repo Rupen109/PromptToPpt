@@ -1,0 +1,8 @@
+<!doctype html><html><head><title>Pricing (lazy)</title></head><body>
+<h1>Pricing</h1><p>Plans and prices for teams of every size are listed below and appear as you scroll down the page.</p>
+<div style="height:2400px">Scroll for plans</div>
+<div id="later" style="min-height:200px"></div>
+<script>
+const io = new IntersectionObserver((es) => { if (es[0].isIntersecting) { document.getElementById('later').innerHTML = '<table><caption>Plans</caption><thead><tr><th>Plan</th><th>Price (₹ per month)</th></tr></thead><tbody><tr><td>Pro</td><td>300</td></tr><tr><td>Gold</td><td>700</td></tr><tr><td>Premium</td><td>1300</td></tr></tbody></table>'; io.disconnect() } }, { rootMargin: '0px' })
+io.observe(document.getElementById('later'))
+</script></body></html>

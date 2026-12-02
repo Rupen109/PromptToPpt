@@ -97,8 +97,11 @@ export interface Continuation {
   /** the button's words and the message it sends; the structured task goes with it as a confirmation (nothing is guessed again) */
   label: string
   reply: string
-  task: { family: 'visual'; targets: []; values: Record<string, unknown> }
+  task: { family: 'visual' | 'source_text'; targets: []; values: Record<string, unknown> }
 }
+
+/** a piece of a source's own text as it is kept, with where it is ("p. 12"): what "the exact words of page 12" is made from */
+export interface SourcePiece { sourceId: string; title: string; locator: string; text: string }
 
 export interface RunCtx {
   /** the credit prices for this person (one AI edit; each further slide written): a confirm question says what the work costs */
@@ -150,6 +153,10 @@ export interface RunCtx {
   dataTexts?: (() => Promise<Passage[]>) | undefined
   /** the page the chat was about before this message (a follow-up like "2 more charts from it"): its tables and text, read only when asked for */
   earlierData?: (() => Promise<{ tables: DataTable[]; texts: Passage[] }>) | undefined
+  /** the most slides the person's plan allows in one deck: work that adds slides in parts stops before it (the editor would otherwise show slides the server refuses to save) */
+  maxSlides?: number | undefined
+  /** the kept text of a page, a slide or a matching section of the person's sources, exactly as stored (capabilities/source-text.ts) */
+  sourcePieces?: ((q: { page?: number | undefined; about?: string | undefined; sourceId?: string | undefined }) => Promise<SourcePiece[]>) | undefined
 }
 
 /** a piece of text that may hold figures, with where it is (a page of a PDF, a section, a web page, a slide, the message) */
