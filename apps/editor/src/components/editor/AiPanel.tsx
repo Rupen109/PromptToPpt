@@ -1,5 +1,6 @@
 import { Check, MessageSquare, Paperclip, Pencil, SendHorizontal, Sparkles, Target, X } from '@prompttoppt/ui/icons'
 import { useEffect, useRef, useState } from 'react'
+import { DeckSources } from './DeckSources'
 import { ApiError, isGateError, type AiContinuation, type AiImageProposal, type ModelOption, type SourceSummary } from '@prompttoppt/api-client'
 import { SourcesDialog } from '@/components/SourcesDialog'
 import { AskDeck } from '@/components/editor/AskDeck'
@@ -267,7 +268,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
         ))}
       </div>
       {mode === 'ask' ? <AskDeck doc={doc} presentationId={presentationId} slideId={slide.id} onEdit={(t) => { setMode('edit'); void send(t) }} /> : (<>
-      {doc.sources.length > 0 && <p className="px-4 pt-2 text-[11px] text-slate-600" aria-label="Deck sources"><Paperclip aria-hidden size={12} className="inline mr-1 -mt-0.5" />Using {doc.sources.length === 1 ? '1 source' : `${doc.sources.length} sources`} from this deck: {doc.sources.map((x) => x.title).join(', ').slice(0, 120)}</p>}
+      <DeckSources presentationId={presentationId} known={doc.sources.map((x) => ({ id: x.id, title: x.title, type: x.type }))} disabled={waiting} onAdd={() => setSourcesOpen(true)} onDetach={(sid) => apply('Detach source', (d) => C.removeSource(d, sid))} />
       <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-3 space-y-3 min-h-0" role="log" aria-live="polite" aria-label="Conversation">
         {historyLoaded && msgs.length === 0 && (
           <div className="text-sm text-slate-600 space-y-3">

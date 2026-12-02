@@ -662,6 +662,29 @@ const UPDATE_RULES = `
   only some items, use only.`
 
 /** a chart on the slide on screen, changed from data: the figures come from its own dataset's sources (or its own figures), chosen by names, built by code, applied in place */
+/**
+ * What an update from the data really changed, in plain lines for the person: figures that changed (old → new), items added or removed, and a change of unit. Worked out by code from the
+ * chart as it was and as it will be, so the person can check the new figures against their source before trusting them. At most 6 lines.
+ */
+export function changeReport(before: { labels: string[]; series: { name: string; values: number[] }[]; unit?: string | undefined }, after: { labels: string[]; series: { name: string; values: number[] }[]; unit?: string | undefined }): string[] {
+  const fmt = (n: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 }).format(n)
+  const lines: string[] = []
+  const at = (c: typeof before, label: string, series: string) => { const li = c.labels.findIndex((l) => norm(l) === norm(label)); const s = c.series.find((x) => norm(x.name) === norm(series)) ?? (c.series.length === 1 ? c.series[0] : undefined); return li >= 0 && s ? s.values[li] : undefined }
+  const changed: string[] = []
+  for (const l of after.labels) for (const s of after.series) {
+    const was = at(before, l, s.name), now = s.values[after.labels.indexOf(l)]
+    if (was !== undefined && now !== undefined && was !== now) changed.push(`${after.series.length > 1 ? `${s.name} ` : ''}${l}: ${fmt(was)} → ${fmt(now)}`)
+  }
+  const added = after.labels.filter((l) => !before.labels.some((b) => norm(b) === norm(l)))
+  const removed = before.labels.filter((l) => !after.labels.some((a) => norm(a) === norm(l)))
+  if (changed.length) lines.push(`Changed figures: ${changed.slice(0, 6).join('; ')}${changed.length > 6 ? ` and ${changed.length - 6} more` : ''}.`)
+  if (added.length) lines.push(`Added: ${added.slice(0, 6).join(', ')}${added.length > 6 ? ` and ${added.length - 6} more` : ''}.`)
+  if (removed.length) lines.push(`No longer shown: ${removed.slice(0, 6).join(', ')}${removed.length > 6 ? ` and ${removed.length - 6} more` : ''}.`)
+  if ((before.unit ?? '') !== (after.unit ?? '')) lines.push(`The unit changed from ${before.unit || 'none'} to ${after.unit || 'none'}: check it is the same measure.`)
+  if (!lines.length) lines.push('Every figure on the chart is the same as in the source.')
+  return lines
+}
+
 async function updateFromData(ctx: RunCtx, v: V): Promise<Step | 'no_chart'> {
   const here = ctx.virtual.slides.find((x) => x.id === ctx.state.focus.current)
   if (!here) return { ops: [], refused: ['Open the slide with the chart you want changed, select the chart, and ask again.'] }
@@ -732,6 +755,7 @@ async function updateFromData(ctx: RunCtx, v: V): Promise<Step | 'no_chart'> {
     const datasetId = chart.datasetId ?? b.dataset.id
     const dataset = { ...b.dataset, id: datasetId }
     const desc = 'the chart'
+    notes.unshift(...changeReport({ labels: chart.labels, series: chart.series, unit: chart.unit }, { labels: next.labels, series: next.series, unit: next.unit }))
     const patch: NonNullable<ElementChange['patch']> = { chartType: next.chartType as ChartEl['chartType'], labels: next.labels, series: next.series }
     if ((next.unit ?? undefined) !== chart.unit) patch.unit = next.unit ?? null
     if (!!next.horizontal !== !!chart.horizontal) patch.horizontal = !!next.horizontal

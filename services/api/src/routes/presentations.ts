@@ -52,6 +52,7 @@ import { chooseModel } from './models.ts'
 import { elementOpsAnswer, intentSchema } from '../assistant/understand.ts'
 import { readingSchema } from '../assistant/reading.ts'
 import { joinParts } from '../assistant/context.ts'
+import { deckSourceRegistry } from '../sources/registry.ts'
 import { buildSourceBrief } from '../assistant/context.ts'
 import { continuationView } from '../assistant/capabilities/extract-all.ts'
 /** the decks that have a part of a long extraction being added right now (one process; see the guard in the assistant route) */
@@ -913,6 +914,16 @@ function allowSnapshot(userId: string): boolean {
 }
 
 /** The quick-action chips of the assistant panel, generated from the capability registry for THIS person, deck and slide (never a typed list). */
+/** the deck's source registry (the panel in Edit with AI): status, what can be taken from each source and what was already made from it. Any member who can open the deck may look. */
+presentations.get('/:id/sources', async (c) => {
+  const access = await resolveAccess(c.req.param('id'), c.get('session')!.user.id, 'view')
+  if (!access) return notFound(c)
+  const [p] = await db.select().from(presentation).where(mine(c.req.param('id'), access.ownerId))
+  if (!p) return notFound(c)
+  const [v] = await db.select().from(presentationVersion).where(and(eq(presentationVersion.presentationId, p.id), eq(presentationVersion.version, p.latestVersion)))
+  return c.json({ success: true, data: await deckSourceRegistry(access.ownerId, v!.document as Presentation) })
+})
+
 presentations.get('/:id/assistant/chips', async (c) => {
   const userId = c.get('session')!.user.id
   const access = await resolveAccess(c.req.param('id'), userId)

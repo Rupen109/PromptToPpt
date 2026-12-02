@@ -732,6 +732,11 @@ export function addSources(d: D, list: { id: string; type: 'pdf' | 'url' | 'text
   for (const src of list) if (!d.sources.some((x) => x.id === src.id)) d.sources.push(src)
 }
 
+/** takes a source off THIS deck's list (the file, its extracted content and other decks are untouched; the slides keep their citations as history) */
+export function removeSource(d: D, id: string) {
+  d.sources = d.sources.filter((x) => x.id !== id)
+}
+
 export interface AssistChanges {
   theme: Theme | null
   edits: { slideId: string; content: SlideContent }[]

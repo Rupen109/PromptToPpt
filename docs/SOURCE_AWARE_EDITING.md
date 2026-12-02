@@ -39,6 +39,12 @@ The owner's brief asks for sources that stay with a presentation, exact figures 
 **Tests.** `extract-all.test.ts` (inventory, parts, exactness, ordering, double click, ambiguity), `extract-all-route.test.ts` (the real route and database: part 1, part 2, a click after the end, another person's source never read), `context.test.ts`.
 **Real run.** A 12-sheet workbook attached in the real editor, "add all the charts and tables from the attached excel file", then the part button until done.
 
+## 3b. Built in the second pass (2026-12-02)
+
+- **Sources panel in Edit with AI** (`apps/editor/.../DeckSources.tsx`, `GET /presentations/:id/sources`, `sources/registry.ts`). Every source the deck cites: its kind, title, status (Ready, Couldn't be read with the reason, No longer exists), what can be taken from it ("2 tables found, 1 part of text"; a PDF with none says charts drawn as pictures are not read), and the slides already made from it. "Add another source" opens the attach dialog. "Detach" takes the source off THIS deck only (the file, its extracted content and other decks stay; slide citations stay as history). Another person's source id, or a deleted one, shows as "No longer exists" and never reveals anything.
+- **PDF tables of figures** (`sources/pdf-tables.ts`, called by `fromPdf`). Read from where the words sit on each page: lines split into cells by gaps, columns that line up (left or right edges), cells mostly short and numeric, at least a header and two rows. Every cell is the text as printed; a header row is used when the first line is words over figures, otherwise the columns are named "Column 1…". Deliberately conservative: two-column prose, captions and tables made only of words are NOT taken (a wrong table is worse than a missing one). Checked on a real reportlab PDF (two figure tables found, a word table skipped) and in the editor ("add all the charts and tables from the attached pdf": 2 of 2 added, exact figures). Applies to PDFs added from now on (the original file is not kept, so an older PDF source cannot be re-read).
+- **Update a chart from the report shows what changed.** The existing chart-update path (select the chart, "update it from the report") now lists, by code, the figures that changed (old → new), items added or removed and a changed unit, or says every figure already matches (`changeReport`).
+
 ## 4. Known limits (stated, not hidden)
 
 - **PDF.** Read as text by page; tables inside a PDF are not separated and charts are not recovered. "Add all tables" on a PDF says so and asks for the Excel, Word or PowerPoint original, or for the figures. Table detection from PDF layout and reading chart pictures with vision are the next slices; vision is charged per page, so it needs the owner's pricing decision first.
@@ -50,7 +56,7 @@ The owner's brief asks for sources that stay with a presentation, exact figures 
 
 ## 5. Next slices (each independent)
 
-1. A sources panel in Edit with AI: status chips (ready, reading, failed with the reason), reuse, detach from this deck (the file and other decks untouched).
-2. PDF table extraction from layout (positioned text items) with confidence, so "all tables from this PDF" works; chart pictures through the vision reader as an explicit, charged choice.
-3. "Update this chart from the original report": a selected chart is matched to the source table by its own labels and period, with the old and new values shown before applying.
-4. Extraction states (reading, tables, ready) per source for large files, from the parse pool.
+1. **Keep the original uploads** in private storage with a retention rule, so a PDF page can be shown to the picture reader ("read the chart on page 9", charged, printed values only) and a source can be re-read after the reader improves.
+2. Per-source states (uploaded, reading, ready) for large files: today a file is read within the upload request, so a source is either ready or refused; states matter once big files are read in the background.
+3. Match a selected chart to the source table by its own labels and period without the person naming the source, with the old and new values shown before applying (the values are already reported after).
+4. Semantic search over source text; an advisory lock for the parts guard when the API runs on several machines.

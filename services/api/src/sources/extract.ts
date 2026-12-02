@@ -11,6 +11,7 @@ import { clean, MAX_TEXT_CHARS } from './limits.ts'
 import { fromTranscript } from './transcript.ts'
 import { XLSX_MAX_BYTES, fromXlsx } from './xlsx.ts'
 import { isEncryptedOffice, isOle, isZip, zipNames } from './zip.ts'
+import { tablesFromItems } from './pdf-tables.ts'
 import { capTables, tableFromChartXml, tablesFromHtml, tableText, tablesFromSlideXml, type RawTable } from './tables.ts'
 import { assertPublicUrl, BlockedUrlError, safeFetch } from './ssrf.ts'
 
@@ -139,14 +140,25 @@ export async function fromPdf(bytes: Uint8Array, filename: string): Promise<Extr
   const work = (async () => {
     const pdf = await getDocumentProxy(new Uint8Array(bytes))
     if (pdf.numPages > PDF_MAX_PAGES) throw new Error(`PDF has too many pages (max ${PDF_MAX_PAGES})`)
-    return extractText(pdf, { mergePages: false })
+    const text = await extractText(pdf, { mergePages: false })
+    // the tables of figures, from where the words sit on each page (pdf-tables.ts); never allowed to fail the text
+    const tables: RawTable[] = []
+    try {
+      for (let n = 1; n <= pdf.numPages && tables.length < 40; n++) {
+        const content = await (await pdf.getPage(n)).getTextContent()
+        const items = content.items.flatMap((it) => ('str' in it && it.transform ? [{ str: it.str, x: it.transform[4]!, y: it.transform[5]!, w: it.width, h: it.height || Math.abs(it.transform[3]!) }] : []))
+        tables.push(...tablesFromItems(items, n))
+      }
+    } catch { /* the text is what counts */ }
+    return { ...text, tables }
   })()
   work.catch(() => {}) // a late failure after the timeout must not surface as an unhandled rejection
-  const { text } = await Promise.race([work, timeout]).finally(() => clearTimeout(timer))
+  const { text, tables: found } = await Promise.race([work, timeout]).finally(() => clearTimeout(timer))
   const parts = text.map((t, i) => ({ locator: `p. ${i + 1}`, text: clean(t) })).filter((p) => p.text)
   if (parts.length === 0) throw new Error('This PDF has no text we can read: it looks like a scan, or its text was turned into pictures. Add pictures (screenshots) of its pages instead, or paste the text.')
   let budget = MAX_TEXT_CHARS
-  return { title: filename.replace(/\.pdf$/i, '').slice(0, 200) || 'PDF', parts: parts.map((p) => ({ ...p, text: p.text.slice(0, Math.max(0, (budget -= p.text.length) + p.text.length)) })).filter((p) => p.text) }
+  const kept = capTables(found)
+  return { title: filename.replace(/\.pdf$/i, '').slice(0, 200) || 'PDF', ...(kept.length ? { tables: kept } : {}), parts: parts.map((p) => ({ ...p, text: p.text.slice(0, Math.max(0, (budget -= p.text.length) + p.text.length)) })).filter((p) => p.text) }
 }
 
 export const PPTX_MAX_BYTES = SOURCE_MAX_BYTES.pptx // packages/validation/src/source-limits.ts

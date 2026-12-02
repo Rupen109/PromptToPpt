@@ -341,6 +341,13 @@ describe('a link the person pasted is what is charted (the Zomato case: slide 12
     expect((await run('The passage B86Q1AW3kSb0n7Ir1NUag:6 says ~25% of net worth, but the figure 24,000 is not written.')).refused!.join(' ')).toBe('I could not make that: the text says ~25% of net worth, but the figure 24,000 is not written. Send those figures, or attach the file that has them.')
     expect((await run('None.')).refused!.join(' ')).not.toMatch(/None/)
   })
+  it('an update from the data says what changed: old → new per figure, items added or removed, a changed unit; and when nothing differs it says so', async () => {
+    const { changeReport } = await import('./capabilities/visual.ts')
+    const before = { labels: ['FY23', 'FY24', 'FY25'], series: [{ name: 'Revenue', values: [100, 120, 130] }], unit: 'INR crore' }
+    expect(changeReport(before, { labels: ['FY23', 'FY24', 'FY25', 'FY26'], series: [{ name: 'Revenue', values: [100, 125, 130, 150] }], unit: 'INR crore' })).toEqual(['Changed figures: FY24: 120 → 125.', 'Added: FY26.'])
+    expect(changeReport(before, { labels: ['FY24', 'FY25'], series: [{ name: 'Revenue', values: [120, 130] }], unit: 'USD m' })).toEqual(['No longer shown: FY23.', 'The unit changed from INR crore to USD m: check it is the same measure.'])
+    expect(changeReport(before, before)).toEqual(['Every figure on the chart is the same as in the source.'])
+  })
   it('a follow-up with no link ("2 more charts from it"): the page the chat was about is read and charted, never slide 12', async () => {
     const { visual } = await import('./capabilities/visual.ts')
     let seen: string[] = []
