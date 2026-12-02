@@ -22,17 +22,21 @@ export interface Draft {
 
 const DB = 'slidesdone-drafts'
 const STORE = 'drafts'
+/** the stores of this device's database: drafts (here) and the AI request journal (ai-journal.ts) */
+const STORES = [STORE, 'ai-ops'] as const
 const legacyKey = (id: string) => `prompttoppt:draft:${id}`
 
 let opening: Promise<IDBDatabase | null> | null = null
-function db(): Promise<IDBDatabase | null> {
+/** this device's database (null where IndexedDB is unavailable): shared by the drafts and the AI request journal */
+export function deviceDb(): Promise<IDBDatabase | null> {
   if (opening) return opening
   opening = new Promise((resolve) => {
     try {
       if (typeof indexedDB === 'undefined') return resolve(null)
-      const req = indexedDB.open(DB, 1)
-      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: 'id' }) }
-      req.onsuccess = () => resolve(req.result)
+      const req = indexedDB.open(DB, 2)
+      req.onupgradeneeded = () => { for (const name of STORES) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: 'id' }) }
+      // a newer version of the page asking to upgrade this database: this tab steps aside (closes) instead of blocking it; its next write opens again
+      req.onsuccess = () => { const d = req.result; d.onversionchange = () => { d.close(); opening = null }; resolve(d) }
       req.onerror = () => resolve(null)
       req.onblocked = () => resolve(null)
     } catch {
@@ -42,10 +46,10 @@ function db(): Promise<IDBDatabase | null> {
   return opening
 }
 
-function tx<T>(d: IDBDatabase, mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+export function tx<T>(d: IDBDatabase, mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>, store: (typeof STORES)[number] = STORE): Promise<T> {
   return new Promise((resolve, reject) => {
-    const t = d.transaction(STORE, mode)
-    const r = run(t.objectStore(STORE))
+    const t = d.transaction(store, mode)
+    const r = run(t.objectStore(store))
     t.oncomplete = () => resolve(r.result)
     t.onerror = () => reject(t.error)
     t.onabort = () => reject(t.error)
@@ -64,7 +68,7 @@ export function putDraftSync(d: Draft): boolean {
 
 /** Stores the draft. true = it is on this device now. */
 export async function putDraft(d: Draft): Promise<boolean> {
-  const conn = await db()
+  const conn = await deviceDb()
   if (conn) {
     try {
       await tx(conn, 'readwrite', (s) => s.put(d))
@@ -78,7 +82,7 @@ export async function putDraft(d: Draft): Promise<boolean> {
 /** The newest draft of a deck (IndexedDB or the localStorage copy, whichever is newer), or null. */
 export async function getDraft(id: string): Promise<Draft | null> {
   let fromDb: Draft | null = null
-  const conn = await db()
+  const conn = await deviceDb()
   if (conn) { try { fromDb = (await tx<Draft | undefined>(conn, 'readonly', (s) => s.get(id))) ?? null } catch { fromDb = null } }
   let fromLs: Draft | null = null
   try {
@@ -92,6 +96,6 @@ export async function getDraft(id: string): Promise<Draft | null> {
 /** The server has everything: the draft goes. */
 export async function clearDraft(id: string): Promise<void> {
   try { localStorage.removeItem(legacyKey(id)) } catch { /* ignore */ }
-  const conn = await db()
+  const conn = await deviceDb()
   if (conn) { try { await tx(conn, 'readwrite', (s) => s.delete(id)) } catch { /* ignore */ } }
 }

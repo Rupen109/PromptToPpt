@@ -32,6 +32,7 @@ import { ChartDialog } from '@/components/editor/toolbar/ChartDialog'
 import { CropDialog } from '@/components/editor/toolbar/CropDialog'
 import { NotSavedError, useAutosave, useSaveState } from '@/editor/autosave'
 import { clearDraft, getDraft, type Draft } from '@/editor/local-drafts'
+import { opsFor } from '@/editor/ai-journal'
 import { recoverDocs } from '@prompttoppt/validation'
 import * as C from '@/editor/commands'
 import * as T from '@/editor/toolbar-commands'
@@ -81,7 +82,7 @@ export function EditorPage() {
   const [shareRole, setShareRole] = useState<'editor' | 'viewer'>('editor')
   const [searchParams, setSearchParams] = useSearchParams()
   // `?new=1` (just created from a template) opens the "tell me what to put in your slides" dialog once; the assistant can also request a full rewrite
-  const [rewrite, setRewrite] = useState<{ brief?: string; picturesOnly?: boolean } | null>(() => (searchParams.get('new') === '1' ? {} : null))
+  const [rewrite, setRewrite] = useState<{ brief?: string; picturesOnly?: boolean; resumeJobId?: string } | null>(() => (searchParams.get('new') === '1' ? {} : null))
   const [exporting, setExporting] = useState<string | null>(null)
 
   // the export menu closes on Escape and on any click outside it
@@ -190,6 +191,10 @@ export function EditorPage() {
       if (draft) recoverDraft(draft, p.document, p.revision)
       setActiveSlide(useDoc.getState().doc!.slides[0]!.id)
       setLoad('ready')
+      // AI requests this device sent for this deck and never saw finish (a refresh, a crash, a lost connection): the assistant panel opens and looks them up
+      if (p.role !== 'viewer') void opsFor(id).then((ops) => { if (!off && ops.length) useUi.setState({ drawer: 'ai' }) })
+      // a rewrite of this deck still running (the page was refreshed while it ran): its progress is shown again
+      if ((p.role ?? 'owner') === 'owner') void api.runningRewrite(id).then((j) => { if (!off && j) setRewrite({ resumeJobId: j.jobId, ...(j.picturesOnly ? { picturesOnly: true } : {}) }) }).catch(() => {})
     }).catch((e) => !off && setLoad(e instanceof ApiError && e.status === 404 ? 'missing' : 'error'))
     return () => {
       off = true
@@ -464,7 +469,7 @@ export function EditorPage() {
       {shareOpen && role === 'owner' && <ShareDialog deckId={id} {...(shareEmail ? { initialEmail: shareEmail } : {})} initialRole={shareRole} onClose={() => { setShareOpen(false); setShareEmail(undefined) }} />}
       {rewrite && load === 'ready' && (
         <DeckRewriteDialog
-          presentationId={id} slideCount={doc.slides.length} autoBrief={rewrite.brief} picturesOnly={rewrite.picturesOnly}
+          presentationId={id} slideCount={doc.slides.length} autoBrief={rewrite.brief} picturesOnly={rewrite.picturesOnly} resumeJobId={rewrite.resumeJobId}
           onClose={() => { setRewrite(null); if (searchParams.has('new')) setSearchParams({}, { replace: true }) }}
           onDone={(d, r, kept) => {
             useDoc.getState().load(d, r)

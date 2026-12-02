@@ -23,6 +23,7 @@ import { resolveAccess } from '../collab/access.ts'
 import { publishRevision } from '../live/bus.ts'
 import { isPremiumTheme, lookOf } from '../billing/premium-look.ts'
 import { creditPrice, refundCredits, reserveCredits } from '../billing/credits.ts'
+import { operationState, recordsOperation } from '../assistant/operations.ts'
 import { morphAdded } from '../billing/animation-gate.ts'
 import { assertAiEdits, assertMorph, assertAskDeck, assertModelTier, assertPresentationQuota, getEntitlements } from '../billing/entitlements.ts'
 import { BillingError, ConflictError, GateError } from '../billing/errors.ts'
@@ -279,6 +280,16 @@ presentations.get('/:id/build', async (c) => {
   return c.json({ success: true, data: job ? { jobId: job.id, status: job.status, progress: job.progress, error: safeJobError(job.error) } : null })
 })
 
+/** A rewrite of this deck that is still running (the editor shows its progress again after a refresh), or null. Rewrites are the owner's. */
+presentations.get('/:id/rewrite', async (c) => {
+  const access = await resolveAccess(c.req.param('id'), c.get('session')!.user.id)
+  if (!access || access.role !== 'owner') return c.json({ success: true, data: null })
+  const [job] = await db.select({ id: generationJob.id, status: generationJob.status, options: generationJob.options }).from(generationJob)
+    .where(and(eq(generationJob.userId, access.ownerId), sql`${generationJob.options}->>'targetPresentationId' = ${c.req.param('id')}`, notInArray(generationJob.status, ['completed', 'failed', 'cancelled'])))
+    .orderBy(desc(generationJob.createdAt)).limit(1)
+  return c.json({ success: true, data: job ? { jobId: job.id, status: job.status, picturesOnly: (job.options as { picturesOnly?: boolean } | null)?.picturesOnly === true } : null })
+})
+
 presentations.get('/:id/versions', async (c) => {
   const access = await resolveAccess(c.req.param('id'), c.get('session')!.user.id, 'view')
   if (!access) return notFound(c)
@@ -530,7 +541,20 @@ presentations.get('/:id/ai-assist/:requestId/progress', async (c) => {
   })
 })
 
-presentations.post('/:id/ai-assist', rateLimit({ windowMs: 60_000, max: 15, key: (c) => `assist:${(c.get('session') as { user: { id: string } }).user.id}` }), zValidator('json', aiAssistInput), endsProgress, async (c) => {
+/**
+ * An assist request read back by its id (after a dropped connection or a refresh): still running, its stored answer, or unknown (it never reached the
+ * server: nothing was done or charged). Only the person who sent it can read it.
+ */
+presentations.get('/:id/ai-assist/:requestId', async (c) => {
+  const rid = c.req.param('requestId')
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(rid)) return c.json({ success: false, error: { code: 'BAD_REQUEST', message: 'Not a request id' } }, 400)
+  const access = await resolveAccess(c.req.param('id'), c.get('session')!.user.id, 'view')
+  if (!access) return notFound(c)
+  return c.json({ success: true, data: await operationState(c.get('session')!.user.id, c.req.param('id'), rid) })
+})
+
+// recordsOperation: the request is recorded before any credit is reserved and its answer kept, so a retry of the same id gets that answer back (never a second run or charge)
+presentations.post('/:id/ai-assist', rateLimit({ windowMs: 60_000, max: 15, key: (c) => `assist:${(c.get('session') as { user: { id: string } }).user.id}` }), zValidator('json', aiAssistInput), recordsOperation('assist'), endsProgress, async (c) => {
   if (!aiConfigured) return c.json({ success: false, error: { code: 'AI_NOT_CONFIGURED', message: 'AI is not configured on this server' } }, 503)
   const id = c.req.param('id')
   const access = await resolveAccess(id, c.get('session')!.user.id)

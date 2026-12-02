@@ -1,0 +1,100 @@
+import type { MiddlewareHandler } from 'hono'
+import { and, eq, lt, sql } from 'drizzle-orm'
+import { nanoid } from 'nanoid'
+import { db } from '../db/index.ts'
+import { aiAssistRequest, aiOperation, generatedAsset } from '../db/schema.ts'
+import { refundCredits } from '../billing/credits.ts'
+import { resolveAccess } from '../collab/access.ts'
+import { logEvent } from '../lib/log.ts'
+import type { AppEnv } from '../middleware/session.ts'
+
+/**
+ * RECOVERABLE AI REQUESTS (docs/EDITOR_RELIABILITY.md §2.6). An AI request from the editor is recorded before anything is charged, and finished with the
+ * exact answer that was sent. The answer can then be read again by its id (after a dropped connection or a refresh), and the same id sent twice never
+ * runs, or charges, twice.
+ */
+
+/** a request running longer than this is not running any more: the server stopped mid-way (a restart, a crash) */
+export const STUCK_AFTER_MS = 15 * 60_000
+/** answers are kept this long to be read back */
+export const KEEP_MS = 24 * 3600_000
+/** what the person is told about a request the server lost; the sweeper gives back its credits before saying so */
+export const INTERRUPTED = { success: false, error: { code: 'AI_INTERRUPTED', message: 'This request was interrupted on our side and did not finish. Nothing was changed and you were not charged. Please send it again.' } } as const
+
+/**
+ * Wraps a route that takes `{ requestId }` in its JSON body (after its validator). First time: records the request, runs the route, stores the
+ * answer (whatever it was, an error included). Again with the same id: the stored answer (`X-Replayed: 1`), or 409 IN_PROGRESS while it still runs.
+ * A request that cannot reach the deck is passed through unrecorded (the route answers 404 itself).
+ */
+export const recordsOperation = (kind: 'assist'): MiddlewareHandler<AppEnv> => async (c, next) => {
+  const requestId = (c.req as unknown as { valid: (t: 'json') => { requestId?: string } }).valid('json')?.requestId
+  const actorId = c.get('session')?.user.id
+  const deckId = c.req.param('id')
+  if (!requestId || !actorId || !deckId) return next()
+  const access = await resolveAccess(deckId, actorId)
+  if (!access) return next()
+  const [mine] = await db.insert(aiOperation).values({ id: nanoid(), actorId, requestId, kind, presentationId: deckId, ownerId: access.ownerId }).onConflictDoNothing().returning({ id: aiOperation.id })
+  if (!mine) {
+    const [row] = await db.select().from(aiOperation).where(and(eq(aiOperation.actorId, actorId), eq(aiOperation.requestId, requestId)))
+    if (!row || row.presentationId !== deckId) return c.json({ success: false, error: { code: 'DUPLICATE_REQUEST', message: 'This request was already used. Send it again as a new message.' } }, 409)
+    if (row.status === 'running') { c.header('Retry-After', '3'); return c.json({ success: false, error: { code: 'IN_PROGRESS', message: 'This request is still being worked on.' } }, 409) }
+    c.header('X-Replayed', '1')
+    return c.json((row.response ?? INTERRUPTED) as Record<string, unknown>, (row.httpStatus ?? 500) as 200)
+  }
+  try {
+    await next()
+  } finally {
+    let body: unknown = null
+    try { if ((c.res.headers.get('content-type') ?? '').includes('json')) body = await c.res.clone().json() } catch { body = null }
+    await db.update(aiOperation).set({ status: 'done', httpStatus: c.res.status, response: body, finishedAt: new Date() }).where(eq(aiOperation.id, mine.id))
+      .catch((e) => logEvent('error', 'ai_operation_record_failed', { requestId, detail: e instanceof Error ? e.message : String(e) }))
+  }
+}
+
+export type OperationState = { state: 'running' } | { state: 'done'; status: number; answer: unknown } | { state: 'unknown' }
+
+/** The sender's own request, read back by its id. `unknown` = it never reached the server (nothing was done or charged) or is over a day old. */
+export async function operationState(actorId: string, deckId: string, requestId: string): Promise<OperationState> {
+  const [row] = await db.select().from(aiOperation).where(and(eq(aiOperation.actorId, actorId), eq(aiOperation.requestId, requestId)))
+  if (!row || row.presentationId !== deckId) return { state: 'unknown' }
+  if (row.status === 'running') return { state: 'running' }
+  return { state: 'done', status: row.httpStatus ?? 500, answer: row.response ?? INTERRUPTED }
+}
+
+/** the credit references one assist request may have reserved (routes/presentations.ts assistV2) */
+const assistRefs = (rid: string) => [rid, `${rid}:pages`, `${rid}:more`, `${rid}:enrich`]
+
+/**
+ * Requests the server lost (still `running` long after any could take): finished as INTERRUPTED and their credits given back. A request whose answer
+ * made it to the settlement table is left to settlement (it decides from the saved deck). Also deletes answers older than a day.
+ */
+export async function sweepStuckOperations(olderThanMs = STUCK_AFTER_MS, limit = 100): Promise<number> {
+  const cut = new Date(Date.now() - olderThanMs)
+  const rows = await db.update(aiOperation).set({ status: 'done', httpStatus: 500, response: INTERRUPTED, finishedAt: new Date() })
+    .where(sql`${aiOperation.id} in (select id from ai_operation where status = 'running' and created_at < ${cut} limit ${limit})`).returning()
+  for (const r of rows) {
+    try {
+      const [settled] = await db.select({ id: aiAssistRequest.id }).from(aiAssistRequest).where(eq(aiAssistRequest.id, r.requestId))
+      if (!settled) for (const ref of assistRefs(r.requestId)) await refundCredits(r.ownerId, 'ai_assist', ref)
+      logEvent('warn', 'ai_operation_interrupted', { requestId: r.requestId, kind: r.kind, refunded: !settled })
+    } catch (e) { logEvent('error', 'ai_operation_sweep_failed', { requestId: r.requestId, detail: e instanceof Error ? e.message : String(e) }) }
+  }
+  await db.delete(aiOperation).where(and(eq(aiOperation.status, 'done'), lt(aiOperation.createdAt, new Date(Date.now() - KEEP_MS))))
+  return rows.length
+}
+
+/** a picture is made in about a minute; one still `pending` after this was lost with the server */
+export const PICTURE_STUCK_AFTER_MS = 10 * 60_000
+
+/**
+ * Pictures the server lost mid-way: the `pending` row holds a quota slot and makes the same request id answer "still being generated" for ever. The slot
+ * is freed and the credits given back, so the same request (or a new one) can run.
+ */
+export async function sweepStuckPictures(olderThanMs = PICTURE_STUCK_AFTER_MS, limit = 100): Promise<number> {
+  const rows = await db.delete(generatedAsset).where(sql`${generatedAsset.id} in (select id from generated_asset where status = 'pending' and created_at < ${new Date(Date.now() - olderThanMs)} limit ${limit})`).returning({ userId: generatedAsset.userId, requestId: generatedAsset.requestId })
+  for (const r of rows) {
+    try { if (r.requestId) await refundCredits(r.userId, 'image', r.requestId) } catch (e) { logEvent('error', 'picture_sweep_failed', { requestId: r.requestId, detail: e instanceof Error ? e.message : String(e) }) }
+    logEvent('warn', 'picture_interrupted', { requestId: r.requestId })
+  }
+  return rows.length
+}

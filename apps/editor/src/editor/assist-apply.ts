@@ -13,6 +13,10 @@ import { useDoc } from './store'
  *  3. COMMIT: the surviving steps (and `extra`, e.g. putting back a change) go into the store in ONE `apply`: one undo step, one redo step. Nothing is added to the history when nothing changed.
  *  4. VERIFY: every expectation is checked against the document the store NOW holds, never against what a command returned.
  *  5. COMPOSE: the message is built from those checks only (theme/assist/claims.ts).
+ *
+ * HAND EDITS MADE WHILE THE REQUEST RAN are never overwritten. Given `base` (the deck as the server read it for this request), a step that would rewrite
+ * a slide the person changed since, or change an object the person changed since, is left out: their version stays, the check says so
+ * (`changed_meanwhile`), and the server's settlement refunds that part (it is not in the saved deck).
  */
 export interface AssistAnswer extends AssistChanges {
   /** what the answer promises (built by the server from the answer and the saved deck) */
@@ -32,16 +36,23 @@ export interface AssistApplied {
   after: Presentation
 }
 
-export function applyAssistVerified(answer: AssistAnswer, o: { extra?: (d: D) => void; notes?: string[]; /** the kinds of the server's notes: parts not done, parts already so */ refused?: string[]; already?: string[]; label?: string } = {}): AssistApplied {
+export function applyAssistVerified(answer: AssistAnswer, o: { extra?: (d: D) => void; notes?: string[]; /** the kinds of the server's notes: parts not done, parts already so */ refused?: string[]; already?: string[]; label?: string; /** the deck as the server read it for this request (see above) */ base?: Presentation | null } = {}): AssistApplied {
   const st = useDoc.getState()
   const before = st.doc
   if (!before) throw new Error('No presentation is open.')
   const steps = assistSteps(answer)
+  const mine = o.base && o.base !== before ? changedSince(o.base, before) : null
   // 2. dry run
   let cur = before
   const errors: { key: string; message: string }[] = []
+  const kept: string[] = []
   const survivors = steps.filter((s) => {
-    try { cur = produce(cur, (d) => { s.apply(d as D) }); return true } catch (e) { errors.push({ key: s.key, message: e instanceof Error ? e.message : String(e) }); return false }
+    try {
+      const next = produce(cur, (d) => { s.apply(d as D) })
+      if (mine && overwritesMine(s.key, cur, next, mine)) { kept.push(s.key); return false }
+      cur = next
+      return true
+    } catch (e) { errors.push({ key: s.key, message: e instanceof Error ? e.message : String(e) }); return false }
   })
   // 3. commit: one transaction (one undo step); if even this throws, nothing was applied
   try {
@@ -53,10 +64,45 @@ export function applyAssistVerified(answer: AssistAnswer, o: { extra?: (d: D) =>
   // 4. verify on the live document; a step that threw is a failure whatever the document looks like
   const failedKeys = new Set(errors.map((x) => x.key))
   const everything = errors.some((x) => x.key === '*')
-  const checks = evaluateAll(answer.expect, after, before).map((c): Check => (everything || failedKeys.has(c.key) ? { key: c.key, kind: c.kind, status: 'failed', reason: 'not_applied', evidence: errors.filter((x) => x.key === c.key || x.key === '*').map((x) => `the step failed: ${x.message}`), ...(c.slideId ? { slideId: c.slideId } : {}) } : c))
+  const checks = evaluateAll(answer.expect, after, before).map((c): Check =>
+    everything || failedKeys.has(c.key) ? { key: c.key, kind: c.kind, status: 'failed', reason: 'not_applied', evidence: errors.filter((x) => x.key === c.key || x.key === '*').map((x) => `the step failed: ${x.message}`), ...(c.slideId ? { slideId: c.slideId } : {}) }
+    : kept.includes(c.key) ? { key: c.key, kind: c.kind, status: 'failed', reason: 'changed_meanwhile', evidence: ['changed by the person while the request was being worked on'], ...(c.slideId ? { slideId: c.slideId } : {}) }
+    : c)
   // 5. compose
   // 6. nothing else may have changed: said when it did
   const collateral = collateralChanges(before, after, answer.expect)
   const side = collateralNote(collateral)
   return { checks, composed: compose(answer.expect, checks, after, [...(o.notes ?? []), ...(side ? [side] : [])], { refused: o.refused ?? [], already: o.already ?? [] }), changed: before !== after, errors, collateral, before, after }
+}
+
+/** steps that rewrite a whole slide, and steps that change single objects (the rest — design, backgrounds, new slides, order — never erase what someone typed) */
+const SLIDE_STEPS = new Set(['edit', 'readability', 'clear_pictures', 'photo'])
+const OBJECT_STEPS = new Set(['element', 'picture_swap'])
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
+
+/** what the person changed between `base` and `now`: whole slides, and single objects (by id) */
+export function changedSince(base: Presentation, now: Presentation): { slides: Set<string>; objects: Set<string> } {
+  const slides = new Set<string>(), objects = new Set<string>()
+  for (const b of base.slides) {
+    const n = now.slides.find((x) => x.id === b.id)
+    if (!n) { slides.add(b.id); continue }
+    if (same(b, n)) continue
+    slides.add(b.id)
+    for (const e of b.elements) { const m = n.elements.find((x) => x.id === e.id); if (!m || !same(e, m)) objects.add(e.id) }
+  }
+  return { slides, objects }
+}
+
+/** does this step (tried from `from` to `to`) change a slide or an object the person changed since the request was sent? */
+function overwritesMine(key: string, from: Presentation, to: Presentation, mine: { slides: Set<string>; objects: Set<string> }): boolean {
+  const kind = key.split(':')[0]!
+  if (!SLIDE_STEPS.has(kind) && !OBJECT_STEPS.has(kind)) return false
+  for (const s of to.slides) {
+    const was = from.slides.find((x) => x.id === s.id)
+    if (!was || was === s) continue
+    if (SLIDE_STEPS.has(kind)) { if (mine.slides.has(s.id)) return true; continue }
+    for (const e of s.elements) { const old = was.elements.find((x) => x.id === e.id); if (old !== e && mine.objects.has(e.id)) return true }
+    for (const old of was.elements) if (!s.elements.some((x) => x.id === old.id) && mine.objects.has(old.id)) return true
+  }
+  return false
 }

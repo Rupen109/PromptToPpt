@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, isGateError, type ModelOption } from '@prompttoppt/api-client'
 import { NotSavedError } from '@/editor/autosave'
+import { askAgain, stableKey, untilAnswered } from '@/lib/stable-key'
 import type { AspectRatio } from '@prompttoppt/validation'
 import { FormatPicker } from '@/components/FormatPicker'
 import { api } from '@/lib/api'
@@ -39,7 +40,8 @@ export function RemixDialog({ presentationId, title, slideCount, aspect, handEdi
   const perSlide = models.find((m) => m.id === modelId)?.creditsPerSlide ?? null
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const idem = useRef(crypto.randomUUID())
+  /** one key per remix asked for: a retry after a lost answer gets the same job back (one job, one charge) */
+  const idem = useRef(stableKey())
   const ref = useDialog<HTMLDivElement>(true, () => { if (!busy) onClose() })
   useEffect(() => { api.models().then((r) => { setModels(r.models); setChoice(r.choice); setModelId(r.default) }).catch(() => {}) }, [])
 
@@ -51,11 +53,13 @@ export function RemixDialog({ presentationId, title, slideCount, aspect, handEdi
       await beforeStart() // never remix a stale copy: the server must hold what is on screen (otherwise this stops with the reason)
       const slides = clamp(count)
       const src = await api.remixSource(presentationId)
-      const job = await api.createJob({ prompt: instruction, slideCount: slides, sourceIds: [src.sourceId], remixOf: presentationId, ...(format !== aspect ? { aspectRatio: format } : {}), ...(modelId ? { model: modelId } : {}), idempotencyKey: idem.current })
+      const body = { prompt: instruction, slideCount: slides, sourceIds: [src.sourceId], remixOf: presentationId, ...(format !== aspect ? { aspectRatio: format } : {}), ...(modelId ? { model: modelId } : {}) }
+      const key = idem.current.for(JSON.stringify({ ...body, sourceIds: [] })) // (the remix source is made again on each try: it is not part of what was asked)
+      const job = await untilAnswered(() => api.createJob({ ...body, idempotencyKey: key }))
       clearPending(); setPendingPrompt(`Remix of "${title}": ${instruction}`); setPendingJob(job.id)
       navigate('/create') // the create screen shows the progress and opens the new presentation when it is ready
     } catch (e) {
-      if (isGateError(e)) { onClose(); upgrade.show(e.message, e.code) } else setError(e instanceof ApiError || e instanceof NotSavedError ? e.message : 'Something went wrong. You were not charged.')
+      if (isGateError(e)) { onClose(); upgrade.show(e.message, e.code) } else setError(askAgain(e) ? "We couldn't reach SlidesDone. Try again when you're back online: if the remix already started, it is picked up, not started twice." : e instanceof ApiError || e instanceof NotSavedError ? e.message : 'Something went wrong. You were not charged.')
       setBusy(false)
     }
   }

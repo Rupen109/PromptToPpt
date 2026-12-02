@@ -656,6 +656,35 @@ export const aiAssistRequest = pgTable(
   (t) => [index('ai_assist_request_status_idx').on(t.status, t.createdAt), index('ai_assist_request_pres_idx').on(t.presentationId)],
 )
 
+/**
+ * One row per AI request a person sends from the editor (today: Edit with AI), written BEFORE any credit is reserved and finished with the exact answer
+ * that was sent back (docs/EDITOR_RELIABILITY.md §2.6). It makes the request recoverable and never run twice:
+ *  - the same request id sent again (a retry after a dropped connection) gets the stored answer, not a second model run or charge;
+ *  - after a refresh or a lost connection the editor asks for the answer by its id (GET …/ai-assist/:requestId);
+ *  - a row still `running` long after any request could take means the server stopped mid-way: the sweeper refunds its credits.
+ * Rows are kept for a day.
+ */
+export const aiOperation = pgTable(
+  'ai_operation',
+  {
+    id: text('id').primaryKey(),
+    /** who sent it (the session user; a collaborator's request is charged to the owner, but only the sender can read it back) */
+    actorId: text('actor_id').notNull(),
+    /** the client's request id */
+    requestId: text('request_id').notNull(),
+    kind: text('kind').notNull(), // assist
+    presentationId: text('presentation_id').notNull(),
+    /** whose credits it used (the deck's owner) */
+    ownerId: text('owner_id').notNull(),
+    status: text('status').notNull().default('running'), // running | done
+    httpStatus: integer('http_status'),
+    response: jsonb('response').$type<unknown>(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    finishedAt: timestamp('finished_at'),
+  },
+  (t) => [uniqueIndex('ai_operation_actor_request_idx').on(t.actorId, t.requestId), index('ai_operation_status_idx').on(t.status, t.createdAt)],
+)
+
 /** Customer-facing credit price per action × model tier (spec: configurable; separate from raw provider cost). */
 export const creditCost = pgTable(
   'credit_cost',

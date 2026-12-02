@@ -7,7 +7,8 @@ import { backgroundOpHolds, backgroundState, describeBackground } from '../backg
  * Did it really happen? A pure check of ONE expectation against a DOCUMENT (never against what a command returned). The editor runs it on its live deck right after applying an answer, the
  * server on the saved deck when credits are settled.
  */
-export type SkipReason = 'locked' | 'missing_slide' | 'missing_element' | 'not_image' | 'not_applied' | 'no_transparency' | 'last_slide'
+/** `changed_meanwhile`: the person changed that slide or object while the request was being worked on; their version was kept (editor assist-apply.ts) */
+export type SkipReason = 'locked' | 'missing_slide' | 'missing_element' | 'not_image' | 'not_applied' | 'no_transparency' | 'last_slide' | 'changed_meanwhile'
 export type Status = 'done' | 'unchanged' | 'failed' | 'skipped' | 'info'
 
 export interface Check {

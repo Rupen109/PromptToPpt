@@ -1,4 +1,5 @@
 import { ArrowLeft, LayoutTemplate, Lock, Sparkles } from '@prompttoppt/ui/icons'
+import { stableKey, untilAnswered } from '@/lib/stable-key'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import { ApiError, isGateError, type AnalyzeResult, type BrandKit, type BrandTheme, type JobView, type ModelOption } from '@prompttoppt/api-client'
@@ -26,7 +27,8 @@ type Phase =
 const templateLength = (id: string): readonly (readonly [string, number])[] => { const t = MORPH_TEMPLATES.find((x) => x.id === id); return t ? [[t.name, t.scenes.length]] : [] }
 
 const errMessage = (e: unknown) =>
-  e instanceof ApiError ? (e.code === 'LIMIT_REACHED' ? e.message : e.code === 'AI_NOT_CONFIGURED' ? 'AI is not configured on this server yet.' : e.message) : 'Something went wrong. Please try again.'
+  e instanceof ApiError && e.category === 'network' ? "We couldn't reach SlidesDone. Try again when you're back online: nothing will be started or charged twice."
+  : e instanceof ApiError ? (e.code === 'LIMIT_REACHED' ? e.message : e.code === 'AI_NOT_CONFIGURED' ? 'AI is not configured on this server yet.' : e.message) : 'Something went wrong. Please try again.'
 
 function Card({ children }: { children: ReactNode }) {
   return <div className="mt-8 bg-white rounded-2xl border border-border shadow-sm p-6">{children}</div>
@@ -151,6 +153,17 @@ function TemplateStart({ tpl, prompt, models, modelId, choice, maxSlides, onStar
   )
 }
 
+/**
+ * One key per deck asked for, kept across a refresh of this tab: pressing Create again for the same request after the answer was lost (a dropped
+ * connection, a refresh before it came back) finds the job already started, never a second deck or charge. A new request, or a finished one, gets a new key.
+ */
+const createKey = stableKey('slidesdone:create-key')
+/** creates the job with the key for exactly this request; resent while there is no answer */
+async function createJob(body: Omit<Parameters<typeof api.createJob>[0], 'idempotencyKey'>) {
+  const key = createKey.for(JSON.stringify(body))
+  return untilAnswered(() => api.createJob({ ...body, idempotencyKey: key } as Parameters<typeof api.createJob>[0]))
+}
+
 export function CreatePage() {
   const navigate = useNavigate()
   const { ent, upgrade, refresh } = useEntitlements()
@@ -166,7 +179,7 @@ export function CreatePage() {
   const [thought, setThought] = useState<{ startedAt: number; tookMs: number | null; analysis: PromptAnalysis | null } | null>(null)
   /** The deck is being opened. The editor loads on demand, so for a moment this screen is still shown after the pending request is cleared: it must not take that for "nothing to do here" and send the person Home. */
   const [leaving, setLeaving] = useState(false)
-  const openDeck = useCallback((deckId: string) => { setLeaving(true); clearPending(); void refresh(); navigate(`/edit/${deckId}`, { replace: true }) }, [navigate, refresh])
+  const openDeck = useCallback((deckId: string) => { setLeaving(true); clearPending(); createKey.done(); void refresh(); navigate(`/edit/${deckId}`, { replace: true }) }, [navigate, refresh])
   // (Re)load the model list whenever the plan changes, so an upgrade unlocks models immediately.
   useEffect(() => {
     let cancelled = false
@@ -181,7 +194,6 @@ export function CreatePage() {
     }
   }, [ent?.plan.id])
   const started = useRef(false)
-  const idemKey = useRef(crypto.randomUUID())
   /** the user's default brand kit (paid plans): offered as "build it in my brand", on unless they turn it off */
   const [defaultKit, setDefaultKit] = useState<BrandKit | null>(null)
   /** themes made from a brand kit: one of them can be the whole look of the new deck */
@@ -223,7 +235,7 @@ export function CreatePage() {
     if (!prompt || !fileTpl) return
     setPhase({ kind: 'generating', job: null })
     try {
-      const job = await api.createJob({ prompt, fromTemplateId: fileTpl.id, templateMode: o.mode, sourceIds: getPendingSources(), ...(getPendingLanguage() ? { language: getPendingLanguage()! } : {}), ...(o.slideCount ? { slideCount: o.slideCount } : {}), ...((o.model ?? modelId) && o.mode === 'ai' ? { model: (o.model ?? modelId)! } : {}), idempotencyKey: idemKey.current })
+      const job = await createJob({ prompt, fromTemplateId: fileTpl.id, templateMode: o.mode, sourceIds: getPendingSources(), ...(getPendingLanguage() ? { language: getPendingLanguage()! } : {}), ...(o.slideCount ? { slideCount: o.slideCount } : {}), ...((o.model ?? modelId) && o.mode === 'ai' ? { model: (o.model ?? modelId)! } : {}) })
       setPendingJob(job.id)
       setPhase({ kind: 'generating', job })
     } catch (e) {
@@ -237,7 +249,7 @@ export function CreatePage() {
       if (!prompt) return
       setPhase({ kind: 'generating', job: null })
       try {
-        const job = await api.createJob({ prompt, analysis: result.analysis, slideCount, sourceIds: getPendingSources(), ...(getPendingLanguage() ? { language: getPendingLanguage()! } : {}), ...((modelOverride ?? modelId) ? { model: (modelOverride ?? modelId)! } : {}), ...(direction ? { direction } : {}), ...(defaultKit && look === 'kit' ? { brandKitId: defaultKit.id } : brandThemes.some((t) => t.id === look) ? { brandThemeId: look } : {}), ...(morph && ent?.features.morph ? { morph: true, ...(morphTpl ? { morphTemplate: morphTpl } : {}) } : {}), idempotencyKey: idemKey.current })
+        const job = await createJob({ prompt, analysis: result.analysis, slideCount, sourceIds: getPendingSources(), ...(getPendingLanguage() ? { language: getPendingLanguage()! } : {}), ...((modelOverride ?? modelId) ? { model: (modelOverride ?? modelId)! } : {}), ...(direction ? { direction } : {}), ...(defaultKit && look === 'kit' ? { brandKitId: defaultKit.id } : brandThemes.some((t) => t.id === look) ? { brandThemeId: look } : {}), ...(morph && ent?.features.morph ? { morph: true, ...(morphTpl ? { morphTemplate: morphTpl } : {}) } : {}) })
         setPendingJob(job.id)
         // a new deck exists from the first second, but the person watches the progress screen while it is written (its slides tick off in a list) and the editor
         // opens by itself when the deck is complete, or earlier if they choose ("Open the editor now")
@@ -307,7 +319,7 @@ export function CreatePage() {
           // slides written before a failure are kept: open them rather than losing the work. (A cancel, or a deck with nothing written, is gone: the person is told.)
           if (job.status === 'failed' && job.presentationId && await api.getPresentation(job.presentationId).then(() => true, () => false)) { if (!stop) openDeck(job.presentationId); return }
           setPendingJob(null)
-          idemKey.current = crypto.randomUUID()
+          createKey.done()
           setPhase({ kind: 'error', message: job.error ?? 'Generation was cancelled.', retry: { type: 'home' } })
         } else setPhase({ kind: 'generating', job })
       } catch (e) {

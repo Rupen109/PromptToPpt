@@ -1,7 +1,9 @@
 import { Check, MessageSquare, Paperclip, Pencil, SendHorizontal, Sparkles, Target, X } from '@prompttoppt/ui/icons'
 import { useEffect, useRef, useState } from 'react'
 import { DeckSources } from './DeckSources'
-import { ApiError, isGateError, type AiContinuation, type AiImageProposal, type ModelOption, type SourceSummary } from '@prompttoppt/api-client'
+import { ApiError, isGateError, type AiAssistResult, type AiContinuation, type AiImageProposal, type ModelOption, type SourceSummary } from '@prompttoppt/api-client'
+import { OFFER_FOR_MS, forgetOp, opsFor, recordOp, type AiOp } from '@/editor/ai-journal'
+import { useConnectivity } from '@/lib/connectivity'
 import { NotSavedError } from '@/editor/autosave'
 import { SourcesDialog } from '@/components/SourcesDialog'
 import { AskDeck } from '@/components/editor/AskDeck'
@@ -125,6 +127,12 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
   const [attaching, setAttaching] = useState(false)
   const [attachError, setAttachError] = useState<string | null>(null)
   const [historyLoaded, setHistoryLoaded] = useState(false)
+  /** answers of earlier requests found after a refresh or a lost connection, offered before anything is applied */
+  const [recovered, setRecovered] = useState<{ op: AiOp; result: AiAssistResult }[]>([])
+  /** earlier requests the server is still working on */
+  const [finishing, setFinishing] = useState<AiOp[]>([])
+  /** journal entries being looked at right now (never handled twice at once) */
+  const handling = useRef(new Set<string>())
   // the quick actions: asked of the server, which builds them from what the assistant can really do for this person, deck and slide (nothing typed here can be offered by mistake)
   const [chips, setChips] = useState<{ group: string; text: string }[]>([])
   // nothing can be sent while a turn is running or the saved conversation is still being read (it replaces what is on screen: a turn sent in between would vanish from the chat)
@@ -175,6 +183,137 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     void send(`${QUICK_EDITS.find((q) => q.id === quickEdit.id)!.label} (slide ${slideNo})`, undefined, quickEdit.id)
   })
 
+  /**
+   * Applies an answer — a fresh one, or one read back by its id after a dropped connection or a refresh — to THE DECK IT WAS ASKED ABOUT, and puts it in the
+   * chat. Another deck open now: nothing is applied (the request stays in this device's journal and is offered when that deck is open again).
+   * Objects the person changed since the request was sent are kept as they are (assist-apply.ts, `base`).
+   */
+  function deliver(res: AiAssistResult, op: AiOp, userMsg: Msg, lead?: string): boolean {
+    if (useDoc.getState().doc?.id !== op.deckId) return false
+    if (res.sources?.length) apply('Attach sources', (d) => C.addSources(d, res.sources!))
+    let undoInfo: { undo?: string; revertedUndo?: string[] } = {}
+    // What the chat says comes from the DECK, not from the plan: the answer is applied as one transaction, every promised change is checked on the live deck afterwards, and the message is
+    // built from those checks (an answer that changes nothing says so). Answers without changes (a question, a chat reply) keep the server's words.
+    let shown = { reply: res.reply, applied: res.applied, notes: res.notes }
+    let verifiedReport: { requestId: string; results: { key: string; status: string }[] } | null = null
+    if (res.expect && res.expect.length) {
+      const log = undoStack()
+      const reverted: string[] = []
+      const r = applyAssistVerified(res as AssistAnswer, {
+        base: op.base,
+        notes: res.notes, refused: res.refused ?? [], already: res.already ?? [],
+        extra: (d) => { for (const rv of res.reverts ?? []) { const e = log[log.length - 1 - rv.change]; if (e) { C.revertAssist(d, e, rv.part, rv.slideId); if (rv.part === 'all') reverted.push(e.id) } } },
+      })
+      shown = { reply: r.composed.reply, applied: r.composed.applied, notes: r.composed.notes }
+      let next = log.filter((u) => !reverted.includes(u.id))
+      if (r.changed) {
+        const u = C.snapshotAssist(r.before, r.after, !!res.theme, r.composed.applied, undefined, [...C.lookSlideIds(res), ...changedPictureSlides(r.before, r.after)])
+        next = [...next, u]
+        const json = JSON.stringify(u)
+        if (json.length <= MAX_UNDO_JSON) undoInfo = { undo: json }
+      }
+      if (reverted.length) undoInfo = { ...undoInfo, revertedUndo: reverted }
+      UNDO_STACKS.set(presentationId, next.slice(-MAX_UNDO))
+      if (res.requestId) verifiedReport = { requestId: res.requestId, results: r.checks.map((c) => ({ key: c.key, status: c.status })) }
+    } else if (res.applied.length) {
+      // an older answer without promises to check: applied as before (one undo step)
+      const before = useDoc.getState().doc
+      const log = undoStack()
+      const reverted: string[] = []
+      apply('AI assistant', (d) => {
+        C.applyAssist(d, res)
+        for (const r of res.reverts ?? []) { const e = log[log.length - 1 - r.change]; if (e) { C.revertAssist(d, e, r.part, r.slideId); if (r.part === 'all') reverted.push(e.id) } }
+      })
+      const after = useDoc.getState().doc
+      let next = log.filter((u) => !reverted.includes(u.id))
+      if (before && after && before !== after) {
+        const u = C.snapshotAssist(before, after, !!res.theme, res.applied, undefined, [...C.lookSlideIds(res), ...changedPictureSlides(before, after)])
+        next = [...next, u]
+        const json = JSON.stringify(u)
+        if (json.length <= MAX_UNDO_JSON) undoInfo = { undo: json }
+      }
+      if (reverted.length) undoInfo = { ...undoInfo, revertedUndo: reverted }
+      UNDO_STACKS.set(presentationId, next.slice(-MAX_UNDO))
+    }
+    const aiMsg: Msg = { role: 'ai', reply: lead ? `${lead} ${shown.reply}` : shown.reply, applied: shown.applied, notes: shown.notes, ...(res.upgrade ? { upgrade: res.upgrade } : {}), ...(res.continueWith ? { continueWith: res.continueWith } : {}), ...(res.continuation ? { continuation: res.continuation } : {}), ...(res.uiAction ? { action: res.uiAction } : {}), credits: res.creditsCharged, images: res.images, ...(res.ask ? (res.options ? { options: res.options } : { askAbout: op.instruction }) : {}), ...undoInfo }
+    setMsgs((m) => [...m, aiMsg])
+    remember(userMsg, aiMsg)
+    void forgetOp(op.id)
+    void refresh()
+    if (verifiedReport) void reportOutcome(verifiedReport)
+    if (res.rewrite) onRewrite(res.rewrite.brief, res.rewrite.picturesOnly) // the whole deck is rebuilt from the user's details (progress dialog)
+    // "select …": go to that slide and select exactly the objects the server found (only ones still on it)
+    if (res.selectObjects) { const s0 = useDoc.getState().doc?.slides.find((x) => x.id === res.selectObjects!.slideId); if (s0) { const ids = res.selectObjects.elementIds.filter((id) => s0.elements.some((e) => e.id === id)); useUi.getState().setActiveSlide(s0.id); useUi.getState().select(ids) } }
+    return true
+  }
+
+  /** what to say for a request that has no answer of its own (yet) */
+  const say = (m: Msg, user?: Msg) => { setMsgs((x) => [...x, ...(user ? [user] : []), m]); remember(...(user ? [user] : []), m) }
+
+  /**
+   * One request whose answer did not reach this page, read back by its id. `live`: the person is waiting for it in this chat (apply when it comes);
+   * `later`: found in the journal after a refresh or a reconnect (an answer is offered, never applied unasked).
+   * Returns 'pending' while the server is still working on it or cannot be reached (the entry stays in the journal).
+   */
+  async function resolveOp(op: AiOp, how: 'live' | 'later', userMsg: Msg): Promise<'done' | 'pending'> {
+    let st: Awaited<ReturnType<typeof api.aiAssistState>>
+    try { st = await api.aiAssistState(op.deckId, op.id) } catch { return 'pending' }
+    const user = how === 'later' ? userMsg : undefined
+    if (st.state === 'running') return 'pending'
+    if (st.state === 'unknown') {
+      void forgetOp(op.id)
+      say({ role: 'error', text: `Your message didn't reach SlidesDone (the connection dropped), so nothing was done or charged.${how === 'live' ? ' It is back in the box below: send it again when you are ready.' : ''}` }, user)
+      if (how === 'live') setText((t) => t || op.instruction)
+      return 'done'
+    }
+    if (st.state === 'failed') {
+      void forgetOp(op.id)
+      if (isGateError(st.error)) upgrade.show(st.error.message, st.error.code)
+      else say({ role: 'error', text: st.error.message }, user)
+      return 'done'
+    }
+    if (how === 'live') { if (!deliver(st.result, op, userMsg, 'The connection dropped, but your request finished:')) return 'pending'; return 'done' }
+    if (Date.now() - op.startedAt > OFFER_FOR_MS) {
+      void forgetOp(op.id)
+      say({ role: 'error', text: 'This request finished after the page was closed, but too long ago to apply safely now. Nothing was changed from it, and credits for changes that were not applied are returned automatically.' }, user)
+      return 'done'
+    }
+    setRecovered((r) => (r.some((x) => x.op.id === op.id) ? r : [...r, { op, result: st.result }]))
+    return 'done'
+  }
+
+  /** this deck's requests left in the journal (a refresh, a crash, a lost connection): each is looked up once; ones still running are looked at again */
+  async function checkJournal() {
+    const ops = (await opsFor(presentationId)).filter((o) => !handling.current.has(o.id) && !recovered.some((r) => r.op.id === o.id))
+    for (const op of ops) {
+      handling.current.add(op.id)
+      const r = await resolveOp(op, 'later', { role: 'user', text: op.shown }).finally(() => handling.current.delete(op.id))
+      setFinishing((f) => (r === 'pending' ? (f.some((x) => x.id === op.id) ? f : [...f, op]) : f.filter((x) => x.id !== op.id)))
+    }
+  }
+  const checkRef = useRef(checkJournal)
+  checkRef.current = checkJournal
+  useEffect(() => {
+    if (!historyLoaded) return
+    void checkRef.current()
+    // back online, or the server answering again: look again; while something is still being finished, every few seconds
+    const unsub = useConnectivity.subscribe((n, p) => { if ((n.state === 'online' || n.state === 'unstable') && n.state !== p.state) void checkRef.current() })
+    return unsub
+  }, [historyLoaded, presentationId])
+  useEffect(() => {
+    if (!finishing.length) return
+    const t = setTimeout(() => void checkRef.current(), 5000)
+    return () => clearTimeout(t)
+  }, [finishing])
+
+  async function takeRecovered(op: AiOp, result: AiAssistResult, show: boolean) {
+    setRecovered((r) => r.filter((x) => x.op.id !== op.id))
+    if (!show) { void forgetOp(op.id); return } // not applied: the server's settlement returns the credits of changes that are not in the saved deck
+    const userMsg: Msg = { role: 'user', text: op.shown }
+    setMsgs((m) => [...m, userMsg])
+    deliver(result, op, userMsg, 'Your earlier request:')
+  }
+
   async function send(instruction: string, confirm?: NonNullable<Extract<Msg, { role: 'ai' }>['options']>[number]['confirm'], quick?: QuickEditId) {
     if (!historyLoaded) return
     const t = instruction.trim()
@@ -185,68 +324,37 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     setText('')
     setPending(true)
     let stopFollow = () => {}
+    let op: AiOp | null = null
     try {
       await onBeforeSend() // the server reads the saved deck: it must hold what is on screen (otherwise this stops with the reason, nothing charged)
       const requestId = crypto.randomUUID()
+      // written on this device BEFORE it is sent: if the answer does not come back (a dropped connection, a refresh, a crash) it is asked for by this id
+      op = { id: requestId, deckId: presentationId, kind: 'assist', instruction: t, shown: userMsg.text, base: useDoc.getState().doc, startedAt: Date.now() }
+      handling.current.add(op.id)
+      await recordOp(op)
       stopFollow = followProgress(presentationId, requestId, setStage)
       const res = await api.aiAssist(presentationId, { instruction: t, ...(quick ? { scope: 'slide' as const, slideId: slide.id, quick } : { scope }), activeSlideId: slide.id, selection: { slideIds: [slide.id], elementIds: useUi.getState().selection.slice(0, 200) }, requestId, ...(attached.length ? { sourceIds: attached.map((a) => a.id) } : {}), ...(undoStack().length ? { recent: clipRecent([...undoStack()].reverse().map((u) => ({ theme: !!u.theme, slideIds: C.undoSlideIds(u), summary: u.summary }))) } : {}), conversation: conversationOf(msgs), canDraw: [...LAYOUT_IDS, 'el:add-table'], ...(confirm ? { confirm } : {}) })
       setAttached([])
-      if (res.sources?.length) apply('Attach sources', (d) => C.addSources(d, res.sources!))
-      let undoInfo: { undo?: string; revertedUndo?: string[] } = {}
-      // What the chat says comes from the DECK, not from the plan: the answer is applied as one transaction, every promised change is checked on the live deck afterwards, and the message is
-      // built from those checks (an answer that changes nothing says so). Answers without changes (a question, a chat reply) keep the server's words.
-      let shown = { reply: res.reply, applied: res.applied, notes: res.notes }
-      let verifiedReport: { requestId: string; results: { key: string; status: string }[] } | null = null
-      if (res.expect && res.expect.length) {
-        const log = undoStack()
-        const reverted: string[] = []
-        const r = applyAssistVerified(res as AssistAnswer, {
-          notes: res.notes, refused: res.refused ?? [], already: res.already ?? [],
-          extra: (d) => { for (const rv of res.reverts ?? []) { const e = log[log.length - 1 - rv.change]; if (e) { C.revertAssist(d, e, rv.part, rv.slideId); if (rv.part === 'all') reverted.push(e.id) } } },
-        })
-        shown = { reply: r.composed.reply, applied: r.composed.applied, notes: r.composed.notes }
-        let next = log.filter((u) => !reverted.includes(u.id))
-        if (r.changed) {
-          const u = C.snapshotAssist(r.before, r.after, !!res.theme, r.composed.applied, undefined, [...C.lookSlideIds(res), ...changedPictureSlides(r.before, r.after)])
-          next = [...next, u]
-          const json = JSON.stringify(u)
-          if (json.length <= MAX_UNDO_JSON) undoInfo = { undo: json }
-        }
-        if (reverted.length) undoInfo = { ...undoInfo, revertedUndo: reverted }
-        UNDO_STACKS.set(presentationId, next.slice(-MAX_UNDO))
-        if (res.requestId) verifiedReport = { requestId: res.requestId, results: r.checks.map((c) => ({ key: c.key, status: c.status })) }
-      } else if (res.applied.length) {
-        // an older answer without promises to check: applied as before (one undo step)
-        const before = useDoc.getState().doc
-        const log = undoStack()
-        const reverted: string[] = []
-        apply('AI assistant', (d) => {
-          C.applyAssist(d, res)
-          for (const r of res.reverts ?? []) { const e = log[log.length - 1 - r.change]; if (e) { C.revertAssist(d, e, r.part, r.slideId); if (r.part === 'all') reverted.push(e.id) } }
-        })
-        const after = useDoc.getState().doc
-        let next = log.filter((u) => !reverted.includes(u.id))
-        if (before && after && before !== after) {
-          const u = C.snapshotAssist(before, after, !!res.theme, res.applied, undefined, [...C.lookSlideIds(res), ...changedPictureSlides(before, after)])
-          next = [...next, u]
-          const json = JSON.stringify(u)
-          if (json.length <= MAX_UNDO_JSON) undoInfo = { undo: json }
-        }
-        if (reverted.length) undoInfo = { ...undoInfo, revertedUndo: reverted }
-        UNDO_STACKS.set(presentationId, next.slice(-MAX_UNDO))
-      }
-      const aiMsg: Msg = { role: 'ai', reply: shown.reply, applied: shown.applied, notes: shown.notes, ...(res.upgrade ? { upgrade: res.upgrade } : {}), ...(res.continueWith ? { continueWith: res.continueWith } : {}), ...(res.continuation ? { continuation: res.continuation } : {}), ...(res.uiAction ? { action: res.uiAction } : {}), credits: res.creditsCharged, images: res.images, ...(res.ask ? (res.options ? { options: res.options } : { askAbout: t }) : {}), ...undoInfo }
-      setMsgs((m) => [...m, aiMsg])
-      remember(userMsg, aiMsg)
-      void refresh()
-      if (verifiedReport) void reportOutcome(verifiedReport)
-      if (res.rewrite) onRewrite(res.rewrite.brief, res.rewrite.picturesOnly) // the whole deck is rebuilt from the user's details (progress dialog)
-      // "select …": go to that slide and select exactly the objects the server found (only ones still on it)
-      if (res.selectObjects) { const s0 = useDoc.getState().doc?.slides.find((x) => x.id === res.selectObjects!.slideId); if (s0) { const ids = res.selectObjects.elementIds.filter((id) => s0.elements.some((e) => e.id === id)); useUi.getState().setActiveSlide(s0.id); useUi.getState().select(ids) } }
+      deliver(res, op, userMsg)
     } catch (e) {
+      if (op && e instanceof ApiError && e.category === 'network') {
+        // No answer came back: the request may well have finished (and been charged). Never guess: ask the server for it by its id, for up to two minutes.
+        stopFollow()
+        setStage({ text: 'The connection dropped. Checking whether your request finished…' })
+        setAttached([])
+        const until = Date.now() + 2 * 60_000
+        for (let n = 0; Date.now() < until; n++) {
+          await new Promise((r) => setTimeout(r, Math.min(15_000, 2000 * 1.6 ** n)))
+          if (await resolveOp(op, 'live', userMsg) === 'done') return
+        }
+        say({ role: 'error', text: "We lost the connection while the AI was working on this. As soon as you're back online we'll check whether it finished and show you the result. Nothing will be applied or charged twice." })
+        return
+      }
+      if (op) void forgetOp(op.id)
       if (isGateError(e)) upgrade.show(e.message, e.code)
-      else { const em: Msg = { role: 'error', text: e instanceof ApiError || e instanceof NotSavedError ? e.message : 'Something went wrong. You were not charged.' }; setMsgs((m) => [...m, em]); remember(userMsg, em) }
+      else { const em: Msg = { role: 'error', text: e instanceof ApiError || e instanceof NotSavedError ? e.message : 'Something went wrong on this page. Changes that were not applied are not charged.' }; setMsgs((m) => [...m, em]); remember(userMsg, em) }
     } finally {
+      if (op) handling.current.delete(op.id)
       stopFollow(); setStage(null)
       setPending(false)
     }
@@ -340,6 +448,18 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
             {attached.map((a) => <li key={a.id} className="inline-flex items-center gap-1 bg-slate-100 rounded-full pl-2.5 pr-1 py-0.5 text-xs max-w-[220px]"><span className="truncate">{a.title}</span><button type="button" aria-label={`Remove ${a.title}`} onClick={() => setAttached((x) => x.filter((y) => y.id !== a.id))} className="w-4 h-4 rounded-full hover:bg-slate-300 leading-none"><X aria-hidden size={16} /></button></li>)}
           </ul>
         )}
+        {finishing.length > 0 && (
+          <p role="status" data-testid="ai-finishing" className="text-xs text-slate-600">Finishing your earlier request{finishing.length > 1 ? 's' : ''}: “{clip(finishing[0]!.instruction, 80)}”…</p>
+        )}
+        {recovered.map(({ op, result }) => (
+          <div key={op.id} role="group" aria-label="Answer to an earlier request" data-testid="ai-recovered" className="rounded-xl border border-primary/40 bg-primary/5 p-2.5 text-xs space-y-2">
+            <p>Your request “{clip(op.instruction, 120)}” finished after this page was reloaded or lost its connection.{result.applied.length ? ' Its changes were not applied yet.' : ''}</p>
+            <div className="flex gap-2">
+              <button type="button" disabled={waiting} onClick={() => void takeRecovered(op, result, true)} className="bg-primary text-white rounded-lg px-2.5 py-1 font-semibold disabled:opacity-50">{result.applied.length ? 'Apply it' : 'Show the answer'}</button>
+              <button type="button" onClick={() => void takeRecovered(op, result, false)} className="border border-border rounded-lg px-2.5 py-1">Dismiss</button>
+            </div>
+          </div>
+        ))}
         {longPaste !== null && (
           // a paste that does not fit a message is never cut off silently: it is offered as a source, read in full
           <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900 space-y-2" data-testid="long-paste">

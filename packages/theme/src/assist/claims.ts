@@ -85,6 +85,7 @@ const WHY = (reason: SkipReason, plural: boolean, where: string, what: string): 
     case 'not_image': return `The object on ${where} is not a picture any more, so I left it.`
     case 'no_transparency': return `The picture for ${where} came out without a transparent background, so I did not use it.`
     case 'last_slide': return 'A presentation needs at least one slide, so I kept it.'
+    case 'changed_meanwhile': return `You changed ${where} while I was working on ${plural ? 'them' : 'it'}, so I kept your version. Ask again to change ${plural ? 'them' : 'it'} now.`
     default: return `${what} did not take effect on ${where}, so it was left as it was.`
   }
 }
@@ -129,6 +130,7 @@ export function compose(expectations: Expectation[], checks: Check[], doc: Prese
         notes.push(r.c.reason === 'locked' ? (r.c.evidence[0] === 'the element is locked' ? `${at.charAt(0).toUpperCase()}${at.slice(1)} is locked, so I left it.` : `Slide ${n} is locked, so I left it.`)
           : r.c.reason === 'missing_element' ? `${at.charAt(0).toUpperCase()}${at.slice(1)} is no longer there, so I could not change it.`
           : r.c.reason === 'missing_slide' ? 'A slide this change needed is no longer in the deck, so nothing changed there.'
+          : r.c.reason === 'changed_meanwhile' ? `You changed ${at} while I was working on it, so I kept your version.`
           : `The change to ${at} did not take effect, so it was left as it was.`)
       }
     }

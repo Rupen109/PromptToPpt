@@ -181,15 +181,35 @@ When the connection monitor sees the API answer again, waiting edits are sent at
 - **A page file that is gone** (a deploy happened while the tab was open) reloads once (`vite:preloadError` plus the boundary). A second failure within a minute shows the screen instead of looping. While offline, it waits for the connection and then reloads.
 - `RenderGuard` (packages/ui) sits around every slide object (`ElementView`), so it covers the editor canvas, thumbnails, Present mode and the share viewer. An object that fails to draw shows a striped placeholder in its own place. It is drawn again when the object changes (an edit or an undo).
 
-### 2.6 Recoverable AI operations
+### 2.6 Recoverable AI operations (built in Pass 2)
 
-- **Client operation journal:** pending AI operations are recorded with request id, deck, kind and time, before the request is sent.
-- **Server-side replay:** the ai-assist answer is stored with its request row, so the same request id returns the stored answer instead of running again.
-- **After a refresh or reconnect:** the editor asks for the answer by request id ("We found your unfinished request — Apply it / Dismiss"). An answer is never applied to another deck, and is never re-run without checking whether it already completed.
-- **Picture, rewrite and create** keep their request id across "Try again".
-- **Sweepers:**
-  - refund orphan reservations (credits reserved with no request row after 15 min),
-  - clear stuck `pending` picture rows and refund them.
+**Server: every Edit with AI request is recorded** (`services/api/src/assistant/operations.ts`, table `ai_operation`). The `recordsOperation` middleware on `POST /presentations/:id/ai-assist` inserts the row (sender, request id, deck, owner) before any credit is reserved. It stores the exact answer that went back, errors included.
+
+| The same request id again | Answer |
+|---|---|
+| finished | the stored answer (`X-Replayed: 1`); no model run, no charge |
+| still running | 409 `IN_PROGRESS` with `Retry-After: 3` |
+| used for another deck | 409 `DUPLICATE_REQUEST` |
+
+- `GET /presentations/:id/ai-assist/:requestId` reads the request back: `running`, `done` (status and answer), or `unknown`. `unknown` means it never reached the server, so nothing was done or charged. Only the sender can read it.
+- **Sweepers** (every 5 min, `index.ts`):
+  - A request still `running` after 15 min was lost with the server. It is finished as `AI_INTERRUPTED`, and every credit it reserved (base, `:pages`, `:more`, `:enrich`) is refunded. If its answer already reached `ai_assist_request`, settlement decides instead.
+  - A picture still `pending` after 10 min gives back its slot and credits, so the same id can run again.
+  - Rows are kept for a day.
+
+**Client: a journal of requests on this device** (`apps/editor/src/editor/ai-journal.ts`, IndexedDB store `ai-ops` next to the drafts). Each entry is written before the request is sent. It holds the id, the deck, the words, and `base`: the deck the server read.
+
+| What happened | What the chat does |
+|---|---|
+| Answer arrived | Applied to the deck it was asked about only (another deck open: kept for later); entry removed |
+| No answer (connection dropped, timed out) | Never claims "not charged". Asks the server by id for up to 2 minutes. A finished answer is applied with "The connection dropped, but your request finished:". `unknown` says it never arrived, nothing was charged, and puts the words back in the box. Still unknown after 2 minutes: looked up again when the connection returns. |
+| Page refreshed or crashed | On reopen the AI panel opens. Each entry is looked up. A finished answer is **offered** ("Apply it" / "Dismiss"), never applied unasked, for up to 25 minutes. A dismissed answer is settled by the server: changes not in the saved deck are refunded. |
+
+**Hand edits made while a request ran are kept.** `applyAssistVerified(answer, { base })` leaves out any step that would rewrite a slide, or change an object, the person changed since the request was sent. The check reports `changed_meanwhile`, and the chat says "You changed slide 2 while I was working on it, so I kept your version." The server's settlement refunds that part.
+
+**One id per action** (`apps/editor/src/lib/stable-key.ts`): pictures, rewrites, remixes and new decks keep their id while the inputs are the same. "Try again" after a lost answer gets the first result back (the server is idempotent by that id). A failure the server refunded runs again under the same id. New inputs, or a finished action, get a new id. The create page keeps its key across a refresh (sessionStorage). `untilAnswered` resends the same id, with growing waits, while there is no answer or the server says `IN_PROGRESS`.
+
+**A rewrite still running after a refresh** is found (`GET /presentations/:id/rewrite`), and its progress dialog opens again. Nothing new is started.
 
 ### 2.7 Diagnostics
 
@@ -202,7 +222,7 @@ When the connection monitor sees the API answer again, waiting edits are sent at
 |---|---|
 | 0 (done) | Body-limit bug on four upload routes plus a guard test |
 | 1 (done) | Data safety: error model, timeouts, request ids, connectivity monitor and banner, reliable saving (IndexedDB local copy, honest statuses, retry rules, `saveNow` contract, close prompt, keep-both recovery), error boundaries |
-| 2 | AI operations: journal, ai-assist replay and recovery after refresh, stable ids on retry, client timeouts, orphan-reservation and stuck-picture sweepers, honest messages, answer bound to its deck, no overwriting of hand edits made during a request |
+| 2 (done) | AI operations: journal, ai-assist replay and recovery after refresh, stable ids on retry, client timeouts, orphan-reservation and stuck-picture sweepers, honest messages, answer bound to its deck, no overwriting of hand edits made during a request |
 | 3 | Files: shared size limits on the client, upload retry that keeps the file, dedupe by content hash, stuck video jobs, export retry and messages |
 | 4 | Editor edge cases: viewer UI, lock rules, slide cap with the upgrade prompt, pie with one slice, table overflow, one notification centre (replacing `flash` and `alert`) |
 | 5 | Tests: network-failure e2e (offline, slow, 429/500 injection, server down, refresh mid-AI), data-integrity tests |
@@ -222,3 +242,15 @@ Each pass ships with its tests, and is verified in a real browser with controlle
   6. the tab is killed, another device saves, then the deck is reopened: the two are merged, the person is told, and the other copy is kept as a version.
 - **Not driven in a browser yet:** the crash screen and the object placeholder (both unit-level only); a 401 mid-session; a 413 refusal with the upgrade window.
 - **Harness note:** Playwright stops routing and emulating offline for a page while it closes, so a test that "closes the tab with unsent edits" sees the close-time save land. That is correct product behaviour. Tests of recovery kill the renderer instead (`Page.crash`, sent without awaiting: the call never answers).
+
+### Pass 2 verification (2026-12-03)
+
+- **API:** `assistant/operations.test.ts` (6). It covers replay (one run, one charge), stored errors, IN_PROGRESS / DUPLICATE_REQUEST / sender-only reads, the lost-request sweeper (refunds every part once, leaves slow requests alone), the stuck-picture sweeper (slot freed, same id can run again), and the running-rewrite lookup with the same key giving the same job.
+- **Editor:**
+  - `assist-apply.test.ts` (3 new): a slide or object changed meanwhile is kept, the rest applies, and the wording is right.
+  - `reliability.test.ts` (2 new): stable ids, and `untilAnswered` resends only on no-answer or IN_PROGRESS.
+- **Real browser, local servers, real Gemini for the charged case,** 10/10:
+  1. an answer lost on the way back is recovered and shown;
+  2. a request that never arrived is said plainly and its words go back in the box;
+  3. the tab is killed while a real request runs. The server finishes it; on reopen the assistant opens and offers it. Apply puts the change in the saved deck; the same id again is a replay; credits were charged once.
+- **Not driven in a browser:** the picture retry (no picture model on the local key), the rewrite resume dialog (API-tested only), "Dismiss" settlement (covered by the existing settlement tests), and the 25-minute expiry.

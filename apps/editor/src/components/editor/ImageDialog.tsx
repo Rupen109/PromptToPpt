@@ -1,6 +1,7 @@
 import { Sparkles, X } from '@prompttoppt/ui/icons'
 import { Portal } from '@/components/Portal'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { askAgain, stableKey, untilAnswered } from '@/lib/stable-key'
 import { ApiError, isGateError, type GeneratedImage, type ImageUsage, type ModelOption } from '@prompttoppt/api-client'
 import type { Presentation, Slide } from '@prompttoppt/validation'
 import type { ImageStyle } from '@prompttoppt/api-client'
@@ -31,7 +32,8 @@ export function ImageDialog({ doc, slide, presentationId, request, onClose }: { 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<GeneratedImage | null>(null)
-  const requestId = useRef(crypto.randomUUID())
+  /** one id per picture asked for: "Generate" again for the same description after a lost answer gets that picture back, never a second charge */
+  const requestId = useRef(stableKey())
 
   useEffect(() => {
     let off = false
@@ -63,14 +65,19 @@ export function ImageDialog({ doc, slide, presentationId, request, onClose }: { 
     setBusy(true)
     setError(null)
     try {
-      const img = await api.generateImage(presentationId, { prompt: p, ...(style !== 'none' ? { style } : {}), aspect: aspectFor(placement, doc.aspectRatio), ...(model ? { model } : {}), requestId: requestId.current })
+      const body = { prompt: p, ...(style !== 'none' ? { style } : {}), aspect: aspectFor(placement, doc.aspectRatio), ...(model ? { model } : {}) }
+      const id = requestId.current.for(JSON.stringify(body))
+      // no answer (a dropped connection, a timeout) or still being made: the same request is asked again; the server answers with the finished picture
+      const img = await untilAnswered(() => api.generateImage(presentationId, { ...body, requestId: id }), () => setError('The connection dropped. Checking whether your picture finished…'))
+      setError(null)
       setResult(img)
       setUsage((u) => (u ? { ...u, ...img.usage } : u))
       void refresh()
     } catch (e) {
       if (isGateError(e) && e.code !== 'LIMIT_REACHED') upgrade.show(e.message, e.code)
+      else if (askAgain(e)) setError("We couldn't reach SlidesDone to finish your picture. Press Generate again when you're back online: if it was already made you'll get it without paying twice.")
       else setError(e instanceof ApiError ? e.message : 'Could not create the picture. You were not charged.')
-      requestId.current = crypto.randomUUID() // a failed attempt was refunded; the next click is a new action
+      // (the id is kept: a refunded failure lets the same id run again, and a picture that did finish is returned, not made twice)
     } finally {
       setBusy(false)
     }
@@ -84,7 +91,7 @@ export function ImageDialog({ doc, slide, presentationId, request, onClose }: { 
   }
 
   function again() {
-    requestId.current = crypto.randomUUID()
+    requestId.current.done()
     setResult(null)
   }
 

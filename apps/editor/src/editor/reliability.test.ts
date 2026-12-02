@@ -203,3 +203,31 @@ describe('crash screen', () => {
     expect(isChunkError(new Error("Cannot read properties of undefined (reading 'x')"))).toBe(false)
   })
 })
+
+describe('one id per action (lib/stable-key.ts)', () => {
+  it('the same inputs keep their id; new inputs or a finished action get a new one', async () => {
+    const { stableKey } = await import('@/lib/stable-key')
+    const k = stableKey()
+    const a = k.for('{"prompt":"a cat"}')
+    expect(k.for('{"prompt":"a cat"}')).toBe(a) // "Try again" after a lost answer: same id, the server returns the first result
+    const b = k.for('{"prompt":"a dog"}')
+    expect(b).not.toBe(a)
+    k.done()
+    expect(k.for('{"prompt":"a dog"}')).not.toBe(b)
+  })
+
+  it('untilAnswered resends while there is no answer or it is still in progress, and stops at once on a real answer', async () => {
+    vi.useFakeTimers()
+    const { untilAnswered } = await import('@/lib/stable-key')
+    const { ApiError } = await import('@prompttoppt/api-client')
+    let n = 0
+    const p = untilAnswered(async () => { n++; if (n === 1) throw new ApiError(0, 'NETWORK_UNREACHABLE', 'no'); if (n === 2) throw new ApiError(409, 'IN_PROGRESS', 'busy'); return 'picture' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await p).toBe('picture')
+    expect(n).toBe(3)
+    let m = 0
+    await expect(untilAnswered(async () => { m++; throw new ApiError(402, 'INSUFFICIENT_CREDITS', 'no credits') })).rejects.toMatchObject({ code: 'INSUFFICIENT_CREDITS' })
+    expect(m).toBe(1)
+    vi.useRealTimers()
+  })
+})

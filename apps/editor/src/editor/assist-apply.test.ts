@@ -260,3 +260,40 @@ describe('slice 4: a text colour reaches every coloured word (one command for th
     expect(t2.type === 'text' && t2.paragraphs.flatMap((p) => p.runs).every((x) => x.color === undefined) && t2.color).toBe('primary')
   })
 })
+
+describe('hand edits made while the request ran are kept (base = the deck the server read)', () => {
+  const titleOf = (i: number) => doc().slides[i]!.elements.find((e) => e.type === 'text' && (e as { role?: string }).role === 'title')!.id
+  const nudge = (i: number, id: string) => useDoc.getState().apply('Move', (d) => { d.slides[i]!.elements.find((e) => e.id === id)!.x += 40 })
+
+  it('a slide the person changed is not rewritten; the other slides are; the chat says why', () => {
+    const base = doc()
+    const a = answerOf({ edits: [edit(1, 'AI one'), edit(3, 'AI three')] })
+    nudge(1, titleOf(1)) // the person moved the title of slide 2 while waiting
+    const mine = json(doc())
+    const r = applyAssistVerified(a, { base })
+    expect(doc().slides[1]!.elements.find((e) => e.id === titleOf(1))).toEqual(JSON.parse(mine).slides[1].elements.find((e: { id: string }) => e.id === titleOf(1)))
+    expect((doc().slides[3]!.content as { title: string }).title).toBe('AI three')
+    expect(r.checks.find((c) => c.key === 'edit:0')).toMatchObject({ status: 'failed', reason: 'changed_meanwhile' })
+    expect(r.checks.find((c) => c.key === 'edit:1')?.status).toBe('done')
+    expect(r.composed.notes.join(' ')).toMatch(/You changed slide 2 while I was working on it, so I kept your version/)
+  })
+
+  it('object level: a change to another object on the same slide still applies; a change to the object the person changed does not', () => {
+    const base = doc()
+    const swap = answerOf({ pictureSwaps: [{ slideId: 's0', elementId: 'pic', url: 'https://x.test/b.png', alt: 'new' }] })
+    nudge(0, titleOf(0)) // another object on slide 1
+    expect(applyAssistVerified(swap, { base }).checks.every((c) => c.status === 'done')).toBe(true)
+    const base2 = doc()
+    const swap2 = answerOf({ pictureSwaps: [{ slideId: 's0', elementId: 'pic', url: 'https://x.test/c.png', alt: 'newer' }] })
+    nudge(0, 'pic') // the picture itself
+    const r = applyAssistVerified(swap2, { base: base2 })
+    expect(r.checks[0]).toMatchObject({ status: 'failed', reason: 'changed_meanwhile' })
+    expect((doc().slides[0]!.elements.find((e) => e.id === 'pic') as { src: string }).src).toBe('https://x.test/b.png')
+  })
+
+  it('nothing changed meanwhile (or no base given): applied exactly as before', () => {
+    const base = doc()
+    expect(applyAssistVerified(answerOf({ edits: [edit(1, 'X')] }), { base }).checks[0]!.status).toBe('done')
+    expect(applyAssistVerified(answerOf({ edits: [edit(2, 'Y')] })).checks[0]!.status).toBe('done')
+  })
+})

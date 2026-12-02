@@ -669,6 +669,8 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
       request<AnalyzeResult>('/api/v1/generation/analyze', { method: 'POST', body: JSON.stringify({ prompt, sourceIds, ...(language ? { language } : {}) }) }),
     createJob: (input: CreateJobInput) => request<JobView>('/api/v1/generation/jobs', { method: 'POST', body: JSON.stringify(input) }),
     /** How the writing of a deck is going while slides are still being written (null when no generation wrote it). */
+    /** a rewrite of this deck that is still running (owner only), to show its progress again after a refresh */
+    runningRewrite: (id: string) => request<{ jobId: string; status: JobView['status']; picturesOnly: boolean } | null>(`/api/v1/presentations/${encodeURIComponent(id)}/rewrite`),
     deckBuild: (id: string) => request<{ jobId: string; status: JobView['status']; progress: number; error: string | null } | null>(`/api/v1/presentations/${encodeURIComponent(id)}/build`),
     getJob: (id: string) => request<JobView>(`/api/v1/generation/jobs/${encodeURIComponent(id)}`),
     cancelJob: (id: string) => request<JobView>(`/api/v1/generation/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
@@ -869,6 +871,20 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     /** Chat-style assistant: free-form instruction → validated theme/animation/content changes to apply as ONE undoable step. */
     aiAssist: (id: string, body: { instruction: string; scope: 'deck' | 'slide'; slideId?: string; /** a quick edit from the editor's menu (the server runs its fixed task on slideId) */ quick?: QuickEditId; activeSlideId?: string; /** what is selected in the editor right now */ selection?: { slideIds: string[]; elementIds: string[] }; model?: string; requestId: string; sourceIds?: string[]; recent?: { theme: boolean; slideIds: string[]; summary: string[] }[]; conversation?: { role: 'user' | 'assistant'; text: string }[]; /** a plan the person confirmed (from an option of the last answer); the server checks it against the deck again */ confirm?: Restructure; /** the slide types this page can draw (validation LAYOUT_IDS): the server never sends one it cannot */ canDraw?: readonly string[] }) =>
       request<AiAssistResult>(`/api/v1/presentations/${encodeURIComponent(id)}/ai-assist`, { method: 'POST', body: JSON.stringify(body) }, { kind: 'ai' }),
+    /**
+     * An assist request read back by its id, after a dropped connection or a refresh (the server keeps every answer for a day):
+     *  running   still being worked on
+     *  answered  the answer it sent (or would have sent)
+     *  failed    the error it answered with (its words say what was charged)
+     *  unknown   it never reached the server: nothing was done or charged
+     */
+    aiAssistState: async (id: string, requestId: string): Promise<{ state: 'running' } | { state: 'unknown' } | { state: 'answered'; result: AiAssistResult } | { state: 'failed'; error: ApiError }> => {
+      const r = await request<{ state: 'running' | 'unknown' } | { state: 'done'; status: number; answer: { success?: boolean; data?: AiAssistResult; error?: { code: string; message: string; details?: Record<string, unknown> } } | null }>(`/api/v1/presentations/${encodeURIComponent(id)}/ai-assist/${encodeURIComponent(requestId)}`)
+      if (r.state !== 'done') return r
+      if (r.status < 400 && r.answer?.success && r.answer.data) return { state: 'answered', result: r.answer.data }
+      const e = r.answer?.error
+      return { state: 'failed', error: new ApiError(r.status, e?.code ?? 'AI_EDIT_FAILED', e?.message ?? 'The AI could not complete that.', e?.details) }
+    },
     /** After applying an answer and saving: triggers the server's settlement of the credits (it checks the SAVED deck itself; `results` is only compared, never trusted). */
     aiAssistOutcome: (id: string, requestId: string, body: { results?: { key: string; status: string }[]; savedRevision?: number }) =>
       request<{ settled: boolean; verified: number; judged: number; refunded: boolean; reason: string; already: boolean }>(`/api/v1/presentations/${encodeURIComponent(id)}/ai-assist/${encodeURIComponent(requestId)}/outcome`, { method: 'POST', body: JSON.stringify(body) }),

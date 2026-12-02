@@ -1,5 +1,6 @@
 import { ArrowLeft, Sparkles, X } from '@prompttoppt/ui/icons'
 import { Portal } from '@/components/Portal'
+import { askAgain, stableKey, untilAnswered } from '@/lib/stable-key'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, isGateError, type AnalyzeResult, type JobView } from '@prompttoppt/api-client'
 import { BriefCard } from '@/components/BriefCard'
@@ -20,17 +21,18 @@ const STAGES: Record<string, string> = { queued: 'Waiting for a free slot…', a
  * INTO THIS DECK (same design, new story, pictures) and the editor loads the result. The old version stays in Version history.
  * `autoBrief` starts immediately (used when the AI assistant decided the whole deck must be rewritten).
  */
-export function DeckRewriteDialog({ presentationId, autoBrief, picturesOnly, slideCount, onDone, onClose }: { presentationId: string; autoBrief?: string | undefined; picturesOnly?: boolean | undefined; slideCount: number; onDone: (doc: Presentation, revision: number, /** a pictures-only refresh: slides that kept their own picture */ picturesKept: number[]) => void; onClose: () => void }) {
+export function DeckRewriteDialog({ presentationId, autoBrief, picturesOnly, slideCount, onDone, onClose, resumeJobId }: { presentationId: string; autoBrief?: string | undefined; picturesOnly?: boolean | undefined; /** a rewrite already running (found after a refresh): its progress is followed, nothing new is started */ resumeJobId?: string | undefined; slideCount: number; onDone: (doc: Presentation, revision: number, /** a pictures-only refresh: slides that kept their own picture */ picturesKept: number[]) => void; onClose: () => void }) {
   const { upgrade, refresh } = useEntitlements()
   const [brief, setBrief] = useState(autoBrief ?? '')
   const [job, setJob] = useState<JobView | null>(null)
-  const [phase, setPhase] = useState<'ask' | 'understand' | 'confirm' | 'run' | 'error'>(autoBrief ? 'run' : 'ask')
+  const [phase, setPhase] = useState<'ask' | 'understand' | 'confirm' | 'run' | 'error'>(autoBrief || resumeJobId ? 'run' : 'ask')
   const [brief0, setBrief0] = useState<AnalyzeResult | null>(null)
   const [count, setCount] = useState(slideCount)
   const [error, setError] = useState<string | null>(null)
   const [perSlide, setPerSlide] = useState<number | null>(null)
   const started = useRef(false)
-  const idem = useRef(crypto.randomUUID())
+  /** one key per rewrite asked for: a retry after a lost answer gets the same job back (one job, one charge) */
+  const idem = useRef(stableKey())
   const busy = phase === 'run'
   const close = useCallback(() => { if (!busy) onClose() }, [busy, onClose])
   const ref = useDialog<HTMLDivElement>(true, close)
@@ -40,19 +42,22 @@ export function DeckRewriteDialog({ presentationId, autoBrief, picturesOnly, sli
   const start = useCallback(async (text: string, analysis?: AnalyzeResult['analysis'], slides?: number) => {
     setPhase('run'); setError(null)
     try {
-      const j = await api.createJob({ prompt: text, targetPresentationId: presentationId, idempotencyKey: idem.current, ...(picturesOnly ? { picturesOnly: true } : {}), ...(analysis ? { analysis } : {}), ...(slides ? { slideCount: slides } : {}) })
+      const body = { prompt: text, targetPresentationId: presentationId, ...(picturesOnly ? { picturesOnly: true } : {}), ...(analysis ? { analysis } : {}), ...(slides ? { slideCount: slides } : {}) }
+      const key = idem.current.for(JSON.stringify(body))
+      const j = await untilAnswered(() => api.createJob({ ...body, idempotencyKey: key }))
       setJob(j)
     } catch (e) {
-      idem.current = crypto.randomUUID()
       if (isGateError(e)) upgrade.show(e.message, e.code)
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. You were not charged.')
+      // no answer: the rewrite may have started (the same key finds it); a refusal: nothing started, nothing charged
+      setError(askAgain(e) ? "We couldn't reach SlidesDone. Try again when you're back online: if the rewrite already started, it is picked up, not started twice." : e instanceof ApiError ? e.message : 'Something went wrong. You were not charged.')
       setPhase(autoBrief ? 'error' : 'ask')
     }
   }, [presentationId, upgrade, autoBrief, picturesOnly])
 
   useEffect(() => {
+    if (resumeJobId) { if (!started.current) { started.current = true; void api.getJob(resumeJobId).then(setJob).catch(() => { setError('That rewrite could not be found any more.'); setPhase('error') }) } return }
     if (autoBrief && !started.current) { started.current = true; void start(autoBrief) }
-  }, [autoBrief, start])
+  }, [autoBrief, start, resumeJobId])
 
   const jobId = job?.id
   useEffect(() => {
@@ -143,7 +148,7 @@ export function DeckRewriteDialog({ presentationId, autoBrief, picturesOnly, sli
         {phase === 'error' && (
           <div className="mt-2">
             <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>
-            <div className="flex gap-3 mt-4"><button onClick={() => { setPhase('ask'); setJob(null); idem.current = crypto.randomUUID() }} className="bg-primary text-white rounded-lg px-4 py-2 text-sm font-semibold">Try again</button><button onClick={onClose} className="text-sm text-slate-600 underline">Close</button></div>
+            <div className="flex gap-3 mt-4"><button onClick={() => { setPhase('ask'); setJob(null); idem.current.done() }} className="bg-primary text-white rounded-lg px-4 py-2 text-sm font-semibold">Try again</button><button onClick={onClose} className="text-sm text-slate-600 underline">Close</button></div>
           </div>
         )}
       </div>
