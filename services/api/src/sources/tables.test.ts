@@ -30,6 +30,10 @@ describe('reading a figure from a cell (one rule everywhere)', () => {
     expect(parseFigure('120 people')).toEqual({ value: 120, unit: 'people' })
     expect(parseFigure('2,500 USD')).toEqual({ value: 2500, unit: 'USD' })
   })
+  it('an approximate figure (~, ≈) is still the figure', () => {
+    expect(parseFigure('~₹130 crores')).toEqual({ value: 130, unit: 'INR crores' })
+    expect(parseFigure('≈ 25%')).toEqual({ value: 25, unit: '%' })
+  })
   it('anything ambiguous is NOT a figure (never guessed): a decimal comma, ranges, words around it, quarter names', () => {
     for (const t of ['12,5', '40-50', 'about 40', 'Q1', '', 'n/a', '1,23,456', 'Revenue', '5 to 6', '12.5.3']) expect(parseFigure(t), t).toBeNull()
   })

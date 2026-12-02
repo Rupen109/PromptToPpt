@@ -16,6 +16,7 @@ export const MISSING_CELL = /^(?:|-|—|–|n\/?a|na|null|none|nil|\.{1,3}|\?)$/
 /** The figure in a cell, or null when the cell is not plainly one number (see the file's note). */
 export function parseFigure(raw: string): Figure | null {
   let t = raw.trim().replace(/ /g, ' ').replace(/[−‒–]/g, '-')
+  t = t.replace(/^(?:[~≈∼]|c\.|approx\.?)\s*/i, '') // "~₹130 crores": an approximate figure is still the figure
   if (!t || t.length > 40) return null
   let negative = false
   if (/^\(.*\)$/.test(t)) { negative = true; t = t.slice(1, -1).trim() }
