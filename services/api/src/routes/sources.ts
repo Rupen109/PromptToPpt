@@ -5,7 +5,7 @@ import { and, count, eq, gte } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { db } from '../db/index.ts'
-import { aiUsageEvent, sourceDocument } from '../db/schema.ts'
+import { aiUsageEvent, sourceChunk, sourceDocument, sourceTable } from '../db/schema.ts'
 import { GateError } from '../billing/errors.ts'
 import { byUser, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
@@ -14,7 +14,8 @@ import { BusyError, parseUpload } from '../sources/parse-pool.ts'
 import { busyAnswer, uploadGate } from '../middleware/upload-gate.ts'
 import { readLink } from '../sources/link.ts'
 import { assetUrl, storeAsset } from '../brand/assets.ts'
-import { saveSource } from '../sources/store.ts'
+import { saveSource, tableRows } from '../sources/store.ts'
+import { samePdf, storedPages } from '../sources/pdf-page.ts'
 import { capTables, tablesFromPipes } from '../sources/tables.ts'
 import { sourceTables } from '../sources/source-tables.ts'
 import { canonicalYouTubeUrl, fromTranscript, youtubeId } from '../sources/transcript.ts'
@@ -193,6 +194,61 @@ sources.post('/image', uploadGate, rateLimit({ windowMs: 60_000, max: 8, key: by
     if (e instanceof AIUnavailableError) return c.json({ success: false, error: { code: 'AI_UNAVAILABLE', message: 'The AI service is busy or unavailable. You were not charged — please try again.' } }, 503)
     console.error('[image-read]', e)
     return fail(c, 422, 'PARSE_FAILED', 'I could not read that picture. You were not charged.')
+  }
+})
+
+/**
+ * "Read the charts on this page" of a PDF source (docs/SOURCE_AWARE_EDITING.md). The browser draws one page of the PDF the person chose again and sends the picture, the page's text and the
+ * file's page count. After the same-document check the picture is read by the picture reader (printed values only, never estimated; 1 picture = the price of a picture), and the tables
+ * it shows are added to THIS source under "p. N (picture)", replacing an earlier reading of that page. The text of the source and its other tables are never changed.
+ */
+sources.post('/:id/page-picture', uploadGate, rateLimit({ windowMs: 60_000, max: 8, key: byUser('imageread'), message: 'You are reading pictures very quickly. Wait a moment and try again.' }), bodyLimit({ maxSize: IMAGE_MAX_BYTES + 256 * 1024, onError: (c) => fail(c, 413, 'TOO_LARGE', 'That page picture is larger than 8 MB.') }), async (c) => {
+  const userId = c.get('session')!.user.id
+  const [own] = await db.select().from(sourceDocument).where(and(eq(sourceDocument.id, c.req.param('id')), eq(sourceDocument.userId, userId)))
+  if (!own) return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Source not found' } }, 404)
+  if (own.type !== 'pdf' || own.status !== 'ready') return fail(c, 422, 'NOT_A_PDF', 'Only a PDF source can have its page pictures read.')
+  const form = await c.req.parseBody()
+  const file = form['file']
+  if (!(file instanceof File)) return fail(c, 400, 'NO_FILE', 'Attach the page picture as "file"')
+  const page = Number(form['page']), pageCount = Number(form['pages'])
+  const pageText = String(form['text'] ?? '').slice(0, 60_000)
+  const chunks = await db.select({ locator: sourceChunk.locator, text: sourceChunk.text }).from(sourceChunk).where(eq(sourceChunk.sourceId, own.id))
+  const mismatch = samePdf(storedPages(chunks), page, pageCount, pageText)
+  if (mismatch) return fail(c, 422, 'WRONG_FILE', mismatch)
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let info
+  try { info = inspectImage(bytes) } catch (e) { return fail(c, 422, 'PARSE_FAILED', e instanceof ImageError ? e.message : 'Could not read that picture') }
+  const maint = await refuseIfOn('maintenance_mode', c, userId)
+  if (maint) return maint
+  if (!aiConfigured) return c.json({ success: false, error: { code: 'AI_NOT_CONFIGURED', message: 'AI is not configured on this server' } }, 503)
+  const [{ n: today } = { n: 0 }] = await db.select({ n: count() }).from(aiUsageEvent).where(and(eq(aiUsageEvent.userId, userId), eq(aiUsageEvent.requestType, 'image_read'), gte(aiUsageEvent.createdAt, new Date(Date.now() - 24 * 3600_000))))
+  if (today >= IMAGES_PER_DAY) throw new GateError('LIMIT_REACHED', `You have reached today's limit of ${IMAGES_PER_DAY} pictures. Please try again tomorrow.`, 429, { feature: 'read_image', limit: IMAGES_PER_DAY })
+  const price = await creditPrice('read_image', 'starter')
+  const ref = nanoid()
+  await reserveCredits(userId, price, 'read_image', ref, { strict: true })
+  try {
+    const out = await gateway.run({ route: 'fast', requestType: 'image_read', ...imageReadPrompt(`${own.title} page ${page}`), images: [{ mimeType: info.mime, data: bytes }], schema: imageReadOutput, maxOutputTokens: 8000, ctx: { userId } })
+    const base = out.kind === 'chart' ? `p. ${page} (chart picture)` : `p. ${page} (picture)`
+    const found = capTables(tablesFromPipes(out.text, base, `${own.title}, page ${page}`)).map((t, k, all) => ({ ...t, locator: all.length > 1 ? `${base} ${k + 1}` : base }))
+    if (!out.legible || !found.length) {
+      await refundCredits(userId, 'read_image', ref)
+      return c.json({ success: true, data: { page, tables: 0, charged: 0, message: `I found no table or printed chart values on page ${page}. You were not charged.` } })
+    }
+    await db.transaction(async (tx) => {
+      // a new reading of the same page replaces the earlier one; nothing else of the source is touched
+      const old = await tx.select({ id: sourceTable.id, locator: sourceTable.locator }).from(sourceTable).where(eq(sourceTable.sourceId, own.id))
+      const mine = new RegExp(`^p\\. ${page} \\((chart )?picture\\)( \\d+)?$`)
+      const stale = old.filter((o) => mine.test(o.locator)).map((o) => o.id)
+      for (const id of stale) await tx.delete(sourceTable).where(eq(sourceTable.id, id))
+      const [{ n: ordinal } = { n: 0 }] = await tx.select({ n: count() }).from(sourceTable).where(eq(sourceTable.sourceId, own.id))
+      await tx.insert(sourceTable).values(tableRows(own.id, found, 'picture').map((r, i) => ({ ...r, ordinal: Number(ordinal) + i })))
+    })
+    return c.json({ success: true, data: { page, tables: found.length, charged: price, message: `Read ${found.length} table${found.length === 1 ? '' : 's'} from page ${page} (printed values only).` } })
+  } catch (e) {
+    await refundCredits(userId, 'read_image', ref)
+    if (e instanceof AIUnavailableError) return c.json({ success: false, error: { code: 'AI_UNAVAILABLE', message: 'The AI service is busy or unavailable. You were not charged — please try again.' } }, 503)
+    console.error('[pdf-page-read]', e)
+    return fail(c, 422, 'PARSE_FAILED', 'I could not read that page. You were not charged.')
   }
 })
 

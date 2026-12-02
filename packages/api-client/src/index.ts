@@ -637,6 +637,13 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged }: ApiCl
       body.set('file', file)
       return request<SourceSummary & { creditsCharged: number }>('/api/v1/sources/image', { method: 'POST', body })
     },
+    /** One page of a PDF source drawn as a picture by the browser (with the page's text and the file's page count): its printed chart and table values are read into that source (1 picture's price; refunded when nothing is found). */
+    readPdfPage: (sourceId: string, body: { picture: Blob; page: number; pages: number; text: string }) => {
+      const form = new FormData()
+      form.set('file', new File([body.picture], `page-${body.page}.png`, { type: 'image/png' }))
+      form.set('page', String(body.page)); form.set('pages', String(body.pages)); form.set('text', body.text)
+      return request<{ page: number; tables: number; charged: number; message: string }>(`/api/v1/sources/${encodeURIComponent(sourceId)}/page-picture`, { method: 'POST', body: form })
+    },
     /** A video transcript (YouTube "Show transcript" text) or the text of a caption file; the optional YouTube link is kept so slides can cite the video. */
     addTranscriptSource: (body: { text: string; title?: string; url?: string }) =>
       request<SourceSummary>('/api/v1/sources/transcript', { method: 'POST', body: JSON.stringify(body) }),

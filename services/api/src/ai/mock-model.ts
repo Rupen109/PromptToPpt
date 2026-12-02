@@ -56,6 +56,7 @@ export function mockRespond(req: TextRequest): string {
   }
   if (task === 'imageread') {
     if (req.images?.length && Buffer.from(typeof req.images[0]!.data === 'string' ? req.images[0]!.data : req.images[0]!.data).includes('BLANK_PICTURE')) return JSON.stringify({ title: '', kind: 'photo', legible: false, text: '' })
+    if (req.images?.length && Buffer.from(typeof req.images[0]!.data === 'string' ? req.images[0]!.data : req.images[0]!.data).includes('CHART_PICTURE')) return JSON.stringify({ title: 'Revenue chart', kind: 'chart', legible: true, text: 'Bar chart: Revenue by year (INR crore)\nYear | Revenue\n2023 | 120.5\n2024 | 150\n2025 | 171.25' })
     return JSON.stringify({ title: 'Mock picture', kind: 'notes', legible: true, text: 'Zorvex Bikes sold 4,200 electric bicycles in 2025.\nFactory: Pune.\nNext step: second factory in Chennai in 2027.' })
   }
   if (task === 'mediaread') {

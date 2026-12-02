@@ -45,6 +45,15 @@ The owner's brief asks for sources that stay with a presentation, exact figures 
 - **PDF tables of figures** (`sources/pdf-tables.ts`, called by `fromPdf`). Read from where the words sit on each page: lines split into cells by gaps, columns that line up (left or right edges), cells mostly short and numeric, at least a header and two rows. Every cell is the text as printed; a header row is used when the first line is words over figures, otherwise the columns are named "Column 1…". Deliberately conservative: two-column prose, captions and tables made only of words are NOT taken (a wrong table is worse than a missing one). Checked on a real reportlab PDF (two figure tables found, a word table skipped) and in the editor ("add all the charts and tables from the attached pdf": 2 of 2 added, exact figures). Applies to PDFs added from now on (the original file is not kept, so an older PDF source cannot be re-read).
 - **Update a chart from the report shows what changed.** The existing chart-update path (select the chart, "update it from the report") now lists, by code, the figures that changed (old → new), items added or removed and a changed unit, or says every figure already matches (`changeReport`).
 
+## 3c. Built in the third pass (2026-12-02): charts drawn as pictures inside a PDF
+
+The decision was made WITHOUT keeping originals: the server still discards uploaded files (the privacy promise stays true) and the page is drawn by the person's own browser.
+- **Flow.** In the sources panel a PDF source has "Read charts on PDF pages…". The person chooses the same PDF again and names up to 5 pages. The browser (pdf.js, loaded only then, `apps/editor/src/lib/pdf-pages.ts`) draws each page as a PNG and sends the picture, the page's text and the file's page count to `POST /sources/:id/page-picture`. The file never leaves the computer.
+- **Same document check** (`sources/pdf-page.ts`): the page count must cover the pages the source has, and the page text must share at least half its words with the text kept for that page. A different file is refused before anything is read or charged.
+- **Reading.** The existing picture reader (printed values only, never estimated; a number it cannot see stays missing). One picture's price per page that has something; a page with nothing is not charged. Daily picture limit and rate limit are shared with picture sources.
+- **Result.** The tables are added to THIS source as "p. N (chart picture)" or "p. N (picture)", replacing an earlier reading of that page; the source's text and other tables are never changed. They are then ordinary source tables: "add all the charts and tables" and "chart the revenue on page 9" use them, and a chart picture counts as a chart.
+- **Tests.** `pdf-page.test.ts`, `pdf-page-picture.test.ts` (charged once, replaced not doubled, text untouched, a different file refused free, someone else's source 404, a blank page free). **Real run:** a reportlab PDF with a bar chart (values printed on the bars) read in the editor: the table `2023 120.5, 2024 150, 2025 171.25` came back exactly, 4 credits.
+
 ## 4. Known limits (stated, not hidden)
 
 - **PDF.** Read as text by page; tables inside a PDF are not separated and charts are not recovered. "Add all tables" on a PDF says so and asks for the Excel, Word or PowerPoint original, or for the figures. Table detection from PDF layout and reading chart pictures with vision are the next slices; vision is charged per page, so it needs the owner's pricing decision first.
@@ -56,7 +65,7 @@ The owner's brief asks for sources that stay with a presentation, exact figures 
 
 ## 5. Next slices (each independent)
 
-1. **Keep the original uploads** in private storage with a retention rule, so a PDF page can be shown to the picture reader ("read the chart on page 9", charged, printed values only) and a source can be re-read after the reader improves.
-2. Per-source states (uploaded, reading, ready) for large files: today a file is read within the upload request, so a source is either ready or refused; states matter once big files are read in the background.
-3. Match a selected chart to the source table by its own labels and period without the person naming the source, with the old and new values shown before applying (the values are already reported after).
+1. Per-source states (uploaded, reading, ready) for large files: today a file is read within the upload, so a source is either ready or refused. States matter once big files are read in the background.
+2. Match a selected chart to the source table by its own labels and period without the person naming the source (the old and new values are already reported after).
+3. Scanned PDFs: draw the pages in the browser the same way and read them as pictures (charged per page), instead of refusing the upload.
 4. Semantic search over source text; an advisory lock for the parts guard when the API runs on several machines.

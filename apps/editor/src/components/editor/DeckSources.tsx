@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, FileText, Globe, Image as ImageIcon, Mic, Paperclip, Plus, StickyNote, X } from '@prompttoppt/ui/icons'
 import type { DeckSource } from '@prompttoppt/api-client'
 import { api } from '@/lib/api'
+import { ReadPdfPages } from '../ReadPdfPages'
 
 const ICON = { file: FileText, link: Globe, picture: ImageIcon, text: StickyNote, recording: Mic } as const
 const STATUS = { ready: ['Ready', 'text-emerald-700 bg-emerald-50'], failed: ["Couldn't be read", 'text-red-700 bg-red-50'], missing: ['No longer exists', 'text-amber-800 bg-amber-50'] } as const
@@ -13,6 +14,8 @@ const STATUS = { ready: ['Ready', 'text-emerald-700 bg-emerald-50'], failed: ["C
 export function DeckSources({ presentationId, known, onAdd, onDetach, disabled }: { presentationId: string; known: { id: string; title: string; type: string }[]; onAdd: () => void; onDetach: (id: string) => void; disabled?: boolean }) {
   const [rows, setRows] = useState<DeckSource[] | null>(null)
   const [open, setOpen] = useState(false)
+  const [reading, setReading] = useState<DeckSource | null>(null)
+  const [reload, setReload] = useState(0)
   const ids = known.map((k) => k.id)
   const key = ids.join(',')
   useEffect(() => {
@@ -30,7 +33,7 @@ export function DeckSources({ presentationId, known, onAdd, onDetach, disabled }
     load(3)
     return () => { off = true; clearTimeout(timer) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presentationId, key])
+  }, [presentationId, key, reload])
 
   if (!ids.length) return null
   const list = rows ?? []
@@ -54,6 +57,7 @@ export function DeckSources({ presentationId, known, onAdd, onDetach, disabled }
                     <p className="flex flex-wrap items-center gap-x-1.5"><span className={`rounded px-1 py-px text-[10px] font-semibold ${tone}`}>{label}</span>{s.can && <span>{s.can}</span>}</p>
                     {s.usedOn.length > 0 && <p>Used on slide{s.usedOn.length > 1 ? 's' : ''} {s.usedOn.join(', ')}</p>}
                     {s.status === 'failed' && s.error && <p className="text-red-700">{s.error}</p>}
+                    {s.type === 'pdf' && s.status === 'ready' && <button type="button" disabled={disabled} onClick={() => setReading(s)} className="font-semibold text-primary hover:underline disabled:opacity-40">Read charts on PDF pages…</button>}
                   </div>
                   <button type="button" disabled={disabled} aria-label={`Detach ${s.title} from this deck`} title="Detach from this deck (the file is kept)"
                     onClick={() => { if (confirm(`Detach "${s.title}" from this deck?\n\nThe assistant will no longer use it for this deck. The file stays in your library, other decks are not affected and the slides keep their citations.`)) onDetach(s.id) }}
@@ -65,6 +69,7 @@ export function DeckSources({ presentationId, known, onAdd, onDetach, disabled }
           <li><button type="button" onClick={onAdd} disabled={disabled} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline disabled:opacity-40"><Plus aria-hidden size={12} />Add another source</button></li>
         </ul>
       )}
+      {reading && <ReadPdfPages source={reading} onClose={() => setReading(null)} onDone={() => setReload((x) => x + 1)} />}
     </section>
   )
 }
