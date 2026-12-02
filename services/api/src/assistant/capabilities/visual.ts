@@ -577,7 +577,7 @@ export function extractedProblems(t: { header: string[]; rows: string[][] }, pas
     for (const c of r) { const bad = figuresInTextNotIn(c, passage.text); if (bad.length) problems.push(`"${c}" is not written in passage ${passage.id} (${bad.join(', ')} is not there)`) }
     const label = (r[0] ?? '').trim()
     // an item is the passage's own words: written as it is there, or a short label made of its words ("Borrowed by clients" for "our clients have borrowed"); a word the passage does not have is an invention
-    const inPassage = (l: string) => passage.text.toLowerCase().includes(l.toLowerCase()) || (() => { const have = WORD(passage.text), words = [...WORD(l)]; return words.length > 0 && words.every((w) => have.has(w)) })()
+    const inPassage = (l: string) => passage.text.toLowerCase().includes(l.toLowerCase()) || (() => { const have = WORD(passage.text), words = [...WORD(l)]; return words.length > 0 && words.every((w) => have.has(w) || (w.length >= 5 && [...have].some((h) => h.length >= 5 && h.slice(0, 5) === w.slice(0, 5)))) })() // (a word of the passage's own family counts: "borrowing" for "borrowed")
     if (label && !/\d/.test(label) && !inPassage(label)) problems.push(`the item "${label}" is not a word of passage ${passage.id}`)
   }
   return problems.slice(0, 6)
@@ -663,6 +663,28 @@ const UPDATE_RULES = `
 
 /** a chart on the slide on screen, changed from data: the figures come from its own dataset's sources (or its own figures), chosen by names, built by code, applied in place */
 /**
+ * WHICH TABLE does a chart come from, when the person did not say? By what they share: the chart's items found in the table's rows (or columns), its series names found in the table's
+ * header, a little for the title. Worked out by code, so the choosing call sees the best candidates first and a table that shares nothing is not offered when another shares something.
+ * `ambiguous`: the two best tables, from different sources, match equally well: the person is asked which source (never silently picks one).
+ */
+export function rankForChart(chart: { labels: string[]; series: string[]; title: string }, tables: DataTable[]): { ordered: DataTable[]; ambiguous: [DataTable, DataTable] | null } {
+  const want = new Set(chart.labels.map(norm)), series = chart.series.map(norm)
+  const titleWords = new Set((chart.title.toLowerCase().match(/[\p{L}]{4,}/gu) ?? []))
+  const scored = tables.map((t) => {
+    const cells = new Set([...t.rows.map((r) => norm(r[0] ?? '')), ...t.header.map(norm)])
+    const labelHits = [...want].filter((l) => l && cells.has(l)).length
+    const seriesHits = series.filter((x) => x && t.header.some((h) => norm(h) === x)).length
+    const words = new Set((t.title.toLowerCase().match(/[\p{L}]{4,}/gu) ?? []))
+    return { t, score: 3 * labelHits + 2 * seriesHits + 0.5 * [...titleWords].filter((w) => words.has(w)).length, labelHits }
+  }).sort((a, b) => b.score - a.score)
+  const anyHit = scored.some((x) => x.score > 0)
+  const ordered = (anyHit ? scored.filter((x) => x.score > 0) : scored).map((x) => x.t)
+  const [a, b] = scored
+  const ambiguous = a && b && a.labelHits > 0 && b.score >= a.score * 0.9 && a.t.sourceId && b.t.sourceId && a.t.sourceId !== b.t.sourceId ? ([a.t, b.t] as [DataTable, DataTable]) : null
+  return { ordered, ambiguous }
+}
+
+/**
  * What an update from the data really changed, in plain lines for the person: figures that changed (old → new), items added or removed, and a change of unit. Worked out by code from the
  * chart as it was and as it will be, so the person can check the new figures against their source before trusting them. At most 6 lines.
  */
@@ -711,7 +733,15 @@ async function updateFromData(ctx: RunCtx, v: V): Promise<Step | 'no_chart'> {
   const provided = (await ctx.dataTables?.()) ?? []
   const fromSources = ds?.sources.length ? provided.filter((t) => t.sourceId && ds.sources.some((x) => x.sourceId === t.sourceId)) : []
   const others = fromSources.length ? [...deck.filter((t) => t.origin === 'message'), ...fromSources] : [...provided, ...deck.filter((t) => t.id !== ownId)]
-  const tables = [current, ...others.filter((t) => t.id !== ownId && t.columns.some((c) => c.kind === 'number'))]
+  const candidates = others.filter((t) => t.id !== ownId && t.columns.some((c) => c.kind === 'number'))
+  // the chart says what it is about: its items, series and title point at the table it came from (or at the one source to ask about)
+  const ranking = rankForChart({ labels: chart.labels, series: chart.series.map((x) => x.name), title: ds?.title ?? '' }, candidates)
+  if (!fromSources.length && ranking.ambiguous) {
+    const [x, y] = ranking.ambiguous
+    const name = (t: DataTable) => t.where.split(' — ')[0] ?? t.where
+    return { ops: [], ask: { text: `The chart on slide ${n} matches more than one source: ${name(x)} and ${name(y)}. Which one should its figures come from?`, options: [x, y].map((t) => ({ label: name(t).slice(0, 50), reply: `Update the chart on slide ${n} from "${name(t)}"` })) } }
+  }
+  const tables = [current, ...ranking.ordered]
 
   // the linked tables (made from the same dataset) change with it, so the chart and its table never disagree
   const linked = chart.datasetId ? ctx.virtual.slides.flatMap((sl) => sl.elements.filter((e) => e.type === 'table' && e.datasetId === chart.datasetId).map((e) => ({ sl, e }))) : []

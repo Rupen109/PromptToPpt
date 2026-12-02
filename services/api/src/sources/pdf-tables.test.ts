@@ -48,6 +48,7 @@ describe('tables of figures in a PDF, from where the words sit', () => {
     const lines = [{ x: 60, y: 700, t: 'Annual summary' }, ...[['Item', '2024', '2025'], ['Revenue', '1,200', '1,350'], ['Profit', '230', '310'], ['Assets', '9,000', '9,800']].flatMap((c, k) => c.map((t, i) => ({ x: [60, 300, 420][i]!, y: 650 - 16 * k, t })))]
     const ex = await fromPdf(makePdf(lines), 'summary.pdf')
     expect(ex.parts[0]!.text).toContain('Revenue')
+    expect(ex.coverage).toEqual({ total: 1, read: 1, truncated: false })
     expect(ex.tables).toEqual([{ locator: 'p. 1 — table 1', title: 'Annual summary', header: ['Item', '2024', '2025'], rows: [['Revenue', '1,200', '1,350'], ['Profit', '230', '310'], ['Assets', '9,000', '9,800']] }])
   })
   it('a PDF with no table is read exactly as before (text only, no tables key)', async () => {

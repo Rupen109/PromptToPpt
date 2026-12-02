@@ -14,8 +14,11 @@ export interface SourceView {
   type: string
   title: string
   url?: string | undefined
-  /** ready: read and usable; failed: could not be read (error says why); missing: the deck cites it but it no longer exists (deleted) */
-  status: 'ready' | 'failed' | 'missing'
+  /** ready: read and usable; partial: usable, but not every page was read (see missingPages / truncated); failed: could not be read (error says why); missing: the deck cites it but it no longer exists (deleted) */
+  status: 'ready' | 'partial' | 'failed' | 'missing'
+  /** partial: the pages (of a paged file) that gave no text and have not been read as pictures yet (at most 50), and whether the text was cut at the size limit */
+  missingPages?: number[] | undefined
+  truncated?: boolean | undefined
   error?: string | undefined
   /** pieces of text kept (pages, sections, slides) */
   parts: number
@@ -29,6 +32,17 @@ export interface SourceView {
 }
 
 const kindOf = (type: string): SourceView['kind'] => (type === 'url' ? 'link' : type === 'image' ? 'picture' : type === 'text' ? 'text' : type === 'transcript' ? 'recording' : 'file')
+
+/** the pages of a paged source that are still unread: no text kept for them and no picture reading of them (pure, tested) */
+export function missingPagesOf(total: number | null, textLocators: (string | null)[], tableLocators: string[]): number[] {
+  if (!total || total < 1) return []
+  const have = new Set<number>()
+  for (const l of textLocators) { const m = /^p\. (\d+)( \(picture\))?$/.exec(l ?? ''); if (m) have.add(Number(m[1])) }
+  for (const l of tableLocators) { const m = /^p\. (\d+) \(/.exec(l); if (m) have.add(Number(m[1])) }
+  const out: number[] = []
+  for (let n = 1; n <= total && out.length < 50; n++) if (!have.has(n)) out.push(n)
+  return out
+}
 
 export function canSentence(type: string, tables: number, charts: number, parts: number): string {
   const t = tables - charts
@@ -46,6 +60,8 @@ export async function deckSourceRegistry(ownerId: string, doc: Pick<Presentation
   const docs = await db.select().from(sourceDocument).where(and(eq(sourceDocument.userId, ownerId), inArray(sourceDocument.id, ids)))
   const chunkCounts = await db.select({ id: sourceChunk.sourceId, n: count() }).from(sourceChunk).where(inArray(sourceChunk.sourceId, docs.map((d) => d.id))).groupBy(sourceChunk.sourceId)
   const tableCounts = await db.select({ id: sourceTable.sourceId, n: count(), charts: sql<number>`count(*) filter (where ${like(sourceTable.locator, '%chart%')})` }).from(sourceTable).where(inArray(sourceTable.sourceId, docs.map((d) => d.id))).groupBy(sourceTable.sourceId)
+  const locs = await db.selectDistinct({ id: sourceChunk.sourceId, locator: sourceChunk.locator }).from(sourceChunk).where(inArray(sourceChunk.sourceId, docs.map((d) => d.id)))
+  const tlocs = await db.select({ id: sourceTable.sourceId, locator: sourceTable.locator }).from(sourceTable).where(inArray(sourceTable.sourceId, docs.map((d) => d.id)))
   const used = usedOnBySource(doc)
   return cited.map((s): SourceView => {
     const d = docs.find((x) => x.id === s.id)
@@ -54,9 +70,11 @@ export async function deckSourceRegistry(ownerId: string, doc: Pick<Presentation
     const tc = tableCounts.find((c) => c.id === d.id)
     const tables = Number(tc?.n ?? 0), charts = Number(tc?.charts ?? 0)
     const failed = d.status !== 'ready'
+    const missingPages = failed || d.type !== 'pdf' ? [] : missingPagesOf(d.pagesTotal, locs.filter((x) => x.id === d.id).map((x) => x.locator), tlocs.filter((x) => x.id === d.id).map((x) => x.locator))
+    const partial = !failed && (missingPages.length > 0 || d.truncated)
     return {
-      id: d.id, kind: kindOf(d.type), type: d.type, title: d.title, ...(d.url ? { url: d.url } : {}), status: failed ? 'failed' : 'ready', ...(failed && d.error ? { error: d.error.slice(0, 200) } : {}),
-      parts, tables, charts, can: failed ? 'It could not be read, so nothing can be taken from it.' : canSentence(d.type, tables, charts, parts), usedOn: used.get(d.id) ?? [], addedAt: d.createdAt.toISOString(),
+      id: d.id, kind: kindOf(d.type), type: d.type, title: d.title, ...(d.url ? { url: d.url } : {}), status: failed ? 'failed' : partial ? 'partial' : 'ready', ...(missingPages.length ? { missingPages } : {}), ...(d.truncated ? { truncated: true } : {}), ...(failed && d.error ? { error: d.error.slice(0, 200) } : {}),
+      parts, tables, charts, can: failed ? 'It could not be read, so nothing can be taken from it.' : [canSentence(d.type, tables, charts, parts), missingPages.length ? `No text was found on page${missingPages.length === 1 ? '' : 's'} ${missingPages.slice(0, 8).join(', ')}${missingPages.length > 8 ? '…' : ''} (scans or pictures): read ${missingPages.length === 1 ? 'it' : 'them'} as pictures` : '', d.truncated ? 'the text was cut at the size limit, so the end of the file is not included' : ''].filter(Boolean).join('; '), usedOn: used.get(d.id) ?? [], addedAt: d.createdAt.toISOString(),
     }
   })
 }

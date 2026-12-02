@@ -19,7 +19,7 @@ export async function saveSource(userId: string, type: SourceType, ex: Extracted
   if (chunks.length === 0) throw new Error('No readable text found')
   const id = nanoid()
   await db.transaction(async (tx) => {
-    await tx.insert(sourceDocument).values({ id, userId, type, title: ex.title, url: url ?? null, tablesVersion: 1 })
+    await tx.insert(sourceDocument).values({ id, userId, type, title: ex.title, url: url ?? null, tablesVersion: 1, ...(ex.coverage ? { pagesTotal: ex.coverage.total, pagesRead: ex.coverage.read, truncated: ex.coverage.truncated } : {}) })
     await tx.insert(sourceChunk).values(chunks.map((ch, i) => ({ id: nanoid(), sourceId: id, ordinal: i, locator: ch.locator, text: ch.text })))
     if (ex.tables?.length) await tx.insert(sourceTable).values(tableRows(id, ex.tables, type === 'image' ? 'picture' : 'file'))
   })

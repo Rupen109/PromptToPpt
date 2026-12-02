@@ -421,6 +421,13 @@
       "when": 1796200000000,
       "tag": "0059_ai_source",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796215084143,
+      "tag": "0060_source_coverage_search",
+      "breakpoints": true
     }
   ]
 }

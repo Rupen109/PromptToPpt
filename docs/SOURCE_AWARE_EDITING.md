@@ -54,18 +54,27 @@ The decision was made WITHOUT keeping originals: the server still discards uploa
 - **Result.** The tables are added to THIS source as "p. N (chart picture)" or "p. N (picture)", replacing an earlier reading of that page; the source's text and other tables are never changed. They are then ordinary source tables: "add all the charts and tables" and "chart the revenue on page 9" use them, and a chart picture counts as a chart.
 - **Tests.** `pdf-page.test.ts`, `pdf-page-picture.test.ts` (charged once, replaced not doubled, text untouched, a different file refused free, someone else's source 404, a blank page free). **Real run:** a reportlab PDF with a bar chart (values printed on the bars) read in the editor: the table `2023 120.5, 2024 150, 2025 171.25` came back exactly, 4 credits.
 
+## 3d. Built in the fourth pass (2026-12-02): the remaining items
+
+- **Scanned PDFs.** An upload that has no text at all is now answered `SCANNED_PDF` (before, the sentence never reached the person). The editor counts the pages in the browser, makes an EMPTY free source (`POST /sources/pdf-scanned`) and opens the page reader with the file already chosen. Each page read gives the page's text, kept as "p. N (picture)", and its tables. A page that already has text keeps it untouched. Checked in the editor with an image-only PDF: page 1 gave its text, page 2 its text and a table, 4 credits each. Sources made this way and never read stay as empty sources the person can delete.
+- **Partly read.** `source_document.pages_total / pages_read / truncated` (migration 0060). The panel says "Partly read" when pages of a PDF gave no text and have not been read as pictures (it lists them, and the button pre-fills them), or when the text was cut at the size limit. This is the spec's PARTIALLY_READY. READY and FAILED were already there; UPLOADED and PROCESSING are the moments the upload request is in flight (a file is read within the request, in seconds; a half-read source cannot be used, so there is no background state to show).
+- **Retrieval for large documents** (`sources/search.ts`). The loaded text of a source is capped (about 40,000 characters), so a figure deep in a 100-page report was invisible to the prose stages. The pieces that match a request are now searched in the database: full-text search (`source_chunk.tsv`, GIN index, the 'simple' configuration so every language and exact spelling matches), ranked, at most 10 added to the passages. Only the person's own sources; pieces already inside a loaded passage are not repeated. This is lexical, not embedding-based, on purpose: for figures and names exact matching is what is wanted, it needs no extra service or per-call cost, and it works in every language the product offers. Embeddings would add cost and approximation where fidelity matters most; revisit only if requests are found to miss on meaning rather than words.
+- **Which table is this chart from?** (`rankForChart`). When a chart is updated "from the report" without naming the table, the candidates are ranked by what they share with the chart (its items, its series names, its title); a table that shares nothing is not offered when another does; two sources matching equally well are asked about ("matches more than one source: A and B. Which one?"). Before, the choosing call saw every table.
+- **Several API servers.** The one-part-at-a-time guard is now a database row (`extraction_lock`, taken over after 2 minutes if its holder crashed), not process memory.
+- **A figure label made of the passage's own word family** ("Client borrowing" for "clients have borrowed") is accepted by the reading check. This had made "chart the MTF book and borrowing" fail on a first try about half the time; it now worked 2 of 2 on the paid model.
+
 ## 4. Known limits (stated, not hidden)
 
 - **PDF.** Read as text by page; tables inside a PDF are not separated and charts are not recovered. "Add all tables" on a PDF says so and asks for the Excel, Word or PowerPoint original, or for the figures. Table detection from PDF layout and reading chart pictures with vision are the next slices; vision is charged per page, so it needs the owner's pricing decision first.
 - **Scanned PDFs** are refused with a clear message; pictures of pages are read (charged).
 - **Web pages** that draw charts with script: only what is in the page is read (see `AI_DATA_VISUALS.md`, headless browser proposal).
 - **More than 8 columns** show the first 8 on the slide.
-- The double-click guard is per server process. With several API servers a duplicate is still prevented by the deck being the progress (the second part adds only what is missing), but two truly simultaneous parts could both read the same "left" list; an advisory lock is the follow-up when the API runs on more than one machine.
-- No semantic (embedding) search: sources are searched by words and tables, which is exact for figures.
+- **Scanned and picture pages are read by the picture reader:** printed values only; handwriting it cannot read is marked [unclear] and a number it cannot see is missing, never guessed.
+- Search over sources is by words (full-text), not by meaning (see 3d).
 
-## 5. Next slices (each independent)
+## 5. Next slices
 
-1. Per-source states (uploaded, reading, ready) for large files: today a file is read within the upload, so a source is either ready or refused. States matter once big files are read in the background.
-2. Match a selected chart to the source table by its own labels and period without the person naming the source (the old and new values are already reported after).
-3. Scanned PDFs: draw the pages in the browser the same way and read them as pictures (charged per page), instead of refusing the upload.
-4. Semantic search over source text; an advisory lock for the parts guard when the API runs on several machines.
+Nothing from the owner's list is left open. Candidates if usage shows a need:
+1. Embedding search next to the full-text search, only if requests are found to miss on meaning rather than words.
+2. Merge a table that continues over two PDF pages; tables of words only in PDFs; cells broken over two lines.
+3. Background reading with real UPLOADED / PROCESSING states, if files much larger than today's 15 MB limit are ever accepted.

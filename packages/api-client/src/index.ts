@@ -4,7 +4,7 @@ import type { GateCode, Persona, QuickEditId, AspectRatio, Direction, ElementCha
 
 export interface DeckSource {
   id: string; kind: 'file' | 'link' | 'picture' | 'text' | 'recording'; type: string; title: string; url?: string
-  status: 'ready' | 'failed' | 'missing'; error?: string
+  status: 'ready' | 'partial' | 'failed' | 'missing'; error?: string; missingPages?: number[]; truncated?: boolean
   parts: number; tables: number; charts: number; can: string; usedOn: number[]; addedAt?: string
 }
 
@@ -642,8 +642,10 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged }: ApiCl
       const form = new FormData()
       form.set('file', new File([body.picture], `page-${body.page}.png`, { type: 'image/png' }))
       form.set('page', String(body.page)); form.set('pages', String(body.pages)); form.set('text', body.text)
-      return request<{ page: number; tables: number; charged: number; message: string }>(`/api/v1/sources/${encodeURIComponent(sourceId)}/page-picture`, { method: 'POST', body: form })
+      return request<{ page: number; tables: number; text: boolean; charged: number; message: string }>(`/api/v1/sources/${encodeURIComponent(sourceId)}/page-picture`, { method: 'POST', body: form })
     },
+    /** A PDF that is a scan has no text: this makes its (empty, free) source so its pages can be read into it as pictures. */
+    addScannedPdfSource: (title: string, pages: number) => request<SourceSummary>('/api/v1/sources/pdf-scanned', { method: 'POST', body: JSON.stringify({ title, pages }) }),
     /** A video transcript (YouTube "Show transcript" text) or the text of a caption file; the optional YouTube link is kept so slides can cite the video. */
     addTranscriptSource: (body: { text: string; title?: string; url?: string }) =>
       request<SourceSummary>('/api/v1/sources/transcript', { method: 'POST', body: JSON.stringify(body) }),

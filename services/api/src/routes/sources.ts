@@ -9,7 +9,7 @@ import { aiUsageEvent, sourceChunk, sourceDocument, sourceTable } from '../db/sc
 import { GateError } from '../billing/errors.ts'
 import { byUser, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
-import { BlockedUrlError, SourceError, fromText, FILE_MAX_BYTES, PDF_MAX_BYTES } from '../sources/extract.ts'
+import { BlockedUrlError, SourceError, fromText, isScannedPdfError, FILE_MAX_BYTES, PDF_MAX_BYTES, SCANNED_PDF_MESSAGE } from '../sources/extract.ts'
 import { BusyError, parseUpload } from '../sources/parse-pool.ts'
 import { busyAnswer, uploadGate } from '../middleware/upload-gate.ts'
 import { readLink } from '../sources/link.ts'
@@ -136,6 +136,7 @@ sources.post('/pdf', uploadGate, bodyLimit({ maxSize: PDF_MAX_BYTES + 64 * 1024,
     return c.json({ success: true, data: await save(c.get('session')!.user.id, 'pdf', parsed.extracted) }, 201)
   } catch (e) {
     if (e instanceof BusyError) return busyAnswer(c)
+    if (isScannedPdfError(e)) return fail(c, 422, 'SCANNED_PDF', SCANNED_PDF_MESSAGE)
     return fail(c, 422, 'PARSE_FAILED', (e as Error).message.startsWith('That file') || (e as Error).message.startsWith('PDF has') || (e as Error).message.startsWith('No text') ? (e as Error).message : 'Could not read that PDF')
   }
 })
@@ -149,6 +150,7 @@ sources.post('/file', uploadGate, bodyLimit({ maxSize: FILE_MAX_BYTES + 64 * 102
     return c.json({ success: true, data: await save(c.get('session')!.user.id, kind === 'text' ? 'text' : kind, extracted) }, 201)
   } catch (e) {
     if (e instanceof BusyError) return busyAnswer(c)
+    if (isScannedPdfError(e)) return fail(c, 422, 'SCANNED_PDF', SCANNED_PDF_MESSAGE)
     return fail(c, 422, 'PARSE_FAILED', fileErrorMessage(e))
   }
 })
@@ -197,6 +199,14 @@ sources.post('/image', uploadGate, rateLimit({ windowMs: 60_000, max: 8, key: by
   }
 })
 
+/** A PDF that is a scan has no text to keep: the source is made EMPTY (its pages are read afterwards, one picture each, into this source). Free; it only reserves the place in the person's sources. */
+sources.post('/pdf-scanned', zValidator('json', z.object({ title: z.string().trim().min(1).max(200), pages: z.number().int().min(1).max(100) })), async (c) => {
+  const { title, pages } = c.req.valid('json')
+  const id = nanoid()
+  await db.insert(sourceDocument).values({ id, userId: c.get('session')!.user.id, type: 'pdf', title: title.replace(/\.pdf$/i, '').slice(0, 200), tablesVersion: 1, pagesTotal: pages, pagesRead: 0 })
+  return c.json({ success: true, data: { id, type: 'pdf', title: title.replace(/\.pdf$/i, '').slice(0, 200), chunks: 0, parts: 0, tables: 0 } }, 201)
+})
+
 /**
  * "Read the charts on this page" of a PDF source (docs/SOURCE_AWARE_EDITING.md). The browser draws one page of the PDF the person chose again and sends the picture, the page's text and the
  * file's page count. After the same-document check the picture is read by the picture reader (printed values only, never estimated; 1 picture = the price of a picture), and the tables
@@ -213,7 +223,8 @@ sources.post('/:id/page-picture', uploadGate, rateLimit({ windowMs: 60_000, max:
   const page = Number(form['page']), pageCount = Number(form['pages'])
   const pageText = String(form['text'] ?? '').slice(0, 60_000)
   const chunks = await db.select({ locator: sourceChunk.locator, text: sourceChunk.text }).from(sourceChunk).where(eq(sourceChunk.sourceId, own.id))
-  const mismatch = samePdf(storedPages(chunks), page, pageCount, pageText)
+  const stored = storedPages(chunks)
+  const mismatch = samePdf(stored, page, pageCount, pageText)
   if (mismatch) return fail(c, 422, 'WRONG_FILE', mismatch)
   const bytes = new Uint8Array(await file.arrayBuffer())
   let info
@@ -230,9 +241,11 @@ sources.post('/:id/page-picture', uploadGate, rateLimit({ windowMs: 60_000, max:
     const out = await gateway.run({ route: 'fast', requestType: 'image_read', ...imageReadPrompt(`${own.title} page ${page}`), images: [{ mimeType: info.mime, data: bytes }], schema: imageReadOutput, maxOutputTokens: 8000, ctx: { userId } })
     const base = out.kind === 'chart' ? `p. ${page} (chart picture)` : `p. ${page} (picture)`
     const found = capTables(tablesFromPipes(out.text, base, `${own.title}, page ${page}`)).map((t, k, all) => ({ ...t, locator: all.length > 1 ? `${base} ${k + 1}` : base }))
-    if (!out.legible || !found.length) {
+    // a page that gave no text when the file was read (a scan) gets what the reader saw as its text, kept as "p. N (picture)"; a page that already has text keeps it untouched
+    const keepText = !(stored.pages.get(page) ?? '').trim() && out.legible && out.text.trim().length >= 20 ? out.text.trim() : ''
+    if (!found.length && !keepText) {
       await refundCredits(userId, 'read_image', ref)
-      return c.json({ success: true, data: { page, tables: 0, charged: 0, message: `I found no table or printed chart values on page ${page}. You were not charged.` } })
+      return c.json({ success: true, data: { page, tables: 0, text: false, charged: 0, message: `I found nothing to read on page ${page}. You were not charged.` } })
     }
     await db.transaction(async (tx) => {
       // a new reading of the same page replaces the earlier one; nothing else of the source is touched
@@ -241,9 +254,15 @@ sources.post('/:id/page-picture', uploadGate, rateLimit({ windowMs: 60_000, max:
       const stale = old.filter((o) => mine.test(o.locator)).map((o) => o.id)
       for (const id of stale) await tx.delete(sourceTable).where(eq(sourceTable.id, id))
       const [{ n: ordinal } = { n: 0 }] = await tx.select({ n: count() }).from(sourceTable).where(eq(sourceTable.sourceId, own.id))
-      await tx.insert(sourceTable).values(tableRows(own.id, found, 'picture').map((r, i) => ({ ...r, ordinal: Number(ordinal) + i })))
+      if (found.length) await tx.insert(sourceTable).values(tableRows(own.id, found, 'picture').map((r, i) => ({ ...r, ordinal: Number(ordinal) + i })))
+      if (keepText) {
+        await tx.delete(sourceChunk).where(and(eq(sourceChunk.sourceId, own.id), eq(sourceChunk.locator, `p. ${page} (picture)`)))
+        const [{ n: cn } = { n: 0 }] = await tx.select({ n: count() }).from(sourceChunk).where(eq(sourceChunk.sourceId, own.id))
+        await tx.insert(sourceChunk).values({ id: nanoid(), sourceId: own.id, ordinal: Number(cn), locator: `p. ${page} (picture)`, text: keepText.slice(0, 24_000) })
+      }
     })
-    return c.json({ success: true, data: { page, tables: found.length, charged: price, message: `Read ${found.length} table${found.length === 1 ? '' : 's'} from page ${page} (printed values only).` } })
+    const said = [found.length ? `${found.length} table${found.length === 1 ? '' : 's'}` : '', keepText ? 'the text of the page' : ''].filter(Boolean).join(' and ')
+    return c.json({ success: true, data: { page, tables: found.length, text: !!keepText, charged: price, message: `Read ${said} from page ${page} (printed values only).` } })
   } catch (e) {
     await refundCredits(userId, 'read_image', ref)
     if (e instanceof AIUnavailableError) return c.json({ success: false, error: { code: 'AI_UNAVAILABLE', message: 'The AI service is busy or unavailable. You were not charged — please try again.' } }, 503)

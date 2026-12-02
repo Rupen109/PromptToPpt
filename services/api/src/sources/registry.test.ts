@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import { presentationVersion, sourceChunk, sourceDocument, sourceTable } from '../db/schema.ts'
-import { canSentence } from './registry.ts'
+import { canSentence, missingPagesOf } from './registry.ts'
 import { api, json, makeDeck, signUp } from '../test-utils.ts'
 
 describe('the deck\'s source registry (GET /presentations/:id/sources)', () => {
@@ -11,7 +11,7 @@ describe('the deck\'s source registry (GET /presentations/:id/sources)', () => {
     const { id, doc } = await makeDeck(owner.id, 3)
     await db.insert(sourceDocument).values([
       { id: 'regSrcXlsx1', userId: owner.id, type: 'xlsx', title: 'Sales.xlsx', status: 'ready', tablesVersion: 1 },
-      { id: 'regSrcPdf001', userId: owner.id, type: 'pdf', title: 'Report.pdf', status: 'ready', tablesVersion: 1 },
+      { id: 'regSrcPdf001', userId: owner.id, type: 'pdf', title: 'Report.pdf', status: 'ready', tablesVersion: 1, pagesTotal: 4, pagesRead: 2 },
       { id: 'regSrcFail01', userId: owner.id, type: 'pdf', title: 'Broken.pdf', status: 'failed', error: 'no text', tablesVersion: 1 },
       { id: 'regSrcOther1', userId: other.id, type: 'xlsx', title: 'Private.xlsx', status: 'ready', tablesVersion: 1 },
     ])
@@ -28,8 +28,8 @@ describe('the deck\'s source registry (GET /presentations/:id/sources)', () => {
     const by = Object.fromEntries(res.data.map((s: any) => [s.id, s]))
     expect(by['regSrcXlsx1']).toMatchObject({ status: 'ready', kind: 'file', title: 'Sales.xlsx', parts: 1, tables: 2, charts: 1, usedOn: [2] })
     expect(by['regSrcXlsx1'].can).toBe('1 table and 1 chart found, 1 part of text')
-    expect(by['regSrcPdf001']).toMatchObject({ status: 'ready', parts: 2, tables: 0 })
-    expect(by['regSrcPdf001'].can).toMatch(/no tables of figures were found/)
+    expect(by['regSrcPdf001']).toMatchObject({ status: 'partial', parts: 2, tables: 0, missingPages: [3, 4] })
+    expect(by['regSrcPdf001'].can).toMatch(/no tables of figures were found.*No text was found on pages 3, 4 \(scans or pictures\): read them as pictures/)
     expect(by['regSrcFail01']).toMatchObject({ status: 'failed', error: 'no text' })
     expect(by['regSrcOther1']).toMatchObject({ status: 'missing', title: 'S3' }) // (the deck's own title for it, never the other person's)
     expect(JSON.stringify(res)).not.toMatch(/Private\.xlsx/)
@@ -40,5 +40,10 @@ describe('the deck\'s source registry (GET /presentations/:id/sources)', () => {
   it('the sentences', () => {
     expect(canSentence('xlsx', 3, 0, 3)).toBe('3 tables found, 3 parts of text')
     expect(canSentence('image', 0, 0, 1)).toMatch(/no table found/)
+  })
+  it('pages still unread: no text kept and no picture reading; unpaged files have none', () => {
+    expect(missingPagesOf(5, ['p. 1', 'p. 2', 'p. 2', 'p. 5', 'section'], ['p. 4 (chart picture)', 'table 1'])).toEqual([3])
+    expect(missingPagesOf(null, [], [])).toEqual([])
+    expect(missingPagesOf(3, [], [])).toEqual([1, 2, 3])
   })
 })

@@ -5,6 +5,8 @@ import { ApiError, type SourceSummary } from '@prompttoppt/api-client'
 import { api } from '@/lib/api'
 import { useDialog } from '@/lib/useDialog'
 import { useEntitlements } from '@/lib/entitlements'
+import { openPdf } from '@/lib/pdf-pages'
+import { ReadPdfPages } from './ReadPdfPages'
 
 type Tab = 'text' | 'link' | 'file' | 'research' | 'youtube'
 /** a youtube.com / youtu.be / shorts link: the server refuses to fetch these (YouTube does not hand captions to apps), so the dialog sends people to the transcript tab instead */
@@ -25,6 +27,9 @@ export function SourcesDialog({ count, language, initialTab, initialUrl, onAdd, 
   const [error, setError] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const dialogRef = useDialog<HTMLDivElement>(true, onClose)
+  /** a PDF with no text (a scan): its pages can be read as pictures into an empty source made for it */
+  const scanAdded = useRef(false)
+  const [scan, setScan] = useState<{ file: File; source: SourceSummary } | null>(null)
 
   async function run(fn: () => Promise<SourceSummary>, picked?: File) {
     if (count >= MAX_SOURCES) return setError(`You can attach up to ${MAX_SOURCES} sources.`)
@@ -35,10 +40,20 @@ export function SourcesDialog({ count, language, initialTab, initialUrl, onAdd, 
       onAdd(await fn(), picked)
       onClose()
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'SCANNED_PDF' && picked) { void offerScan(picked, e.message); return }
       setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.')
     } finally {
       setBusy(false)
     }
+  }
+
+  /** the PDF has no text: count its pages in the browser, make the empty source (free) and open the page reader for it */
+  async function offerScan(f: File, message: string) {
+    try {
+      const pdf = await openPdf(f)
+      const source = await api.addScannedPdfSource(f.name, pdf.numPages)
+      setError(null); setScan({ file: f, source })
+    } catch (e) { setError(e instanceof Error ? `${message} ${e.message}` : message) }
   }
 
   /** Wikipedia / web facts come back as several sources at once; each is added, then the dialog closes. */
@@ -151,6 +166,7 @@ export function SourcesDialog({ count, language, initialTab, initialUrl, onAdd, 
             </>
           )}
           {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
+          {scan && <ReadPdfPages source={{ id: scan.source.id, title: scan.source.title }} initialFile={scan.file} initialPages="1-5" onDone={() => { if (!scanAdded.current) { scanAdded.current = true; onAdd(scan.source, scan.file) } }} onClose={() => { setScan(null); onClose() }} />}
           <p className="text-xs text-slate-500">Sources are private to you. The AI treats them as reference data only and cites them on slides.</p>
           <button type="submit" disabled={busy} className="w-full bg-primary text-white rounded-lg py-2.5 font-semibold disabled:opacity-60">{busy ? (tab === 'research' ? 'Searching…' : note || 'Reading…') : tab === 'research' ? 'Find facts' : tab === 'youtube' ? 'Add transcript' : 'Add source'}</button>
         </form>

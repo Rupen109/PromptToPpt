@@ -330,6 +330,7 @@ describe('a link the person pasted is what is charted (the Zomato case: slide 12
     const { extractedProblems } = await import('./capabilities/visual.ts')
     const p = { id: 'p1', title: 't', where: 'w', locator: 'part 7', origin: 'source' as const, text: 'Our MTF book now stands at ₹9,000 crores, our clients have borrowed ~₹6000 crore.' }
     expect(extractedProblems({ header: ['Item', 'Amount'], rows: [['MTF book', '₹9,000 crores'], ['Borrowed by clients', '~₹6000 crore']] }, p)).toEqual([])
+    expect(extractedProblems({ header: ['Item', 'Amount'], rows: [['Client borrowing', '~₹6000 crore']] }, p)).toEqual([]) // ("borrowing" is of the family of the passage's "borrowed")
     expect(extractedProblems({ header: ['Item', 'Amount'], rows: [['Total revenue', '₹9,000 crores']] }, p).join(' ')).toMatch(/is not a word of passage/)
   })
   it('what the reader says is missing reaches the person clean: no internal passage id, no "None", no doubled full stop', async () => {
@@ -340,6 +341,19 @@ describe('a link the person pasted is what is charted (the Zomato case: slide 12
     }
     expect((await run('The passage B86Q1AW3kSb0n7Ir1NUag:6 says ~25% of net worth, but the figure 24,000 is not written.')).refused!.join(' ')).toBe('I could not make that: the text says ~25% of net worth, but the figure 24,000 is not written. Send those figures, or attach the file that has them.')
     expect((await run('None.')).refused!.join(' ')).not.toMatch(/None/)
+  })
+  it('which table a chart comes from, without being told: by the items, series and title it shares; a table that shares nothing is not offered; two sources matching equally are asked about', async () => {
+    const { rankForChart } = await import('./capabilities/visual.ts')
+    const chart = { labels: ['FY23', 'FY24', 'FY25'], series: ['Revenue'], title: 'Revenue by year' }
+    const rev = table(['Year', 'Revenue'], [['FY23', '100'], ['FY24', '120'], ['FY25', '130']], { id: 'rev', title: 'Revenue by year', sourceId: 'a', where: 'report-a.xlsx — Sheet1' })
+    const staff = table(['Team', 'People'], [['Sales', '12'], ['Tech', '30']], { id: 'staff', title: 'Headcount', sourceId: 'a', where: 'report-a.xlsx — Sheet2' })
+    const r1 = rankForChart(chart, [staff, rev])
+    expect(r1.ordered.map((t) => t.id)).toEqual(['rev']); expect(r1.ambiguous).toBeNull()
+    expect(rankForChart(chart, [staff]).ordered.map((t) => t.id)).toEqual(['staff']) // (nothing matches: all stay, the choosing call says what is missing)
+    const rev2 = { ...rev, id: 'rev2', sourceId: 'b', where: 'report-b.pdf — table 1' }
+    const r2 = rankForChart(chart, [rev, rev2])
+    expect(r2.ambiguous!.map((t) => t.sourceId)).toEqual(['a', 'b'])
+    expect(rankForChart(chart, [rev, { ...rev, id: 'rev3' }]).ambiguous).toBeNull() // (the same source twice is not a question)
   })
   it('an update from the data says what changed: old → new per figure, items added or removed, a changed unit; and when nothing differs it says so', async () => {
     const { changeReport } = await import('./capabilities/visual.ts')

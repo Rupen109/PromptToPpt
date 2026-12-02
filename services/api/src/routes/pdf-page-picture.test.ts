@@ -3,8 +3,8 @@ import { and, asc, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { app } from '../app.ts'
 import { db } from '../db/index.ts'
-import { creditBalance, sourceChunk, sourceDocument, sourceTable } from '../db/schema.ts'
-import { api, json, origin, setPlan, signUp } from '../test-utils.ts'
+import { creditBalance, presentationVersion, sourceChunk, sourceDocument, sourceTable } from '../db/schema.ts'
+import { api, json, makeDeck, origin, setPlan, signUp } from '../test-utils.ts'
 
 const be = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n >>> 0); return b }
 const chunk = (type: string, data: Buffer) => Buffer.concat([be(data.length), Buffer.from(type), data, be(crc32(Buffer.concat([Buffer.from(type), data])))])
@@ -44,5 +44,38 @@ describe('POST /sources/:id/page-picture: the charts on one page of a PDF source
     expect(await balance(u.id)).toBe(before - 4 + 4) // (the second reading above was charged; these two were not)
     const foreign = await send(other.cookie, 'pgpicSrc00000001', png('CHART_PICTURE'), { page: '2', pages: '5', text: TEXT })
     expect(foreign.status).toBe(404)
+  })
+
+  it('a scanned PDF (no text): the upload says so, an empty source can be made, its pages are read as pictures into it (their text kept as "p. N (picture)"), and the panel counts them as read', async () => {
+    const u = await signUp('pgscan'); await setPlan(u.id, 'pro')
+    await api(u.cookie, 'GET', '/me/entitlements')
+    // a real, valid PDF whose page draws a rectangle and has no text at all
+    const body = '0.5 g 50 50 200 200 re f'
+    const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R 3 0 R]/Count 2>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]/Contents 4 0 R>>', `<</Length ${body.length}>>\nstream\n${body}\nendstream`]
+    let pdf = '%PDF-1.4\n'; const off: number[] = []
+    objs.forEach((o, i) => { off.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n` })
+    const xref = pdf.length
+    pdf += `xref\n0 5\n0000000000 65535 f \n${off.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<</Size 5/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`
+    const form = new FormData(); form.set('file', new File([new TextEncoder().encode(pdf)], 'scan.pdf', { type: 'application/pdf' }))
+    const up = await app.request('/api/v1/sources/pdf', { method: 'POST', headers: { Origin: origin, Cookie: u.cookie }, body: form })
+    expect(up.status).toBe(422); expect((await json(up)).error.code).toBe('SCANNED_PDF')
+
+    const made = await api(u.cookie, 'POST', '/sources/pdf-scanned', { title: 'scan.pdf', pages: 3 })
+    expect(made.status).toBe(201)
+    const id = (await json(made)).data.id
+    expect(await db.select().from(sourceChunk).where(eq(sourceChunk.sourceId, id))).toEqual([]) // (nothing is kept until a page is read)
+    const start = await balance(u.id)
+    const r = await send(u.cookie, id, png('PLAIN_PAGE'), { page: '1', pages: '3', text: '' })
+    expect((await json(r)).data).toMatchObject({ page: 1, text: true, tables: 0, charged: 4 })
+    expect(await balance(u.id)).toBe(start - 4)
+    const kept = await db.select().from(sourceChunk).where(eq(sourceChunk.sourceId, id))
+    expect(kept.map((c) => c.locator)).toEqual(['p. 1 (picture)'])
+    expect(kept[0]!.text).toContain('4,200 electric bicycles')
+    await send(u.cookie, id, png('PLAIN_PAGE'), { page: '1', pages: '3', text: '' })
+    expect(await db.select().from(sourceChunk).where(eq(sourceChunk.sourceId, id))).toHaveLength(1) // read again: replaced
+    const deck = await makeDeck(u.id, 2)
+    await db.update(presentationVersion).set({ document: { ...deck.doc, sources: [{ id, type: 'pdf', title: 'scan' }] } as never }).where(and(eq(presentationVersion.presentationId, deck.id), eq(presentationVersion.version, 1)))
+    const reg = (await json(await api(u.cookie, 'GET', `/presentations/${deck.id}/sources`))).data[0]
+    expect(reg).toMatchObject({ status: 'partial', missingPages: [2, 3] })
   })
 })

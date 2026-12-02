@@ -54,9 +54,9 @@ import { readingSchema } from '../assistant/reading.ts'
 import { joinParts } from '../assistant/context.ts'
 import { deckSourceRegistry } from '../sources/registry.ts'
 import { buildSourceBrief } from '../assistant/context.ts'
+import { searchPassages } from '../sources/search.ts'
+import { acquireExtraction, releaseExtraction } from '../sources/extraction-lock.ts'
 import { continuationView } from '../assistant/capabilities/extract-all.ts'
-/** the decks that have a part of a long extraction being added right now (one process; see the guard in the assistant route) */
-const EXTRACTING = new Set<string>()
 import { runAssistant } from '../assistant/pipeline.ts'
 import { readLogo } from '../media/logo-colours.ts'
 import { pictureBytes } from '../media/cutout-picture.ts'
@@ -653,8 +653,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
   // "Part 2" of a long extraction (capabilities/extract-all.ts): one part at a time per deck. A second click while a part is being added would read the same "what is left" and add the same slides twice
   const extracting = input.confirm?.kind === 'proceed' && input.confirm.tasks.some((t) => (t.values as { all?: boolean } | undefined)?.all === true)
   if (extracting) {
-    if (EXTRACTING.has(id)) return c.json({ success: true, data: { ...empty, model: picked.id, reply: 'The next part is still being added. It will appear in a moment; then you can continue.', notes: [] } })
-    EXTRACTING.add(id)
+    if (!(await acquireExtraction(id))) return c.json({ success: true, data: { ...empty, model: picked.id, reply: 'The next part is still being added. It will appear in a moment; then you can continue.', notes: [] } })
   }
   // a link the deck or this message already has as a SOURCE is not read (and charged) a second time: its words and tables come from the source
   const haveUrls = new Set((await loadSources(userId, [...new Set([...(doc.sources ?? []).map((x) => x.id), ...input.sourceIds])])).flatMap((x) => (x.url ? [sameUrl(x.url)] : [])))
@@ -706,6 +705,8 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
         for (const g of joinParts(parts)) out.push({ id: `${x.id}:${g.at}`, title: x.title, where: `${x.title} — ${g.locator}`, locator: g.locator, text: g.text, origin: 'source', sourceId: x.id, ...(input.sourceIds.includes(x.id) ? { attached: true } : {}) })
       }
       for (const p of pages) if (p.status === 'read') p.text.split(/\n{2,}/).reduce<string[]>((acc, para) => { const last = acc.at(-1); if (last !== undefined && last.length + para.length < 1500) acc[acc.length - 1] = `${last}\n\n${para}`; else acc.push(para); return acc }, []).forEach((t, k) => out.push({ id: `${p.id}:${k}`, title: p.title, where: `${(() => { try { return new URL(p.url).hostname.replace(/^www\./, '') } catch { return p.url } })()} — part ${k + 1}`, locator: `part ${k + 1}`, text: t, origin: 'page', url: p.url, attached: true }))
+      // a long source is loaded only up to its cap: the pieces that match the request are searched in the database, so a figure written deep in a big document is still found
+      out.push(...await searchPassages(userId, [...new Set([...deckIds, ...input.sourceIds])], input.instruction, new Map(sources.map((x) => [x.id, x.title])), new Set(input.sourceIds), out).catch(() => []))
       return out
     }
     /** the page the chat was about (see earlierPages): its tables and its text as passages; asked for only when the figures are said to come from "the page" and this message names none */
@@ -792,7 +793,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     console.error('[ai-assist v2]', e)
     return c.json({ success: false, error: { code: 'AI_EDIT_FAILED', message: 'The AI could not complete that. You were not charged.' } }, 502)
   }
-  finally { if (extracting) EXTRACTING.delete(id) }
+  finally { if (extracting) await releaseExtraction(id).catch(() => {}) }
 }
 
 type Compiled = ReturnType<typeof compileAssist>

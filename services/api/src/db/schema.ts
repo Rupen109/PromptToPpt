@@ -312,10 +312,20 @@ export const sourceDocument = pgTable(
     error: text('error'),
     /** how its tables were read (source_table): 0 = before tables were kept (rebuilt from the text on first use where the text allows: sheets, Word tables, pictures), 1 = by the file's reader */
     tablesVersion: integer('tables_version').notNull().default(0),
+    /** how much of the file was read: pages in the file and pages that gave text (null = not a paged file or unknown), and whether the text was cut at the size limit. Drives "partly read" in the sources panel. */
+    pagesTotal: integer('pages_total'),
+    pagesRead: integer('pages_read'),
+    truncated: boolean('truncated').notNull().default(false),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (t) => [index('source_user_idx').on(t.userId)],
 )
+
+/** One long extraction part at a time per deck, across API servers (capabilities/extract-all.ts). A row is taken for the length of a part; a row older than two minutes is a crashed holder and is taken over. */
+export const extractionLock = pgTable('extraction_lock', {
+  presentationId: text('presentation_id').primaryKey(),
+  lockedAt: timestamp('locked_at').notNull().defaultNow(),
+})
 
 export const sourceChunk = pgTable(
   'source_chunk',

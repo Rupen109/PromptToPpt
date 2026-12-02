@@ -23,6 +23,8 @@ export interface Extracted {
   kind?: 'docx' | 'xlsx' | 'pptx'
   /** the tables found in it, kept as rows and columns (tables.ts): sheets, Word tables, PowerPoint tables and chart figures, web-page tables */
   tables?: RawTable[]
+  /** how much of a paged file was read: its pages, the pages that gave text, and whether the text was cut at the size limit (the sources panel says "partly read") */
+  coverage?: { total: number; read: number; truncated: boolean }
 }
 
 /** What to tell a person when a website refuses or fails: plain words and a way forward (many news sites block automated readers on purpose). */
@@ -127,6 +129,10 @@ export async function fetchPage(rawUrl: string, fetchImpl?: FetchLike): Promise<
   throw new Error('Too many redirects')
 }
 
+/** a PDF with no text at all (a scan, or text turned into pictures): the routes answer SCANNED_PDF and the editor offers to read its pages as pictures */
+export const SCANNED_PDF_MESSAGE = 'This PDF has no text to read: it is a scan, or its text was turned into pictures. Its pages can be read as pictures instead (a few credits per page).'
+export const isScannedPdfError = (e: unknown) => (e as Error | undefined)?.message === SCANNED_PDF_MESSAGE
+
 export const PDF_MAX_BYTES = SOURCE_MAX_BYTES.pdf // packages/validation/src/source-limits.ts
 export const PDF_MAX_PAGES = 100
 const PDF_PARSE_MS = 25_000
@@ -150,15 +156,16 @@ export async function fromPdf(bytes: Uint8Array, filename: string): Promise<Extr
         tables.push(...tablesFromItems(items, n))
       }
     } catch { /* the text is what counts */ }
-    return { ...text, tables }
+    return { ...text, tables, pages: pdf.numPages }
   })()
   work.catch(() => {}) // a late failure after the timeout must not surface as an unhandled rejection
-  const { text, tables: found } = await Promise.race([work, timeout]).finally(() => clearTimeout(timer))
+  const { text, tables: found, pages } = await Promise.race([work, timeout]).finally(() => clearTimeout(timer))
   const parts = text.map((t, i) => ({ locator: `p. ${i + 1}`, text: clean(t) })).filter((p) => p.text)
-  if (parts.length === 0) throw new Error('This PDF has no text we can read: it looks like a scan, or its text was turned into pictures. Add pictures (screenshots) of its pages instead, or paste the text.')
+  if (parts.length === 0) throw new Error(SCANNED_PDF_MESSAGE)
   let budget = MAX_TEXT_CHARS
   const kept = capTables(found)
-  return { title: filename.replace(/\.pdf$/i, '').slice(0, 200) || 'PDF', ...(kept.length ? { tables: kept } : {}), parts: parts.map((p) => ({ ...p, text: p.text.slice(0, Math.max(0, (budget -= p.text.length) + p.text.length)) })).filter((p) => p.text) }
+  const cut = parts.map((p) => ({ ...p, text: p.text.slice(0, Math.max(0, (budget -= p.text.length) + p.text.length)) })).filter((p) => p.text)
+  return { title: filename.replace(/\.pdf$/i, '').slice(0, 200) || 'PDF', ...(kept.length ? { tables: kept } : {}), parts: cut, coverage: { total: pages, read: cut.length, truncated: cut.length < parts.length || cut.some((p, i) => p.text.length < parts[i]!.text.length) } }
 }
 
 export const PPTX_MAX_BYTES = SOURCE_MAX_BYTES.pptx // packages/validation/src/source-limits.ts
