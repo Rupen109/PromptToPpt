@@ -44,7 +44,7 @@ function conversationOf(msgs: Msg[]) {
 const errorText = (t: string) => (/^\s*[[{]/.test(t) ? 'Something went wrong with that request, so nothing was changed. Please try again.' : t)
 /**
  * Follow what a request is doing (its progress stream) and pass each stage on; returns the way to stop. Best-effort: without the stream (an old
- * browser, a proxy that buffers) the bubble just says "Working on it…" with the seconds.
+ * browser, a proxy that buffers) the bubble just says "Working on it…".
  */
 function followProgress(deckId: string, requestId: string, onStage: (s: { text: string; done?: number; total?: number } | null) => void): () => void {
   if (typeof EventSource === 'undefined') return () => {}
@@ -55,11 +55,8 @@ function followProgress(deckId: string, requestId: string, onStage: (s: { text: 
   return () => es.close()
 }
 
-/** the bubble while a request runs: what it is doing now and for how long (a silent wait looked like nothing was happening) */
+/** the bubble while a request runs: what it is doing now (no running clock: the owner, 2026-12-03, found the seconds counter distracting; the stage line already shows it is moving) */
 function Working({ stage }: { stage: { text: string; done?: number; total?: number } | null }) {
-  // it appears when the request is sent, so its own count is the request's time
-  const [secs, setSecs] = useState(0)
-  useEffect(() => { const t = setInterval(() => setSecs((n) => n + 1), 1000); return () => clearInterval(t) }, [])
   return (
     <div className="mr-4 bg-slate-100 rounded-2xl px-3 py-2 text-sm text-slate-600 flex items-center gap-2" role="status" aria-live="polite" data-testid="assist-working">
       <span aria-hidden className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" />
@@ -67,7 +64,6 @@ function Working({ stage }: { stage: { text: string; done?: number; total?: numb
         <span className="block">Working on it…</span>
         {stage && <span className="block text-xs text-slate-500" data-testid="assist-stage">{stage.text}{stage.total && stage.total > 1 ? ` (${stage.done ?? 0} of ${stage.total} done)` : ''}</span>}
       </span>
-      {secs >= 2 && <span className="text-xs text-slate-400 tabular-nums">{secs}s</span>}
     </div>
   )
 }

@@ -10,7 +10,7 @@ export interface Full extends Card { body: string; seoTitle: string | null; seoD
 export interface Listing { items: Card[]; total: number; page: number; pages: number }
 export interface GuideGroup { name: string; items: Card[] }
 
-export const BASE_PATH: Record<Kind, string> = { blog: '/blog', news: '/news', guide: '/guides' }
+export const BASE_PATH: Record<Kind, string> = { blog: '/blog', news: '/trending', guide: '/guides' }
 export const hrefOf = (c: Pick<Card, 'kind' | 'slug'>) => `${BASE_PATH[c.kind]}/${c.slug}`
 /** pictures uploaded in the dashboard live on the API */
 export const imageSrc = (path: string | null) => (path ? (path.startsWith('/') ? `${API_URL}${path}` : path) : null)

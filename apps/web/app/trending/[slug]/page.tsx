@@ -16,7 +16,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const r = await getPost('news', (await params).slug)
   if (!r.ok) {
     if (r.status === 404) notFound()
-    return <ContentPage eyebrow="Tech news" title="Back soon"><Unavailable what="article" /></ContentPage>
+    return <ContentPage eyebrow="Trending" title="Back soon"><Unavailable what="article" /></ContentPage>
   }
   return <Article p={r.data} />
 }

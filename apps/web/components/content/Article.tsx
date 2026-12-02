@@ -8,7 +8,7 @@ import { BASE_PATH, type Full, absImage, dateLabel, hrefOf, imageSrc, siteUrl } 
 import { CopyLink } from './ShareLinks'
 import { Related, TryCta } from './parts'
 
-const LABEL = { blog: 'Blog', news: 'Tech news', guide: 'Guides' } as const
+const LABEL = { blog: 'Blog', news: 'Trending', guide: 'Guides' } as const
 
 /** JSON-LD for search engines: the article itself and its breadcrumb */
 function jsonLd(p: Full) {

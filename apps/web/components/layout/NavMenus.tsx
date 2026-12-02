@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, BookOpen, ChevronDown, FileText, Newspaper, Sparkles, Wrench } from '@prompttoppt/ui/icons'
+import { ArrowRight, BookOpen, ChevronDown, FileText, Flame, Sparkles, Wrench } from '@prompttoppt/ui/icons'
 import { MORPH_CATEGORIES } from '@/lib/morph-categories'
 import type { MenuDesign } from './MenuDesignThumbs'
 
@@ -128,12 +128,12 @@ export function TemplatesMenu({ items }: { items: TemplateCollection[] }) {
   )
 }
 
-/** Resources: the blog, tech news, the how-to guides and the free tools */
+/** Resources: the blog, trending, the how-to guides and the free tools */
 export function ResourcesMenu() {
   const items = [
     { href: '/free-tools', label: 'Free tools', text: 'PDF tools and presentation helpers, no sign-up', Icon: Wrench },
     { href: '/blog', label: 'Blog', text: 'Articles on better presentations', Icon: FileText },
-    { href: '/news', label: 'Tech news', text: 'Short AI and software updates', Icon: Newspaper },
+    { href: '/trending', label: 'Trending', text: 'What’s trending, in a short read', Icon: Flame },
     { href: '/guides', label: 'Guides', text: 'How to use SlidesDone, step by step', Icon: BookOpen },
   ]
   return (

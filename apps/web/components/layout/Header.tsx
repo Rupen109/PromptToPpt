@@ -14,7 +14,7 @@ const MOBILE_ITEMS = [
   { label: 'Morph animation templates', href: '/morph-animation-templates' },
   { label: 'Pricing', href: '/pricing' },
   { label: 'Blog', href: '/blog' },
-  { label: 'Tech news', href: '/news' },
+  { label: 'Trending', href: '/trending' },
   { label: 'Guides', href: '/guides' },
   { label: 'Free tools', href: '/free-tools' },
   { label: 'Support', href: '/support' },

@@ -33,7 +33,7 @@ export const postListLd = (type: 'Blog' | 'CollectionPage', path: string, name: 
   ...(posts.length ? { dateModified: posts.map((p) => p.updatedAt).sort().at(-1) } : {}),
   [type === 'Blog' ? 'blogPost' : 'hasPart']: posts.map((p) => ({
     '@type': type === 'Blog' ? 'BlogPosting' : p.kind === 'news' ? 'NewsArticle' : 'Article',
-    headline: p.title, url: `${SITE_URL}${{ blog: '/blog', news: '/news', guide: '/guides' }[p.kind]}/${p.slug}`,
+    headline: p.title, url: `${SITE_URL}${{ blog: '/blog', news: '/trending', guide: '/guides' }[p.kind]}/${p.slug}`,
     ...(p.publishedAt ? { datePublished: p.publishedAt } : {}), dateModified: p.updatedAt, author: { '@type': 'Person', name: p.authorName },
   })),
 })

@@ -6,24 +6,24 @@ import { ContentPage, Empty, NewsItem, Pager, TagBar, Unavailable } from '@/comp
 import { getTags, getTrending, listPosts } from '@/lib/content'
 
 export const metadata: Metadata = withShare({
-  title: 'Tech News — Short Daily AI and Software Updates',
-  description: 'Short, clear tech and AI news in plain words, with a link to the original story. Updated by the SlidesDone team.',
-  alternates: { canonical: '/news' },
+  title: 'Trending — Short Reads on What People Are Talking About',
+  description: 'What is trending right now, in one or two pages of plain words, with a link to the original source. Updated by the SlidesDone team.',
+  alternates: { canonical: '/trending' },
 })
 
 export const revalidate = 60
 
-export default async function NewsPage({ searchParams }: { searchParams: Promise<{ tag?: string; page?: string }> }) {
+export default async function TrendingPage({ searchParams }: { searchParams: Promise<{ tag?: string; page?: string }> }) {
   const sp = await searchParams
   const page = Math.max(1, Math.min(500, Number.parseInt(sp.page ?? '1', 10) || 1))
   const tag = sp.tag?.slice(0, 30).toLowerCase()
   const [list, tags, trending] = await Promise.all([listPosts('news', { page, ...(tag ? { tag } : {}), pageSize: 20 }), getTags('news'), getTrending()])
   const showTrending = trending.ok && trending.data.length > 0 && page === 1 && !tag
   return (
-    <ContentPage eyebrow="Tech news" title="Tech news in a minute" intro="Short, clear updates from the world of AI and software, each with a link to the original story.">
-      {!list.ok ? <Unavailable what="news" /> : (
+    <ContentPage eyebrow="Trending" title="What’s trending, in a minute" intro="Short reads on what people are talking about right now, in one or two pages of plain words, each with a link to the original source.">
+      {!list.ok ? <Unavailable what="trending stories" /> : (
         <>
-          <JsonLd data={postListLd('CollectionPage', '/news', 'SlidesDone tech news', list.data.items)} />
+          <JsonLd data={postListLd('CollectionPage', '/trending', 'SlidesDone trending', list.data.items)} />
           {showTrending && trending.ok && (
             <section aria-labelledby="trending" className="mb-12">
               <h2 id="trending" className="flex items-center gap-2 font-heading font-extrabold text-2xl text-foreground"><Flame aria-hidden size={22} className="text-accent" />Trending now</h2>
@@ -31,7 +31,7 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
             </section>
           )}
           {tags.ok && <TagBar kind="news" tags={tags.data} {...(tag ? { active: tag } : {})} />}
-          {list.data.items.length === 0 ? <Empty>{tag ? `No news about “${tag}” yet.` : 'The first news items are coming soon.'}</Empty> : (
+          {list.data.items.length === 0 ? <Empty>{tag ? `Nothing trending about “${tag}” yet.` : 'The first trending stories are coming soon.'}</Empty> : (
             <>
               <h2 className="sr-only">Latest</h2>
               <ul className="grid gap-4">{list.data.items.map((p) => <li key={p.id} className="list-none"><NewsItem p={p} /></li>)}</ul>

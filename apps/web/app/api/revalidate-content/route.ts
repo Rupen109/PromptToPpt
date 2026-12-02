@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as { paths?: unknown } | null
   const paths = (Array.isArray(body?.paths) ? body.paths : []).filter((p): p is string => typeof p === 'string' && PATH.test(p)).slice(0, 8)
   revalidateTag('content', { expire: 0 })
-  for (const p of ['/blog', '/news', '/guides']) revalidatePath(p, 'layout')
+  for (const p of ['/blog', '/trending', '/guides']) revalidatePath(p, 'layout')
   revalidatePath('/sitemap.xml')
   const origin = new URL(req.url).origin
   for (const p of paths) await fetch(`${origin}${p}`, { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then((r) => r.body?.cancel()).catch(() => undefined)

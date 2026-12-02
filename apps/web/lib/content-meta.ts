@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { type Full, absImage, hrefOf, type Kind } from './content'
 import { withShare } from './seo'
 
-const WHERE: Record<Kind, string> = { blog: 'SlidesDone Blog', news: 'SlidesDone Tech News', guide: 'SlidesDone Guides' }
+const WHERE: Record<Kind, string> = { blog: 'SlidesDone Blog', news: 'SlidesDone Trending', guide: 'SlidesDone Guides' }
 /** page title, description, canonical and social card of an article; posts that are not found are kept out of search */
 export function articleMetadata(p: Full | null, kind: Kind): Metadata {
   if (!p) return { title: 'Not found', robots: { index: false } }

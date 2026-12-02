@@ -3,7 +3,7 @@ import { API, EDITOR, WEB, expect, launch, suite } from '../lib.mjs'
 import { api, person, png, tsx } from '../kits-lib.mjs'
 
 /**
- * Blog / tech news / guides written in the owner dashboard and shown on the website; header language picker; sitemap generator; no emoji icons.
+ * Blog / trending / guides written in the owner dashboard and shown on the website; header language picker; sitemap generator; no emoji icons.
  * Real browser, real API and database. No AI is called anywhere in this suite. Flow ids: docs/CONTENT_FUNCTIONAL_FLOWS.md.
  */
 const SHOTS = new URL('../results/', import.meta.url).pathname
@@ -34,9 +34,9 @@ export default async function () {
       expect((await v.request.get(`${API}/api/v1/admin/posts`)).status() === 401, 'API not 401 anonymous')
     })
 
-    await s.check('A2 New post starts with the type choice: Blog article / Tech news / Guide; choosing Blog shows blog fields only', o, async () => {
+    await s.check('A2 New post starts with the type choice: Blog article / Trending / Guide; choosing Blog shows blog fields only', o, async () => {
       await dash('/admin/posts/new')
-      for (const t of ['Blog article', 'Tech news', 'Guide']) await o.getByRole('button', { name: new RegExp(t) }).waitFor({ timeout: 15000 })
+      for (const t of ['Blog article', 'Trending', 'Guide']) await o.getByRole('button', { name: new RegExp(t) }).waitFor({ timeout: 15000 })
       await o.getByRole('button', { name: /Blog article/ }).click()
       await o.getByLabel('Article text').waitFor()
       expect(await o.getByText('Featured').count() >= 1, 'no Featured option for blog')
@@ -101,19 +101,19 @@ export default async function () {
       const sm = await (await v.request.get(WEB + '/sitemap.xml')).text(); expect(sm.includes(`/blog/${ids.blogSlug}`) && sm.includes('/blog<') , 'sitemap lacks the post / blog page')
     })
 
-    await s.check('A5 Tech news: pick the type → news fields; headline + short text + source link + trending → /news shows the Trending strip and a Source link', o, async () => {
-      await startPost('Tech news')
+    await s.check('A5 Trending: pick the type → news fields; headline + short text + source link + trending → /trending shows the Trending strip and a Source link', o, async () => {
+      await startPost('Trending')
       await o.getByText('Source name').waitFor()
       expect(await o.getByLabel('Article text').count() === 1, 'optional write-up missing')
       await o.getByRole('textbox', { name: /Headline/ }).first().fill(T.news)
-      await o.getByLabel(/^The news/).fill('A chipmaker showed an AI processor it says runs models twice as fast while using half the power.')
+      await o.getByLabel(/^The story in short/).fill('A chipmaker showed an AI processor it says runs models twice as fast while using half the power.')
       await o.getByLabel('Source name').fill('The Daily Wire')
       await o.getByLabel('Link to the original').fill('https://example.com/story')
       await o.getByLabel('Tags').fill(`ai, chips, ${run}`)
-      await o.getByRole('checkbox', { name: /Trending/ }).check()
+      await o.getByRole('checkbox', { name: /Pin to/ }).check()
       await save(); ids.news = o.url().split('/').pop()
       await o.getByRole('button', { name: 'Publish now' }).click(); await o.getByRole('status').filter({ hasText: /Published/ }).waitFor()
-      await v.goto(WEB + '/news', { waitUntil: 'networkidle' })
+      await v.goto(WEB + '/trending', { waitUntil: 'networkidle' })
       await v.getByRole('heading', { name: 'Trending now' }).waitFor({ timeout: 15000 })
       const card = v.locator('article', { hasText: T.news }).first()
       await card.waitFor()
@@ -154,7 +154,7 @@ export default async function () {
       await o.getByRole('button', { name: 'Publish now' }).click()
       await o.getByRole('alert').filter({ hasText: /Write the article/ }).waitFor({ timeout: 10000 })
       expect(!(await listFor('blog')).some((p) => p.title === `Incomplete ${run}`), 'incomplete post is public')
-      await startPost('Tech news')
+      await startPost('Trending')
       await o.getByRole('textbox', { name: /Headline/ }).first().fill(`Bad link ${run}`)
       await o.getByLabel('Link to the original').fill('javascript:alert(1)')
       await o.getByRole('button', { name: 'Save draft' }).click()
@@ -239,7 +239,7 @@ export default async function () {
 
     await s.check('D1 No emoji icons anywhere in the product pages: website (home, templates, pricing, free tools, blog, guides) and editor (home, sidebar, admin)', v, async () => {
       const seen = []
-      for (const path of ['/', '/templates', '/pricing', '/free-tools', '/free-tools/pdf-to-ppt', '/free-tools/pdf-to-jpg', '/free-tools/sitemap-generator', '/free-tools/video-to-slides', '/blog', '/news', '/guides']) {
+      for (const path of ['/', '/templates', '/pricing', '/free-tools', '/free-tools/pdf-to-ppt', '/free-tools/pdf-to-jpg', '/free-tools/sitemap-generator', '/free-tools/video-to-slides', '/blog', '/trending', '/guides']) {
         await v.goto(WEB + path, { waitUntil: 'networkidle' })
         const t = await v.locator('body').innerText(); const m = t.match(EMOJI); if (m) seen.push(`${path}: ${m[0]}`)
         expect(await v.locator('svg.lucide').count() > 0 || path.startsWith('/free-tools/pdf') , `${path}: no icons from the library`)
@@ -253,12 +253,12 @@ export default async function () {
 
     await s.check('E1 Phone width: blog list, article, news and guides have no sideways scroll; footer links to Blog, News and Guides', v, async () => {
       await v.setViewportSize({ width: 390, height: 800 })
-      for (const path of ['/blog', `/blog/${ids.blogSlug}`, '/news', '/guides']) {
+      for (const path of ['/blog', `/blog/${ids.blogSlug}`, '/trending', '/guides']) {
         await v.goto(WEB + path, { waitUntil: 'networkidle' })
         expect(await v.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${path} scrolls sideways`)
       }
       const foot = v.locator('footer')
-      for (const l of ['Blog', 'Tech news', 'Guides: how to use SlidesDone']) expect(await foot.getByRole('link', { name: l }).count() >= 1, `footer lacks ${l}`)
+      for (const l of ['Blog', 'Trending', 'Guides: how to use SlidesDone']) expect(await foot.getByRole('link', { name: l }).count() >= 1, `footer lacks ${l}`)
     })
   } finally {
     // clean up what this run wrote

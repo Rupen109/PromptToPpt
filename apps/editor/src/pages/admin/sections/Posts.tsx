@@ -5,7 +5,7 @@ import { api } from '@/lib/api'
 import { SectionPage, dateTime } from '../ui'
 
 export type Kind = 'blog' | 'news' | 'guide'
-export const KIND_LABEL: Record<Kind, string> = { blog: 'Blog post', news: 'Tech news', guide: 'Guide' }
+export const KIND_LABEL: Record<Kind, string> = { blog: 'Blog post', news: 'Trending', guide: 'Guide' }
 export const KIND_ICON = { blog: FileText, news: Newspaper, guide: BookOpen } as const
 interface Row { id: string; kind: Kind; slug: string; title: string; summary: string; state: 'draft' | 'scheduled' | 'published'; tags: string[]; section: string | null; trending: boolean; featured: boolean; publishedAt: string | null; updatedAt: string }
 interface Page { items: Row[]; total: number; page: number; pages: number; counts: Record<string, number> }
@@ -28,10 +28,10 @@ export default function Posts() {
   const total = data ? Object.values(data.counts).reduce((a, b) => a + b, 0) : 0
 
   return (
-    <SectionPage title="Blog, news & guides" subtitle="Write for the website here. Choose the type first: a blog article, a short tech news item, or a how-to guide. Drafts stay private until you publish." noRange error={error} loading={data === null && !error}
+    <SectionPage title="Blog, news & guides" subtitle="Write for the website here. Choose the type first: a blog article, a short trending read, or a how-to guide. Drafts stay private until you publish." noRange error={error} loading={data === null && !error}
       actions={<Link to="/admin/posts/new" className="inline-flex items-center gap-2 rounded-lg bg-foreground text-white px-4 h-10 text-sm font-semibold"><Plus aria-hidden size={16} />New post</Link>}>
       <div role="tablist" aria-label="Type" className="flex flex-wrap gap-2 mb-4">
-        {([['', 'All', total], ['blog', 'Blog', data?.counts['blog'] ?? 0], ['news', 'Tech news', data?.counts['news'] ?? 0], ['guide', 'Guides', data?.counts['guide'] ?? 0]] as const).map(([k, label, n]) => (
+        {([['', 'All', total], ['blog', 'Blog', data?.counts['blog'] ?? 0], ['news', 'Trending', data?.counts['news'] ?? 0], ['guide', 'Guides', data?.counts['guide'] ?? 0]] as const).map(([k, label, n]) => (
           <button key={k} role="tab" aria-selected={(kind ?? '') === k} onClick={() => set('kind', k)} className={`px-3 py-1.5 rounded-full text-sm font-semibold ${(kind ?? '') === k ? 'bg-foreground text-white' : 'bg-white border border-border text-slate-700'}`}>{label} <span className="opacity-70">{n}</span></button>
         ))}
       </div>

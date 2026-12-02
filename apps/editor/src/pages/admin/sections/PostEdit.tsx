@@ -12,7 +12,7 @@ interface Form { title: string; slug: string; summary: string; body: string; cov
 const EMPTY: Form = { title: '', slug: '', summary: '', body: '', coverUrl: '', coverAlt: '', tags: '', section: '', sortOrder: '0', sourceName: '', sourceUrl: '', trending: false, featured: false, seoTitle: '', seoDescription: '', authorName: 'SlidesDone team' }
 const toForm = (p: Full): Form => ({ title: p.title, slug: p.slug, summary: p.summary, body: p.body, coverUrl: p.coverUrl ?? '', coverAlt: p.coverAlt ?? '', tags: p.tags.join(', '), section: p.section ?? '', sortOrder: String(p.sortOrder), sourceName: p.sourceName ?? '', sourceUrl: p.sourceUrl ?? '', trending: p.trending, featured: p.featured, seoTitle: p.seoTitle ?? '', seoDescription: p.seoDescription ?? '', authorName: p.authorName })
 const SUMMARY_MAX: Record<Kind, number> = { blog: 320, news: 500, guide: 240 }
-const WEB_PATH: Record<Kind, string> = { blog: 'blog', news: 'news', guide: 'guides' }
+const WEB_PATH: Record<Kind, string> = { blog: 'blog', news: 'trending', guide: 'guides' }
 const slugOf = (t: string) => t.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '')
 const BOX = 'w-full border border-border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary'
 
@@ -142,7 +142,7 @@ export default function PostEdit() {
     return (
       <SectionPage title="What are you writing?" subtitle="Choose the type. You can't change it later, and each type has its own fields." noRange error={error}>
         <div className="grid gap-4 md:grid-cols-3">
-          {([['blog', 'Blog article', 'A full article for marketing and search: title, cover picture, tags, a long text with headings and pictures.'], ['news', 'Tech news', 'A short news item: a headline, two or three lines, the source and a link to the original. Mark the big ones as trending.'], ['guide', 'Guide', 'A how-to page for the Guides section: grouped under a section and ordered, with an "On this page" list.']] as const).map(([k, t, d]) => { const I = KIND_ICON[k]; return (
+          {([['blog', 'Blog article', 'A full article for marketing and search: title, cover picture, tags, a long text with headings and pictures.'], ['news', 'Trending', 'A short read on something trending (one or two pages): a headline, a few lines, an optional longer write-up, the source and a link to the original. Mark the biggest ones to pin them at the top.'], ['guide', 'Guide', 'A how-to page for the Guides section: grouped under a section and ordered, with an "On this page" list.']] as const).map(([k, t, d]) => { const I = KIND_ICON[k]; return (
             <button key={k} onClick={() => setKind(k)} className="text-left bg-white border border-border rounded-xl p-5 hover:border-slate-500 focus:outline-none focus:ring-2 focus:ring-primary">
               <I aria-hidden size={24} className="text-slate-600" /><h2 className="mt-3 font-bold text-lg">{t}</h2><p className="mt-1 text-sm text-slate-600">{d}</p>
             </button>
@@ -170,7 +170,7 @@ export default function PostEdit() {
             <input value={form.slug} maxLength={80} onChange={(e) => { setSlugTouched(true); set('slug', e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-')) }} className={`${BOX} font-mono`} placeholder="made-from-the-title" />
             {!isNew && state !== 'draft' && form.slug !== saved.slug && <span className="block text-xs text-amber-700 mt-1">This post is live. Changing the address breaks links that already point to it.</span>}
           </Field>
-          <Field label={kind === 'news' ? 'The news (2–3 lines)' : 'Summary'} hint={kind === 'news' ? 'This is the news item itself. Write it so people understand it without clicking.' : 'Shown in lists, on Google and when the link is shared.'}
+          <Field label={kind === 'news' ? 'The story in short (2–3 lines)' : 'Summary'} hint={kind === 'news' ? 'Shown in the Trending list. Write it so people understand it without clicking; add the longer write-up below for the one or two page version.' : 'Shown in lists, on Google and when the link is shared.'}
             right={<span className={`text-xs tabular-nums ${form.summary.length > summaryMax ? 'text-red-700 font-semibold' : 'text-slate-500'}`}>{form.summary.length}/{summaryMax}</span>}>
             <textarea value={form.summary} rows={kind === 'news' ? 4 : 3} onChange={(e) => set('summary', e.target.value)} className={BOX} />
           </Field>
@@ -246,7 +246,7 @@ export default function PostEdit() {
                 <Field label="Order" hint="Smaller numbers come first (10, 20, 30 …)."><input type="number" min={0} value={form.sortOrder} onChange={(e) => set('sortOrder', e.target.value)} className={BOX} /></Field>
               </>
             )}
-            {kind === 'news' && <label className="flex items-start gap-2 text-sm mb-3"><input type="checkbox" checked={form.trending} onChange={(e) => set('trending', e.target.checked)} className="mt-1" /><span><strong>Trending</strong><span className="block text-xs text-slate-500">Show it in the Trending strip at the top of the news page.</span></span></label>}
+            {kind === 'news' && <label className="flex items-start gap-2 text-sm mb-3"><input type="checkbox" checked={form.trending} onChange={(e) => set('trending', e.target.checked)} className="mt-1" /><span><strong>Pin to “Trending now”</strong><span className="block text-xs text-slate-500">Show it in the “Trending now” strip at the top of the Trending page.</span></span></label>}
             {kind === 'blog' && <label className="flex items-start gap-2 text-sm mb-3"><input type="checkbox" checked={form.featured} onChange={(e) => set('featured', e.target.checked)} className="mt-1" /><span><strong>Featured</strong><span className="block text-xs text-slate-500">Show it as the big card at the top of the blog.</span></span></label>}
             <Field label="Author name"><input value={form.authorName} maxLength={60} onChange={(e) => set('authorName', e.target.value)} className={BOX} /></Field>
           </section>

@@ -15,6 +15,14 @@ const nextConfig: NextConfig = {
   experimental: { inlineCss: true },
   // template pictures are drawn into exports (PDF/PNG/JPG/HTML) by the editor on another origin, which needs CORS
   // decks saved before the pictures moved from /ppt to /morph-templates still point at the old address
+  // "Tech news" became "Trending" (2026-12-03): every old address, a shared article link included, moves to the new one for good
+  async redirects() {
+    return [
+      { source: '/news', destination: '/trending', permanent: true },
+      { source: '/news/rss.xml', destination: '/trending/rss.xml', permanent: true },
+      { source: '/news/:slug', destination: '/trending/:slug', permanent: true },
+    ]
+  },
   async rewrites() {
     return [{ source: '/ppt/:path*', destination: '/morph-templates/:path*' }]
   },

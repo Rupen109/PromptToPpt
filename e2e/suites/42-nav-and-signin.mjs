@@ -14,11 +14,11 @@ export default async function () {
   const bg = (loc) => loc.evaluate((e) => getComputedStyle(e).backgroundColor)
 
   try {
-    await s.check('A1 Resources: hovering opens Blog, Tech news and Guides; each link leads to its page; Escape closes it', p, async () => {
+    await s.check('A1 Resources: hovering opens Blog, Trending and Guides; each link leads to its page; Escape closes it', p, async () => {
       await p.goto(WEB + '/', { waitUntil: 'networkidle' })
       await header().getByRole('link', { name: 'Resources' }).hover()
       const panel = p.getByRole('region', { name: 'Resources links' }); await panel.waitFor({ timeout: 4000 })
-      for (const [name, path] of [['Blog', '/blog'], ['Tech news', '/news'], ['Guides', '/guides']]) expect((await panel.getByRole('link', { name }).getAttribute('href')) === path, `${name} link`)
+      for (const [name, path] of [['Blog', '/blog'], ['Trending', '/trending'], ['Guides', '/guides']]) expect((await panel.getByRole('link', { name }).getAttribute('href')) === path, `${name} link`)
       await p.screenshot({ path: join(SHOTS, '42-resources.png'), clip: { x: 0, y: 0, width: 1440, height: 330 } })
       await p.keyboard.press('Escape'); expect(await p.getByRole('region', { name: 'Resources links' }).count() === 0, 'Escape did not close it')
       await p.mouse.move(700, 600); await p.waitForTimeout(300)
@@ -56,11 +56,11 @@ export default async function () {
       expect((await bg(plain)) !== b0, 'Pricing has no hover highlight')
     })
 
-    await s.check('A4 Phone menu lists Templates, Blog, Tech news and Guides as plain links', p, async () => {
+    await s.check('A4 Phone menu lists Templates, Blog, Trending and Guides as plain links', p, async () => {
       await p.setViewportSize({ width: 390, height: 800 }); await p.goto(WEB + '/', { waitUntil: 'networkidle' })
       await p.getByRole('button', { name: 'Open menu' }).click()
       const nav = p.locator('#mobile-nav')
-      for (const l of ['Templates', 'Blog', 'Tech news', 'Guides']) expect(await nav.getByRole('link', { name: l, exact: true }).count() === 1, `${l} missing in the phone menu`)
+      for (const l of ['Templates', 'Blog', 'Trending', 'Guides']) expect(await nav.getByRole('link', { name: l, exact: true }).count() === 1, `${l} missing in the phone menu`)
       await p.setViewportSize({ width: 1440, height: 900 })
     })
 
