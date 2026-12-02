@@ -267,6 +267,62 @@ describe('figures written in text (P3): read by the model, every figure checked 
   })
 })
 
+describe('a link the person pasted is what is charted (the Zomato case: slide 12\'s own figures were charted instead)', () => {
+  const deckWithChart = { aspectRatio: '16:9', slides: [{ id: 'a', layoutId: 'blank', locked: false, elements: [{ type: 'chart', id: 'sample', chartType: 'line', labels: ['2024', '2025'], series: [{ name: 'Revenue', values: [179.72, 202.43] }] }] }], sources: [] }
+  const page = { id: 'link1:0', title: 'Zomato revenue', where: 'stockcircle.com — part 1', locator: 'part 1', text: 'Quarterly Revenue $241.38B 77.62% YoY. Annual Revenue (TTM) $779.56B 143.65% YoY. Annual Revenue (TTM) a year earlier $319.95B.', origin: 'page' as const, attached: true }
+  const base = { virtual: deckWithChart, instruction: 'add the more charts from: https://stockcircle.com/stocks/zomato.ns/total-revenue after the 12 slide.', dataTables: async () => [], dataTexts: async () => [page], newId: id, state: { focus: { current: 'a' }, selection: { slideIds: [], elementIds: [] } }, resolveAnchor: () => ({ ok: true, ids: ['a'] }) }
+  it('the page has no figures I can chart: it says so, and the deck\'s own chart is NOT charted in its place', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const calls: string[] = []
+    const ctx = { ...base, write: async (req: { card: string }) => { calls.push(req.card); return { tables: [], missing: 'the page draws its charts with script' } } } as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], from: 'any' }))
+    expect(calls).toEqual(['visual_extract']) // never the choosing call over slide 12's table
+    expect(step.ops).toEqual([])
+    expect(step.refused!.join(' ')).toMatch(/draws its charts with script/)
+  })
+  it('the page\'s figures are charted ALONE (the deck\'s chart is not offered next to them), and what the page did not hold is said', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    let offered: string[] = []
+    const ctx = { ...base, write: async (req: { card: string; input: any }) => {
+      if (req.card === 'visual_extract') return { missing: 'the Total Revenue History chart (drawn by script)', tables: [{ passage: 'link1:0', title: 'Annual revenue', header: ['Period', 'Revenue ($B)'], rows: [['Annual Revenue (TTM) a year earlier', '319.95'], ['Annual Revenue (TTM)', '779.56']] }] }
+      offered = req.input.tables.map((t: { where: string }) => t.where)
+      return { table: req.input.tables[0].id, items: 'rows', label: 'Period', series: ['Revenue ($B)'], tableView: 'same', title: 'Annual revenue' }
+    } } as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], from: 'page' }))
+    expect(offered).toEqual(['stockcircle.com — part 1']) // only the page
+    expect(step.notes!.join(' ')).toMatch(/Not included: the Total Revenue History chart/)
+    expect(step.notes!.join(' ')).toMatch(/read from the text of stockcircle.com/)
+  })
+  it('one figure is not a chart: the person is offered figure cards, and nothing is drawn', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const ctx = { ...base, write: async (req: { card: string; input: any }) => {
+      if (req.card === 'visual_extract') return { tables: [{ passage: 'link1:0', title: 'Quarterly revenue', header: ['Period', 'Revenue ($B)'], rows: [['Quarterly Revenue', '241.38']] }] }
+      return { table: req.input.tables[0].id, items: 'rows', label: 'Period', series: ['Revenue ($B)'], tableView: 'same', title: 'Quarterly revenue' }
+    } } as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], from: 'page' }))
+    expect(step.ops).toEqual([])
+    expect(step.ask!.text).toMatch(/too few for a chart/)
+    expect(step.ask!.options[0]!.reply).toMatch(/figure cards/)
+  })
+  it('a quarter and a full year never share one table: the reader is told to split them, and a table that still mixes them is dropped', async () => {
+    const { extractedProblems, periodClass } = await import('./capabilities/visual.ts')
+    expect(periodClass('Quarterly Revenue (Sep 2026)')).toBe('quarter')
+    expect(periodClass('Annual Revenue (TTM, Sep 2026)')).toBe('year')
+    expect(periodClass('2024')).toBeNull()
+    expect(extractedProblems({ header: ['Period', 'Revenue'], rows: [['Quarterly Revenue', '241.38'], ['Annual Revenue (TTM)', '779.56']] }, page).join(' ')).toMatch(/mix quarterly and annual/)
+    expect(extractedProblems({ header: ['Period', 'Revenue'], rows: [['Quarterly Revenue', '241.38']] }, page)).toEqual([])
+  })
+  it('a follow-up with no link ("2 more charts from it"): the page the chat was about is read and charted, never slide 12', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    let seen: string[] = []
+    const ctx = { ...base, instruction: 'i said all charts so 2 more charts is remaining', dataTexts: async () => [], earlierData: async () => ({ tables: [], texts: [{ ...page, attached: undefined }] }),
+      write: async (req: { card: string; input: any }) => { if (req.card === 'visual_extract') { seen = req.input.passages.map((p: { id: string }) => p.id); return { tables: [], missing: 'x' } } throw new Error('not reached') } } as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], from: 'page' }))
+    expect(seen).toEqual(['link1:0'])
+    expect(step.ops).toEqual([])
+  })
+})
+
 // ─── SEVERAL SOURCES COMPARED (P4) ───────────────────────────────────────────────────────────────────────────────────────────────────
 describe('several sources joined into one dataset (P4: buildCombined)', () => {
   const report = (id: string, where: string, header: string[], rows: string[][], o: Partial<DataTable> = {}) => table(header, rows, { id, title: `${where} figures`, where: `${where} — p. 3`, origin: 'source', locator: 'p. 3', sourceId: `src-${id}`, ...o })

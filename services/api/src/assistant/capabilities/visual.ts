@@ -550,6 +550,8 @@ and slides, each with an id. Rules:
 - Each table comes from ONE passage: give its id in "passage". Copy every figure EXACTLY as the passage writes it (the same digits, the same unit sign); never calculate, round, convert
   or add a figure that is not written there. Labels (years, names, items) are the passage's own words.
 - header: a short name for each column, the item column first ("Year", "Revenue (USD millions)").
+- When the request asks for several charts or tables but the passages hold the figures of only some of them (a page often draws its charts with script, so their figures are not in its text), give the tables whose figures ARE written there and say in "missing" what is not (name those charts); never fill them from anywhere else.
+- Figures of different period kinds (a quarter and a full year) go in separate tables, never one.
 - Only what the request is about; at most 3 tables. When the request compares several documents, one table per document, each named after what it is about ("Acme revenue"). If no passage holds the figures asked for, answer {"tables": [], "missing": "<what is missing, plainly>"}.
 - input.problems, when present, lists what was wrong with your previous answer: fix exactly that.
 Answer with ONE JSON object, for example {"tables":[{"passage":"p7","title":"Revenue by year","header":["Year","Revenue (USD millions)"],"rows":[["2021","210"],["2022","245"]]}]}.`
@@ -558,9 +560,18 @@ Answer with ONE JSON object, for example {"tables":[{"passage":"p7","title":"Rev
  * What is wrong with a table read out of a passage (nothing = it may be used): every figure in its cells must be written in that passage, and the items it names must be words of the
  * passage. Code checks; the model is only trusted to have copied.
  */
+/** a row's period kind when its own label says it (a quarter, a full year / trailing twelve months); null when it does not say */
+export function periodClass(label: string): 'quarter' | 'year' | null {
+  if (/\b(q[1-4]|quarter(?:ly)?|monthly|month)\b/i.test(label)) return 'quarter'
+  if (/\b(annual(?:ly)?|yearly|ttm|trailing|fy\s?\d*|full[- ]year)\b/i.test(label)) return 'year'
+  return null
+}
 export function extractedProblems(t: { header: string[]; rows: string[][] }, passage: Passage | undefined): string[] {
   if (!passage) return ['that passage id does not exist']
   const problems: string[] = []
+  // a quarter and a full year are not comparable: they never share one table (a chart of them would put 241 beside 780 as if they were two measures of the same period)
+  const kinds = new Set(t.rows.map((r) => periodClass(r[0] ?? '')).filter(Boolean))
+  if (kinds.size > 1) problems.push('the rows mix quarterly and annual (or trailing-twelve-month) figures: put each period kind in its own table, or leave one out')
   for (const r of t.rows) {
     for (const c of r) { const bad = figuresInTextNotIn(c, passage.text); if (bad.length) problems.push(`"${c}" is not written in passage ${passage.id} (${bad.join(', ')} is not there)`) }
     const label = (r[0] ?? '').trim()
@@ -576,7 +587,9 @@ async function readFromText(ctx: RunCtx, v: V, texts: Passage[]): Promise<{ tabl
   // figures written in the message itself ("our revenue was 120 in 2023 and 150 in 2024" never reads the slide that says something similar); otherwise every passage
   const ownFigures = (t: string) => (t.match(/\d[\d,.]*/g) ?? []).filter((x) => !/^(19|20)\d{2}$/.test(x)).length
   const attached = all.filter((p) => p.attached && /\d/.test(p.text))
-  const pointed = attached.length ? attached : all.filter((p) => p.origin === 'message' && ownFigures(p.text) >= 2)
+  // (a follow-up like "2 more charts from it" points at the page or source the conversation is about)
+  const aboutSource = (v.from === 'page' || v.from === 'sources') ? all.filter((p) => (p.origin === 'page' || p.origin === 'source') && /\d/.test(p.text)) : []
+  const pointed = attached.length ? attached : aboutSource.length ? aboutSource : all.filter((p) => p.origin === 'message' && ownFigures(p.text) >= 2)
   const passages = rankPassages(pointed.length ? pointed : all, [v.about, ctx.instruction].join(' '))
   if (!passages.length) return { tables: [], read: false }
   let problems: string[] = []
@@ -588,7 +601,7 @@ async function readFromText(ctx: RunCtx, v: V, texts: Passage[]): Promise<{ tabl
     const checked = out.tables.map((t) => ({ t, p: passages.find((x) => x.id === t.passage) })).map((x) => ({ ...x, problems: extractedProblems(x.t, x.p) }))
     const good = checked.filter((x) => !x.problems.length)
     if (good.length === checked.length || attempt === 1) {
-      return { read: true, tables: good.map(({ t, p }, k) => {
+      return { read: true, ...(out.missing ? { missing: out.missing } : {}), tables: good.map(({ t, p }, k) => {
         const width = t.header.length
         const rows = t.rows.map((r) => Array.from({ length: width }, (_, i) => (r[i] ?? '').trim()))
         return { id: `text${k + 1}`, title: t.title || p!.title, where: p!.where, header: t.header, rows, columns: profileColumns(t.header, rows), origin: p!.origin === 'message' ? 'message' : p!.origin === 'slide' ? 'slide' : p!.origin, locator: p!.locator, ...(p!.sourceId ? { sourceId: p!.sourceId } : {}), ...(p!.url ? { url: p!.url } : {}) } satisfies DataTable
@@ -751,17 +764,26 @@ export const visual: Capability<V> = {
     let tables = numeric.some(said) ? numeric.filter(said) : numeric
     // figures WRITTEN IN TEXT are read only when no table answers the request (no table at all, or the choosing call says the figures are not in them): one more AI read, charged
     let readText = false, textMissing: string | undefined
-    const texts = (await ctx.dataTexts?.()) ?? []
+    let texts = (await ctx.dataTexts?.()) ?? []
+    // "from the page" / "from the link" with no link in THIS message: the page the chat was about (read now, once)
+    if ((v.from === 'page' || v.from === 'sources') && !tables.some((t) => t.origin === 'page' || (t.origin === 'source' && t.attached)) && !texts.some((p) => p.origin === 'page' || p.attached)) {
+      const e = await ctx.earlierData?.()
+      if (e) { texts = [...texts, ...e.texts]; const more = e.tables.filter((t) => t.columns.some((c) => c.kind === 'number')); if (more.length) tables = [...more, ...tables] }
+    }
     // read at most ONCE per request (it is a model call, and charged)
     let textTried = false
     const fromText = async () => { if (textTried) return []; textTried = true; ctx.progress?.('Reading the text of your documents for figures'); const r = await readFromText(ctx, v, texts); readText ||= r.read; textMissing = r.missing; return r.tables }
     // WHAT THE PERSON POINTS AT COMES FIRST: a file attached to this message (or the documents they say the figures are in) with figures only in its text is read BEFORE choosing
     // among the deck's own tables ("use the attached PDF" must never chart the template's sample chart)
     const docTables = tables.filter((t) => t.attached || (t.origin === 'page'))
-    const pointedText = texts.some((p) => p.attached && /\d/.test(p.text))
-    if (!docTables.length && (pointedText || ((v.from === 'sources' || v.from === 'page') && !tables.some((t) => t.origin === 'source' || t.origin === 'page')))) {
+    const pointedText = v.from !== 'slides' && texts.some((p) => p.attached && /\d/.test(p.text))
+    // "from the sources / the page" while no source or page has a table: the figures can only be in their text
+    const aboutText = (v.from === 'sources' || v.from === 'page') && !tables.some((t) => t.origin === 'source' || t.origin === 'page')
+    if (!docTables.length && (pointedText || aboutText)) {
       const read = await fromText()
-      if (read.length) tables = [...read, ...tables]
+      if (read.length) tables = v.from === 'any' ? [...read, ...tables] : read // what the person points at is what is charted: the deck's own sample tables are not offered next to it
+      // they pointed at a page or a file and the figures are not written in it: no table of the deck is charted in its place (the refusal below says what was missing)
+      else if (pointedText || aboutText) tables = []
     }
     if (!tables.length) tables = await fromText()
     if (!tables.length) {
@@ -809,6 +831,11 @@ export const visual: Capability<V> = {
       const b = several ? buildCombined(tables, pick, v, ctx.newId, deckIds) : build(t, pick, v, ctx.newId, deckIds)
       if ('ask' in b) return { ops: [], ask: b.ask, written: readText ? 1 : 0 }
       if ('problems' in b) { problems = b.problems; continue }
+      // ONE figure is not a chart (a line of one point says nothing): the figures are offered as figure cards, never drawn as a chart
+      const lone = b.content as { chart?: { labels: string[] } }[]
+      if (v.make.includes('chart') && !v.make.includes('table') && !v.make.includes('kpis') && lone.length && lone.every((c) => c.chart && c.chart.labels.length < 2)) {
+        return { ops: [], ask: { text: `${t.where} holds only single figures (${t.rows.slice(0, 3).map((r) => r.join(' ')).join('; ')}): too few for a chart. I can show them as figure cards instead.`, options: [{ label: 'Show them as figure cards', reply: `Make figure cards from the figures of ${t.title}` }] }, written: readText ? 1 : 0 }
+      }
       // the person's colours and highlight ("blue and purple, highlight the highest"): on the chart, worked out by code
       const look = { colors: v.colors ?? pick.colors, highlight: v.highlight ?? pick.highlight }
       if (look.colors || look.highlight) for (const c of b.content as { chart?: ChartLike }[]) if (c.chart) chartLook(c.chart, look, ctx.virtual.theme.colors, b.notes)
@@ -837,7 +864,7 @@ export const visual: Capability<V> = {
       let prev = afterId
       for (const content of b.content) { const id = ctx.newId(); ops.push({ op: 'add_slide', id, afterSlideId: prev, content }); added.push(id); prev = id }
       const what = [v.make.includes('chart') ? 'a chart' : '', v.make.includes('table') ? 'a table' : '', v.make.includes('kpis') ? 'figure cards' : ''].filter(Boolean).join(' and ').replace(/ and (?=.* and )/, ', ')
-      return { ops, added, written: b.content.length + (readText ? 1 : 0), traced: b.traced, slideOps: { datasets: [b.dataset] }, notes: [...(fellBack ? ['There was no chart on this slide to change, so this is a new one.'] : []), `Made ${what} from ${fromWhere}, using ${srcs.length > 1 ? 'their' : 'its'} own figures.`, ...(readWhere.length ? [`The figures were read from the text of ${readWhere.join('; ')}, and each one was checked against it.`] : []), ...b.notes] }
+      return { ops, added, written: b.content.length + (readText ? 1 : 0), traced: b.traced, slideOps: { datasets: [b.dataset] }, notes: [...(fellBack ? ['There was no chart on this slide to change, so this is a new one.'] : []), `Made ${what} from ${fromWhere}, using ${srcs.length > 1 ? 'their' : 'its'} own figures.`, ...(readWhere.length ? [`The figures were read from the text of ${readWhere.join('; ')}, and each one was checked against it.`] : []), ...(readWhere.length && textMissing ? [`Not included: ${textMissing}.`] : []), ...b.notes] }
     }
     return { ops: [], refused: [`I could not match your request to the data I found (${problems[0] ?? 'no matching columns'}). Tell me which figures to show.`] }
   },

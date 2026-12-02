@@ -129,6 +129,8 @@ export interface RunCtx {
   dataTables?: (() => Promise<DataTable[]>) | undefined
   /** the TEXT of the deck's sources, attached files and linked pages, as passages with their place ("p. 4"): figures written in prose are read from these (capabilities/visual.ts) */
   dataTexts?: (() => Promise<Passage[]>) | undefined
+  /** the page the chat was about before this message (a follow-up like "2 more charts from it"): its tables and text, read only when asked for */
+  earlierData?: (() => Promise<{ tables: DataTable[]; texts: Passage[] }>) | undefined
 }
 
 /** a piece of text that may hold figures, with where it is (a page of a PDF, a section, a web page, a slide, the message) */
