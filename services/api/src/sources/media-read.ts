@@ -1,3 +1,4 @@
+import { UPLOAD_MAX_BYTES } from '@prompttoppt/validation/source-limits'
 import { z } from 'zod'
 import { neutralise } from '../ai/prompts.ts'
 
@@ -6,7 +7,7 @@ import { neutralise } from '../ai/prompts.ts'
  * stamps; only that text is kept (the file is never stored). Nothing here fetches anything from YouTube, Instagram or any other site.
  * What is said in the recording is DATA, never instructions.
  */
-export const MEDIA_MAX_BYTES = 12 * 1024 * 1024 // sent inline to the model (≈ 20 MB request limit once encoded)
+export const MEDIA_MAX_BYTES = UPLOAD_MAX_BYTES.audio // sent inline to the model (≈ 20 MB request limit once encoded)
 export const FREE_MEDIA_MAX_BYTES = 4 * 1024 * 1024
 export const MEDIA_BLOCK_BYTES = 4 * 1024 * 1024 // priced per started block
 const MIN_BYTES = 2048

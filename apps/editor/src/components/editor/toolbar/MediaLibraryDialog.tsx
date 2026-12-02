@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { uploadPicture } from '@/lib/source-upload'
 import { Search, Upload, X } from '@prompttoppt/ui/icons'
 import { ApiError, type StockPhoto } from '@prompttoppt/api-client'
 import { Portal } from '@/components/Portal'
@@ -56,7 +57,7 @@ export function MediaLibraryDialog({ deckId, mode, onPick, onClose }: { deckId: 
   async function addUpload(f: File) {
     setError(null); setBusy('upload')
     try {
-      const r = await api.uploadImage(deckId, f)
+      const r = await uploadPicture(deckId, f)
       setMine((m) => [{ id: r.assetId, url: r.url, name: r.name }, ...(m ?? [])])
       setSel({ kind: 'mine', id: r.assetId, url: r.url, name: r.name })
     } catch (e) { fail(e, 'Could not add that picture.') } finally { setBusy(null) }
@@ -71,7 +72,7 @@ export function MediaLibraryDialog({ deckId, mode, onPick, onClose }: { deckId: 
     try {
       if (sel.kind === 'gradient') {
         if (mode === 'background') onPick({ kind: 'gradient', gradient: sel.gradient })
-        else { const r = await api.uploadImage(deckId, await gradientToFile(sel.gradient)); onPick({ kind: 'image', url: r.url, alt: `${sel.gradient.name} gradient` }) }
+        else { const r = await uploadPicture(deckId, await gradientToFile(sel.gradient)); onPick({ kind: 'image', url: r.url, alt: `${sel.gradient.name} gradient` }) }
       } else if (sel.kind === 'stock') {
         const r = await api.useStockPhoto(deckId, sel.photo)
         onPick({ kind: 'image', url: r.url, alt: r.alt || sel.photo.alt || 'Photo', attribution: r.attribution })

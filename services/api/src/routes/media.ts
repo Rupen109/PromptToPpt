@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { zValidator } from '../lib/validate.ts'
-import { and, count, eq, gte, inArray, sql } from 'drizzle-orm'
+import { and, count, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { aiConfigured } from '../ai/gateway.ts'
@@ -26,6 +26,8 @@ export const media = new Hono<AppEnv>()
 media.use('*', requireAuth)
 const fail = (c: any, status: 400 | 402 | 404 | 409 | 413 | 422 | 429 | 503, code: string, message: string) => c.json({ success: false, error: { code, message } }, status)
 const ACTIVE = ['uploading', 'queued', 'processing']
+/** an upload that has had no part for this long is no longer being sent: a new video replaces it instead of waiting for the 2-hour sweep */
+export const IDLE_UPLOAD_MS = 60_000
 const mine = (id: string, userId: string) => and(eq(mediaJob.id, id), eq(mediaJob.userId, userId))
 
 media.use('*', async (c, next) => {
@@ -33,22 +35,36 @@ media.use('*', async (c, next) => {
   await next()
 })
 
-media.post('/uploads', rateLimit({ windowMs: 60_000, max: 6, key: byUser('mediastart') }), zValidator('json', z.object({ filename: z.string().trim().min(1).max(200), bytes: z.number().int().min(2048).max(MAX_VIDEO_BYTES, 'That video is larger than 200 MB. Export a shorter part or just the audio and try again.') })), async (c) => {
+/**
+ * Starts an upload, or CONTINUES one: `key` is the browser's id for the file (its name, size and date). The same key again (after a dropped connection, a refresh, or "Add source"
+ * pressed again) gets the job it already has: an upload still being sent goes on from the parts already received, one being prepared or ready is followed, never charged twice.
+ * An upload of another file that has gone quiet is closed so a new one can start (a live upload sends a part every few seconds).
+ */
+media.post('/uploads', rateLimit({ windowMs: 60_000, max: 6, key: byUser('mediastart') }), zValidator('json', z.object({ filename: z.string().trim().min(1).max(200), bytes: z.number().int().min(2048).max(MAX_VIDEO_BYTES, 'That video is larger than 200 MB. Export a shorter part or just the audio and try again.'), key: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/).optional() })), async (c) => {
   const userId = c.get('session')!.user.id
-  const { filename, bytes } = c.req.valid('json')
+  const { filename, bytes, key } = c.req.valid('json')
+  if (key) {
+    const [had] = await db.select().from(mediaJob).where(and(eq(mediaJob.userId, userId), eq(mediaJob.clientKey, key), eq(mediaJob.bytes, bytes), inArray(mediaJob.status, [...ACTIVE, 'completed']))).orderBy(desc(mediaJob.createdAt)).limit(1)
+    const sourceKept = had?.status === 'completed' && had.sourceId ? (await db.select({ id: sourceDocument.id }).from(sourceDocument).where(eq(sourceDocument.id, had.sourceId)))[0] : null
+    if (had && (had.status !== 'completed' || sourceKept)) return c.json({ success: true, data: { id: had.id, partBytes: PART_BYTES, partsTotal: had.partsTotal, partsReceived: had.partsReceived, status: had.status, resumed: true } })
+  }
+  // an upload nobody is sending any more (the tab was closed, the connection dropped) does not block the next video for two hours
+  const idle = await db.update(mediaJob).set({ status: 'failed', error: 'Replaced by a newer upload.', updatedAt: new Date() })
+    .where(and(eq(mediaJob.userId, userId), eq(mediaJob.status, 'uploading'), lt(mediaJob.updatedAt, new Date(Date.now() - IDLE_UPLOAD_MS)))).returning({ id: mediaJob.id })
+  for (const j of idle) await cleanup(j.id)
   const maint = await refuseIfOn('maintenance_mode', c, userId)
   if (maint) return maint
   if (!aiConfigured) return c.json({ success: false, error: { code: 'AI_NOT_CONFIGURED', message: 'AI is not configured on this server' } }, 503)
   const [{ n: active } = { n: 0 }] = await db.select({ n: count() }).from(mediaJob).where(and(eq(mediaJob.userId, userId), inArray(mediaJob.status, ACTIVE)))
-  if (active > 0) return fail(c, 429, 'LIMIT_REACHED', 'You already have a video being prepared. Wait for it to finish, then add the next one.')
+  if (active > 0) return fail(c, 429, 'LIMIT_REACHED', 'You already have a video being uploaded or prepared (maybe in another tab). Wait for it to finish, then add the next one.')
   const [{ n: today } = { n: 0 }] = await db.select({ n: count() }).from(mediaJob).where(and(eq(mediaJob.userId, userId), gte(mediaJob.createdAt, new Date(Date.now() - 24 * 3600_000))))
   if (today >= MAX_JOBS_PER_DAY) throw new GateError('LIMIT_REACHED', `You have reached today's limit of ${MAX_JOBS_PER_DAY} big videos. Please try again tomorrow.`, 429, { feature: 'read_video', limit: MAX_JOBS_PER_DAY })
   const ent = await getEntitlements(userId)
   const perMinute = await creditPrice('read_video', 'starter')
   if (ent.credits.balance < perMinute) throw new GateError('INSUFFICIENT_CREDITS', 'You do not have enough credits for a video. A video costs 3 credits per minute.', 402, { feature: 'read_video' })
   const id = nanoid(24)
-  await db.insert(mediaJob).values({ id, userId, filename: filename.replace(/[\u0000-\u001f]/g, ' '), bytes, partsTotal: partsFor(bytes), status: 'uploading', stage: 'Uploading' })
-  return c.json({ success: true, data: { id, partBytes: PART_BYTES, partsTotal: partsFor(bytes) } }, 201)
+  await db.insert(mediaJob).values({ id, userId, filename: filename.replace(/[\u0000-\u001f]/g, ' '), bytes, clientKey: key ?? null, partsTotal: partsFor(bytes), status: 'uploading', stage: 'Uploading' })
+  return c.json({ success: true, data: { id, partBytes: PART_BYTES, partsTotal: partsFor(bytes), partsReceived: 0, status: 'uploading', resumed: false } }, 201)
 })
 
 media.put('/uploads/:id/parts/:n', uploadGate, rateLimit({ windowMs: 60_000, max: 400, key: byUser('mediapart') }), bodyLimit({ maxSize: PART_BYTES + 64 * 1024, onError: (c) => fail(c, 413, 'TOO_LARGE', 'That part is too large.') }), async (c) => {

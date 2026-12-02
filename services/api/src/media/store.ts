@@ -1,3 +1,4 @@
+import { UPLOAD_MAX_BYTES } from '@prompttoppt/validation/source-limits'
 import { constants } from 'node:fs'
 import { mkdir, rm, open, stat, readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -7,7 +8,7 @@ import { env } from '../env.ts'
 /** Where big uploads wait while they are being sent and processed. Files are named by job id only (never by what the person called them). */
 export const MEDIA_DIR = env.MEDIA_TMP_DIR ?? join(tmpdir(), 'slidesdone-media')
 export const PART_BYTES = 8 * 1024 * 1024
-export const MAX_VIDEO_BYTES = 200 * 1024 * 1024
+export const MAX_VIDEO_BYTES = UPLOAD_MAX_BYTES.video // packages/validation/src/source-limits.ts
 export const MAX_VIDEO_MINUTES = 90
 export const MAX_VIDEO_MINUTES_PER_DAY = 180
 export const MAX_JOBS_PER_DAY = 6

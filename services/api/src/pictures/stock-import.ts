@@ -1,3 +1,4 @@
+import { UPLOAD_MAX_BYTES } from '@prompttoppt/validation/source-limits'
 import { and, count, eq, isNull } from 'drizzle-orm'
 import { assetUrl, checkRaster, storeAsset } from '../brand/assets.ts'
 import { fetchLimited } from '../brand/find.ts'
@@ -6,7 +7,7 @@ import { generatedAsset } from '../db/schema.ts'
 import { pingStockUse, type EditorStockPhoto } from './pick.ts'
 
 /** The editor's picture storage rules, shared by the Media library (uploads, stock) and the assistant (free photos). */
-export const MAX_PICTURE_BYTES = 8 * 1024 * 1024
+export const MAX_PICTURE_BYTES = UPLOAD_MAX_BYTES.picture // packages/validation/src/source-limits.ts
 export const MAX_KEPT_PICTURES = 300
 
 /** The deck owner can still store another picture (uploads and stock photos count; deleted ones do not). */

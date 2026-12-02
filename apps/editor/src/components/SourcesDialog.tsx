@@ -6,6 +6,7 @@ import { api } from '@/lib/api'
 import { useDialog } from '@/lib/useDialog'
 import { useEntitlements } from '@/lib/entitlements'
 import { openPdf } from '@/lib/pdf-pages'
+import { uploadProblem, uploadRoute, uploadSource } from '@/lib/source-upload'
 import { ReadPdfPages } from './ReadPdfPages'
 
 type Tab = 'text' | 'link' | 'file' | 'research' | 'youtube'
@@ -91,17 +92,10 @@ export function SourcesDialog({ count, language, initialTab, initialUrl, onAdd, 
     if (tab === 'text') return void run(() => api.addTextSource(String(f.get('text')), String(f.get('title') ?? '')))
     const picked = file.current?.files?.[0]
     if (!picked) return setError('Choose a file first.')
-    if (/\.(mp3|m4a|wav|ogg|flac|aac|mp4|mov|webm)$/i.test(picked.name)) {
-      if (picked.size > 200 * 1024 * 1024) return setError('That recording is larger than 200 MB. Save a shorter part, or export just the audio, and try again.')
-      if (/\.(mp4|mov|webm)$/i.test(picked.name) || picked.size > 12 * 1024 * 1024) return void run(async () => { const s = await api.addVideoSource(picked, setNote); void refresh(); return s }) // background job, 3 credits per minute
-      return void run(async () => { const s = await api.addMediaSource(picked); void refresh(); return s }) // credits changed
-    }
-    if (/\.(jpe?g|png|webp)$/i.test(picked.name)) {
-      if (picked.size > 8 * 1024 * 1024) return setError('That picture is larger than 8 MB. Save a smaller copy and try again.')
-      return void run(async () => { const s = await api.addImageSource(picked); void refresh(); return s }) // credits changed
-    }
-    if (picked.size > 15 * 1024 * 1024) return setError('That file is larger than 15 MB.')
-    void run(() => api.addFileSource(picked), picked)
+    const tooBig = uploadProblem(picked)
+    if (tooBig) return setError(tooBig) // the server's own limit, checked before anything is sent
+    const charged = uploadRoute(picked) !== 'file' // read by AI: credits changed
+    void run(async () => { const s = await uploadSource(picked, { onNote: setNote }); if (charged) void refresh(); return s }, picked)
   }
 
   const input = 'w-full border border-border rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary'

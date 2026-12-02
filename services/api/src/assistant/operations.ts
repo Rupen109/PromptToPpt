@@ -25,18 +25,33 @@ export const INTERRUPTED = { success: false, error: { code: 'AI_INTERRUPTED', me
  * Wraps a route that takes `{ requestId }` in its JSON body (after its validator). First time: records the request, runs the route, stores the
  * answer (whatever it was, an error included). Again with the same id: the stored answer (`X-Replayed: 1`), or 409 IN_PROGRESS while it still runs.
  * A request that cannot reach the deck is passed through unrecorded (the route answers 404 itself).
+ *
+ * Kinds: `assist` (an AI request on deck :id), `duplicate` (a copy of deck :id), `create` (a new deck: no deck yet). A new deck or a copy whose answer was lost is
+ * therefore never made twice when the browser asks again.
  */
-export const recordsOperation = (kind: 'assist'): MiddlewareHandler<AppEnv> => async (c, next) => {
-  const requestId = (c.req as unknown as { valid: (t: 'json') => { requestId?: string } }).valid('json')?.requestId
+export type OperationKind = 'assist' | 'create' | 'duplicate'
+/** the request id from the route's validated JSON, or (a route whose body is optional, e.g. duplicate) from the raw body; anything malformed counts as none */
+async function requestIdOf(c: Parameters<MiddlewareHandler<AppEnv>>[0]): Promise<string | undefined> {
+  let v: unknown
+  try { v = (c.req as unknown as { valid: (t: 'json') => { requestId?: unknown } }).valid('json')?.requestId } catch { v = undefined }
+  if (v === undefined) v = ((await c.req.json().catch(() => null)) as { requestId?: unknown } | null)?.requestId
+  return typeof v === 'string' && v.length >= 8 && v.length <= 64 ? v : undefined
+}
+export const recordsOperation = (kind: OperationKind): MiddlewareHandler<AppEnv> => async (c, next) => {
+  const requestId = await requestIdOf(c)
   const actorId = c.get('session')?.user.id
-  const deckId = c.req.param('id')
-  if (!requestId || !actorId || !deckId) return next()
-  const access = await resolveAccess(deckId, actorId)
-  if (!access) return next()
-  const [mine] = await db.insert(aiOperation).values({ id: nanoid(), actorId, requestId, kind, presentationId: deckId, ownerId: access.ownerId }).onConflictDoNothing().returning({ id: aiOperation.id })
+  const deckId = kind === 'create' ? null : (c.req.param('id') ?? null)
+  if (!requestId || !actorId || (kind !== 'create' && !deckId)) return next()
+  let ownerId = actorId
+  if (deckId) {
+    const access = await resolveAccess(deckId, actorId)
+    if (!access) return next()
+    ownerId = access.ownerId
+  }
+  const [mine] = await db.insert(aiOperation).values({ id: nanoid(), actorId, requestId, kind, presentationId: deckId, ownerId }).onConflictDoNothing().returning({ id: aiOperation.id })
   if (!mine) {
     const [row] = await db.select().from(aiOperation).where(and(eq(aiOperation.actorId, actorId), eq(aiOperation.requestId, requestId)))
-    if (!row || row.presentationId !== deckId) return c.json({ success: false, error: { code: 'DUPLICATE_REQUEST', message: 'This request was already used. Send it again as a new message.' } }, 409)
+    if (!row || row.kind !== kind || row.presentationId !== deckId) return c.json({ success: false, error: { code: 'DUPLICATE_REQUEST', message: 'This request was already used. Send it again as a new message.' } }, 409)
     if (row.status === 'running') { c.header('Retry-After', '3'); return c.json({ success: false, error: { code: 'IN_PROGRESS', message: 'This request is still being worked on.' } }, 409) }
     c.header('X-Replayed', '1')
     return c.json((row.response ?? INTERRUPTED) as Record<string, unknown>, (row.httpStatus ?? 500) as 200)
@@ -74,6 +89,7 @@ export async function sweepStuckOperations(olderThanMs = STUCK_AFTER_MS, limit =
     .where(sql`${aiOperation.id} in (select id from ai_operation where status = 'running' and created_at < ${cut} limit ${limit})`).returning()
   for (const r of rows) {
     try {
+      if (r.kind !== 'assist') { logEvent('warn', 'operation_interrupted', { requestId: r.requestId, kind: r.kind }); continue } // a new deck or a copy charges nothing
       const [settled] = await db.select({ id: aiAssistRequest.id }).from(aiAssistRequest).where(eq(aiAssistRequest.id, r.requestId))
       if (!settled) for (const ref of assistRefs(r.requestId)) await refundCredits(r.ownerId, 'ai_assist', ref)
       logEvent('warn', 'ai_operation_interrupted', { requestId: r.requestId, kind: r.kind, refunded: !settled })

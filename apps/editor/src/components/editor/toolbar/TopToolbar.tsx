@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { uploadPicture } from '@/lib/source-upload'
 import { AreaChart, BarChart3, ChevronDown, Copy, Layers, ScatterChart, Droplet, Eraser, Film, Grid3x3, History, Wand2, ImagePlus, Images, LineChart, PaintBucket, PieChart, Pencil, Redo2, Shapes, Sparkles, Table2, Type, Undo2, Upload } from '@prompttoppt/ui/icons'
 import { ApiError, isGateError } from '@prompttoppt/api-client'
 import { PATTERN_KINDS, SHAPE_GROUP_LABEL, SHAPE_LIBRARY, defaultPattern, describeSlides, isSectionStart, patternSvg, sectionSlides, type Presentation, type ShapeGroup, type Slide } from '@prompttoppt/validation'
@@ -8,7 +9,6 @@ import * as T from '@/editor/toolbar-commands'
 import { useDoc } from '@/editor/store'
 import { GRID_SIZES, useGrid } from '@/editor/grid'
 import { useUi } from '@/editor/ui'
-import { api } from '@/lib/api'
 import { useEntitlements } from '@/lib/entitlements'
 import { ColorPanel } from './ColorPanel'
 import { GRADIENTS, cssGradient } from './data'
@@ -102,11 +102,11 @@ export function TopToolbar({ doc, slide, presentationId, requireAdvanced, onHist
   }
   async function uploadAndPlace(f: File) {
     setBusy('upload'); close()
-    try { const r = await api.uploadImage(presentationId, f); placePicture({ kind: 'image', url: r.url, alt: r.name }) } catch (e) { fail(e, 'Could not add that picture.') } finally { setBusy(null) }
+    try { const r = await uploadPicture(presentationId, f); placePicture({ kind: 'image', url: r.url, alt: r.name }) } catch (e) { fail(e, 'Could not add that picture.') } finally { setBusy(null) }
   }
   async function uploadAsBackground(f: File) {
     setBusy('upload'); close()
-    try { const r = await api.uploadImage(presentationId, f); apply('Slide background', (d) => T.setBackgroundPicture(d, sid, r.url)) } catch (e) { fail(e, 'Could not use that picture.') } finally { setBusy(null) }
+    try { const r = await uploadPicture(presentationId, f); apply('Slide background', (d) => T.setBackgroundPicture(d, sid, r.url)) } catch (e) { fail(e, 'Could not use that picture.') } finally { setBusy(null) }
   }
   const fromLibrary = (m: PickedMedia | PickedGradient) => {
     const mode = library

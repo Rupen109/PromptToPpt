@@ -502,7 +502,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
         <p className="text-[11px] text-slate-500"><span className="pointer-coarse:hidden">Enter to send · Shift+Enter for a new line</span>{links.length > 0 && <> (includes reading {links.length === 1 ? 'the linked page' : `${links.length} linked pages`})</>}<span className="pointer-coarse:hidden"> · </span>changes apply live<span className="pointer-coarse:hidden"> (⌘Z to undo)</span></p>
       </div>
       </>)}
-      {sourcesOpen && <SourcesDialog count={attached.length + doc.sources.length} onAdd={(src) => setAttached((x) => [...x, src])} onClose={() => setSourcesOpen(false)} />}
+      {sourcesOpen && <SourcesDialog count={attached.length + doc.sources.length} onAdd={(src) => setAttached((x) => (x.some((y) => y.id === src.id) ? x : [...x, src]))} onClose={() => setSourcesOpen(false)} />}
     </aside>
   )
 }

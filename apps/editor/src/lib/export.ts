@@ -13,6 +13,28 @@ export type ClientFormat = 'pdf' | 'png' | 'jpg' | 'html'
 const slug = (t: string) => t.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'presentation'
 const tick = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)))
 
+/** how long one slide may wait for its pictures and fonts: a picture that never answers is drawn as missing, it does not hang the export */
+export const PICTURE_WAIT_MS = 15_000
+/** a transparent 1×1 PNG: what a picture that could not be fetched becomes in the file */
+const BLANK_PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+const within = <T>(p: Promise<T>, ms: number): Promise<T | 'late'> => Promise.race([p, new Promise<'late'>((r) => setTimeout(() => r('late'), ms))])
+
+/**
+ * An export that could not finish, said in plain words: which slide, and what to do. `slide` is the slide's own number. Shown to the person as it is; the technical reason
+ * goes to the owner's Exports report.
+ */
+export class ExportError extends Error {
+  constructor(message: string, readonly reason: string, readonly slide?: number) { super(message); this.name = 'ExportError' }
+}
+/** what went wrong while drawing one slide, for the person */
+function slideFailure(e: unknown, n: number): ExportError {
+  const why = String((e as Error)?.message ?? e)
+  if (e instanceof ExportError) return e
+  if (/memory|allocation|too large|canvas/i.test(why)) return new ExportError(`Slide ${n} is too big to turn into a picture in this browser. Close other tabs and try again, or export fewer slides at once.`, why, n)
+  if (/security|taint|cors/i.test(why)) return new ExportError(`A picture on slide ${n} does not allow being copied into a file. Replace that picture (or remove it) and try again.`, why, n)
+  return new ExportError(`Slide ${n} could not be drawn into the file. Try again; if it keeps failing, check the pictures on that slide.`, why, n)
+}
+
 export function download(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -43,10 +65,10 @@ async function withSlides<T>(doc: Presentation, fn: (node: HTMLElement, index: n
   try {
     for (const [k, i] of which.entries()) {
       flushSync(() => root.render(createElement(SlideCanvas, { slide: doc.slides[i]!, theme: doc.theme, aspect: doc.aspectRatio, width: W, footer: { index: i, total: doc.slides.length, title: doc.title }, play })))
-      await document.fonts.ready
-      await Promise.all([...host.querySelectorAll('img')].map((im) => (im.complete ? Promise.resolve() : new Promise<void>((r) => { im.onload = im.onerror = () => r() }))))
+      await within(document.fonts.ready, PICTURE_WAIT_MS)
+      await within(Promise.all([...host.querySelectorAll('img')].map((im) => (im.complete ? Promise.resolve() : new Promise<void>((r) => { im.onload = im.onerror = () => r() })))), PICTURE_WAIT_MS)
       await tick()
-      out.push(await fn(host.firstElementChild as HTMLElement, i))
+      try { out.push(await fn(host.firstElementChild as HTMLElement, i)) } catch (e) { throw slideFailure(e, i + 1) }
       onProgress?.(k + 1, which.length)
     }
   } finally {
@@ -62,8 +84,10 @@ async function renderImages(doc: Presentation, type: 'png' | 'jpg', which: numbe
   const { width: W, height: H } = CANVAS[doc.aspectRatio]
   let fontCss: string | undefined
   return withSlides(doc, async (node) => {
-    fontCss ??= await getFontEmbedCSS(node).catch(() => '')
-    const opts = { width: W, height: H, pixelRatio: 1, fontEmbedCSS: fontCss, backgroundColor: doc.theme.colors.background, cacheBust: false }
+    // the picture library fetches every picture and font again to put it in the file: each fetch gets the same time limit, and a picture it cannot get is drawn blank instead of failing the slide
+    const fetchRequestInit = { signal: AbortSignal.timeout(PICTURE_WAIT_MS) }
+    fontCss ??= await getFontEmbedCSS(node, { fetchRequestInit }).catch(() => '')
+    const opts = { width: W, height: H, pixelRatio: 1, fontEmbedCSS: fontCss, backgroundColor: doc.theme.colors.background, cacheBust: false, fetchRequestInit, imagePlaceholder: BLANK_PIXEL }
     return type === 'png' ? toPng(node, opts) : toJpeg(node, { ...opts, quality: 0.92 })
   }, onProgress, false, which)
 }
@@ -81,7 +105,7 @@ export async function exportClient(doc: Presentation, format: ClientFormat, onPr
     await renderExport(doc, format, which, onProgress)
     report?.({ ok: true, durationMs: Math.round(performance.now() - t0), slideCount: which.length })
   } catch (e) {
-    report?.({ ok: false, durationMs: Math.round(performance.now() - t0), slideCount: which.length, error: String((e as Error).message ?? e).slice(0, 200) })
+    report?.({ ok: false, durationMs: Math.round(performance.now() - t0), slideCount: which.length, error: (e instanceof ExportError ? `slide ${e.slide ?? '?'}: ${e.reason}` : String((e as Error).message ?? e)).slice(0, 200) })
     throw e
   }
 }
@@ -109,7 +133,7 @@ async function renderExport(doc: Presentation, format: ClientFormat, which: numb
 
 async function toDataUrl(url: string): Promise<string | null> {
   try {
-    const res = await fetch(url, { mode: 'cors' })
+    const res = await fetch(url, { mode: 'cors', signal: AbortSignal.timeout(PICTURE_WAIT_MS) }) // a picture that never answers is left as a link, it does not hang the export
     if (!res.ok) return null
     const blob = await res.blob()
     return await new Promise((r) => { const f = new FileReader(); f.onload = () => r(String(f.result)); f.onerror = () => r(null); f.readAsDataURL(blob) })

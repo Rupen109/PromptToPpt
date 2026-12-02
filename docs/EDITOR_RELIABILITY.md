@@ -57,14 +57,14 @@ Each section below lists, per feature: how it can fail, what handles it today, a
 
 | Operation | Today | Gap / risk |
 |---|---|---|
-| Upload sources (PDF, Office, image) | Synchronous; parsed in a worker; the row is written only when processing is done (never half-ready); magic-byte checks; admission gate | **(Fixed 2026-12-03)** Four upload routes were refused above 256 KB by the global body cap. The client allows 15 MB for a PDF while the server allows 10 MB. No dedupe (same file gives two rows). No retry button; no progress. |
-| Video | Chunked, 3 retries per part | A dropped network leaves the job "uploading", blocking new videos for up to 2 h. No resume after refresh. |
-| Media library | 8 MB, PNG/JPEG, 300 max | No client size check; no retry. |
-| Pictures stored before a DB write that fails | — | Orphan files (small cost). |
-| Export PPTX | Synchronous build per click | Can export an older server copy (see `saveNow`). Generic "Export failed". |
-| Export PDF/PNG/HTML | In the browser | No timeout on image waits; generic error. |
-| Create / duplicate deck | Quota lock; no idempotency | A double submit makes two decks; Duplicate has no busy guard. |
-| Delete deck | Soft delete | No error handling in the editor menu (silent failure). |
+| Upload sources (PDF, Office, image) | Synchronous; parsed in a worker; the row is written only when processing is done (never half-ready); magic-byte checks; admission gate | **(Fixed 2026-12-03)** Four upload routes were refused above 256 KB by the global body cap. **(Fixed in Pass 3, §2.7)** The client allowed 15 MB for a PDF while the server allows 10 MB. No dedupe (same file gave two rows). No retry. Progress is still shown for videos only. |
+| Video | Chunked, 3 retries per part | **(Fixed in Pass 3, §2.7)** A dropped network left the job "uploading", blocking new videos for up to 2 h. No resume after refresh. |
+| Media library | 8 MB, PNG/JPEG, 300 max | **(Fixed in Pass 3, §2.7)** No client size check; no retry; the same picture twice made two copies. |
+| Pictures stored before a DB write that fails | — | Orphan files (small cost). Accepted for now: the storage layer has no delete. |
+| Export PPTX | Synchronous build per click | **(Fixed in Pass 1 / Pass 3)** Could export an older server copy (see `saveNow`). Generic "Export failed". |
+| Export PDF/PNG/HTML | In the browser | **(Fixed in Pass 3, §2.7)** No timeout on image waits; generic error. |
+| Create / duplicate deck | Quota lock; no idempotency | **(Fixed in Pass 2 / Pass 3)** A double submit made two decks; Duplicate had no busy guard. |
+| Delete deck | Soft delete | **(Fixed in Pass 3)** No error handling in the editor menu (silent failure). |
 
 ### 1.6 Editor features
 
@@ -211,7 +211,31 @@ When the connection monitor sees the API answer again, waiting edits are sent at
 
 **A rewrite still running after a refresh** is found (`GET /presentations/:id/rewrite`), and its progress dialog opens again. Nothing new is started.
 
-### 2.7 Diagnostics
+### 2.7 Files (built in Pass 3)
+
+**One list of size limits** (`packages/validation/src/source-limits.ts`, `UPLOAD_MAX_BYTES`). The server takes its limits from it, and the editor checks every upload against it before sending, with the same sentence (`uploadTooBig`). A 12 MB PDF is refused in the browser ("larger than 10 MB") instead of being uploaded and refused afterwards. It is dependency-free so the file-reading worker can load it.
+
+**One way to upload a source file** (`apps/editor/src/lib/source-upload.ts`, used by the Sources dialog and the home page box). It picks the route (picture read by AI, short recording, video or long recording, document), gives the file one id while it is being sent, and resends by itself while there is no answer (`untilAnswered`, 2 minutes). The file stays picked after any error, so "Add source" sends it again.
+
+**One copy per file.** An upload is hashed (sha256 of the bytes):
+
+| Where | What a repeat gets |
+|---|---|
+| Source (`source_document.file_hash`, unique per person) | The source the person already has: 200 with `reused: true`; no second read, no second charge (`creditsCharged: 0`). Two copies saved at the same moment: the database refuses the second, and it returns the first. A deleted source is gone, so the file is read again. |
+| Picture read by AI, recording (`/sources/image`, `/sources/media`) | Also guarded while the first copy is still being read: the credits are reserved under the browser's id (`up:<id>`), and a second copy gets 409 `IN_PROGRESS`, then the finished source. |
+| Media library picture (`generated_asset.file_hash`) | The asset the person already has. Only uploads share; a brand-kit or template picture keeps its own asset, because those are removed with their kit or template. |
+
+The home page never deletes a reused source when its chip is removed: it may be cited by another deck.
+
+**Video uploads continue instead of starting over** (`media_job.client_key`, `POST /media/uploads` with `key`). The same file (name, size, date; the id is kept in this tab's session, so a refresh keeps it) gets its job back: an upload still being sent goes on from the parts the server already has; one being prepared or ready is followed and never charged twice. A dropped connection no longer cancels the job: the person is told "The connection dropped at 50% of the upload. Choose the same file and press Add source again to continue from there." An upload of another file that has had no part for a minute is closed, so it no longer blocks new videos for two hours. Only a cancel or a refusal cancels a job.
+
+**Export.** Each slide waits at most 15 s for its pictures and fonts (`PICTURE_WAIT_MS`), and the picture library's own fetch of each picture and font has the same limit, with a blank pixel for a picture it cannot get. A picture that never answers therefore costs a slide about 30 s at most and is left out, instead of hanging the export (inlining for HTML has the same limit). A slide that cannot be drawn says which slide and what to do (`ExportError`: too big for this browser, a picture that refuses copying, or a general failure); the owner's Exports report gets the technical reason. A request that gets no answer is asked again for 30 s (an export charges nothing). A server failure says "The PPTX could not be made on our side … (reference abcd1234)".
+
+**New deck, copy, delete.** `POST /presentations` and `POST /presentations/:id/duplicate` take a `requestId` and go through the same `recordsOperation` middleware as the AI (kinds `create` and `duplicate`; `ai_operation.presentation_id` is empty for a new deck). A lost answer asked again gets the deck already made, never a second one. Duplicate ignores a second click while the first runs. Delete says when it fails ("The presentation was not deleted: …") instead of failing silently; a 404 (already deleted) goes home.
+
+**Not done (accepted):** a picture stored before its database row fails to write leaves an orphan file (rare, small cost; the storage layer has no delete yet). Upload progress is shown for videos only; documents and pictures are small enough to show "Reading…".
+
+### 2.8 Diagnostics
 
 - **Server:** one structured log line per failed request and per AI operation, with request id, operation, duration, category and job id. No document text, keys or emails. Built on the existing console logger; no new service.
 - **Client:** the request id is shown as a short reference in error messages that matter.
@@ -223,7 +247,7 @@ When the connection monitor sees the API answer again, waiting edits are sent at
 | 0 (done) | Body-limit bug on four upload routes plus a guard test |
 | 1 (done) | Data safety: error model, timeouts, request ids, connectivity monitor and banner, reliable saving (IndexedDB local copy, honest statuses, retry rules, `saveNow` contract, close prompt, keep-both recovery), error boundaries |
 | 2 (done) | AI operations: journal, ai-assist replay and recovery after refresh, stable ids on retry, client timeouts, orphan-reservation and stuck-picture sweepers, honest messages, answer bound to its deck, no overwriting of hand edits made during a request |
-| 3 | Files: shared size limits on the client, upload retry that keeps the file, dedupe by content hash, stuck video jobs, export retry and messages |
+| 3 (done) | Files: shared size limits on the client, upload retry that keeps the file, dedupe by content hash, stuck video jobs, export retry and messages; plus create/duplicate replay and delete errors |
 | 4 | Editor edge cases: viewer UI, lock rules, slide cap with the upgrade prompt, pie with one slice, table overflow, one notification centre (replacing `flash` and `alert`) |
 | 5 | Tests: network-failure e2e (offline, slow, 429/500 injection, server down, refresh mid-AI), data-integrity tests |
 
@@ -254,3 +278,19 @@ Each pass ships with its tests, and is verified in a real browser with controlle
   2. a request that never arrived is said plainly and its words go back in the box;
   3. the tab is killed while a real request runs. The server finishes it; on reopen the assistant opens and offers it. Apply puts the change in the saved deck; the same id again is a replay; credits were charged once.
 - **Not driven in a browser:** the picture retry (no picture model on the local key), the rewrite resume dialog (API-tested only), "Dismiss" settlement (covered by the existing settlement tests), and the 25-minute expiry.
+
+### Pass 3 verification (2026-12-03)
+
+- **API:** `routes/files-reliability.test.ts` (7). It covers: the same bytes again return the first source (`reused`, 200), another person's identical file stays theirs, a deleted source is read again; two copies saved at the same moment end as one row; a picture read by AI is charged once, a copy still being read gets `IN_PROGRESS` and then the finished source; the Media library keeps one copy; create and duplicate with the same id give the same deck (`X-Replayed`), an id reused for another deck is refused, duplicate without a body still works; a video upload with the same key continues from the parts received, and a quiet upload of another file is replaced instead of blocking.
+- **Editor:** `lib/source-upload.test.ts` (4): limits match the server (PDF 10 MB, Office 15 MB, text 1 MB, pictures 8 MB, recordings 200 MB), unknown types are left to the server, and the route follows the type and size.
+- **Full suites:** API 1897 passed before the duplicate-without-body fix; the 2 tests that failed on it pass after the fix, and the one file that failed to load (a seed race between parallel workers) passes on rerun. Editor 868/868. Typecheck and lint clean; editor build OK.
+- **Real browser, local servers,** 12/12:
+  1. a 12 MB PDF is refused before anything is sent, with the server's limit;
+  2. the answer to a document upload is lost: the browser asks again by itself, one chip, one server copy; the same file again stays one chip;
+  3. a video upload loses its connection at part 2: "The connection dropped at 50%…"; pressing Add source again sends only the missing part;
+  4. a JPG export with a picture that never answers finishes (about 30 s: both 15 s limits) with the picture left out;
+  5. a server export failure shows "could not be made on our side" with a reference;
+  6. Duplicate with the answer lost and a second click makes exactly one copy and opens it;
+  7. a refused delete is said and the deck stays open; an allowed delete goes home; no page errors.
+- **Not driven in a browser:** a real video that completes after a resume (the API test covers following a finished job; the browser test used random bytes, refused at the end as not a recording), the picture/recording `IN_PROGRESS` path (API-tested), and the new-deck replay from the Templates and Scratch pages (API-tested).
+

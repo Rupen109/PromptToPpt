@@ -47,7 +47,7 @@ editorMedia.post(
       const bytes = Buffer.from(await f.arrayBuffer())
       const { mime, aspect } = checkRaster(bytes, { maxBytes: MAX_PICTURE_BYTES, minSide: 16, maxAspect: 20 })
       const label = f.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'upload'
-      const id = await storeAsset(access.ownerId, 'brand', bytes, mime, label)
+      const id = await storeAsset(access.ownerId, 'brand', bytes, mime, label, { upload: true })
       return c.json({ success: true, data: { assetId: id, url: assetUrl(id), mime, aspect, name: label } })
     } catch (e) {
       if (e instanceof InvalidImageError) return err(c, 422, 'NOT_A_PICTURE', e.message)

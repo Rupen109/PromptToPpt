@@ -340,6 +340,8 @@ export interface SourceSummary {
   chunks: number
   /** the file's own pieces (a PowerPoint: the slides that have text); absent on older answers */
   parts?: number
+  /** the same file was added before: this is the source the person already had (nothing read or charged again). It may be cited by another deck, so it is never deleted as "just added". */
+  reused?: boolean
 }
 
 export type { Entitlements, PlanView, SubscriptionSummary, TopUpOffer }
@@ -676,7 +678,7 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     cancelJob: (id: string) => request<JobView>(`/api/v1/generation/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
     listPresentations: (projectId?: string) => request<PresentationSummary[]>(`/api/v1/presentations${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`),
     /** New deck from a template design (or blank when templateId is omitted). Premium designs need Pro (server-enforced). */
-    createPresentation: (body: { templateId?: string; title?: string; aspectRatio?: AspectRatio; projectId?: string; blank?: boolean }) =>
+    createPresentation: (body: { templateId?: string; title?: string; aspectRatio?: AspectRatio; projectId?: string; blank?: boolean; /** the same id after a lost answer gets the deck already made */ requestId?: string }) =>
       request<{ id: string }>('/api/v1/presentations', { method: 'POST', body: JSON.stringify(body) }),
     moveToProject: (deckId: string, projectId: string | null) => request<{ id: string; projectId: string | null }>(`/api/v1/presentations/${encodeURIComponent(deckId)}/project`, { method: 'PUT', body: JSON.stringify({ projectId }) }),
     listProjects: () => request<ProjectSummary[]>('/api/v1/projects'),
@@ -733,10 +735,12 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     research: (body: { query: string; mode: 'wikipedia' | 'web'; language?: string; requestId: string }) =>
       request<ResearchResult>('/api/v1/sources/research', { method: 'POST', body: JSON.stringify(body) }, { kind: 'ai' }),
     /** Image to deck: a JPG / PNG / WebP is read by AI into a text source (4 credits; refunded if it fails). The picture itself is not stored. */
-    addImageSource: (file: File) => {
+    /** `requestId`: the same id for the same file while it is being sent, so a retry after a lost answer is never read or charged twice (the server answers IN_PROGRESS, then the source) */
+    addImageSource: (file: File, requestId?: string) => {
       const body = new FormData()
       body.set('file', file)
-      return request<SourceSummary & { creditsCharged: number }>('/api/v1/sources/image', { method: 'POST', body })
+      if (requestId) body.set('requestId', requestId)
+      return request<SourceSummary & { creditsCharged: number; reused?: boolean }>('/api/v1/sources/image', { method: 'POST', body })
     },
     /** Fetch a web page source again: a changed page is saved as a NEW version (the first is kept), an unchanged one is not. */
     refetchSource: (id: string) => request<VersionResult>(`/api/v1/sources/${encodeURIComponent(id)}/refetch`, { method: 'POST' }),
@@ -757,44 +761,66 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     addTranscriptSource: (body: { text: string; title?: string; url?: string }) =>
       request<SourceSummary>('/api/v1/sources/transcript', { method: 'POST', body: JSON.stringify(body) }),
     /** Video to slides: the person's own audio / video recording is transcribed by AI into a timed source (6 credits per started 4 MB, refunded if it fails). The file itself is not stored. */
-    addMediaSource: (file: File) => {
+    /** `requestId`: the same id for the same file while it is being sent, so a retry after a lost answer is never read or charged twice (the server answers IN_PROGRESS, then the source) */
+    addMediaSource: (file: File, requestId?: string) => {
       const body = new FormData()
       body.set('file', file)
-      return request<SourceSummary & { creditsCharged: number }>('/api/v1/sources/media', { method: 'POST', body })
+      if (requestId) body.set('requestId', requestId)
+      return request<SourceSummary & { creditsCharged: number; reused?: boolean }>('/api/v1/sources/media', { method: 'POST', body })
     },
     /**
      * Video to slides for big recordings (up to 200 MB / 90 min, signed in, 3 credits per started minute, refunded if it fails):
      * sent in 8 MB parts (each retried), then the server works in the background while this polls. `onNote` gets plain progress text.
      */
-    async addVideoSource(file: File, onNote?: (note: string) => void, signal?: AbortSignal): Promise<SourceSummary & { creditsCharged: number }> {
+    /**
+     * A video or long recording: sent in parts, then prepared in the background. `key` is this file's id in this browser (see the editor's stableKey): sending the same file
+     * again CONTINUES its upload from the parts the server already has, or follows the job it already started, so a dropped connection or a refresh never means starting over
+     * or paying twice. Only a cancel (`signal`) or a refusal cancels the job; a lost connection leaves it for the next try.
+     */
+    async addVideoSource(file: File, onNote?: (note: string) => void, signal?: AbortSignal, key?: string): Promise<SourceSummary & { creditsCharged: number; reused?: boolean }> {
       const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
       const stop = () => { if (signal?.aborted) throw new ApiError(0, 'CANCELLED', 'Cancelled.') }
-      const made = await request<{ id: string; partBytes: number; partsTotal: number }>('/api/v1/media/uploads', { method: 'POST', body: JSON.stringify({ filename: file.name, bytes: file.size }) })
+      const lost = (e: unknown) => e instanceof ApiError && e.category === 'network'
+      const made = await request<{ id: string; partBytes: number; partsTotal: number; partsReceived: number; status: string; resumed: boolean }>('/api/v1/media/uploads', { method: 'POST', body: JSON.stringify({ filename: file.name, bytes: file.size, ...(key ? { key } : {}) }) })
       const enc = encodeURIComponent(made.id)
+      let phase: 'upload' | 'prepare' = made.status === 'uploading' ? 'upload' : 'prepare'
+      let sent = made.partsReceived ?? 0
+      let charged = 0
       try {
-        for (let n = 0; n < made.partsTotal; n++) {
-          stop()
-          onNote?.(`Uploading ${Math.round((n / made.partsTotal) * 100)}%`)
-          const piece = file.slice(n * made.partBytes, (n + 1) * made.partBytes)
-          for (let attempt = 0; ; attempt++) {
-            try { await request(`/api/v1/media/uploads/${enc}/parts/${n}`, { method: 'PUT', body: piece, headers: { 'Content-Type': 'application/octet-stream' } }); break }
-            catch (e) { if ((e instanceof ApiError && e.status < 500 && e.status !== 429) || attempt >= 3) throw e; await wait(1000 * (attempt + 1)) }
+        if (phase === 'upload') {
+          for (let n = sent; n < made.partsTotal; n++) {
+            stop()
+            onNote?.(`Uploading ${Math.round((n / made.partsTotal) * 100)}%${made.resumed && n === made.partsReceived && n > 0 ? ' (continuing)' : ''}`)
+            const piece = file.slice(n * made.partBytes, (n + 1) * made.partBytes)
+            for (let attempt = 0; ; attempt++) {
+              try { await request(`/api/v1/media/uploads/${enc}/parts/${n}`, { method: 'PUT', body: piece, headers: { 'Content-Type': 'application/octet-stream' } }, { kind: 'upload' }); break }
+              catch (e) { if ((e instanceof ApiError && e.status > 0 && e.status < 500 && e.status !== 429) || attempt >= 3) throw e; await wait(1000 * (attempt + 1)) }
+            }
+            sent = n + 1
           }
+          onNote?.('Checking the recording')
+          charged = (await request<{ credits?: number }>(`/api/v1/media/uploads/${enc}/complete`, { method: 'POST', body: '{}' })).credits ?? 0
+          phase = 'prepare'
         }
-        onNote?.('Checking the recording')
-        const done = await request<{ credits: number }>(`/api/v1/media/uploads/${enc}/complete`, { method: 'POST', body: '{}' })
         let misses = 0
         for (;;) {
           stop()
-          await wait(2000)
           let j: { status: string; stage: string | null; progress: number; error: string | null; source: SourceSummary | null }
-          try { j = await request(`/api/v1/media/jobs/${enc}`); misses = 0 } catch (e) { if (e instanceof ApiError && e.status < 500 && e.status !== 429) throw e; if (++misses > 15) throw e; continue }
-          if (j.status === 'completed' && j.source) return { ...j.source, creditsCharged: done.credits }
+          try { j = await request(`/api/v1/media/jobs/${enc}`); misses = 0 } catch (e) { if (e instanceof ApiError && e.status > 0 && e.status < 500 && e.status !== 429) throw e; if (++misses > 60) throw e; await wait(2000); continue }
+          if (j.status === 'completed' && j.source) return { ...j.source, creditsCharged: charged, ...(made.resumed ? { reused: true } : {}) }
           if (j.status === 'failed') throw new ApiError(422, 'MEDIA_FAILED', j.error ?? 'This recording could not be read. You were not charged.')
           onNote?.(`${j.stage ?? 'Working'} ${j.progress}%`)
+          await wait(2000)
         }
       } catch (e) {
-        void request(`/api/v1/media/jobs/${enc}`, { method: 'DELETE' }).catch(() => undefined) // cancel + refund if still waiting; no-op once processing
+        if (lost(e)) {
+          // the job stays: the same file added again continues it (no upload from the start, no second charge)
+          const msg = phase === 'upload'
+            ? `The connection dropped at ${Math.round((sent / made.partsTotal) * 100)}% of the upload. Choose the same file and press Add source again to continue from there. Nothing has been charged yet.`
+            : 'The connection dropped, but your recording is still being prepared on our side. Choose the same file and press Add source again to follow it. You will not be charged twice.'
+          throw new ApiError(0, (e as ApiError).code, msg, (e as ApiError).details, (e as ApiError).requestId)
+        }
+        if (phase === 'upload' || (e instanceof ApiError && e.code === 'CANCELLED')) void request(`/api/v1/media/jobs/${enc}`, { method: 'DELETE' }).catch(() => undefined) // cancel + refund if still waiting; no-op once processing
         throw e
       }
     },
@@ -811,7 +837,7 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     addFileSource: (file: File) => {
       const body = new FormData()
       body.set('file', file)
-      return request<SourceSummary>('/api/v1/sources/file', { method: 'POST', body })
+      return request<SourceSummary & { reused?: boolean }>('/api/v1/sources/file', { method: 'POST', body })
     },
     /** "Use a file's design": your uploaded designs (newest first), with the first slide of each for a thumbnail. */
     fileTemplates: () => request<{ templates: FileTemplateListItem[] }>('/api/v1/file-templates').then((r) => r.templates),
@@ -936,7 +962,8 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     simulatorRefund: () => request<Entitlements>('/api/v1/billing/simulator/refund', { method: 'POST', body: '{}' }),
     /** Reads a website's colours, fonts and logo (paid plans). */
     /** An exact copy of one of your decks, saved as a new deck. */
-    duplicatePresentation: (id: string) => request<{ id: string; title: string }>(`/api/v1/presentations/${encodeURIComponent(id)}/duplicate`, { method: 'POST', body: '{}' }),
+    /** `requestId`: the same id after a lost answer gets the copy already made, never a second copy */
+    duplicatePresentation: (id: string, requestId?: string) => request<{ id: string; title: string }>(`/api/v1/presentations/${encodeURIComponent(id)}/duplicate`, { method: 'POST', body: JSON.stringify(requestId ? { requestId } : {}) }),
     /** Step 1 of remix (paid plans): your deck's text as a private source; then createJob({ remixOf, sourceIds: [sourceId], … }). */
     remixSource: (id: string) => request<{ sourceId: string; title: string; slideCount: number; aspectRatio: string; skipped: number }>(`/api/v1/presentations/${encodeURIComponent(id)}/remix-source`, { method: 'POST', body: '{}' }),
     /** Your brand kits and how many your plan allows (0 = not on your plan). */

@@ -1,3 +1,4 @@
+import { UPLOAD_MAX_BYTES } from '@prompttoppt/validation/source-limits'
 import { z } from 'zod'
 import { neutralise } from '../ai/prompts.ts'
 
@@ -5,7 +6,7 @@ import { neutralise } from '../ai/prompts.ts'
  * Picture → text source ("image to deck"). The picture is read by a vision model into plain text with its structure; only that text is kept (the picture
  * itself is never stored, so there is nothing to leak and nothing to clean up). Everything inside the picture is DATA, never instructions.
  */
-export const IMAGE_MAX_BYTES = 8 * 1024 * 1024
+export const IMAGE_MAX_BYTES = UPLOAD_MAX_BYTES.image // packages/validation/src/source-limits.ts
 const MAX_SIDE = 12_000
 const MAX_PIXELS = 60_000_000
 const MIN_SIDE = 24

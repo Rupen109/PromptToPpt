@@ -325,6 +325,10 @@ export const sourceDocument = pgTable(
     previousId: text('previous_id'),
     /** a fingerprint of the normalised text and tables: the same content fetched again is not a new version */
     contentHash: text('content_hash'),
+    /** sha256 of the uploaded FILE's bytes (uploads only): the same file sent again (a retry after a lost answer, or added twice) gets this row back instead of a second copy and a second charge */
+    fileHash: text('file_hash'),
+    /** how many pieces the file had when read (a PowerPoint: the slides with text), returned again when the upload is reused */
+    parts: integer('parts'),
     /** when the content was read (a web page: the moment it was fetched) */
     retrievedAt: timestamp('retrieved_at'),
     /** last time the assistant or a person used it, and last time a page was fetched again to look for changes */
@@ -338,7 +342,7 @@ export const sourceDocument = pgTable(
     changeSummary: jsonb('change_summary').$type<{ added: number; modified: number; removed: number; tablesAdded: number; tablesRemoved: number; tablesChanged: number }>(),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
-  (t) => [index('source_user_idx').on(t.userId), index('source_root_idx').on(t.rootId)],
+  (t) => [index('source_user_idx').on(t.userId), index('source_root_idx').on(t.rootId), uniqueIndex('source_file_hash_uq').on(t.userId, t.fileHash)],
 )
 
 /** One long extraction part at a time per deck, across API servers (capabilities/extract-all.ts). A row is taken for the length of a part; a row older than two minutes is a crashed holder and is taken over. */
@@ -467,6 +471,8 @@ export const mediaJob = pgTable(
     userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
     filename: text('filename').notNull(),
     bytes: integer('bytes').notNull(),
+    /** the browser's id for this file (name, size and date): picking the same file again continues this upload (after a dropped connection or a refresh) instead of starting over */
+    clientKey: text('client_key'),
     partsTotal: integer('parts_total').notNull(),
     partsReceived: integer('parts_received').notNull().default(0),
     status: text('status').notNull().default('uploading'), // uploading | queued | processing | completed | failed
@@ -672,8 +678,9 @@ export const aiOperation = pgTable(
     actorId: text('actor_id').notNull(),
     /** the client's request id */
     requestId: text('request_id').notNull(),
-    kind: text('kind').notNull(), // assist
-    presentationId: text('presentation_id').notNull(),
+    kind: text('kind').notNull(), // assist | create | duplicate
+    /** the deck it was about (create: none, the new deck is in the stored answer) */
+    presentationId: text('presentation_id'),
     /** whose credits it used (the deck's owner) */
     ownerId: text('owner_id').notNull(),
     status: text('status').notNull().default('running'), // running | done
@@ -734,11 +741,13 @@ export const generatedAsset = pgTable(
     mime: text('mime').notNull(),
     bytes: integer('bytes').notNull(),
     storageKey: text('storage_key').notNull(),
+    /** sha256 of an UPLOADED picture's bytes: the same picture uploaded again (a retry, or twice) is the same asset, not a second copy */
+    fileHash: text('file_hash'),
     providerCostUsd: numeric('provider_cost_usd', { precision: 14, scale: 8 }).notNull().default('0'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     deletedAt: timestamp('deleted_at'),
   },
-  (t) => [index('generated_asset_user_idx').on(t.userId, t.createdAt), index('generated_asset_deck_idx').on(t.presentationId), uniqueIndex('generated_asset_request_uq').on(t.userId, t.requestId)],
+  (t) => [index('generated_asset_user_idx').on(t.userId, t.createdAt), index('generated_asset_deck_idx').on(t.presentationId), uniqueIndex('generated_asset_request_uq').on(t.userId, t.requestId), index('generated_asset_file_hash_idx').on(t.userId, t.fileHash)],
 )
 
 /**

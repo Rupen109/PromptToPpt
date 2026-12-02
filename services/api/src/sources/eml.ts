@@ -1,3 +1,4 @@
+import { UPLOAD_MAX_BYTES } from '@prompttoppt/validation/source-limits'
 import type { Extracted } from './extract.ts'
 import { SourceError } from './errors.ts'
 import { clean, MAX_TEXT_CHARS } from './limits.ts'
@@ -7,7 +8,7 @@ import { clean, MAX_TEXT_CHARS } from './limits.ts'
  * styles, scripts or tracking pixels) and lists attachments by NAME only — attachments themselves are never read or stored. Forwarded emails
  * inside the message are read too (a few levels deep). Outlook .msg is a different binary format and is refused with a hint.
  */
-export const EML_MAX_BYTES = 10 * 1024 * 1024
+export const EML_MAX_BYTES = UPLOAD_MAX_BYTES.email // packages/validation/src/source-limits.ts
 const MAX_DEPTH = 4
 const MAX_PARTS = 60
 

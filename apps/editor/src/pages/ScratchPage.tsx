@@ -10,6 +10,10 @@ import { Sidebar } from '@/components/Sidebar'
 import { api } from '@/lib/api'
 import { useEntitlements } from '@/lib/entitlements'
 import { makeElement } from '@/editor/commands'
+import { stableKey, untilAnswered } from '@/lib/stable-key'
+
+/** one id per "make this deck" (kept over a refresh): pressing it again after a lost answer opens the deck already made */
+const newDeckKey = stableKey('slidesdone:new-deck-key')
 
 const SIZES = ASPECT_RATIOS.map((id) => ({ id, ...FORMATS[id] }))
 
@@ -61,7 +65,9 @@ export function ScratchPage() {
   async function start() {
     setBusy(true); setError(null)
     try {
-      const { id } = await api.createPresentation({ blank: true, templateId: look, title: title.trim() || 'Untitled presentation', aspectRatio: aspect })
+      const body = { blank: true, templateId: look, title: title.trim() || 'Untitled presentation', aspectRatio: aspect }
+      const { id } = await untilAnswered(() => api.createPresentation({ ...body, requestId: newDeckKey.for(JSON.stringify(body)) })) // a lost answer is asked again with the same id: one deck, never two
+      newDeckKey.done()
       navigate(`/edit/${id}`)
     } catch (e) {
       if (isGateError(e)) upgrade.show(e.message, e.code)

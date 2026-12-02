@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { and, count, eq, isNull, ne, sql } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { db } from '../db/index.ts'
@@ -32,11 +33,21 @@ export function assetIdFromUrl(url: string): string | null {
 }
 
 /** Saves picture bytes as one of the user's assets. kind: 'logo' (a company logo), 'brand' (an extra brand picture) or 'template' (a picture kept from an uploaded file's design: not shown in the Media library); none counts as an AI picture. */
-export async function storeAsset(userId: string, kind: 'logo' | 'brand' | 'template', bytes: Buffer, mime: 'image/png' | 'image/jpeg', label: string): Promise<string> {
+/**
+ * `upload`: a picture the person uploaded to their Media library (or attached as a source). ONE COPY PER PICTURE: the same bytes uploaded again (a retry after a lost answer, or
+ * added twice) are the asset they already have. Only uploads share: a brand-kit picture or a template's picture keeps its own asset, because those are removed with their kit
+ * or template.
+ */
+export async function storeAsset(userId: string, kind: 'logo' | 'brand' | 'template', bytes: Buffer, mime: 'image/png' | 'image/jpeg', label: string, opts: { upload?: boolean } = {}): Promise<string> {
+  const fileHash = opts.upload ? createHash('sha256').update(bytes).digest('hex') : null
+  if (fileHash) {
+    const [had] = await db.select({ id: generatedAsset.id }).from(generatedAsset).where(and(eq(generatedAsset.userId, userId), eq(generatedAsset.kind, kind), eq(generatedAsset.fileHash, fileHash), eq(generatedAsset.status, 'ready'), isNull(generatedAsset.deletedAt))).limit(1)
+    if (had) return had.id
+  }
   const id = nanoid(32)
   const key = `${nanoid(32)}.${mime === 'image/jpeg' ? 'jpg' : 'png'}`
   await (await getStorage()).put(key, new Uint8Array(bytes), mime)
-  await db.insert(generatedAsset).values({ id, userId, kind, status: 'ready', provider: 'brand', model: kind === 'logo' ? 'website-or-upload' : 'upload', prompt: label.slice(0, 500), mime, bytes: bytes.length, storageKey: key })
+  await db.insert(generatedAsset).values({ id, userId, kind, status: 'ready', provider: 'brand', model: kind === 'logo' ? 'website-or-upload' : 'upload', prompt: label.slice(0, 500), mime, bytes: bytes.length, storageKey: key, fileHash })
   return id
 }
 

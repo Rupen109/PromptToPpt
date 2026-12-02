@@ -104,7 +104,9 @@ presentations.post('/', rateLimit({ windowMs: 60_000, max: 20, key: (c) => `crea
   projectId: z.string().max(40).optional(),
   /** "Create from scratch": one empty slide in the chosen look (templateId then only supplies the colours and fonts) */
   blank: z.boolean().default(false),
-})), async (c) => {
+  /** the browser's id for this click: sent again after a lost answer, it gets the deck already made (assistant/operations.ts), never a second one */
+  requestId: z.string().min(8).max(64).optional(),
+})), recordsOperation('create'), async (c) => {
   const userId = c.get('session')!.user.id
   const input = c.req.valid('json')
   const ent = await getEntitlements(userId)
@@ -143,7 +145,7 @@ async function ownLatest(id: string, userId: string): Promise<{ doc: Presentatio
 }
 
 /** Exact copy of one of your decks as a NEW deck (its own history). Counts toward the monthly allowance like any new deck; no AI, no credits. */
-presentations.post('/:id/duplicate', rateLimit({ windowMs: 60_000, max: 10, key: byUser('dup') }), async (c) => {
+presentations.post('/:id/duplicate', rateLimit({ windowMs: 60_000, max: 10, key: byUser('dup') }), recordsOperation('duplicate'), async (c) => { // body optional: { requestId } makes a lost answer safe to ask again
   const userId = c.get('session')!.user.id
   const own = await ownLatest(c.req.param('id'), userId)
   if (own === 'missing') return notFound(c)

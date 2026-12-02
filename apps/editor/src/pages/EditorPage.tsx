@@ -1,6 +1,6 @@
 import { AccountButton } from '@/components/AccountButton'
 import { AlertTriangle, Ban, ChevronDown, ChevronRight, Home, Lock, MessageSquare, MoreVertical, Palette, Play, Sparkles, Users } from '@prompttoppt/ui/icons'
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, isGateError } from '@prompttoppt/api-client'
 import { describeSlides, type ExportFormat, type Presentation, type SlideContent } from '@prompttoppt/validation'
@@ -46,7 +46,11 @@ import { api } from '@/lib/api'
 import { useDeckBuild } from '@/lib/useDeckBuild'
 import { PRESENT_LOCKED, useEntitlements } from '@/lib/entitlements'
 import { useFlag } from '@/lib/flags'
-import { download, exportClient, type ClientFormat } from '@/lib/export'
+import { ExportError, download, exportClient, type ClientFormat } from '@/lib/export'
+import { stableKey, untilAnswered } from '@/lib/stable-key'
+
+/** one id per "Duplicate presentation" of a deck: a retry after a lost answer gets the copy already made */
+const dupKey = stableKey()
 import { SlideLoader } from '../components/SlideLoader'
 
 /** Development only: the background removal dialog is not even part of a production build (`import.meta.env.DEV` is false there and the branch is dropped). */
@@ -96,6 +100,8 @@ export function EditorPage() {
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown) }
   }, [exportMenu])
 
+  /** a copy or a delete of this deck is on its way: a second click waits for it */
+  const fileBusy = useRef(false)
   const flash = useCallback((t: string) => {
     setToast(t)
     setTimeout(() => setToast(null), 4000)
@@ -319,10 +325,10 @@ export function EditorPage() {
     { label: 'Save version', hint: '⌘S', onClick: () => void saveVersion() },
     { label: 'Version history…', onClick: () => setVersions(true) },
     { type: 'divider' },
-    ...(role === 'owner' ? [{ label: 'Duplicate presentation', onClick: () => { void autosave.requireSaved().then(() => api.duplicatePresentation(id)).then((r) => { navigate(`/edit/${r.id}`); flash('Copy created.') }).catch((e) => (isGateError(e) ? upgrade.show(e.message, e.code) : flash(e instanceof ApiError || e instanceof NotSavedError ? e.message : 'Could not copy the presentation.'))) } },
+    ...(role === 'owner' ? [{ label: 'Duplicate presentation', onClick: () => void duplicateDeck() },
     { label: 'Remix this presentation…', onClick: () => setRemix(true) }] as MenuItem[] : []),
     { type: 'divider' },
-    { label: 'Delete presentation', danger: true, onClick: () => { if (confirm(`Delete "${doc.title}"? This can't be undone.`)) void api.deletePresentation(id).then(() => navigate('/')) } },
+    { label: 'Delete presentation', danger: true, onClick: () => { if (confirm(`Delete "${doc.title}"? This can't be undone.`)) void deleteDeck() } },
   ]
 
   // Present mode belongs to the paid plans, like export (the Starter plan has no export formats)
@@ -331,6 +337,35 @@ export function EditorPage() {
   /** `slideIds`: only these slides ("This slide", "1-3, 5", or the slides the assistant prepared); absent = the whole deck */
   async function resolveConflict(how: 'reload' | 'overwrite') {
     try { flash(await autosave.resolve(how)) } catch (e) { flash(e instanceof ApiError ? e.message : 'Could not reach the server. Nothing was lost: try again.') }
+  }
+
+  /** one copy per click: a second click while it runs does nothing, and a lost answer is asked again with the same id (the server hands back the copy it made) */
+  async function duplicateDeck() {
+    if (fileBusy.current) return
+    fileBusy.current = true
+    flash('Making a copy…')
+    try {
+      await autosave.requireSaved() // the copy has what the person sees
+      const r = await untilAnswered(() => api.duplicatePresentation(id, dupKey.for(id)))
+      dupKey.done()
+      navigate(`/edit/${r.id}`)
+      flash('Copy created.')
+    } catch (e) {
+      if (isGateError(e)) upgrade.show(e.message, e.code)
+      else flash(e instanceof ApiError || e instanceof NotSavedError ? e.message : 'Could not copy the presentation. Please try again.')
+    } finally { fileBusy.current = false }
+  }
+  /** said when it fails (it used to fail silently); deleting twice is harmless: a deck already deleted is gone either way */
+  async function deleteDeck() {
+    if (fileBusy.current) return
+    fileBusy.current = true
+    try {
+      await untilAnswered(() => api.deletePresentation(id), undefined, 30_000)
+      navigate('/')
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) navigate('/') // already deleted (in another tab, or the first try did it)
+      else flash(e instanceof ApiError ? `The presentation was not deleted: ${e.message}` : 'The presentation was not deleted. Please try again.')
+    } finally { fileBusy.current = false }
   }
 
   async function doExport(format: ExportFormat, slideIds?: string[]) {
@@ -342,7 +377,8 @@ export function EditorPage() {
     setExporting(`Preparing ${format.toUpperCase()}${part}…`)
     try {
       await autosave.requireSaved() // export what the person sees, never an older copy
-      const r = await api.requestExport(id, format, slideIds) // the SERVER decides whether the plan allows it (and builds the PPTX)
+      // the SERVER decides whether the plan allows it (and builds the PPTX); no answer (a dropped connection) is asked again for a short while: an export charges nothing
+      const r = await untilAnswered(() => api.requestExport(id, format, slideIds), () => setExporting(`Preparing ${format.toUpperCase()}${part}… waiting for the connection`), 30_000)
       if (r.mode === 'file') download(r.blob, r.filename)
       else {
         const d = useDoc.getState().doc
@@ -352,8 +388,9 @@ export function EditorPage() {
       flash(`${format.toUpperCase()}${part} downloaded.`)
     } catch (e) {
       if (isGateError(e)) upgrade.show(e.message, e.code)
-      else if (e instanceof NotSavedError || (e instanceof ApiError && (e.code === 'SLIDES_GONE' || e.category === 'network'))) flash(e.message)
-      else flash('Export failed. Please try again.')
+      else if (e instanceof NotSavedError || e instanceof ExportError || (e instanceof ApiError && (e.code === 'SLIDES_GONE' || e.code === 'EXPORT_FAILED' && e.status < 500 || e.category === 'network' || e.category === 'limit'))) flash(e.message)
+      else if (e instanceof ApiError) flash(`The ${format.toUpperCase()} could not be made on our side. Please try again${e.requestId ? ` (reference ${e.requestId.slice(0, 8)})` : ''}.`)
+      else flash(`The ${format.toUpperCase()} could not be made in this browser. Please try again; if it keeps failing, try fewer slides at once.`)
     } finally {
       setExporting(null)
     }

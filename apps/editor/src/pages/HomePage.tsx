@@ -11,19 +11,13 @@ import { RemixFileDialog } from '@/components/RemixFileDialog'
 import { useEntitlements } from '@/lib/entitlements'
 import { api } from '@/lib/api'
 import { MaintenanceBanner } from '@/lib/flags'
+import { uploadProblem, uploadRoute, uploadSource } from '@/lib/source-upload'
 import { DeckThumb } from '@/components/DeckThumb'
 import { Sidebar } from '@/components/Sidebar'
 import { clearPending, setPendingFileTemplate, setPendingLanguage, setPendingMorphTemplate, setPendingPrompt, setPendingSources, type PendingFileTemplate } from '@/lib/pending-prompt'
 
 const MAX_SOURCES = 10
 const FILE_TYPES = /\.(pdf|pptx|docx|docm|xlsx|xlsm|csv|tsv|eml|txt|md|markdown|jpe?g|png|webp|srt|vtt|mp3|m4a|wav|ogg|flac|aac|mp4|mov|webm)$/i
-/** pictures are read by AI (4 credits each), so they take a different road from documents */
-const IMAGE_TYPES = /\.(jpe?g|png|webp)$/i
-const IMAGE_MAX = 8 * 1024 * 1024
-/** recordings are transcribed by AI (6 credits per started 4 MB) */
-const MEDIA_TYPES = /\.(mp3|m4a|wav|ogg|flac|aac|mp4|mov|webm)$/i
-const MEDIA_MAX = 12 * 1024 * 1024 // audio up to this size is read at once; anything bigger (and every video) goes through the background video job
-const VIDEO_MAX = 200 * 1024 * 1024
 /** old Office formats and Outlook's .msg are recognised only to say what to do instead */
 const OLD_FORMATS: Record<string, string> = { doc: 'Old .doc files are not supported — open it in Word and save as .docx.', xls: 'Old .xls files are not supported — open it in Excel and save as .xlsx (or CSV).', ppt: 'Old .ppt files are not supported — open it in PowerPoint and save as .pptx.', avi: 'AVI video is not supported — export it as MP4, or just the audio as MP3 or M4A.', mkv: 'MKV video is not supported — export it as MP4, or just the audio as MP3 or M4A.', wmv: 'WMV video is not supported — export it as MP4, or just the audio as MP3 or M4A.', opus: 'Opus files are not supported — export the audio as MP3, M4A or OGG.', msg: 'Outlook .msg files are not supported — save the email as .eml, or paste its text.', heic: 'iPhone HEIC photos are not supported — in Photos choose Share → Save as JPG, then add that.', heif: 'iPhone HEIF photos are not supported — in Photos choose Share → Save as JPG, then add that.', gif: 'GIF files are not supported — add a JPG or PNG (a screenshot of the GIF works).', svg: 'SVG drawings are not supported — export it as PNG or take a screenshot.' }
 const SOURCE_ICON: Record<SourceSummary['type'], LucideIcon> = { transcript: Clapperboard, image: ImageIcon, url: Link2, pdf: FileText, pptx: Presentation, text: NotebookPen, docx: FileText, xlsx: FileSpreadsheet, csv: Table, email: Mail }
@@ -111,7 +105,7 @@ export function HomePage() {
     aborts.current.set(key, ac)
     const job = run((note) => setPending((p) => p.map((x) => (x.key === key ? { ...x, note } : x))), ac.signal)
       .then((s) => {
-        if (cancelled.current.has(key)) { void api.deleteSource(s.id); return true } // removed by the user while it was being checked: nothing to wait for or report
+        if (cancelled.current.has(key)) { if (!s.reused) void api.deleteSource(s.id); return true } // removed by the user while it was being checked: nothing to wait for or report (a source they had before is kept)
         if (!sourcesRef.current.some((x) => x.id === s.id)) keep([...sourcesRef.current, s])
         return true
       })
@@ -127,19 +121,17 @@ export function HomePage() {
     const old = OLD_FORMATS[/\.([a-z0-9]+)$/i.exec(f.name)?.[1]?.toLowerCase() ?? '']
     if (old) return setAttachError(old)
     if (!FILE_TYPES.test(f.name)) return setAttachError(`${f.name}: use a PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), CSV, email (.eml), text/Markdown file, a JPG / PNG picture, or an audio / video recording.`)
-    if (IMAGE_TYPES.test(f.name)) {
-      if (f.size > IMAGE_MAX) return setAttachError(`${f.name} is larger than 8 MB. Save a smaller copy and try again.`)
-      return attach(f.name, ImageIcon, () => api.addImageSource(f)) // read by AI: 4 credits, refunded if it fails
-    }
-    if (MEDIA_TYPES.test(f.name)) {
-      const video = /\.(mp4|mov|webm)$/i.test(f.name)
-      if (f.size > VIDEO_MAX) return setAttachError(`${f.name} is larger than 200 MB. Save a shorter part, or export just the audio (MP3 or M4A is much smaller than video).`)
-      if (video || f.size > MEDIA_MAX) return attach(f.name, video ? Clapperboard : Mic, (note, signal) => api.addVideoSource(f, note, signal)) // background job: 3 credits per minute, refunded if it fails
-      return attach(f.name, /\.(mp4|mov|webm)$/i.test(f.name) ? Clapperboard : Mic, () => api.addMediaSource(f)) // transcribed by AI: 6 credits per 4 MB, refunded if it fails
-    }
-    if (f.size > 15 * 1024 * 1024) return setAttachError(`${f.name} is larger than 15 MB.`)
-    const kind = /\.(docx|docm)$/i.test(f.name) ? FileText : /\.(xlsx|xlsm)$/i.test(f.name) ? FileSpreadsheet : /\.(csv|tsv)$/i.test(f.name) ? Table : /\.eml$/i.test(f.name) ? Mail : /\.pptx$/i.test(f.name) ? Presentation : FileText
-    attach(f.name, kind, async () => { const s = await api.addFileSource(f); if (/\.pptx$/i.test(f.name)) { pptxFiles.current.set(s.id, f); setPptxIds((x) => [...x, s.id]) } return s })
+    const tooBig = uploadProblem(f)
+    if (tooBig) return setAttachError(`${f.name}: ${tooBig}`) // the server's own limit, checked before anything is sent
+    const route = uploadRoute(f)
+    const video = /\.(mp4|mov|webm)$/i.test(f.name)
+    // a picture is read by AI (4 credits), a short recording transcribed (6 credits per 4 MB), a video or long recording prepared in the background (3 credits per minute); refunded if it fails
+    const icon = route === 'image' ? ImageIcon : route !== 'file' ? (video ? Clapperboard : Mic) : /\.(docx|docm)$/i.test(f.name) ? FileText : /\.(xlsx|xlsm)$/i.test(f.name) ? FileSpreadsheet : /\.(csv|tsv)$/i.test(f.name) ? Table : /\.eml$/i.test(f.name) ? Mail : /\.pptx$/i.test(f.name) ? Presentation : FileText
+    attach(f.name, icon, async (note, signal) => {
+      const s = await uploadSource(f, { onNote: note, signal })
+      if (/\.pptx$/i.test(f.name)) { pptxFiles.current.set(s.id, f); setPptxIds((x) => [...x, s.id]) }
+      return s
+    })
   }
   /** one click on an attached .pptx: the same file also becomes the design (the source flow is untouched) */
   async function designToo(s: SourceSummary) {
@@ -252,7 +244,7 @@ export function HomePage() {
                     {(() => { const I = SOURCE_ICON[s.type]; return <I aria-hidden size={14} className="shrink-0 text-slate-500" /> })()}
                     <span className="truncate">{s.title}</span>
                     {pptxIds.includes(s.id) && !morphTpl && !fileTpl && <button type="button" data-testid="use-design-too" disabled={designBusy === s.id} onClick={() => void designToo(s)} className="rounded-full bg-primary text-white px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap disabled:opacity-60">{designBusy === s.id ? 'Reading…' : 'Use its design too'}</button>}
-                    <button type="button" aria-label={`Remove ${s.title}`} onClick={() => { keep(sourcesRef.current.filter((x) => x.id !== s.id)); void api.deleteSource(s.id) }} className="grid h-5 w-5 place-items-center rounded-full hover:bg-slate-200"><X aria-hidden size={13} /></button>
+                    <button type="button" aria-label={`Remove ${s.title}`} onClick={() => { keep(sourcesRef.current.filter((x) => x.id !== s.id)); if (!s.reused) void api.deleteSource(s.id) }} className="grid h-5 w-5 place-items-center rounded-full hover:bg-slate-200"><X aria-hidden size={13} /></button>
                   </span>
                 ))}
                 {pending.map((c) => (

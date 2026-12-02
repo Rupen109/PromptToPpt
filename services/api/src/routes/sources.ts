@@ -6,7 +6,7 @@ import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { db } from '../db/index.ts'
 import { aiUsageEvent, sourceChunk, sourceDocument, sourceTable } from '../db/schema.ts'
-import { GateError } from '../billing/errors.ts'
+import { BillingError, GateError } from '../billing/errors.ts'
 import { byUser, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
 import { BlockedUrlError, SourceError, fromText, type Extracted, isScannedPdfError, FILE_MAX_BYTES, PDF_MAX_BYTES, SCANNED_PDF_MESSAGE } from '../sources/extract.ts'
@@ -16,7 +16,7 @@ import { readLink } from '../sources/link.ts'
 import { describeChange, diffVersions, familyOf, saveVersion } from '../sources/versions.ts'
 import { RenderBusyError, RenderUnavailableError, renderAvailable, renderPage } from '../sources/render.ts'
 import { assetUrl, storeAsset } from '../brand/assets.ts'
-import { saveSource, tableRows } from '../sources/store.ts'
+import { fileHashOf, reusedUpload, saveSource, tableRows } from '../sources/store.ts'
 import { samePdf, storedPages } from '../sources/pdf-page.ts'
 import { capTables, tablesFromPipes, type RawTable } from '../sources/tables.ts'
 import { sourceTables } from '../sources/source-tables.ts'
@@ -53,6 +53,21 @@ sources.use('*', async (c, next) => {
   await next()
 })
 const save = saveSource
+
+/** a reused upload (the same file again): 200, not 201, and nothing charged */
+const reused = (c: any, r: NonNullable<Awaited<ReturnType<typeof reusedUpload>>>, charged?: true) => c.json({ success: true, data: charged ? { ...r, creditsCharged: 0 } : r })
+/** the browser's id for one charged upload (a picture or recording read by AI): the same id sent again while the first is still being read is told to wait, never read and charged twice */
+const uploadRef = (v: unknown) => (typeof v === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(v) ? `up:${v}` : nanoid())
+/** reserves the credits for a charged upload under its id; a second copy of a request still running gets IN_PROGRESS (the browser asks again and then gets the finished source) */
+async function reserveUpload(c: any, userId: string, price: number, refType: string, ref: string, hash: string) {
+  try { await reserveCredits(userId, price, refType, ref, { strict: true }); return null } catch (e) {
+    if (!(e instanceof BillingError) || e.code !== 'DUPLICATE_REQUEST') throw e
+    const done = await reusedUpload(userId, hash)
+    if (done) return reused(c, done, true)
+    c.header('Retry-After', '3')
+    return c.json({ success: false, error: { code: 'IN_PROGRESS', message: 'This file is still being read. Wait a moment.' } }, 409)
+  }
+}
 
 sources.post('/text', zValidator('json', z.object({ title: z.string().trim().max(200).optional(), text: z.string().trim().min(20, 'Add a bit more text').max(200_000) })), async (c) => {
   const { title, text } = c.req.valid('json')
@@ -238,9 +253,14 @@ sources.post('/pdf', uploadGate, bodyLimit({ maxSize: PDF_MAX_BYTES + 64 * 1024,
   if (file.size > PDF_MAX_BYTES) return fail(c, 413, 'TOO_LARGE', 'PDF is larger than 10 MB')
   try {
     // Raw bytes are parsed in a worker and discarded. Private S3 retention lands with the storage task.
-    const parsed = await parseUpload(new Uint8Array(await file.arrayBuffer()), file.name)
+    const userId = c.get('session')!.user.id
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const fileHash = fileHashOf(bytes)
+    const again = await reusedUpload(userId, fileHash)
+    if (again && again.type === 'pdf') return reused(c, again)
+    const parsed = await parseUpload(bytes, file.name)
     if (parsed.kind !== 'pdf') return fail(c, 422, 'PARSE_FAILED', 'That file is not a PDF')
-    return c.json({ success: true, data: await save(c.get('session')!.user.id, 'pdf', parsed.extracted) }, 201)
+    return c.json({ success: true, data: await save(userId, 'pdf', parsed.extracted, undefined, { fileHash }) }, 201)
   } catch (e) {
     if (e instanceof BusyError) return busyAnswer(c)
     if (isScannedPdfError(e)) return fail(c, 422, 'SCANNED_PDF', SCANNED_PDF_MESSAGE)
@@ -253,8 +273,13 @@ sources.post('/file', uploadGate, bodyLimit({ maxSize: FILE_MAX_BYTES + 64 * 102
   const file = (await c.req.parseBody())['file']
   if (!(file instanceof File)) return fail(c, 400, 'NO_FILE', 'Attach a file as "file"')
   try {
-    const { kind, extracted } = await parseUpload(new Uint8Array(await file.arrayBuffer()), file.name)
-    return c.json({ success: true, data: await save(c.get('session')!.user.id, kind === 'text' ? 'text' : kind, extracted) }, 201)
+    const userId = c.get('session')!.user.id
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const fileHash = fileHashOf(bytes)
+    const again = await reusedUpload(userId, fileHash)
+    if (again && again.type !== 'image' && again.type !== 'transcript') return reused(c, again)
+    const { kind, extracted } = await parseUpload(bytes, file.name)
+    return c.json({ success: true, data: await save(userId, kind === 'text' ? 'text' : kind, extracted, undefined, { fileHash }) }, 201)
   } catch (e) {
     if (e instanceof BusyError) return busyAnswer(c)
     if (isScannedPdfError(e)) return fail(c, 422, 'SCANNED_PDF', SCANNED_PDF_MESSAGE)
@@ -269,19 +294,24 @@ sources.post('/file', uploadGate, bodyLimit({ maxSize: FILE_MAX_BYTES + 64 * 102
 const IMAGES_PER_DAY = 100
 sources.post('/image', uploadGate, rateLimit({ windowMs: 60_000, max: 8, key: byUser('imageread'), message: 'You are adding pictures very quickly. Wait a moment and try again.' }), bodyLimit({ maxSize: IMAGE_MAX_BYTES + 64 * 1024, onError: (c) => fail(c, 413, 'TOO_LARGE', 'That picture is larger than 8 MB. Save a smaller copy and try again.') }), async (c) => {
   const userId = c.get('session')!.user.id
-  const file = (await c.req.parseBody())['file']
+  const form = await c.req.parseBody()
+  const file = form['file']
   if (!(file instanceof File)) return fail(c, 400, 'NO_FILE', 'Attach a picture as "file"')
   let info
   const bytes = new Uint8Array(await file.arrayBuffer())
   try { info = inspectImage(bytes) } catch (e) { return fail(c, 422, 'PARSE_FAILED', e instanceof ImageError ? e.message : 'Could not read that picture') }
+  const fileHash = fileHashOf(bytes)
+  const again = await reusedUpload(userId, fileHash)
+  if (again && again.type === 'image') return reused(c, again, true) // read before: not read or charged again
   const maint = await refuseIfOn('maintenance_mode', c, userId)
   if (maint) return maint
   if (!aiConfigured) return c.json({ success: false, error: { code: 'AI_NOT_CONFIGURED', message: 'AI is not configured on this server' } }, 503)
   const [{ n: today } = { n: 0 }] = await db.select({ n: count() }).from(aiUsageEvent).where(and(eq(aiUsageEvent.userId, userId), eq(aiUsageEvent.requestType, 'image_read'), gte(aiUsageEvent.createdAt, new Date(Date.now() - 24 * 3600_000))))
   if (today >= IMAGES_PER_DAY) throw new GateError('LIMIT_REACHED', `You have reached today's limit of ${IMAGES_PER_DAY} pictures. Please try again tomorrow.`, 429, { feature: 'read_image', limit: IMAGES_PER_DAY })
   const price = await creditPrice('read_image', 'starter')
-  const ref = nanoid()
-  await reserveCredits(userId, price, 'read_image', ref, { strict: true }) // 402 INSUFFICIENT_CREDITS before any model call
+  const ref = uploadRef(form['requestId'])
+  const waiting = await reserveUpload(c, userId, price, 'read_image', ref, fileHash) // 402 INSUFFICIENT_CREDITS before any model call
+  if (waiting) return waiting
   try {
     const out = await gateway.run({ route: 'fast', requestType: 'image_read', ...imageReadPrompt(file.name || 'picture'), images: [{ mimeType: info.mime, data: bytes }], schema: imageReadOutput, maxOutputTokens: 8000, ctx: { userId } })
     const canKeep = info.mime !== 'image/webp' // a PNG or JPEG can be shown on the slides, so a plain photo is a useful attachment even when there is nothing to read in it
@@ -293,10 +323,10 @@ sources.post('/image', uploadGate, rateLimit({ windowMs: 60_000, max: 8, key: by
     const title = (out.title || file.name.replace(/\.[a-z0-9]+$/i, '') || 'Picture').slice(0, 200)
     // The picture itself is kept (PNG or JPEG) so a deck can SHOW it (the person's own product in a template), not only read it; it also appears in their Media library
     let pictureUrl: string | undefined
-    if (info.mime !== 'image/webp') { try { pictureUrl = assetUrl(await storeAsset(userId, 'brand', Buffer.from(bytes), info.mime, title)) } catch (e) { console.error('[image-keep]', (e as Error).message) } }
+    if (info.mime !== 'image/webp') { try { pictureUrl = assetUrl(await storeAsset(userId, 'brand', Buffer.from(bytes), info.mime, title, { upload: true })) } catch (e) { console.error('[image-keep]', (e as Error).message) } }
     // a table the picture shows is written out by the reader as "a | b | c" lines (image-read.ts): kept as a table too, marked as read off a picture
     const pictureTables = capTables(tablesFromPipes(out.text, 'picture', title))
-    const saved = await saveSource(userId, 'image', { ...fromText(title, out.text), ...(pictureTables.length ? { tables: pictureTables } : {}) }, pictureUrl)
+    const saved = await saveSource(userId, 'image', { ...fromText(title, out.text), ...(pictureTables.length ? { tables: pictureTables } : {}) }, pictureUrl, { fileHash })
     return c.json({ success: true, data: { ...saved, creditsCharged: price } }, 201)
   } catch (e) {
     await refundCredits(userId, 'read_image', ref)
@@ -457,19 +487,24 @@ sources.post('/:id/page-picture', uploadGate, rateLimit({ windowMs: 60_000, max:
 const MEDIA_PER_DAY = 40
 sources.post('/media', uploadGate, rateLimit({ windowMs: 60_000, max: 4, key: byUser('mediaread'), message: 'You are adding recordings very quickly. Wait a moment and try again.' }), bodyLimit({ maxSize: MEDIA_MAX_BYTES + 64 * 1024, onError: (c) => fail(c, 413, 'TOO_LARGE', 'That recording is larger than 12 MB. Save a shorter part, or export just the audio, and try again.') }), async (c) => {
   const userId = c.get('session')!.user.id
-  const file = (await c.req.parseBody())['file']
+  const form = await c.req.parseBody()
+  const file = form['file']
   if (!(file instanceof File)) return fail(c, 400, 'NO_FILE', 'Attach a recording as "file"')
   const bytes = new Uint8Array(await file.arrayBuffer())
   let info
   try { info = inspectMedia(bytes) } catch (e) { return fail(c, 422, 'PARSE_FAILED', e instanceof MediaError ? e.message : 'Could not read that recording') }
+  const fileHash = fileHashOf(bytes)
+  const again = await reusedUpload(userId, fileHash)
+  if (again && again.type === 'transcript') return reused(c, again, true) // transcribed before: not again, not charged again
   const maint = await refuseIfOn('maintenance_mode', c, userId)
   if (maint) return maint
   if (!aiConfigured) return c.json({ success: false, error: { code: 'AI_NOT_CONFIGURED', message: 'AI is not configured on this server' } }, 503)
   const [{ n: today } = { n: 0 }] = await db.select({ n: count() }).from(aiUsageEvent).where(and(eq(aiUsageEvent.userId, userId), eq(aiUsageEvent.requestType, 'media_read'), gte(aiUsageEvent.createdAt, new Date(Date.now() - 24 * 3600_000))))
   if (today >= MEDIA_PER_DAY) throw new GateError('LIMIT_REACHED', `You have reached today's limit of ${MEDIA_PER_DAY} recordings. Please try again tomorrow.`, 429, { feature: 'read_media', limit: MEDIA_PER_DAY })
   const price = (await creditPrice('read_media', 'starter')) * mediaBlocks(bytes.length)
-  const ref = nanoid()
-  await reserveCredits(userId, price, 'read_media', ref, { strict: true }) // 402 INSUFFICIENT_CREDITS before any model call
+  const ref = uploadRef(form['requestId'])
+  const waiting = await reserveUpload(c, userId, price, 'read_media', ref, fileHash) // 402 INSUFFICIENT_CREDITS before any model call
+  if (waiting) return waiting
   try {
     const out = await gateway.run({ route: 'fast', requestType: 'media_read', ...mediaReadPrompt(file.name || 'recording', info.kind), media: [{ kind: info.kind, mimeType: info.mime, data: bytes }], schema: mediaReadOutput, maxOutputTokens: 24_000, timeoutMs: 240_000, ctx: { userId } })
     if (!out.hasSpeech || out.text.trim().length < 20) {
@@ -477,7 +512,7 @@ sources.post('/media', uploadGate, rateLimit({ windowMs: 60_000, max: 4, key: by
       return fail(c, 422, 'NO_SPEECH', "I couldn't hear any speech in that recording to build a deck from. Try a clearer recording with someone talking. You were not charged.")
     }
     const title = (out.title || file.name.replace(/\.[a-z0-9]+$/i, '') || 'Recording').slice(0, 200)
-    const saved = await saveSource(userId, 'transcript', fromTranscript(title, out.text, 120, 1))
+    const saved = await saveSource(userId, 'transcript', fromTranscript(title, out.text, 120, 1), undefined, { fileHash })
     return c.json({ success: true, data: { ...saved, creditsCharged: price } }, 201)
   } catch (e) {
     await refundCredits(userId, 'read_media', ref)

@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
+import { uploadPicture } from '@/lib/source-upload'
 import { Images, Upload, X } from '@prompttoppt/ui/icons'
 import { MORPH_TEMPLATES, pictureSlots, type PictureSlot } from '@prompttoppt/theme/morph-templates'
 import type { Presentation } from '@prompttoppt/validation'
 import { Portal } from '@/components/Portal'
 import * as C from '@/editor/commands'
 import { useDoc } from '@/editor/store'
-import { api } from '@/lib/api'
 import { useDialog } from '@/lib/useDialog'
 import { MediaLibraryDialog, type PickedMedia } from './toolbar/MediaLibraryDialog'
 
@@ -32,7 +32,7 @@ export function TemplatePicturesDialog({ doc, presentationId, onClose }: { doc: 
   const put = (slot: PictureSlot, m: { url: string; alt: string; attribution?: PickedMedia['attribution'] }) => { apply('Replace template picture', (d) => { C.replaceTemplatePicture(d, slot.uses, m) }) }
   async function upload(slot: PictureSlot, f: File) {
     setBusy(slot.key); setError(null)
-    try { const r = await api.uploadImage(presentationId, f); put(slot, { url: r.url, alt: r.name }) } catch (e) { setError(e instanceof Error ? e.message : 'Could not add that picture.') } finally { setBusy(null) }
+    try { const r = await uploadPicture(presentationId, f); put(slot, { url: r.url, alt: r.name }) } catch (e) { setError(e instanceof Error ? e.message : 'Could not add that picture.') } finally { setBusy(null) }
   }
   const row = (s: PictureSlot) => (
     <li key={s.key} className="flex items-center gap-3 rounded-xl border border-border p-2.5" data-testid={`tpl-pic-${s.key}`}>

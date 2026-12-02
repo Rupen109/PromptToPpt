@@ -12,6 +12,10 @@ import { api } from '@/lib/api'
 import { useEntitlements } from '@/lib/entitlements'
 import { WEB_URL } from '@/lib/env'
 import { useDialog } from '@/lib/useDialog'
+import { stableKey, untilAnswered } from '@/lib/stable-key'
+
+/** one id per "make this deck" (kept over a refresh): pressing it again after a lost answer opens the deck already made */
+const newDeckKey = stableKey('slidesdone:new-deck-key')
 
 const slidesOf = (d: TemplateDesign, aspect: AspectRatio): Slide[] => {
   let n = 0
@@ -85,7 +89,9 @@ function PreviewDialog({ design, locked, onClose }: { design: TemplateDesign; lo
     setBusy(true)
     setError(null)
     try {
-      const { id } = await api.createPresentation({ templateId: design.id, title: title.trim() || design.name, aspectRatio: aspect })
+      const body = { templateId: design.id, title: title.trim() || design.name, aspectRatio: aspect }
+      const { id } = await untilAnswered(() => api.createPresentation({ ...body, requestId: newDeckKey.for(JSON.stringify(body)) })) // a lost answer is asked again with the same id: one deck, never two
+      newDeckKey.done()
       void refresh()
       navigate(`/edit/${id}?new=1`) // the editor opens with "tell me what to put in your slides"
     } catch (e) {

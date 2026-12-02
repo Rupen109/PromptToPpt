@@ -1,4 +1,4 @@
-import { SOURCE_MAX_BYTES } from '@prompttoppt/validation/source-limits' // (its own entry: the file-reading worker loads no other workspace code)
+import { SOURCE_MAX_BYTES, UPLOAD_MAX_BYTES } from '@prompttoppt/validation/source-limits' // (its own entry: the file-reading worker loads no other workspace code)
 import { Readability } from '@mozilla/readability'
 import { parseHTML } from 'linkedom'
 import { extractText, getDocumentProxy } from 'unpdf'
@@ -170,7 +170,7 @@ export async function fromPdf(bytes: Uint8Array, filename: string): Promise<Extr
 
 export const PPTX_MAX_BYTES = SOURCE_MAX_BYTES.pptx // packages/validation/src/source-limits.ts
 export const PPTX_MAX_SLIDES = 200
-export const TXT_MAX_BYTES = 1024 * 1024
+export const TXT_MAX_BYTES = UPLOAD_MAX_BYTES.text // packages/validation/src/source-limits.ts
 const MAX_TOTAL_INFLATED = 40 * 1024 * 1024
 const MAX_ENTRY_BYTES = 8 * 1024 * 1024 // one slide's XML can't legitimately be larger → zip-bomb guard
 
@@ -296,7 +296,7 @@ export async function fromFile(bytes: Uint8Array, filename: string): Promise<{ k
   if (e === 'csv' || e === 'tsv') { tooBig('file', CSV_MAX_BYTES, bytes.length); return { kind: 'csv', extracted: fromCsv(bytes, filename) } }
   if (e === 'eml') { tooBig('email', EML_MAX_BYTES, bytes.length); return { kind: 'email', extracted: fromEml(bytes, filename) } }
   if (e === 'srt' || e === 'vtt' || e === 'sbv') {
-    if (bytes.length > 2 * 1024 * 1024) throw new SourceError('That caption file is larger than 2 MB')
+    if (bytes.length > UPLOAD_MAX_BYTES.captions) throw new SourceError('That caption file is larger than 2 MB')
     if (bytes.subarray(0, 4096).includes(0)) throw new SourceError('That file does not look like a caption file')
     return { kind: 'transcript', extracted: fromTranscript(filename.replace(/\.(srt|vtt|sbv)$/i, ''), new TextDecoder('utf-8', { fatal: false }).decode(bytes)) }
   }

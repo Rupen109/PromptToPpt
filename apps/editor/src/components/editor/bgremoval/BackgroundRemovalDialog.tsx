@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { uploadPicture } from '@/lib/source-upload'
 import { Brush, Check, Columns2, Download, Eraser, Hand, ImagePlus, Loader2, Maximize2, Redo2, RotateCcw, Undo2, X, ZoomIn, ZoomOut } from '@prompttoppt/ui/icons'
 import { Portal } from '@/components/Portal'
 import * as C from '@/editor/commands'
 import { useDoc } from '@/editor/store'
-import { api } from '@/lib/api'
 import type { Backdrop } from '@/lib/bgremoval/renderer'
 import { useBackgroundRemoval } from '@/lib/bgremoval/useBackgroundRemoval'
 import type { BackgroundSpec, SegmentationProvider } from '@/lib/bgremoval/types'
@@ -138,7 +138,7 @@ export function BackgroundRemovalDialog({ presentationId, slideId, elementId, sr
       // a slide picture may be at most 8 MB; the download keeps the full size, the slide gets the largest version that fits
       for (let i = 0; i < 4 && out.blob.size > UPLOAD_LIMIT; i++) { scale *= Math.max(0.3, Math.sqrt(UPLOAD_LIMIT / out.blob.size) * 0.92); out = await render(scale) }
       if (out.blob.size > UPLOAD_LIMIT) throw new Error('This picture is still too large to place on a slide. Use Download instead.')
-      const r = await api.uploadImage(presentationId, new File([out.blob], 'background-removed.png', { type: 'image/png' }))
+      const r = await uploadPicture(presentationId, new File([out.blob], 'background-removed.png', { type: 'image/png' }))
       apply('Remove background', (d) => { C.swapPicture(d, slideId, elementId, { url: r.url, alt, fit: 'contain' }) })
       onClose()
     } catch (e) { setNotice({ kind: 'error', text: e instanceof Error ? e.message : 'Placing the picture did not work. Nothing was changed.' }); setBusy(null) }
