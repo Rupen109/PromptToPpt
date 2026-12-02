@@ -18,7 +18,7 @@ import type { Capability, DataTable, Passage, RunCtx, Step } from './types.ts'
  *     figure cards, the table, and the slides: a chart and a small table share one slide, a big table gets its own slide after it (never everything squeezed onto one).
  *  4. SAY what could not be done plainly: no table found, the figures asked for are not in it ("the reports have revenue but no profit"), a 3D chart not available yet.
  */
-type V = z.infer<typeof VALUES.visual>
+export type V = z.infer<typeof VALUES.visual>
 const TOTAL_ROW = /^(?:grand\s+)?(?:total|sum|overall|all)\b|\(total\)|\btotal\s*$/i
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 
@@ -757,6 +757,8 @@ async function updateFromData(ctx: RunCtx, v: V): Promise<Step | 'no_chart'> {
 export const visual: Capability<V> = {
   family: 'visual', values: VALUES.visual, scope: 'none', cost: 'writing',
   async run(ctx, _ids, v): Promise<Step> {
+    // EVERY chart / table of a source, in parts (extract-all.ts); a normal request goes on below
+    if (v.all) return (await import('./extract-all.ts')).runAll(ctx, v)
     // CHANGE a chart already made ("add the expenses too"): its own figures and its sources, applied in place
     let fellBack = false
     if (v.where === 'update') {

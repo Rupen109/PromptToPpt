@@ -79,6 +79,25 @@ export interface Step {
   written?: number | undefined
   /** tables this step read BY CODE (their " | " text) and figures it worked out from them: the figure check accepts what is in them, as it accepts the attached sources */
   traced?: string[] | undefined
+  /** a long job done in parts (capabilities/extract-all.ts): what was added, what is left, and the button that does the next part */
+  continuation?: Continuation | undefined
+}
+
+/** "Add every chart and table of a source" is done in parts. The state is the deck itself (what is already in it is done), so this only carries what the person is shown and what the next click sends. */
+export interface Continuation {
+  sourceId: string
+  title: string
+  part: number
+  parts: number
+  total: number
+  done: number
+  remaining: number
+  charts: number
+  tables: number
+  /** the button's words and the message it sends; the structured task goes with it as a confirmation (nothing is guessed again) */
+  label: string
+  reply: string
+  task: { family: 'visual'; targets: []; values: Record<string, unknown> }
 }
 
 export interface RunCtx {

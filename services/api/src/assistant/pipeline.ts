@@ -14,7 +14,7 @@ import { reviewDeck, reviewFindings } from '@prompttoppt/theme'
 import { repairRewriteCount } from './capabilities/repair.ts'
 import { capabilityViews, describeCapabilities, isReady, slideKindOf, type CapCtx } from './registry.ts'
 import type { SlideKind } from './capabilities/types.ts'
-import { emptySlideOps, type Capability, type Preflight, type RunCtx, type SlideOps, type Step, type Unmet } from './capabilities/types.ts'
+import { emptySlideOps, type Capability, type Continuation, type Preflight, type RunCtx, type SlideOps, type Step, type Unmet } from './capabilities/types.ts'
 import { blockedText } from './capabilities/preflight.ts'
 import { writePrompt, type WriteRequest } from './planner.ts'
 import { needsObjects, resolveElements, resolveTargets, type Question } from './resolve.ts'
@@ -90,7 +90,7 @@ export type AssistantOutcome =
   | { kind: 'answer'; text: string }
   | { kind: 'ask'; question: Question }
   /** `compiled.applied` lists the validated changes; `applied` the slide-management lines (delete, move, duplicate, lock, gradients, picture removal) */
-  | { kind: 'done'; /** a workflow action prepared for the person to confirm */ ui?: UiAction; /** done outside the deck (confirmed): what was done */ outside?: string[]; /** answers built by code (summaries) */ answers?: string[]; compiled: CompiledAssist; slideOps: SlideOps; applied: string[]; notes: string[]; /** the notes that are a part NOT done */ refused: string[]; /** the notes that say a part was already so */ already: string[]; units: number; families: Family[]; written: number; /** what is still to do after a big message (the person's own words, one per part): offered as the next step */ later?: string[]; /** a plan limit is why something was refused: the reason, so the panel can offer the upgrade */ upgrade?: string }
+  | { kind: 'done'; /** a workflow action prepared for the person to confirm */ ui?: UiAction; /** done outside the deck (confirmed): what was done */ outside?: string[]; /** answers built by code (summaries) */ answers?: string[]; compiled: CompiledAssist; slideOps: SlideOps; applied: string[]; notes: string[]; /** the notes that are a part NOT done */ refused: string[]; /** the notes that say a part was already so */ already: string[]; units: number; families: Family[]; written: number; /** what is still to do after a big message (the person's own words, one per part): offered as the next step */ later?: string[]; /** a plan limit is why something was refused: the reason, so the panel can offer the upgrade */ upgrade?: string; /** a long job done in parts: the button for the next part */ continuation?: Continuation }
 
 /** how many tasks one message does; a longer message is done step by step (the rest is named and offered as the next step) */
 const MAX_STEP = ASSIST_LIMITS.changesPerMessage
@@ -327,6 +327,7 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
   const outside: string[] = []
   const answers: string[] = []
   const traced: string[] = []
+  let continuation: Continuation | undefined
   type Prepared = { p: Planned; r: ReturnType<typeof targetsOf>; ids: string[]; tplRefused: string[] }
   const prepare = (p: Planned): Prepared => {
     const r = targetsOf(state, p.task, p.cap, input.instruction, addedByTask)
@@ -370,6 +371,7 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
     if (step.answer) answers.push(step.answer)
     written += step.written ?? 0
     traced.push(...(step.traced ?? []))
+    if (step.continuation) continuation = step.continuation
     if (step.added?.length) { addedByTask.set(x.p.index, step.added); addToVirtual(virtual, step.ops, slideOps.duplicates) }
     return null
   }
@@ -389,7 +391,7 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
     for (const [k, x] of wave.entries()) { const ask = merge(x, results[k]!); if (ask) return { kind: 'ask', question: ask } }
     i += wave.length
   }
-  return { ...done(input, state, ops, slideOps, applied, notes, kinds, units, planned.map((p) => p.task.family), written, virtual, traced), ...(upgrade ? { upgrade } : {}), ...(later.length ? { later } : {}), ...(ui ? { ui } : {}), ...(outside.length ? { outside } : {}), ...(answers.length ? { answers } : {}) }
+  return { ...done(input, state, ops, slideOps, applied, notes, kinds, units, planned.map((p) => p.task.family), written, virtual, traced), ...(upgrade ? { upgrade } : {}), ...(later.length ? { later } : {}), ...(continuation ? { continuation } : {}), ...(ui ? { ui } : {}), ...(outside.length ? { outside } : {}), ...(answers.length ? { answers } : {}) }
 }
 
 /**

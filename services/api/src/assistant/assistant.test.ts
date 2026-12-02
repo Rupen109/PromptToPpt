@@ -73,7 +73,7 @@ describe('stage 1: the deck state is facts, not guesses', () => {
     expect((withExamples.system.length + withExamples.prompt.length) / 4).toBeLessThan(3700 + 450)
     expect(p.prompt).toContain('7 | split-image-text | Architect of Pokhran-II')
     expect(p.prompt).not.toContain('One idea') // no slide text
-    expect((p.system.length + p.prompt.length) / 4).toBeLessThan(3700) // (3500 until 2026-11-26: the transform family's guide line added about 130) ≈ tokens: the cheap call stays cheap (the guide is the STATIC part of the prompt, which providers cache when it repeats; 4500 with timing, paths and picture shapes). NEXT TIME do not raise this: split the object-operations guide into a second call used only when the model picks the object family (docs/AI_EDIT_HONESTY_AND_SCENARIOS.md section 24). Every capability's guide text is sent with EVERY message (2600 before the object and brand families, 3000 before shapes/tables/charts, 3500 with transitions): raise this deliberately, per family, never silently. (2600 before the object and brand families, which add the closed list of object operations)
+    expect((p.system.length + p.prompt.length) / 4).toBeLessThan(3730) // (3700 until 2026-12-02: the visual task's "all" value, for every chart / table of a source, added about 15; 3500 until 2026-11-26: the transform family's guide line added about 130) ≈ tokens: the cheap call stays cheap (the guide is the STATIC part of the prompt, which providers cache when it repeats; 4500 with timing, paths and picture shapes). NEXT TIME do not raise this: split the object-operations guide into a second call used only when the model picks the object family (docs/AI_EDIT_HONESTY_AND_SCENARIOS.md section 24). Every capability's guide text is sent with EVERY message (2600 before the object and brand families, 3000 before shapes/tables/charts, 3500 with transitions): raise this deliberately, per family, never silently. (2600 before the object and brand families, which add the closed list of object operations)
   })
 })
 
@@ -516,7 +516,7 @@ describe('writer answers are accepted slide by slide', () => {
       const st = buildState(deck(), { activeSlideId: 's2' })
       const one = understandPrompt(st, 'x'), two = objectsPrompt(st, 'x', [{ index: 0, targets: [] }])
       const tokens = (p: { system: string; prompt: string }) => (p.system.length + p.prompt.length) / 4
-      expect(tokens(one)).toBeLessThan(3700)
+      expect(tokens(one)).toBeLessThan(3730)
       expect(two.prompt).toMatch(/"selected"/); expect(two.prompt).toMatch(/objectsOnCurrentSlide/)
     })
   })

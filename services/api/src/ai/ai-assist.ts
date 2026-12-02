@@ -369,6 +369,9 @@ export const LAYOUT_MAX_POINTS: Record<string, number> = { 'title-body': 6, 'spl
  * must exist, premium looks are gated by plan, colours go through the accessible palette generator, edits must keep their
  * layout, respect locks, and pass the same content sanitiser as generation.
  */
+/** how many slides one assistant answer may add (a longer job is done in parts: capabilities/extract-all.ts) */
+export const MAX_ADDED_SLIDES = 5
+
 export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<Entitlements, 'features'>, scope: 'deck' | 'slide', focusSlideId?: string, pageTexts: string[] = [], recent: RecentChange[] = [], instruction?: string, trace: { doc?: Presentation; words?: string } = {}): CompiledAssist {
   // everything a figure may be traced to: the person's own words, the deck AS THE PERSON HAS IT (never a deck that already holds what is being checked), the attached sources and pages
   const corpus = [instruction ?? '', trace.words ?? '', JSON.stringify((trace.doc ?? doc).slides.map((x) => x.content ?? (Array.isArray(x.elements) ? x.elements : []).map((e) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ') : '')))), ...pageTexts].join('\n')
@@ -529,7 +532,7 @@ export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<
         // a new slide that is withheld hands its place to the new slides chained after it ("4 slides after slide 6" with one refused: the other three still go after slide 6, never to the end)
         let anchorId = op.afterSlideId ?? null
         while (anchorId && withheldAt.has(anchorId)) anchorId = withheldAt.get(anchorId)!
-        if (additions.length >= 5) { refuse('At most 5 slides can be added at once.'); if (op.id) withheldAt.set(op.id, anchorId); break }
+        if (additions.length >= MAX_ADDED_SLIDES) { refuse(`At most ${MAX_ADDED_SLIDES} slides can be added at once.`); if (op.id) withheldAt.set(op.id, anchorId); break }
         const after = anchorId ? doc.slides.find((x) => x.id === anchorId) : undefined
         if (anchorId && !after) { notes.push('The AI referred to a slide that does not exist; the new slide goes at the end.') }
         const invented = untraced(op.content, null)

@@ -1,6 +1,6 @@
 import { Check, MessageSquare, Paperclip, Pencil, SendHorizontal, Sparkles, Target, X } from '@prompttoppt/ui/icons'
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, isGateError, type AiImageProposal, type ModelOption, type SourceSummary } from '@prompttoppt/api-client'
+import { ApiError, isGateError, type AiContinuation, type AiImageProposal, type ModelOption, type SourceSummary } from '@prompttoppt/api-client'
 import { SourcesDialog } from '@/components/SourcesDialog'
 import { AskDeck } from '@/components/editor/AskDeck'
 import { LAYOUT_IDS, QUICK_EDITS, type QuickEditId, ASSIST_LIMITS, clip, clipConversation, clipRecent, compactSlides, findUrls, type Presentation, type Restructure, type Slide } from '@prompttoppt/validation'
@@ -14,7 +14,7 @@ import { useUi } from '@/editor/ui'
 
 type Msg =
   | { role: 'user'; text: string }
-  | { role: 'ai'; reply: string; applied: string[]; notes: string[]; upgrade?: string; continueWith?: string; /** a prepared present / export / share: one button, the person's click is the confirmation */ action?: UiAction; credits: number; images?: AiImageProposal[]; askAbout?: string; options?: { label: string; reply: string; confirm?: Restructure }[]; undo?: string; revertedUndo?: string[] }
+  | { role: 'ai'; reply: string; applied: string[]; notes: string[]; upgrade?: string; continueWith?: string; /** a prepared present / export / share: one button, the person's click is the confirmation */ action?: UiAction; credits: number; images?: AiImageProposal[]; askAbout?: string; options?: { label: string; reply: string; confirm?: Restructure }[]; /** a long job done in parts: progress and the button for the next part */ continuation?: AiContinuation; undo?: string; revertedUndo?: string[] }
   | { role: 'error'; text: string }
 
 /** What the assistant changed (newest last), per presentation, kept for the whole page session so closing the panel does not lose it; rebuilt from the saved chat after a reload. */
@@ -237,7 +237,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
         if (reverted.length) undoInfo = { ...undoInfo, revertedUndo: reverted }
         UNDO_STACKS.set(presentationId, next.slice(-MAX_UNDO))
       }
-      const aiMsg: Msg = { role: 'ai', reply: shown.reply, applied: shown.applied, notes: shown.notes, ...(res.upgrade ? { upgrade: res.upgrade } : {}), ...(res.continueWith ? { continueWith: res.continueWith } : {}), ...(res.uiAction ? { action: res.uiAction } : {}), credits: res.creditsCharged, images: res.images, ...(res.ask ? (res.options ? { options: res.options } : { askAbout: t }) : {}), ...undoInfo }
+      const aiMsg: Msg = { role: 'ai', reply: shown.reply, applied: shown.applied, notes: shown.notes, ...(res.upgrade ? { upgrade: res.upgrade } : {}), ...(res.continueWith ? { continueWith: res.continueWith } : {}), ...(res.continuation ? { continuation: res.continuation } : {}), ...(res.uiAction ? { action: res.uiAction } : {}), credits: res.creditsCharged, images: res.images, ...(res.ask ? (res.options ? { options: res.options } : { askAbout: t }) : {}), ...undoInfo }
       setMsgs((m) => [...m, aiMsg])
       remember(userMsg, aiMsg)
       void refresh()
@@ -297,6 +297,14 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
               {m.notes.length > 0 && <ul className="text-xs text-amber-800 space-y-0.5">{m.notes.map((n) => <li key={n}>• {n}</li>)}</ul>}
               {m.action && onUiAction && <button data-testid="ai-ui-action" className="self-start text-xs font-semibold px-3 py-1.5 rounded-md bg-primary text-white hover:opacity-90" onClick={() => onUiAction(m.action!)}>{actionLabel(m.action)}</button>}
               {m.continueWith && <button data-testid="ai-continue" className="self-start text-xs font-semibold px-3 py-1.5 rounded-md border border-border hover:bg-slate-50" onClick={() => void send(m.continueWith!)}>Do the next step</button>}
+              {m.continuation && (
+                <div data-testid="ai-extraction" className="rounded-lg border border-border bg-white p-2.5 text-xs space-y-2" role="group" aria-label={`Adding everything from ${m.continuation.title}`}>
+                  <p className="font-semibold">{m.continuation.title}: {m.continuation.done} of {m.continuation.total} added <span className="font-normal text-slate-600">· {m.continuation.charts} chart{m.continuation.charts === 1 ? '' : 's'}, {m.continuation.tables} table{m.continuation.tables === 1 ? '' : 's'} · {m.continuation.remaining} left</span></p>
+                  <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden" aria-hidden><div className="h-full bg-primary" style={{ width: `${Math.round((m.continuation.done / Math.max(1, m.continuation.total)) * 100)}%` }} /></div>
+                  {m.continuation.finished && <p data-testid="ai-extraction-done" className="font-semibold text-emerald-700">All charts and tables have been added successfully.</p>}
+                  {!m.continuation.finished && i === msgs.length - 1 && !pending && <button data-testid="ai-part-next" className="text-xs font-semibold px-3 py-1.5 rounded-md bg-primary text-white hover:opacity-90" onClick={() => void send(m.continuation!.reply, m.continuation!.confirm as never)}>{m.continuation.label}</button>}
+                </div>
+              )}
               {m.upgrade && <button data-testid="ai-upgrade" className="self-start text-xs font-semibold px-3 py-1.5 rounded-md bg-primary text-white" onClick={() => upgrade.show(m.upgrade!)}>See plans</button>}
               {m.options && m.options.length > 0 && i === msgs.length - 1 && !pending && (
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Choose an answer">

@@ -2,6 +2,14 @@ import { createAuthClient } from 'better-auth/react'
 import { GATE_CODES } from '@prompttoppt/validation'
 import type { GateCode, Persona, QuickEditId, AspectRatio, Direction, ElementChange, Entitlements, Expectation, MorphDecision, ExportFormat, PaidPlanId, PlanId, PlanView, Presentation, PromptAnalysis, Restructure, Slide, SlideContent, SubscriptionSummary, Theme, TopUpOffer } from '@prompttoppt/validation'
 
+export interface AiContinuation {
+  /** nothing is left: the panel shows the final totals and no button */
+  finished: boolean
+  part: number; parts: number; total: number; done: number; remaining: number; charts: number; tables: number; title: string
+  label: string; reply: string
+  confirm: { kind: 'proceed'; tasks: { family: string; targets: unknown[]; values: Record<string, unknown> }[]; later: string[] }
+}
+
 export interface ApiClientConfig {
   /** e.g. https://api.slidesdone.app */
   apiUrl: string
@@ -242,6 +250,8 @@ export interface AiAssistResult {
   upgrade?: string
   /** a big message was done step by step: send this (the parts still to do, in the person's words) to continue */
   continueWith?: string
+  /** "add every chart and table of a source" is done in parts: the progress, and the button whose click sends `confirm` back with `reply` */
+  continuation?: AiContinuation
   creditsCharged: number
   model: string
 }

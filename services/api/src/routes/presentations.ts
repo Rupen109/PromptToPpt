@@ -53,6 +53,9 @@ import { elementOpsAnswer, intentSchema } from '../assistant/understand.ts'
 import { readingSchema } from '../assistant/reading.ts'
 import { joinParts } from '../assistant/context.ts'
 import { buildSourceBrief } from '../assistant/context.ts'
+import { continuationView } from '../assistant/capabilities/extract-all.ts'
+/** the decks that have a part of a long extraction being added right now (one process; see the guard in the assistant route) */
+const EXTRACTING = new Set<string>()
 import { runAssistant } from '../assistant/pipeline.ts'
 import { readLogo } from '../media/logo-colours.ts'
 import { pictureBytes } from '../media/cutout-picture.ts'
@@ -646,6 +649,12 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
   if (!picked) return c.json({ success: false, error: { code: 'INVALID_MODEL', message: 'That model is not available.' } }, 400)
   const tier = picked.accessTier as AccessTier
   assertModelTier(ent, tier)
+  // "Part 2" of a long extraction (capabilities/extract-all.ts): one part at a time per deck. A second click while a part is being added would read the same "what is left" and add the same slides twice
+  const extracting = input.confirm?.kind === 'proceed' && input.confirm.tasks.some((t) => (t.values as { all?: boolean } | undefined)?.all === true)
+  if (extracting) {
+    if (EXTRACTING.has(id)) return c.json({ success: true, data: { ...empty, model: picked.id, reply: 'The next part is still being added. It will appear in a moment; then you can continue.', notes: [] } })
+    EXTRACTING.add(id)
+  }
   // a link the deck or this message already has as a SOURCE is not read (and charged) a second time: its words and tables come from the source
   const haveUrls = new Set((await loadSources(userId, [...new Set([...(doc.sources ?? []).map((x) => x.id), ...input.sourceIds])])).flatMap((x) => (x.url ? [sameUrl(x.url)] : [])))
   const pages = await readLinkedPages(findUrls(input.instruction).filter((u) => !haveUrls.has(sameUrl(u))))
@@ -766,7 +775,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     return reply({
       reply: replyFor(allApplied.length - result.images.length, result.images.length, allApplied.filter((a) => !a.startsWith('Proposed a picture'))),
       theme: changes.theme, edits: result.edits, additions, reverts: result.reverts, backgrounds: result.backgrounds, readability: result.readability, pictures, images: result.images, rewrite: result.rewrite,
-      ...outcome.slideOps, pictureSwaps: changes.pictureSwaps ?? [], elementChanges: changes.elementChanges ?? [], applied: allApplied, notes, refused, already, creditsCharged: base + pagesKept + extra + enrichCharged, ...(outcome.upgrade ? { upgrade: outcome.upgrade } : {}), ...(outcome.later?.length ? { continueWith: outcome.later.join('. ') } : {}),
+      ...outcome.slideOps, pictureSwaps: changes.pictureSwaps ?? [], elementChanges: changes.elementChanges ?? [], applied: allApplied, notes, refused, already, creditsCharged: base + pagesKept + extra + enrichCharged, ...(outcome.upgrade ? { upgrade: outcome.upgrade } : {}), ...(outcome.later?.length ? { continueWith: outcome.later.join('. ') } : {}), ...(outcome.continuation ? { continuation: continuationView(outcome.continuation) } : {}),
       ...(judged ? { requestId: input.requestId, expect } : {}),
     })
   } catch (e) {
@@ -782,6 +791,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     console.error('[ai-assist v2]', e)
     return c.json({ success: false, error: { code: 'AI_EDIT_FAILED', message: 'The AI could not complete that. You were not charged.' } }, 502)
   }
+  finally { if (extracting) EXTRACTING.delete(id) }
 }
 
 type Compiled = ReturnType<typeof compileAssist>
