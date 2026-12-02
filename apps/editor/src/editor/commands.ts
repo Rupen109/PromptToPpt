@@ -4,9 +4,10 @@ import type { PlaceholderKind } from '@prompttoppt/theme'
 import { composeTemplateScene, getMorphTemplate, pictureSlots } from '@prompttoppt/theme/morph-templates'
 import { CANVAS, EFFECTS, elementSchema, themeStyleSchema, isRunBold, isRunItalic, type AspectRatio, type ElementChange, type Effect, type LayoutId, type Presentation, type Slide, type SlideContent, type SlideElement, type TextElement, type Theme, type Transition, type TransitionSpec } from '@prompttoppt/validation'
 import { setTransition } from './transition-commands'
+import { applyBackground } from './background'
 import { moveLayer, placeNextTo, renameElement, setHidden } from './selection-commands'
 import { frameForCrop, type Rect } from './crop-geometry'
-import { defaultPattern, expandToGroups, type Dataset, type PatternKind } from '@prompttoppt/validation'
+import { defaultPattern, expandToGroups, type BackgroundOp, type Dataset, type PatternKind } from '@prompttoppt/validation'
 import { EFFECT_INFO } from '@prompttoppt/ui'
 import { applyEffect, clearEffects, copyEffects, moveEffect, effectsForCopies, pruneEffects, remapEffects, snapshotElements, setPathShape, setTrigger, updateEffect } from './effect-commands'
 
@@ -23,7 +24,7 @@ export const plain = <T>(x: T): T => structuredClone(isDraft(x) ? (current(x as 
 /** the theme a slide is composed and its own look worked out in: the deck's, with the slide's own brand on it (theme slide-theme.ts); a plain copy, never a draft */
 export const baseOf = (d: D, s: Draft<Slide> | Slide): Theme => slideBase(plain(d.theme) as Theme, plain(s.brand) ? { brand: plain(s.brand) as Slide['brand'] } : null)
 
-const findSlide = (d: D, slideId: string) => d.slides.find((s) => s.id === slideId)
+export const findSlide = (d: D, slideId: string) => d.slides.find((s) => s.id === slideId)
 const findEl = (s: Draft<Slide>, elId: string) => s.elements.find((e) => e.id === elId)
 
 /** Build a new element through the schema so every default (opacity, bullet glyph, …) is filled in one place. */
@@ -749,11 +750,13 @@ export interface AssistChanges {
   edits: { slideId: string; content: SlideContent }[]
   additions?: { afterSlideId: string | null; content: SlideContent; id?: string | undefined; atStart?: boolean | undefined }[] | undefined
   backgrounds?: { slideId: string; color: string }[] | undefined
-  gradients?: { slideId: string; from: string; to: string; kind?: 'radial' | undefined }[] | undefined
+  gradients?: { slideId: string; from: string; to: string; kind?: 'radial' | undefined; angle?: number | undefined }[] | undefined
   blurs?: { slideId: string; blur: number }[] | undefined
   patterns?: { slideId: string; kind: PatternKind | null }[] | undefined
   /** one slide's background, as it is, on other slides */
   backgroundCopies?: { fromSlideId: string; slideIds: string[] }[] | undefined
+  /** background changes as the background engine takes them (overlay, darker / lighter, direction, picture position, reset…) */
+  backgroundOps?: { slideId: string; op: BackgroundOp }[] | undefined
   /** a brand on some slides only, or taken off them (brand null) */
   slideBrands?: { slideIds: string[]; brand: NonNullable<Slide['brand']> | null }[] | undefined
   clearPictures?: string[] | undefined
@@ -800,11 +803,13 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
   }))
   ;(r.duplicates ?? []).forEach((x, i) => add(`duplicate:${i}`, (d) => { let first = true; duplicateSlide(d, x.slideId, () => (first ? ((first = false), x.newId) : newId())) }))
   r.edits.forEach((e, i) => add(`edit:${i}`, (d) => replaceContent(d, e.slideId, e.content, true))) // the server already checked that a layout change was asked for
-  ;(r.backgrounds ?? []).forEach((b, i) => add(`background:${i}`, (d) => setSlideBackground(d, b.slideId, b.color)))
-  ;(r.gradients ?? []).forEach((g, i) => add(`gradient:${i}`, (d) => setBackgroundGradient(d, g.slideId, g.from, g.to, 135, g.kind ?? 'linear')))
-  ;(r.blurs ?? []).forEach((g, i) => add(`blur:${i}`, (d) => setBackgroundBlur(d, g.slideId, g.blur)))
-  ;(r.patterns ?? []).forEach((g, i) => add(`pattern:${i}`, (d) => setBackgroundPattern(d, g.slideId, g.kind)))
+  // every background change goes through the background engine (background.ts): it reads what is behind the slide and replaces, updates or adds (never a blind new layer)
+  ;(r.backgrounds ?? []).forEach((b, i) => add(`background:${i}`, (d) => { applyBackground(d, b.slideId, { kind: 'color', color: b.color }) }))
+  ;(r.gradients ?? []).forEach((g, i) => add(`gradient:${i}`, (d) => { applyBackground(d, g.slideId, { kind: 'gradient', from: g.from, to: g.to, ...(g.angle !== undefined ? { angle: g.angle } : {}), radial: g.kind === 'radial' }) }))
+  ;(r.blurs ?? []).forEach((g, i) => add(`blur:${i}`, (d) => { applyBackground(d, g.slideId, { kind: 'blur', blur: g.blur }) }))
+  ;(r.patterns ?? []).forEach((g, i) => add(`pattern:${i}`, (d) => { applyBackground(d, g.slideId, { kind: 'pattern', pattern: g.kind }) }))
   ;(r.backgroundCopies ?? []).forEach((g, i) => add(`background_copy:${i}`, (d) => { copyBackground(d, g.fromSlideId, g.slideIds) })) // the Background menu's own command
+  ;(r.backgroundOps ?? []).forEach((g, i) => add(`background_op:${i}`, (d) => { applyBackground(d, g.slideId, g.op) }))
   // a brand on some slides only: the Brand tab's own commands (its colours worked out against the deck, the slides drawn again in it)
   ;(r.slideBrands ?? []).forEach((g, i) => add(`slide_brand:${i}`, (d) => {
     if (!g.brand) { removeSlideBrand(d, g.slideIds); return }
@@ -921,14 +926,23 @@ export function applyAssist(d: D, r: AssistChanges) {
 }
 
 /**
- * A pattern over the slide's background colour (dots, grid, lines, diagonal), or none. On a slide whose background is a gradient or a picture, the pattern goes over
- * the deck's background colour (the slide becomes that colour first, with readable text). `size` = the pattern's spacing (canvas units). Nothing to do records nothing.
+ * A slide back to its own designed background (the deck's, or its own brand's). A DESIGNED slide is drawn again by its layout, so it gets exactly the background its design gives it
+ * (a cover's own colour, not the deck's plain page colour; a picture's scrim goes with the picture); its objects are the layout's own, so nothing a person placed is lost (a hand-edited
+ * slide is not designed). Any other slide gets the deck's background colour. Nothing of its own look is kept.
  */
-/** A slide back to its own designed background (the deck's, or its own brand's): a picture background a designed slide got is taken off, a colour gives way to the theme's; nothing of its own look is kept. */
 export function backToDeckBackground(d: D, slideId: string) {
   const s = findSlide(d, slideId)
   if (!s) return
-  if (s.background?.type === 'image' && !s.manual && s.content) { clearImageBackground(d, slideId); return }
+  if (!s.manual && s.content) {
+    const fresh = composeSlide(plain(s.content) as SlideContent, baseOf(d, s), d.aspectRatio, undefined, { photo: slidePhoto(s), keepPhoto: true })
+    if (fresh.layoutId === s.layoutId) {
+      swapElements(s, fresh.elements)
+      s.background = fresh.background
+      delete s.themeOverrides
+      delete s.ownLook
+      return
+    }
+  }
   setSlideBackground(d, slideId, baseOf(d, s).colors.background)
   delete s.themeOverrides
   delete s.ownLook // back to the deck's own background: nothing of the slide's own look is kept
@@ -939,23 +953,16 @@ export function backToDeckBackground(d: D, slideId: string) {
  * colours that read on it, exactly as if the background had been chosen there. Locked slides are left alone. Returns how many slides changed.
  */
 export function copyBackground(d: D, fromSlideId: string, toSlideIds: readonly string[]): number {
-  const from = findSlide(d, fromSlideId)
-  if (!from) return 0
-  const bg = from.background ? (plain(from.background) as NonNullable<Slide['background']>) : null
+  if (!findSlide(d, fromSlideId)) return 0
   let n = 0
-  for (const id of toSlideIds) {
-    const s = findSlide(d, id)
-    if (!s || s.locked || id === fromSlideId) continue
-    const before = JSON.stringify(s.background ?? null)
-    if (!bg || !from.ownLook) { if (s.ownLook) backToDeckBackground(d, id) } // (the source shows the deck's own background: so do they)
-    else if (bg.type === 'color') { setSlideBackground(d, id, bg.value); if (bg.pattern) setBackgroundPattern(d, id, bg.pattern.kind, bg.pattern.size) }
-    else if (bg.type === 'gradient' && bg.gradient) setBackgroundGradient(d, id, bg.gradient.from, bg.gradient.to, bg.gradient.angle, bg.gradient.kind ?? 'linear')
-    else if (bg.type === 'image') { setBackgroundPicture(d, id, bg.value); if (bg.blur) setBackgroundBlur(d, id, bg.blur) }
-    if (JSON.stringify(s.background ?? null) !== before) n++
-  }
+  for (const id of toSlideIds) if (id !== fromSlideId && applyBackground(d, id, { kind: 'copy', fromSlideId }).changed) n++
   return n
 }
 
+/**
+ * A pattern over the slide's background colour (dots, grid, lines, diagonal), or none. On a slide whose background is a gradient or a picture, the pattern goes over
+ * the deck's background colour (the slide becomes that colour first, with readable text). `size` = the pattern's spacing (canvas units). Nothing to do records nothing.
+ */
 export function setBackgroundPattern(d: D, slideId: string, kind: PatternKind | null, size?: number) {
   const s = findSlide(d, slideId)
   if (!s || s.locked) return
@@ -1059,7 +1066,7 @@ export function movedSlideIds(before: string[], after: string[]): string[] {
 export function lookSlideIds(r: AssistChanges): string[] {
   return [...new Set([
     ...(r.backgrounds ?? []).map((b) => b.slideId), ...(r.gradients ?? []).map((g) => g.slideId), ...(r.blurs ?? []).map((g) => g.slideId), ...(r.patterns ?? []).map((g) => g.slideId),
-    ...(r.backgroundCopies ?? []).flatMap((g) => g.slideIds), ...(r.slideBrands ?? []).flatMap((g) => g.slideIds), ...(r.clearPictures ?? []), ...(r.pictures ?? []).map((x) => x.slideId), ...(r.readability ?? []),
+    ...(r.backgroundCopies ?? []).flatMap((g) => g.slideIds), ...(r.backgroundOps ?? []).map((g) => g.slideId), ...(r.slideBrands ?? []).flatMap((g) => g.slideIds), ...(r.clearPictures ?? []), ...(r.pictures ?? []).map((x) => x.slideId), ...(r.readability ?? []),
   ])]
 }
 
@@ -1221,6 +1228,14 @@ export function imagePlacements(slide: Slide, selectedImageId?: string | null): 
   return out
 }
 
+/** (removes the elements of a slide by id: the background engine takes away a full-slide panel drawn as the background, or a layout's scrim when its overlay is taken off) */
+export function removeElements(d: D, slideId: string, ids: readonly string[]) {
+  const s = findSlide(d, slideId)
+  if (!s || !ids.length) return
+  s.elements = s.elements.filter((e) => !ids.includes(e.id)) as typeof s.elements
+  pruneEffects(s)
+}
+
 export function setImageBackground(d: D, slideId: string, url: string) {
   const s = findSlide(d, slideId)
   if (!s || s.locked || s.manual || !s.content || !(IMAGE_BG_LAYOUTS as readonly string[]).includes(s.layoutId)) return
@@ -1243,7 +1258,7 @@ export function setBackgroundPicture(d: D, slideId: string, url: string) {
 export function placePhoto(d: D, slideId: string, placement: 'background' | 'beside' | 'floating', img: PlacedImage) {
   const s = findSlide(d, slideId)
   if (!s || s.locked) return
-  if (placement === 'background') return setBackgroundPicture(d, slideId, img.url)
+  if (placement === 'background') { applyBackground(d, slideId, { kind: 'image', url: img.url }); return }
   if (placement === 'beside' && !s.manual && s.content && compatibleLayouts(s.content as SlideContent).includes('split-image-text')) return placeImageBeside(d, slideId, img)
   insertImageElement(d, slideId, img)
 }

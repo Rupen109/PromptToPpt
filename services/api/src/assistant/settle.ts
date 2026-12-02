@@ -20,7 +20,7 @@ export interface Reservation { ref: string; units: number; kind: 'base' | 'more'
  * put-backs never do (they are charged or refunded where they happen). `written` marks the kinds whose work a model WROTE (the second unit is for writing more than one slide).
  */
 const KIND_CLASS: Record<ExpectationKind, 'change' | 'info'> = {
-  theme: 'change', edit: 'change', addition: 'change', background: 'change', gradient: 'change', background_blur: 'change', background_pattern: 'change', background_copy: 'change', slide_brand: 'change', clear_pictures: 'change', picture_swap: 'change', readability: 'change', photo: 'change',
+  theme: 'change', edit: 'change', addition: 'change', background: 'change', gradient: 'change', background_blur: 'change', background_op: 'change', background_pattern: 'change', background_copy: 'change', slide_brand: 'change', clear_pictures: 'change', picture_swap: 'change', readability: 'change', photo: 'change',
   duplicate: 'change', move: 'change', lock: 'change', removal: 'change', element: 'change', transition: 'change',
   revert: 'info', proposal: 'info', rewrite: 'info',
 }

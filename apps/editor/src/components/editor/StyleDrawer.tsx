@@ -1,3 +1,4 @@
+import { applyBackground } from '@/editor/background'
 import { ChevronDown, Lock, Moon, Sun, X } from '@prompttoppt/ui/icons'
 import { useEffect, useRef, useState } from 'react'
 import { CATEGORIES, DESIGNS_NEWEST_FIRST, PALETTES, PALETTE_GROUPS, SUPPORTED_FONTS, THEMES, PREMIUM_THEME_IDS, composeSlide, designById, isDark, isHex, makeColors, type TemplateDesign } from '@prompttoppt/theme'
@@ -67,11 +68,11 @@ export function StyleDrawer({ doc, slide, onClose }: { doc: Presentation; slide:
             <div className="text-xs font-semibold text-slate-500">Slide background</div>
             <div className="flex flex-wrap gap-2">
               {Object.entries(doc.theme.colors).filter(([k]) => k !== 'onPrimary').map(([k, v]) => (
-                <button key={k} title={k} aria-label={`Background ${k}`} aria-pressed={slide.background?.value.toLowerCase() === v.toLowerCase()} onClick={() => apply('Slide colour', (d) => C.setSlideBackground(d, slide.id, v))} className="w-9 h-9 rounded-full border border-slate-300" style={{ background: v, outline: slide.background?.value.toLowerCase() === v.toLowerCase() ? '2px solid #2563eb' : undefined, outlineOffset: 2 }} />
+                <button key={k} title={k} aria-label={`Background ${k}`} aria-pressed={slide.background?.value.toLowerCase() === v.toLowerCase()} onClick={() => apply('Slide colour', (d) => { applyBackground(d, slide.id, { kind: 'color', color: v }) })} className="w-9 h-9 rounded-full border border-slate-300" style={{ background: v, outline: slide.background?.value.toLowerCase() === v.toLowerCase() ? '2px solid #2563eb' : undefined, outlineOffset: 2 }} />
               ))}
             </div>
             <label className="block text-sm mt-2">Custom colour
-              <input type="color" aria-label="Custom background colour" value={/^#[0-9a-f]{6}$/i.test(slide.background?.value ?? '') ? slide.background!.value : '#ffffff'} onChange={(e) => apply('Slide colour', (d) => C.setSlideBackground(d, slide.id, e.target.value), { mergeKey: `bg:${slide.id}` })} className="block mt-1 w-full h-10 rounded-lg border border-border" />
+              <input type="color" aria-label="Custom background colour" value={/^#[0-9a-f]{6}$/i.test(slide.background?.value ?? '') ? slide.background!.value : '#ffffff'} onChange={(e) => apply('Slide colour', (d) => { applyBackground(d, slide.id, { kind: 'color', color: e.target.value }) }, { mergeKey: `bg:${slide.id}` })} className="block mt-1 w-full h-10 rounded-lg border border-border" />
             </label>
             <p className="text-xs text-slate-500">Text colour adjusts per element from the toolbar. Contrast is checked when you save.</p>
           </>

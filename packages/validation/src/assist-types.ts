@@ -1,3 +1,4 @@
+import type { BackgroundOp } from './background-ops'
 import type { Dataset, Slide, SlideContent, TextElement, Theme } from './presentation'
 
 /** a brand on ONE slide (packages/theme slide-theme.ts) */
@@ -77,6 +78,8 @@ export type Expectation = { key: string } & (
   | { kind: 'gradient'; slideId: string; from: string; to: string; /** from the middle out (absent = linear) */ radial?: boolean | undefined }
   | { kind: 'background_blur'; slideId: string; blur: number }
   | { kind: 'background_pattern'; slideId: string; pattern: 'dots' | 'grid' | 'lines' | 'diagonal' | null }
+  /** one change of the background engine (an overlay, its strength, a gradient's direction, a picture's fit or position, darker/lighter, back to the design): `was` is the background before (tone 0-1 and a fingerprint) for the relative ones; `already` when the slide already showed it */
+  | { kind: 'background_op'; slideId: string; op: BackgroundOp; was?: { tone: number; print: string } | undefined; already: boolean }
   /** a brand on THIS slide only (null = the slide is back in the deck's own look) */
   | { kind: 'slide_brand'; slideId: string; brand: SlideBrand | null }
   /** the slide has the background of `fromSlideId`, as it is */
@@ -103,7 +106,9 @@ export interface AnswerChanges {
   edits: { slideId: string; content: SlideContent }[]
   additions?: { afterSlideId: string | null; content: SlideContent; id?: string | undefined; atStart?: boolean | undefined }[] | undefined
   backgrounds?: { slideId: string; color: string }[] | undefined
-  gradients?: { slideId: string; from: string; to: string; kind?: 'radial' | undefined }[] | undefined
+  gradients?: { slideId: string; from: string; to: string; kind?: 'radial' | undefined; angle?: number | undefined }[] | undefined
+  /** background changes as the editor's background engine takes them (overlay, darker / lighter, direction, picture position, reset to the design's own) */
+  backgroundOps?: { slideId: string; op: BackgroundOp }[] | undefined
   /** background pictures softened (0 = sharp again) */
   blurs?: { slideId: string; blur: number }[] | undefined
   /** a pattern over a slide's background colour (null = none) */

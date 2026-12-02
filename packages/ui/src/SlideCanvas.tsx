@@ -276,18 +276,25 @@ export function backgroundCss(slide: Slide, theme: Theme): string {
  */
 export function SlideBackground({ slide, scale = 1, W = 1920, H = 1080 }: { slide: Slide; scale?: number; W?: number; H?: number }) {
   const b = slide.background
+  // the background's own overlay (a see-through colour over a picture or gradient): its own layer, above the background and under every object
+  const overlay = b?.overlay ? <div aria-hidden data-pt-bg="overlay" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', background: b.overlay.color, opacity: b.overlay.opacity }} /> : null
   // a pattern over a colour background: the shared drawing (validation background-pattern.ts), the exporter renders the very same SVG
   if (b?.type === 'color' && b.pattern && /^#[0-9a-f]{6}$/i.test(b.value)) {
-    return <div aria-hidden data-pt-bg="pattern" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', background: `center / 100% 100% no-repeat url("data:image/svg+xml,${encodeURIComponent(patternSvg(b.pattern, b.value, W, H))}")` }} />
+    return <><div aria-hidden data-pt-bg="pattern" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', background: `center / 100% 100% no-repeat url("data:image/svg+xml,${encodeURIComponent(patternSvg(b.pattern, b.value, W, H))}")` }} />{overlay}</>
   }
   const url = b?.type === 'image' ? safeBgUrl(b.value) : ''
-  if (!url) return null
+  if (!url) return overlay
   const blur = b?.blur ?? 0
   const id = `pt-bgb-${slide.id}-${fingerprint(`${blur}|${scale}`)}`.replace(/[^A-Za-z0-9_-]/g, '')
+  // cover (fills the slide, cropped around the focus point) or contain (the whole picture, the slide's colour around it); the exporter bakes the same (picture-bake.ts)
+  const fit = b?.type === 'image' && b.fit === 'contain' ? 'contain' : 'cover'
+  const fx = b?.type === 'image' && b.focus ? b.focus.x : 0.5, fy = b?.type === 'image' && b.focus ? b.focus.y : 0.5
+  const pos = `${Math.round(fx * 1000) / 10}% ${Math.round(fy * 1000) / 10}%`
   return (
     <>
       {blur > 0 && <svg aria-hidden width="0" height="0" style={{ position: 'absolute' }}><filter id={id} colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation={blur * scale} edgeMode="duplicate" /></filter></svg>}
-      <div aria-hidden data-pt-bg="" style={{ position: 'absolute', inset: 0, background: `center / cover no-repeat url("${url}")`, pointerEvents: 'none', ...(blur > 0 ? { filter: `url(#${id})` } : {}) }} />
+      <div aria-hidden data-pt-bg="" style={{ position: 'absolute', inset: 0, background: `${pos} / ${fit} no-repeat url("${url}")`, pointerEvents: 'none', ...(blur > 0 ? { filter: `url(#${id})` } : {}) }} />
+      {overlay}
     </>
   )
 }

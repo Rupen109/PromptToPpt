@@ -1,5 +1,5 @@
 import type { SourceBrief } from './context.ts'
-import { commonSlideBackground, isDark, slideTitle, validateSlide } from '@prompttoppt/theme'
+import { backgroundState, commonSlideBackground, isDark, slideTitle, validateSlide } from '@prompttoppt/theme'
 import type { Presentation } from '@prompttoppt/validation'
 import type { RecentChange } from '../ai/ai-assist.ts'
 
@@ -16,6 +16,8 @@ export interface SlideRow {
   title: string
   /** what is behind the slide: a hex colour, "picture", "gradient" or "theme" (the deck's own background) */
   background: string
+  /** what is ON the background: its overlay ("dark overlay 45%"), a gradient's direction, how the picture sits; empty when nothing */
+  backgroundDetail?: string | undefined
   locked: boolean
   /** edited by hand in the editor: the assistant does not rewrite its words */
   handEdited: boolean
@@ -77,6 +79,7 @@ export function buildState(doc: Presentation, o: { activeSlideId?: string | unde
   const slides = doc.slides.map((s, i): SlideRow => ({
     n: i + 1, id: s.id, layout: s.layoutId, fromFile: !!s.fromFile, title: slideTitle(s.content),
     background: s.background?.type === 'color' ? s.background.value.toUpperCase() : s.background?.type === 'image' ? 'picture' : s.background?.type === 'gradient' ? 'gradient' : 'theme',
+    ...(Array.isArray(s.elements) ? { backgroundDetail: backgroundDetail(s, doc) } : {}),
     locked: s.locked, handEdited: !!s.manual,
     pictures: Array.isArray(s.elements) ? s.elements.filter((e) => e.type === 'image' && !e.decorative).length : 0,
     lowContrast: Array.isArray(s.elements) && s.elements.length > 0 && validateSlide(s, doc.theme).some((x) => x.code === 'contrast'),
@@ -104,6 +107,18 @@ export function buildState(doc: Presentation, o: { activeSlideId?: string | unde
 
 /** One line per slide for a prompt: "7 | split-image-text | Architect of Pokhran-II | bg #7C2D12 | locked". */
 export const slideIndexText = (s: DeckState) =>
-  s.slides.map((r) => [r.n, r.layout, r.title || '(no title)', `bg ${r.background}`, ...(r.pictures ? [`${r.pictures} picture${r.pictures > 1 ? 's' : ''}`] : []), ...(r.lowContrast ? ['text hard to read'] : []), ...(r.locked ? ['locked'] : []), ...(r.handEdited ? ['hand-edited'] : [])].join(' | ')).join('\n')
+  s.slides.map((r) => [r.n, r.layout, r.title || '(no title)', `bg ${r.background}${r.backgroundDetail ? ` (${r.backgroundDetail})` : ''}`, ...(r.pictures ? [`${r.pictures} picture${r.pictures > 1 ? 's' : ''}`] : []), ...(r.lowContrast ? ['text hard to read'] : []), ...(r.locked ? ['locked'] : []), ...(r.handEdited ? ['hand-edited'] : [])].join(' | ')).join('\n')
 
 export const numberOf = (s: DeckState, id: string) => (s.slides.find((r) => r.id === id)?.n ?? 0)
+
+/** the parts of a slide's background the assistant may be asked to change: its overlay, a gradient's direction, how its picture sits (short: it goes on every row) */
+function backgroundDetail(s: Presentation['slides'][number], doc: Presentation): string | undefined {
+  const st = backgroundState(s, doc.theme, doc.aspectRatio)
+  const parts = [
+    ...(st.overlay ? [`${isDark(st.overlay.color) ? 'dark' : 'light'} overlay ${Math.round(st.overlay.opacity * 100)}%`] : []),
+    ...(st.kind === 'gradient' && st.gradient ? [st.gradient.radial ? 'radial' : `${st.gradient.angle}°`] : []),
+    ...(st.kind === 'image' && st.image?.fit === 'contain' ? ['shown whole'] : []),
+    ...(st.cover ? ['drawn as a full-slide panel'] : []),
+  ]
+  return parts.length ? parts.join(', ') : undefined
+}

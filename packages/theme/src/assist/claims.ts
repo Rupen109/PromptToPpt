@@ -24,7 +24,7 @@ const PART: Record<ThemePart, string> = { colours: 'colours', fonts: 'fonts', st
 interface Row { e: Expectation; c: Check }
 
 /** a group key: results that read as one sentence ("Rewrote the text on slides 1, 3 and 5") */
-const groupOf = (e: Expectation): string => (e.kind === 'background_copy' ? `background_copy:${e.fromSlideId}` : e.kind === 'edit' ? `edit:${e.change}` : e.kind === 'lock' ? `lock:${e.locked}` : e.kind === 'transition' ? `transition:${e.to.type}` : e.kind === 'element' ? `element:${e.change.verb}` : e.kind === 'picture_swap' && e.replaced ? (e.source === 'photo' ? 'swap:photo' : 'swap:replace') : e.kind)
+const groupOf = (e: Expectation): string => (e.kind === 'background_copy' ? `background_copy:${e.fromSlideId}` : e.kind === 'edit' ? `edit:${e.change}` : e.kind === 'lock' ? `lock:${e.locked}` : e.kind === 'transition' ? `transition:${e.to.type}` : e.kind === 'element' ? `element:${e.change.verb}` : e.kind === 'picture_swap' && e.replaced ? (e.source === 'photo' ? 'swap:photo' : 'swap:replace') : e.kind === 'background_op' ? `background_op:${JSON.stringify(e.op)}` : e.kind)
 
 const DONE: Record<string, (rows: Row[], num: (r: Row) => number, doc: Presentation, group: string) => string> = {
   theme: (rows) => {
@@ -44,6 +44,7 @@ const DONE: Record<string, (rows: Row[], num: (r: Row) => number, doc: Presentat
   slide_brand: (rows, num) => { const b = rows[0]!.e.kind === 'slide_brand' ? rows[0]!.e.brand : null; return b ? `Applied ${b.name ? `the ${b.name} brand` : 'your brand'} to ${listOf(rows.map(num))}` : `Put ${listOf(rows.map(num))} back in the deck's own look` },
   background_pattern: (rows, num) => { const k = rows[0]!.e.kind === 'background_pattern' ? rows[0]!.e.pattern : null; return k ? `Gave ${listOf(rows.map(num))} a ${k === 'grid' ? 'grid' : k === 'dots' ? 'dotted' : k === 'lines' ? 'lined' : 'diagonal-line'} background pattern` : `Took the pattern off the background of ${listOf(rows.map(num))}` },
   background_blur: (rows, num) => (rows.every((r) => r.e.kind === 'background_blur' && r.e.blur === 0) ? `Made the background picture of ${listOf(rows.map(num))} sharp again` : `Softened the background picture of ${listOf(rows.map(num))}`),
+  background_op: (rows, num) => { const e = rows[0]!.e; return e.kind === 'background_op' ? backgroundOpSentence(e.op, listOf(rows.map(num))) : `Changed the background of ${listOf(rows.map(num))}` },
   gradient: (rows, num) => `Gave ${listOf(rows.map(num))} a ${rows.every((r) => r.e.kind === 'gradient' && r.e.radial) ? 'radial ' : ''}gradient background`,
   clear_pictures: (rows, num) => `Removed the pictures from ${listOf(rows.map(num))}`,
   picture_swap: (rows, num) => `Removed the background of ${rows.length > 1 ? 'pictures' : 'the picture'} on ${listOf(rows.map(num))} (the new picture is transparent)`,
@@ -72,7 +73,7 @@ const TRANSITION_WORD = { none: 'no transition', fade: 'fade', slide: 'slide', z
 
 const SAME: Record<string, string> = {
   transition: 'already arrived like that',
-  theme: 'The design is already like that', background: 'already had that background', clear_pictures: 'had no picture to remove', readability: 'was already readable',
+  theme: 'The design is already like that', background: 'already had that background', background_op: 'already had that background', clear_pictures: 'had no picture to remove', readability: 'was already readable',
   'lock:true': 'was already locked', 'lock:false': 'was not locked', move: 'was already there', edit: 'already read like that', element: 'was already like that',
 }
 
@@ -90,7 +91,7 @@ const WHY = (reason: SkipReason, plural: boolean, where: string, what: string): 
 const WHAT: Record<string, string> = {
   'swap:replace': 'The new picture',
   'swap:photo': 'The new photo',
-  theme: 'The design change', edit: 'The text change', addition: 'The new slide', background: 'The background change', background_copy: 'Copying the background', gradient: 'The gradient', background_blur: 'Softening the background picture', background_pattern: 'The background pattern', slide_brand: 'The brand change', clear_pictures: 'Removing the pictures',
+  theme: 'The design change', edit: 'The text change', addition: 'The new slide', background: 'The background change', background_op: 'The background change', background_copy: 'Copying the background', gradient: 'The gradient', background_blur: 'Softening the background picture', background_pattern: 'The background pattern', slide_brand: 'The brand change', clear_pictures: 'Removing the pictures',
   picture_swap: 'The new picture', readability: 'The text fix', photo: 'The picture', duplicate: 'The copy', move: 'The move', lock: 'The lock change', transition: 'The transition change', removal: 'Deleting the slide', revert: 'Putting it back', element: 'The change',
 }
 
@@ -158,4 +159,24 @@ export function compose(expectations: Expectation[], checks: Check[], doc: Prese
     : outcome === 'already' ? 'Nothing needed changing — it was already like that.'
     : infos[0] ?? 'Done.'
   return { reply, applied, notes, outcome, counts: { done, failed, unchanged } }
+}
+
+/** one change of the background engine, said as done ("Put a dark overlay at 50% over the background of slide 3") */
+function backgroundOpSentence(op: Extract<Expectation, { kind: 'background_op' }>['op'], where: string): string {
+  const pct = (o: number) => `${Math.round(o * 100)}%`
+  const tone = (c: string | undefined) => (!c ? '' : /^#0{6}$/i.test(c) ? 'dark ' : /^#f{6}$/i.test(c) ? 'light ' : `${c.toUpperCase()} `)
+  switch (op.kind) {
+    case 'overlay': return `Put a ${tone(op.color)}overlay${op.opacity !== undefined ? ` at ${pct(op.opacity)}` : ''} over the background of ${where}`
+    case 'overlay_off': return `Took the overlay off the background of ${where}`
+    case 'gradient_angle': return `Turned the gradient of ${where} to ${op.angle}°`
+    case 'image_fit': return `${op.fit === 'contain' ? 'Showed the whole background picture' : op.fit === 'cover' ? 'Made the background picture fill' : 'Moved the background picture'} on ${where}`
+    case 'adjust': return `Made the background of ${where} ${op.how === 'darker' ? 'darker' : op.how === 'lighter' ? 'lighter' : op.how === 'more_vivid' ? 'more vivid' : 'subtler'}`
+    case 'reset': return `Put the design's own background back on ${where}`
+    case 'color': return `Changed the background of ${where} to ${op.color.toUpperCase()}`
+    case 'gradient': return `Gave ${where} a gradient background`
+    case 'image': return `Put a picture behind ${where}`
+    case 'blur': return op.blur ? `Softened the background picture of ${where}` : `Made the background picture of ${where} sharp again`
+    case 'pattern': return op.pattern ? `Gave ${where} a ${op.pattern} background pattern` : `Took the pattern off the background of ${where}`
+    case 'copy': return `Copied a background onto ${where}`
+  }
 }

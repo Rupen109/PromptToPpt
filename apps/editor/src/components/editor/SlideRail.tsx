@@ -1,3 +1,4 @@
+import { applyBackground } from '@/editor/background'
 import { ChevronDown, MoreHorizontal } from '@prompttoppt/ui/icons'
 import { Lock, MessageSquare } from '@prompttoppt/ui/icons'
 import { useEffect, useMemo, useState } from 'react'
@@ -95,7 +96,7 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
       { label: 'Move up', disabled: i === 0, onClick: () => apply('Move slide', (d) => C.moveSlide(d, i, i - 1)) },
       { label: 'Move down', disabled: i === doc.slides.length - 1, onClick: () => apply('Move slide', (d) => C.moveSlide(d, i, i + 1)) },
       { type: 'divider' },
-      { type: 'swatches', label: 'Slide colors', options: Object.entries(doc.theme.colors).filter(([k]) => k !== 'onPrimary').map(([k, v]) => ({ value: v, css: v, title: k })), onPick: (v) => apply('Slide colour', (d) => C.setSlideBackground(d, slideId, v)) },
+      { type: 'swatches', label: 'Slide colors', options: Object.entries(doc.theme.colors).filter(([k]) => k !== 'onPrimary').map(([k, v]) => ({ value: v, css: v, title: k })), onPick: (v) => apply('Slide colour', (d) => { applyBackground(d, slideId, { kind: 'color', color: v }) }) },
       { label: 'Speaker notes', onClick: () => { setActiveSlide(slideId); toggleNotes(true) } },
       ...(useUi.getState().canExport ? [{ label: 'Download this slide…', onClick: () => { setActiveSlide(slideId); useUi.getState().openExport('current') } }] : []),
       { label: slide.locked ? 'Unlock slide' : 'Lock slide', onClick: () => apply('Lock slide', (d) => C.setSlideLocked(d, slideId, !slide.locked)) },

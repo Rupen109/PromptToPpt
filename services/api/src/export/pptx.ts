@@ -8,7 +8,7 @@ import { roundPictures, type PictureRounding } from './picture-geometry.ts'
 import { inkStackedLabels } from './chart-labels.ts'
 import { scatterTrendlines } from './scatter-trend.ts'
 import { pies3D } from './pie-3d.ts'
-import { backgroundPicture, bakePicture, needsBake } from './picture-bake.ts'
+import { backgroundPicture, bakePicture, needsBake, withOverlay } from './picture-bake.ts'
 import { NAME_PREFIX, hasEntrance, injectMotion, type SlideMotion } from './motion.ts'
 import { and, eq, isNull } from 'drizzle-orm'
 import { db } from '../db/index.ts'
@@ -368,12 +368,16 @@ export async function buildPptx(doc: Presentation, load: ImageLoader, opts: { sl
     const m: SlideMotion = { transition: sl.transition ?? { type: doc.theme.motion?.transition ?? 'none', duration: doc.theme.motion?.duration ?? 500 }, targets: [], effects: sl.effects ?? [], elements: elementList, canvas: { w: width, h: height } }
     motion.push(m)
     const bg = sl.background
-    if (bg?.type === 'gradient' && bg.gradient) slide.background = { data: gradientPng(bg.gradient.from, bg.gradient.to, bg.gradient.angle, 1, 96, bg.gradient.kind) }
+    if (bg?.type === 'gradient' && bg.gradient) {
+      const g = gradientPng(bg.gradient.from, bg.gradient.to, bg.gradient.angle, 1, 96, bg.gradient.kind)
+      // a gradient with an overlay: the overlay laid over it once, as the screen shows it
+      slide.background = bg.overlay ? { data: `image/png;base64,${(await withOverlay(Buffer.from(g.slice(g.indexOf('base64,') + 7), 'base64'), bg.overlay)).toString('base64')}`, path: 'background.png' } : { data: g }
+    }
     else if (bg?.type === 'image') {
       const img = await load(bg.value)
       // cover-fitted and softened as the screen shows it (a picture that cannot be processed is used as it is rather than left out)
       let data = img?.data
-      if (img) try { data = await backgroundPicture(Buffer.from(img.data.slice(img.data.indexOf('base64,') + 7), 'base64'), width, height, bg.blur ?? 0) } catch { /* as it is */ }
+      if (img) try { data = await backgroundPicture(Buffer.from(img.data.slice(img.data.indexOf('base64,') + 7), 'base64'), width, height, bg.blur ?? 0, { fit: bg.fit, focus: bg.focus, overlay: bg.overlay, fill: hex6(slideTheme(doc.theme, sl).colors.background) ? `#${hex6(slideTheme(doc.theme, sl).colors.background)}` : undefined }) } catch { /* as it is */ }
       // the file name carries the real kind (without one the library names every background .png: a JPEG labelled PNG, which PowerPoint may call a damaged file)
       slide.background = data ? { data, path: /^image\/png/.test(data) ? 'background.png' : 'background.jpg' } : { color: hex6(slideTheme(doc.theme, sl).colors.background) }
     }

@@ -83,11 +83,41 @@ export async function bakePicture(bytes: Buffer, el: ImageEl): Promise<{ png: Bu
  * slide, which distorted any picture of another shape), and softened by the same blur as a picture's (edges copied outwards, float precision). JPEG: a photo stays small.
  * `w × h` = the slide in canvas units (one unit = one pixel here, as the blur's units).
  */
-export async function backgroundPicture(bytes: Buffer, w: number, h: number, blur = 0): Promise<string> {
-  let out = await sharp(bytes).rotate().resize(w, h, { fit: 'cover', position: 'centre' }).removeAlpha().png().toBuffer()
+export interface BackgroundLook { fit?: 'cover' | 'contain' | undefined; focus?: { x: number; y: number } | undefined; overlay?: { color: string; opacity: number } | undefined; /** the colour around a picture shown whole */ fill?: string | undefined }
+
+/** the picture placed on a w × h slide exactly as the screen's CSS does it (background-size cover / contain, background-position at the focus point, in percent) */
+async function placeOnSlide(bytes: Buffer, w: number, h: number, look: BackgroundLook): Promise<Buffer> {
+  const src = sharp(bytes).rotate()
+  const meta = await src.metadata()
+  const iw = (meta.autoOrient?.width ?? meta.width) || w, ih = (meta.autoOrient?.height ?? meta.height) || h
+  const fx = look.focus?.x ?? 0.5, fy = look.focus?.y ?? 0.5
+  if (look.fit === 'contain') {
+    const k = Math.min(w / iw, h / ih)
+    const rw = Math.max(1, Math.round(iw * k)), rh = Math.max(1, Math.round(ih * k))
+    const pic = await sharp(bytes).rotate().resize(rw, rh).removeAlpha().png().toBuffer()
+    return sharp({ create: { width: w, height: h, channels: 3, background: look.fill ?? '#FFFFFF' } }).composite([{ input: pic, left: Math.round((w - rw) * fx), top: Math.round((h - rh) * fy) }]).png().toBuffer()
+  }
+  if (!look.focus) return sharp(bytes).rotate().resize(w, h, { fit: 'cover', position: 'centre' }).removeAlpha().png().toBuffer()
+  const k = Math.max(w / iw, h / ih)
+  const rw = Math.max(w, Math.round(iw * k)), rh = Math.max(h, Math.round(ih * k))
+  const big = await sharp(bytes).rotate().resize(rw, rh).removeAlpha().png().toBuffer()
+  return sharp(big).extract({ left: Math.round((rw - w) * fx), top: Math.round((rh - h) * fy), width: w, height: h }).png().toBuffer()
+}
+
+/** a see-through colour laid over a picture (the background's overlay) */
+export async function withOverlay(png: Buffer, overlay: { color: string; opacity: number }): Promise<Buffer> {
+  const { width = 1, height = 1 } = await sharp(png).metadata()
+  const n = parseInt(overlay.color.slice(1), 16)
+  const layer = await sharp({ create: { width, height, channels: 4, background: { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255, alpha: overlay.opacity } } }).png().toBuffer()
+  return sharp(png).composite([{ input: layer }]).png().toBuffer()
+}
+
+export async function backgroundPicture(bytes: Buffer, w: number, h: number, blur = 0, look: BackgroundLook = {}): Promise<string> {
+  let out = await placeOnSlide(bytes, w, h, look)
   if (blur > 0) {
     const pad = Math.ceil(blur * 3)
     out = await sharp(await sharp(out).extend({ top: pad, bottom: pad, left: pad, right: pad, extendWith: 'copy' }).blur({ sigma: blur, precision: 'float' }).png().toBuffer()).extract({ left: pad, top: pad, width: w, height: h }).png().toBuffer()
   }
+  if (look.overlay) out = await withOverlay(out, look.overlay)
   return `image/jpeg;base64,${(await sharp(out).jpeg({ quality: 86 }).toBuffer()).toString('base64')}`
 }

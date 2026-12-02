@@ -34,3 +34,28 @@ describe('PowerPoint export puts the picture as the editor shows it', () => {
     expect(Object.keys(files).some((n) => n.startsWith('ppt/media/'))).toBe(true)
   })
 })
+
+describe('PowerPoint export: a slide background with an overlay is the screen\'s (one picture, the overlay drawn in once)', () => {
+  const backgrounds = async (bgs: Presentation['slides'][number]['background'][]) => {
+    const u = await signUp('bgov'); const { doc } = await makeDeck(u.id, 1)
+    const deck: Presentation = { ...doc, slides: bgs.map((background, i) => ({ ...doc.slides[0]!, id: `s${i}`, elements: [], background, ownLook: true })) }
+    const data = await png() // (red 200,30,30)
+    const files = unzipSync(new Uint8Array(await buildPptx(deck, async () => ({ data, w: 800, h: 400 }))))
+    const media = Object.entries(files).filter(([n, b]) => n.startsWith('ppt/media/') && b.length > 0).map(([, b]) => Buffer.from(b))
+    const rels = Object.entries(files).filter(([n]) => /ppt\/slides\/_rels\/slide\d+\.xml\.rels$/.test(n)).map(([, b]) => new TextDecoder().decode(b))
+    return { media, rels }
+  }
+  const centre = async (b: Buffer) => { const { data, info } = await sharp(b).raw().toBuffer({ resolveWithObject: true }); const o = (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2)) * info.channels; return { r: data[o]!, g: data[o + 1]!, b: data[o + 2]! } }
+  it('a picture under a 50% black overlay: one background picture per slide, its red halved (200 → ~100)', async () => {
+    const { media, rels } = await backgrounds([{ type: 'image', value: 'https://example.test/bg.png', overlay: { color: '#000000', opacity: 0.5 } }])
+    expect(media).toHaveLength(1); expect(rels[0]).toMatch(/media\//)
+    const c = await centre(media[0]!)
+    expect(c.r).toBeGreaterThan(80); expect(c.r).toBeLessThan(120)
+  })
+  it('a white→white gradient under a 50% black overlay is exported as one picture of mid-grey (never white, never two layers)', async () => {
+    const { media } = await backgrounds([{ type: 'gradient', value: '#FFFFFF', gradient: { from: '#FFFFFF', to: '#FFFFFF', angle: 90 }, overlay: { color: '#000000', opacity: 0.5 } }])
+    expect(media).toHaveLength(1)
+    const c = await centre(media[0]!)
+    expect(c.r).toBeGreaterThan(110); expect(c.r).toBeLessThan(145)
+  })
+})

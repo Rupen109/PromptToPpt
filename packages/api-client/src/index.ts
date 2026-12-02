@@ -1,6 +1,6 @@
 import { createAuthClient } from 'better-auth/react'
 import { GATE_CODES } from '@prompttoppt/validation'
-import type { GateCode, Persona, QuickEditId, AspectRatio, Direction, ElementChange, Entitlements, Expectation, MorphDecision, ExportFormat, PaidPlanId, PlanId, PlanView, Presentation, PromptAnalysis, Restructure, Slide, SlideContent, SubscriptionSummary, Theme, TopUpOffer } from '@prompttoppt/validation'
+import type { BackgroundOp, GateCode, Persona, QuickEditId, AspectRatio, Direction, ElementChange, Entitlements, Expectation, MorphDecision, ExportFormat, PaidPlanId, PlanId, PlanView, Presentation, PromptAnalysis, Restructure, Slide, SlideContent, SubscriptionSummary, Theme, TopUpOffer } from '@prompttoppt/validation'
 
 export interface DeckSource {
   id: string; kind: 'file' | 'link' | 'picture' | 'text' | 'recording'; type: string; title: string; url?: string
@@ -226,11 +226,13 @@ export interface AiAssistResult {
   locks?: { slideId: string; locked: boolean }[]
   transitions?: { slideId: string; to: { type: 'none' | 'fade' | 'slide' | 'zoom' | 'push' | 'wipe' | 'morph'; duration?: number; direction?: 'left' | 'right' | 'up' | 'down'; advanceAfter?: number } }[]
   /** two-colour gradient backgrounds for single slides */
-  gradients?: { slideId: string; from: string; to: string; kind?: 'radial' }[]
+  gradients?: { slideId: string; from: string; to: string; kind?: 'radial'; angle?: number }[]
   blurs?: { slideId: string; blur: number }[]
   patterns?: { slideId: string; kind: 'dots' | 'grid' | 'lines' | 'diagonal' | null }[]
   /** one slide's background, as it is, put on other slides */
   backgroundCopies?: { fromSlideId: string; slideIds: string[] }[]
+  /** background changes as the editor's background engine takes them (overlay, darker / lighter, a gradient's direction, a picture's fit and position, back to the design) */
+  backgroundOps?: { slideId: string; op: BackgroundOp }[]
   /** slides whose pictures go: the background picture and the photos placed on them */
   clearPictures?: string[]
   /** pictures whose background was cut out: put the new picture where the old one was (on every slide it is on when it belongs to a Morph template) */

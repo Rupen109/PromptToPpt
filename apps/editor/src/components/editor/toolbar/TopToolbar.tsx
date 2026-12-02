@@ -15,6 +15,7 @@ import { GRADIENTS, cssGradient } from './data'
 import { MediaLibraryDialog, type PickedGradient, type PickedMedia } from './MediaLibraryDialog'
 import { TemplatePicturesDialog, templateOfDeck } from '../TemplatePicturesDialog'
 import { ShapePreview } from './ShapePreview'
+import { BackgroundEffects } from './BackgroundEffects'
 
 const btn = 'h-9 px-2.5 shrink-0 rounded-lg text-sm font-medium hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent flex items-center gap-1.5 whitespace-nowrap'
 
@@ -215,6 +216,7 @@ export function TopToolbar({ doc, slide, presentationId, requireAdvanced, onHist
                   <span className="w-10 text-right tabular-nums">{(slide.background.blur ?? 0) === 0 ? 'sharp' : slide.background.blur}</span>
                 </label>
               )}
+              <BackgroundEffects doc={doc} slideId={sid} />
               <div className="h-px bg-border my-1" />
               {/* this slide's background on the other slides of its section (from its section divider to the next: sections.ts), or on every slide */}
               {(() => {
@@ -227,7 +229,7 @@ export function TopToolbar({ doc, slide, presentationId, requireAdvanced, onHist
                   {doc.slides.length > 1 && <MenuRow testId="bg-all" icon={<Copy aria-hidden size={16} />} onClick={() => use('Background on all slides', others(doc.slides.map((_, i) => i)))}>Use on all slides</MenuRow>}
                 </>
               })()}
-              <MenuRow testId="bg-remove" icon={<Eraser aria-hidden size={16} />} onClick={() => { apply('Remove background', (d) => T.removeBackground(d, sid)); close() }}>Remove background</MenuRow>
+              <MenuRow testId="bg-remove" icon={<Eraser aria-hidden size={16} />} onClick={() => { apply('Reset background', (d) => T.removeBackground(d, sid)); close() }}>Reset to design background</MenuRow>
             </div>
           )}
         </Dropdown>

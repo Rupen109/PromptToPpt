@@ -1,6 +1,7 @@
 import type { Presentation, Slide, SlideElement, TransitionSpec } from '@prompttoppt/validation'
 import { alreadyAsked, effectAlready, groupAlready, layerAlready } from './element-ops'
 import { unreadableTexts, type Expectation } from './expectations'
+import { backgroundOpHolds, backgroundState, describeBackground } from '../background-state'
 
 /**
  * Did it really happen? A pure check of ONE expectation against a DOCUMENT (never against what a command returned). The editor runs it on its live deck right after applying an answer, the
@@ -112,6 +113,13 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
       if (!s) return no(e, 'missing_slide', { slideId: e.slideId })
       const now = s.background?.type === 'color' ? s.background.pattern?.kind ?? null : null
       return now === e.pattern ? ok(e, [e.pattern ? `${e.pattern} pattern is on` : 'no pattern'], { slideId: e.slideId }) : no(e, 'not_applied', { slideId: e.slideId })
+    }
+    case 'background_op': {
+      const s = slideOf(doc, e.slideId)
+      if (!s) return no(e, 'missing_slide', { slideId: e.slideId })
+      const st = backgroundState(s, doc.theme, doc.aspectRatio)
+      if (backgroundOpHolds(st, e.op, e.was)) return e.already ? same(e, ['the background already was like that'], { slideId: e.slideId }) : ok(e, [describeBackground(st)], { slideId: e.slideId })
+      return no(e, s.locked ? 'locked' : 'not_applied', { slideId: e.slideId })
     }
     case 'background_blur': {
       const s = slideOf(doc, e.slideId)

@@ -1,5 +1,5 @@
 import { presentationSchema, type Presentation, type Slide, type SlideElement, type TextElement, type Theme, type ValidationIssue } from '@prompttoppt/validation'
-import { blend, contrastRatio } from './color'
+import { blend, contrastRatio, isDark } from './color'
 import { SUPPORTED_FONTS } from './themes'
 import { estimateTextHeight, metricOptsFor } from './text-metrics'
 import { slideTheme } from './slide-theme'
@@ -14,7 +14,14 @@ export function resolveColor(token: string, theme: Theme, slide?: Slide): string
 }
 
 // a picture's colour is unknown, so judge text over it against the WORST case for light text (a white photo) — the scrim must carry the contrast
-const slideBg = (slide: Slide, theme: Theme) => (slide.background?.type === 'image' ? '#FFFFFF' : slide.background?.type === 'color' ? slide.background.value : slide.background?.type === 'gradient' ? (slide.background.gradient ? blend(slide.background.gradient.to, slide.background.gradient.from, 0.5) : slide.background.value) : slideTheme(theme, slide).colors.background)
+const baseBg = (slide: Slide, theme: Theme) => (slide.background?.type === 'image' ? '#FFFFFF' : slide.background?.type === 'color' ? slide.background.value : slide.background?.type === 'gradient' ? (slide.background.gradient ? blend(slide.background.gradient.to, slide.background.gradient.from, 0.5) : slide.background.value) : slideTheme(theme, slide).colors.background)
+/** the colour text is read against: the background, and over it the background's own overlay. Over a picture the worst case is assumed: a white picture under a dark overlay, a black one under a light overlay */
+const slideBg = (slide: Slide, theme: Theme) => {
+  const o = slide.background?.overlay
+  if (!o) return baseBg(slide, theme)
+  const under = slide.background?.type === 'image' ? (isDark(o.color) ? '#FFFFFF' : '#000000') : baseBg(slide, theme)
+  return blend(o.color, under, o.opacity)
+}
 
 /**
  * The colour actually behind a text element: the topmost filled shape under its centre (cards, panels, bands…), blended

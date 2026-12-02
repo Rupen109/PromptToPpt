@@ -1,5 +1,5 @@
 import type { ZodType } from 'zod'
-import type { Dataset, ElementChange, Entitlements, Restructure, ExpectationKind, Presentation, SlideBrand, Theme, TransitionSpec } from '@prompttoppt/validation'
+import type { BackgroundOp, Dataset, ElementChange, Entitlements, Restructure, ExpectationKind, Presentation, SlideBrand, Theme, TransitionSpec } from '@prompttoppt/validation'
 import type { AssistOperation } from '../../ai/ai-assist.ts'
 import type { Family, Ref } from '../understand.ts'
 import type { DeckState } from '../state.ts'
@@ -22,7 +22,7 @@ export interface SlideOps {
   locks: { slideId: string; locked: boolean }[]
   /** how slides arrive (the type and the options asked for) */
   transitions: { slideId: string; to: TransitionSpec }[]
-  gradients: { slideId: string; from: string; to: string; /** from the middle out (absent = linear) */ kind?: 'radial' | undefined }[]
+  gradients: { slideId: string; from: string; to: string; /** from the middle out (absent = linear) */ kind?: 'radial' | undefined; /** degrees (absent = the slide's gradient keeps its direction) */ angle?: number | undefined }[]
   /** a background picture softened (0 = sharp again) */
   blurs: { slideId: string; blur: number }[]
   /** a pattern over a slide's background colour (null = none) */
@@ -45,10 +45,12 @@ export interface SlideOps {
   uploads: { slideId: string; placement: 'background' | 'beside' | 'floating'; url: string; alt: string }[]
   /** one slide's background, exactly as it is, put on other slides (the editor's copyBackground: "use this background on the whole section") */
   backgroundCopies: { fromSlideId: string; slideIds: string[] }[]
+  /** background changes taken by the editor's background engine as they are (overlay, darker / lighter, a gradient's direction, a picture's fit and position, back to the design) */
+  backgroundOps: { slideId: string; op: BackgroundOp }[]
   /** datasets to keep in the deck (Presentation.datasets): the checked figures a chart or table was made from, with where they came from */
   datasets: Dataset[]
 }
-export const emptySlideOps = (): SlideOps => ({ slideBrands: [], removals: [], moves: [], duplicates: [], locks: [], transitions: [], gradients: [], blurs: [], patterns: [], clearPictures: [], cutouts: [], elementChanges: [], swaps: [], brandThemes: [], select: [], uploads: [], backgroundCopies: [], datasets: [] })
+export const emptySlideOps = (): SlideOps => ({ slideBrands: [], removals: [], moves: [], duplicates: [], locks: [], transitions: [], gradients: [], blurs: [], patterns: [], clearPictures: [], cutouts: [], elementChanges: [], swaps: [], brandThemes: [], select: [], uploads: [], backgroundCopies: [], backgroundOps: [], datasets: [] })
 
 /** present / export / share, prepared by the assistant and done only when the person presses the button the chat shows */
 export type UiAction = { kind: 'present'; fromSlide: number } | { kind: 'export'; format: 'pptx' | 'pdf' | 'png' | 'jpg' | 'html'; /** only these slides (ids), and their numbers when the answer was made (for the button) */ slideIds?: string[]; slides?: number[] } | { kind: 'share'; email?: string | undefined; /** invite them to view and comment only */ role?: 'viewer' | undefined }

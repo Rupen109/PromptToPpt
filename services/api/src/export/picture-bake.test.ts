@@ -126,6 +126,26 @@ describe('a slide\'s background picture in the .pptx is the screen\'s', () => {
   })
 })
 
+describe('a background picture\'s overlay, fit and position in the .pptx are the screen\'s', () => {
+  const img64 = async (data: string) => read(Buffer.from(data.split('base64,')[1]!, 'base64'))
+  it('a dark overlay at 50% halves the picture\'s light (red 255 → ~128), a light one lifts it; one layer, never two', async () => {
+    const { backgroundPicture } = await import('./picture-bake.ts')
+    const dark = await img64(await backgroundPicture(await source(), 300, 300, 0, { overlay: { color: '#000000', opacity: 0.5 } }))
+    expect(dark.px(5, 150).r).toBeGreaterThan(110); expect(dark.px(5, 150).r).toBeLessThan(145)
+    const light = await img64(await backgroundPicture(await source(), 300, 300, 0, { overlay: { color: '#FFFFFF', opacity: 0.5 } }))
+    expect(light.px(5, 150).g).toBeGreaterThan(110) // (red picks up white: green and blue rise from 0)
+  })
+  it('shown whole ("contain"): the whole 2:1 picture fits a square slide with the slide\'s colour above and below; the focus moves a filled picture', async () => {
+    const { backgroundPicture } = await import('./picture-bake.ts')
+    const whole = await img64(await backgroundPicture(await source(), 300, 300, 0, { fit: 'contain', fill: '#00FF00' }))
+    expect(whole.px(150, 10)).toMatchObject({ g: 255 })             // above the picture: the slide colour
+    expect(whole.px(5, 150).r).toBeGreaterThan(200)                 // its left half red
+    expect(whole.px(295, 150).b).toBeGreaterThan(200)               // its right half blue
+    const left = await img64(await backgroundPicture(await source(), 300, 300, 0, { focus: { x: 0, y: 0.5 } }))
+    expect(left.px(295, 150).r).toBeGreaterThan(200)                // focus on the left: only the red half shows
+  })
+})
+
 describe('a background pattern in the .pptx is the screen\'s drawing', () => {
   it('the shared SVG rendered: the base colour between the dots, a lighter dot at a dot\'s centre; a quiet default colour for dark and light backgrounds', async () => {
     const { patternSvg, defaultPattern } = await import('@prompttoppt/validation')

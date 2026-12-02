@@ -1,6 +1,7 @@
 import { bestSpot, mix } from '@prompttoppt/theme'
 import { CANVAS, alignCells, canGoHorizontal, canStack, canThreeD, chartTypeProblem, type ChartType, insertColumn, insertRow, mergeCells, removeColumn, removeRow, shapeDef, unmergeCells, type CellArea, type GridParts, type Slide } from '@prompttoppt/validation'
-import { addElement, backToDeckBackground, makeElement, newId, plain, setSlideBackground, type D, type IdGen } from './commands'
+import { addElement, makeElement, newId, plain, type D, type IdGen } from './commands'
+import { applyBackground } from './background'
 
 /** Commands of the top toolbar (Text, Shapes, Table, Chart, Background). Pure mutators like the ones in commands.ts: the store makes undo / redo from them. */
 
@@ -301,13 +302,32 @@ export function tint(d: D, color: string, opacityPct: number): string {
   return t >= 1 ? color : mix(d.theme.colors.background, color, t)
 }
 
+// The Background menu: every button goes through the background engine (background.ts), which reads what is behind the slide and replaces, updates or adds.
 export function setBackgroundColor(d: D, slideId: string, color: string, opacityPct = 100) {
-  setSlideBackground(d, slideId, tint(d, color, opacityPct))
+  applyBackground(d, slideId, { kind: 'color', color: tint(d, color, opacityPct) })
 }
-
-export { setBackgroundBlur, setBackgroundGradient, setBackgroundPattern, setBackgroundPicture } from './commands'
+export function setBackgroundGradient(d: D, slideId: string, from: string, to: string, angle = 135, kind: 'linear' | 'radial' = 'linear') {
+  applyBackground(d, slideId, { kind: 'gradient', from, to, angle, radial: kind === 'radial' })
+}
+export function setBackgroundPicture(d: D, slideId: string, url: string) {
+  applyBackground(d, slideId, { kind: 'image', url })
+}
+export function setBackgroundPattern(d: D, slideId: string, pattern: 'dots' | 'grid' | 'lines' | 'diagonal' | null, size?: number) {
+  applyBackground(d, slideId, { kind: 'pattern', pattern, ...(size !== undefined ? { size } : {}) })
+}
+export function setBackgroundBlur(d: D, slideId: string, blur: number) {
+  applyBackground(d, slideId, { kind: 'blur', blur })
+}
+/** the background picture's overlay: add or change it (null = take it off) */
+export function setBackgroundOverlay(d: D, slideId: string, overlay: { color: string; opacity: number } | null) {
+  applyBackground(d, slideId, overlay ? { kind: 'overlay', color: overlay.color, opacity: overlay.opacity } : { kind: 'overlay_off' })
+}
+/** how the background picture fills the slide, and which part stays in view */
+export function setBackgroundFit(d: D, slideId: string, fit: 'cover' | 'contain', focus?: { x: number; y: number }) {
+  applyBackground(d, slideId, { kind: 'image_fit', fit, ...(focus ? { focus } : {}) })
+}
 
 /** Back to the slide's own background: the deck's, or its own brand's when it has one (commands.ts backToDeckBackground). */
 export function removeBackground(d: D, slideId: string) {
-  backToDeckBackground(d, slideId)
+  applyBackground(d, slideId, { kind: 'reset' })
 }

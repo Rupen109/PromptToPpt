@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lockedSlides } from './preflight.ts'
-import { DESIGNS, PREMIUM_THEME_IDS, THEMES, applyBrandToTheme, isDark, slideTitle, type BrandInput, type BrandPick } from '@prompttoppt/theme'
-import { describeSlides, parseSlideRange, type SlideBrand, type SlideContent } from '@prompttoppt/validation'
+import { DESIGNS, PREMIUM_THEME_IDS, THEMES, applyBrandToTheme, backgroundRefusal, backgroundState, isDark, slideTitle, type BrandInput, type BrandPick } from '@prompttoppt/theme'
+import { describeSlides, parseSlideRange, type BackgroundOp, type SlideBrand, type SlideContent } from '@prompttoppt/validation'
 import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
 import { colourSceneNote, isSceneSlide, templatePictureScenes } from './template-notes.ts'
@@ -79,19 +79,47 @@ export const motion: Capability<z.infer<typeof VALUES.motion>> = {
   },
 }
 
+/** a gradient's direction in the person's words, as the angle the slide draws it at (CSS: 90° runs left to right, 180° top to bottom) */
+const DIRECTION_ANGLE = { left_to_right: 90, right_to_left: 270, top_to_bottom: 180, bottom_to_top: 0, diagonal: 135 } as const
+const POSITION_FOCUS = { top: { x: 0.5, y: 0 }, center: { x: 0.5, y: 0.5 }, bottom: { x: 0.5, y: 1 }, left: { x: 0, y: 0.5 }, right: { x: 1, y: 0.5 } } as const
+
+/**
+ * Slides' backgrounds. Every change is one the editor's background engine takes (apps/editor/src/editor/background.ts): it reads what is behind the slide and replaces, updates or
+ * adds on top. Here the request is turned into those changes, and what cannot be done on a slide AS IT IS (an overlay over a plain colour, a direction for a slide with no gradient)
+ * is said before anything is promised, with the same rule the engine uses (packages/theme background-state.ts).
+ */
 export const background: Capability<z.infer<typeof VALUES.background>> = {
   family: 'background', values: VALUES.background, scope: 'slides', cost: 'action',
   preflight: lockedSlides,
   async run(ctx, ids, v) {
     const ops: Step['ops'] = [], notes: string[] = [], refused: string[] = [], applied: string[] = []
-    const gradients: { slideId: string; from: string; to: string; kind?: 'radial' | undefined }[] = [], clearPictures: string[] = [], blurs: { slideId: string; blur: number }[] = [], patterns: { slideId: string; kind: 'dots' | 'grid' | 'lines' | 'diagonal' | null }[] = []
+    const gradients: { slideId: string; from: string; to: string; kind?: 'radial' | undefined; angle?: number | undefined }[] = [], clearPictures: string[] = [], blurs: { slideId: string; blur: number }[] = [], patterns: { slideId: string; kind: 'dots' | 'grid' | 'lines' | 'diagonal' | null }[] = []
+    const backgroundOps: { slideId: string; op: BackgroundOp }[] = []
     // a colour named by word ("our brand colour", "the accent colour"): the colour itself, from the deck or the saved brand, or the reason it cannot be used
     if (v.from !== undefined) return copyBackgroundFrom(ctx, ids, v.from)
     if (v.color && v.color !== 'deck' && !/^#/.test(v.color)) { const c = colourWord(ctx, v.color, 'hex'); if (!c.ok) return { ops: [], refused: [`I did not change the background: ${c.why}.`] }; v = { ...v, color: c.value } }
+    const angle = v.angle ?? (v.direction ? DIRECTION_ANGLE[v.direction] : undefined)
     for (const id of ids) {
       const row = ctx.state.slides.find((r) => r.id === id)
       const n = numberOf(ctx.state, id) || ctx.virtual.slides.findIndex((s) => s.id === id) + 1
       if (row?.locked) { refused.push(`Slide ${n} is locked; skipped.`); continue }
+      const slide = ctx.virtual.slides.find((s) => s.id === id)
+      const st = slide ? backgroundState(slide, ctx.virtual.theme, ctx.virtual.aspectRatio) : undefined
+      // the slide's background as THIS request leaves it (a new gradient makes a direction possible; a new colour makes an overlay impossible)
+      let kind = st?.kind, hasOverlay = !!st?.overlay
+      let replaced = false
+      const engine = (op: BackgroundOp, line: string) => {
+        // judged on the background as the earlier parts of this request leave it (a colour just chosen has no overlay and no full-slide panel)
+        const now = st && { ...st, kind: kind!, overlay: hasOverlay ? st.overlay ?? { color: '#000000', opacity: 0.45, source: 'background' as const } : undefined, cover: replaced ? undefined : st.cover }
+        const why = now ? backgroundRefusal(now, op) : null
+        if (why) { refused.push(`Slide ${n}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`); return }
+        backgroundOps.push({ slideId: id, op })
+        applied.push(line) // (the checked claim words it in the end; one the slide already showed is said as "already")
+        if (op.kind === 'overlay') hasOverlay = true
+        if (op.kind === 'overlay_off') hasOverlay = false
+        if (op.kind === 'reset') kind = 'color'
+      }
+      if (v.reset) { engine({ kind: 'reset' }, `Put the design's own background back on slide ${n}`); continue }
       if (v.pattern) {
         // a pattern over the slide's colour (a gradient or picture slide takes the deck's background colour first, as the editor's Pattern buttons do)
         patterns.push({ slideId: id, kind: v.pattern === 'none' ? null : v.pattern })
@@ -104,16 +132,32 @@ export const background: Capability<z.infer<typeof VALUES.background>> = {
         if (row && row.background !== 'picture') { refused.push(`Slide ${n} has no background picture to ${v.blur === 'none' ? 'sharpen' : 'blur'}.`); continue }
         blurs.push({ slideId: id, blur: v.blur === 'none' ? 0 : v.blur === 'soft' ? 4 : 10 })
         applied.push(v.blur === 'none' ? `Made the background picture of slide ${n} sharp again` : `Softened the background picture of slide ${n}`)
-        continue
       }
+      // what is behind the slide: REPLACED (a picture taken off, a gradient, a colour)
       if (v.removePicture) {
         if (row && row.background !== 'picture') refused.push(`Slide ${n} has no background picture.`)
-        else { clearPictures.push(id); applied.push(`Removed the background picture of slide ${n}`) }
-      } else if (v.gradient) { gradients.push({ slideId: id, from: v.gradient[0], to: v.gradient[1], ...(v.radial ? { kind: 'radial' as const } : {}) }); applied.push(`Gave slide ${n} a ${v.radial ? 'radial ' : ''}gradient background`) }
-      else if (v.color) ops.push({ op: 'set_slide_background', slideId: id, color: v.color })
-      else refused.push('Tell me which colour the background should be.')
+        else { clearPictures.push(id); applied.push(`Removed the background picture of slide ${n}`); kind = 'color'; hasOverlay = false }
+        replaced = true
+      } else if (v.gradient) {
+        // a new gradient keeps the slide's gradient's way of running (radial, direction) unless the person said one
+        const radial = v.radial ?? (st?.kind === 'gradient' ? st.gradient?.radial : undefined)
+        gradients.push({ slideId: id, from: v.gradient[0], to: v.gradient[1], ...(radial ? { kind: 'radial' as const } : {}), ...(angle !== undefined ? { angle } : {}) })
+        applied.push(`Gave slide ${n} a ${radial ? 'radial ' : ''}gradient background`)
+        if (kind === 'image') hasOverlay = false
+        kind = 'gradient'; replaced = true
+      } else if (v.color) { ops.push({ op: 'set_slide_background', slideId: id, color: v.color }); kind = 'color'; hasOverlay = false; replaced = true }
+      // what goes on or changes in it (UPDATED, or ADDED on top)
+      if (angle !== undefined && !v.gradient) engine({ kind: 'gradient_angle', angle }, `Turned the gradient of slide ${n}`)
+      if (v.overlay === 'none') engine({ kind: 'overlay_off' }, `Took the overlay off the background of slide ${n}`)
+      else if (v.overlay || v.overlayPercent !== undefined) {
+        const color = v.overlay === 'dark' ? '#000000' : v.overlay === 'light' ? '#FFFFFF' : v.overlay
+        engine({ kind: 'overlay', ...(color ? { color } : {}), ...(v.overlayPercent !== undefined ? { opacity: v.overlayPercent / 100 } : {}) }, `Put an overlay over the background of slide ${n}`)
+      }
+      if (v.fit || v.position) engine({ kind: 'image_fit', ...(v.fit ? { fit: v.fit === 'whole' ? 'contain' as const : 'cover' as const } : {}), ...(v.position ? { focus: POSITION_FOCUS[v.position] } : {}) }, `Changed how the background picture of slide ${n} sits`)
+      if (v.adjust) engine({ kind: 'adjust', how: v.adjust }, `Made the background of slide ${n} ${v.adjust.replace('_', ' ')}`)
+      if (!replaced && !v.blur && !v.adjust && !v.overlay && v.overlayPercent === undefined && !v.fit && !v.position && angle === undefined) refused.push('Tell me which colour the background should be.')
     }
-    return { ops, notes, refused, applied, slideOps: { gradients, clearPictures, blurs, patterns } }
+    return { ops, notes, refused, applied, slideOps: { gradients, clearPictures, blurs, patterns, backgroundOps } }
   },
 }
 

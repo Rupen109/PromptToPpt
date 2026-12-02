@@ -1,6 +1,7 @@
 import type { Presentation, Slide, Theme } from '@prompttoppt/validation'
 import { contrastRatio, isDark } from '../color'
 import { effectiveBackground, resolveColor } from '../validate'
+import { backgroundOpHolds, backgroundPrint, backgroundState, backgroundTone } from '../background-state'
 
 /**
  * What an assistant answer PROMISES, as small checkable facts. Built by the server from the answer and the saved deck (it knows how things were before), carried with the answer, stored with
@@ -53,6 +54,11 @@ export function expectationsFromChanges(before: Presentation, r: AnswerChanges):
   ;(r.slideBrands ?? []).forEach((g, i) => g.slideIds.forEach((id, j) => add({ key: `slide_brand:${i}:${j}`, kind: 'slide_brand', slideId: id, brand: g.brand })))
   ;(r.blurs ?? []).forEach((g, i) => add({ key: `blur:${i}`, kind: 'background_blur', slideId: g.slideId, blur: g.blur }))
   ;(r.gradients ?? []).forEach((g, i) => add({ key: `gradient:${i}`, kind: 'gradient', slideId: g.slideId, from: g.from, to: g.to, ...(g.kind === 'radial' ? { radial: true } : {}) }))
+  ;(r.backgroundOps ?? []).forEach((g, i) => {
+    const s = slideOf(before, g.slideId)
+    const st = s ? backgroundState(s, before.theme, before.aspectRatio) : undefined
+    add({ key: `background_op:${i}`, kind: 'background_op', slideId: g.slideId, op: g.op, ...(st ? { was: { tone: backgroundTone(st), print: backgroundPrint(st) } } : {}), already: !!st && g.op.kind !== 'adjust' && backgroundOpHolds(st, g.op) })
+  })
   ;(r.clearPictures ?? []).forEach((id, i) => { const s = slideOf(before, id); add({ key: `clear_pictures:${i}`, kind: 'clear_pictures', slideId: id, hadPicture: s ? removablePictures(s) : true }) })
   ;(r.pictureSwaps ?? []).forEach((x, i) => {
     const el = slideOf(before, x.slideId)?.elements.find((e) => e.id === x.elementId)
