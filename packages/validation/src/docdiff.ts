@@ -155,3 +155,34 @@ export function mergeDocs(base: Presentation, mine: Presentation, theirs: Presen
   if (mine === base || same(mine, base)) return theirs
   return applyDiff(theirs, diffDocs(base, mine), 'forward', false)
 }
+
+/**
+ * Unsynced edits found on THIS device after the server's copy moved on (another tab or device, a collaborator, the AI): their version + my changes
+ * since `base` (the copy my edits started from), like `mergeDocs`, with one difference that matters for recovery: a slide I changed or added that
+ * they deleted comes BACK (in my position for it), never silently dropped. `conflicts` counts the slides both sides changed and the slides that came
+ * back (the caller keeps their version in history when there are any); `changed` says whether my edits change their version at all.
+ */
+export function recoverDocs(base: Presentation, mine: Presentation, theirs: Presentation): { doc: Presentation; conflicts: number; changed: boolean } {
+  if (same(mine, base)) return { doc: theirs, conflicts: 0, changed: false }
+  const minesDiff = diffDocs(base, mine)
+  const theirsDiff = diffDocs(base, theirs)
+  const theirChanged = new Set(theirsDiff.slides.filter((s) => !s.add).map((s) => s.id))
+  const theirRemoved = new Set(theirsDiff.slides.filter((s) => s.remove).map((s) => s.id))
+  let merged = applyDiff(theirs, minesDiff, 'forward', false)
+  let conflicts = minesDiff.slides.filter((s) => !s.add && !s.remove && theirChanged.has(s.id) && !theirRemoved.has(s.id)).length
+  // a slide I edited that they deleted: my version of it comes back, after the slide it followed in my copy
+  const back = minesDiff.slides.filter((s) => !s.remove && theirRemoved.has(s.id)).map((s) => s.id)
+  for (const id of back) {
+    if (merged.slides.some((s) => s.id === id)) continue
+    const slide = mine.slides.find((s) => s.id === id)
+    if (!slide) continue
+    const at = mine.slides.findIndex((s) => s.id === id)
+    const prev = at > 0 ? mine.slides[at - 1]!.id : null
+    const idx = prev ? merged.slides.findIndex((s) => s.id === prev) + 1 : 0
+    const slides = [...merged.slides]
+    slides.splice(idx > 0 ? idx : prev ? slides.length : 0, 0, slide)
+    merged = { ...merged, slides }
+    conflicts++
+  }
+  return { doc: merged, conflicts, changed: !same(merged, theirs) }
+}

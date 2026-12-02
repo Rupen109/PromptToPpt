@@ -1,7 +1,7 @@
 import type { MiddlewareHandler } from 'hono'
 import { auth, type Session } from '../auth.ts'
 
-export type AppEnv = { Variables: { session: Session | null } }
+export type AppEnv = { Variables: { session: Session | null; requestId: string } }
 
 /** Resolves the session from the cookie on every request (null when anonymous). */
 export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {

@@ -55,7 +55,7 @@ export default async function () {
       await U.p.goto(`${EDITOR}/edit/${id}`, { waitUntil: 'load' }); await U.p.locator('[data-testid="stage"]').waitFor({ timeout: 20000 })
       const title = U.p.getByLabel('Presentation title'); await title.fill('Our first EV road trip'); await title.press('Enter')
       await U.p.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor({ timeout: 20000 })
-      expect(await U.p.getByText(/Could not save|Invalid option/).count() === 0, 'a save error is showing')
+      expect(await U.p.getByText(/Could not save|Not saved|could not be saved|Invalid option/).count() === 0, 'a save error is showing')
       const after = (await api.get(U, `/presentations/${id}`)).data
       expect((after.title ?? after.document?.title) === 'Our first EV road trip', `title not saved: ${after.title}`)
       await U.p.screenshot({ path: join(RESULTS, '38-saved.png') })

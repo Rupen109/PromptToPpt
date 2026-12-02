@@ -14,6 +14,14 @@ import { StartPage } from '@/pages/StartPage'
 import './index.css'
 import '@prompttoppt/ui/prose.css'
 import { SlideLoader } from './components/SlideLoader'
+import { AppErrorBoundary, reloadForNewVersion } from '@/components/AppErrorBoundary'
+import { ConnectionBanner } from '@/components/ConnectionBanner'
+import { startConnectivity } from '@/lib/connectivity'
+
+// one connection state for the whole app (lib/connectivity.ts): fed by every API answer, probing only while something is wrong
+startConnectivity()
+// a page file that is gone (a new version was deployed while this tab was open): reload once to the new version instead of failing on click
+window.addEventListener('vite:preloadError', (e) => { if (navigator.onLine && reloadForNewVersion()) e.preventDefault() })
 
 // Each page is its own chunk: signing in no longer downloads the whole editor, the slideshow player and the billing screens first; a page's code arrives when it is opened.
 const CreatePage = lazy(() => import('@/pages/CreatePage').then((m) => ({ default: m.CreatePage })))
@@ -38,7 +46,9 @@ const sections = { sales: section('Sales'), subscriptions: section('Subscription
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <AppErrorBoundary>
     <BrowserRouter>
+      <ConnectionBanner />
       <Routes>
         {/* Public routes live OUTSIDE the login wall (share links later; dev gallery only in dev). */}
         <Route path="/s/:token" element={<Suspense fallback={<SlideLoader fullScreen size="lg" label="Opening the presentation" />}><SharedViewPage /></Suspense>} />
@@ -83,5 +93,6 @@ createRoot(document.getElementById('root')!).render(
         } />
       </Routes>
     </BrowserRouter>
+    </AppErrorBoundary>
   </StrictMode>,
 )

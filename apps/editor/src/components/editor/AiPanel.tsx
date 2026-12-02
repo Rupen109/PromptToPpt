@@ -2,6 +2,7 @@ import { Check, MessageSquare, Paperclip, Pencil, SendHorizontal, Sparkles, Targ
 import { useEffect, useRef, useState } from 'react'
 import { DeckSources } from './DeckSources'
 import { ApiError, isGateError, type AiContinuation, type AiImageProposal, type ModelOption, type SourceSummary } from '@prompttoppt/api-client'
+import { NotSavedError } from '@/editor/autosave'
 import { SourcesDialog } from '@/components/SourcesDialog'
 import { AskDeck } from '@/components/editor/AskDeck'
 import { LAYOUT_IDS, QUICK_EDITS, type QuickEditId, ASSIST_LIMITS, clip, clipConversation, clipRecent, compactSlides, findUrls, type Presentation, type Restructure, type Slide } from '@prompttoppt/validation'
@@ -185,7 +186,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     setPending(true)
     let stopFollow = () => {}
     try {
-      await onBeforeSend().catch(() => {}) // the server reads the saved deck, so save what's on screen first
+      await onBeforeSend() // the server reads the saved deck: it must hold what is on screen (otherwise this stops with the reason, nothing charged)
       const requestId = crypto.randomUUID()
       stopFollow = followProgress(presentationId, requestId, setStage)
       const res = await api.aiAssist(presentationId, { instruction: t, ...(quick ? { scope: 'slide' as const, slideId: slide.id, quick } : { scope }), activeSlideId: slide.id, selection: { slideIds: [slide.id], elementIds: useUi.getState().selection.slice(0, 200) }, requestId, ...(attached.length ? { sourceIds: attached.map((a) => a.id) } : {}), ...(undoStack().length ? { recent: clipRecent([...undoStack()].reverse().map((u) => ({ theme: !!u.theme, slideIds: C.undoSlideIds(u), summary: u.summary }))) } : {}), conversation: conversationOf(msgs), canDraw: [...LAYOUT_IDS, 'el:add-table'], ...(confirm ? { confirm } : {}) })
@@ -244,7 +245,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       if (res.selectObjects) { const s0 = useDoc.getState().doc?.slides.find((x) => x.id === res.selectObjects!.slideId); if (s0) { const ids = res.selectObjects.elementIds.filter((id) => s0.elements.some((e) => e.id === id)); useUi.getState().setActiveSlide(s0.id); useUi.getState().select(ids) } }
     } catch (e) {
       if (isGateError(e)) upgrade.show(e.message, e.code)
-      else { const em: Msg = { role: 'error', text: e instanceof ApiError ? e.message : 'Something went wrong. You were not charged.' }; setMsgs((m) => [...m, em]); remember(userMsg, em) }
+      else { const em: Msg = { role: 'error', text: e instanceof ApiError || e instanceof NotSavedError ? e.message : 'Something went wrong. You were not charged.' }; setMsgs((m) => [...m, em]); remember(userMsg, em) }
     } finally {
       stopFollow(); setStage(null)
       setPending(false)

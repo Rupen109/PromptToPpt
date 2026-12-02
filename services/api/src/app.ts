@@ -3,7 +3,7 @@ import '@prompttoppt/theme/morph-templates'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { cors } from 'hono/cors'
 import { HTTPException } from 'hono/http-exception'
-import { logger } from 'hono/logger'
+import { logEvent, requestLog } from './lib/log.ts'
 import { secureHeaders } from 'hono/secure-headers'
 import { auth } from './auth.ts'
 import { env } from './env.ts'
@@ -46,7 +46,7 @@ import { bodyLimit } from 'hono/body-limit'
 
 export const app = new Hono<AppEnv>()
 
-app.use('*', logger())
+app.use('*', requestLog)
 
 /**
  * Generated pictures, served by capability URL (the id is 192 random bits — unguessable, so slides render for share-link
@@ -75,8 +75,8 @@ app.use(
   cors({
     origin: [env.WEB_URL, env.EDITOR_URL],
     credentials: true,
-    allowHeaders: ['Content-Type', 'Authorization', 'X-Share-Access', 'X-Session-User', 'X-Turnstile-Token'], // (the website sends the captcha answer in X-Turnstile-Token from another origin: without it the browser refuses the sign-in or sign-up request before it is sent)
-    exposeHeaders: ['Content-Disposition'],
+    allowHeaders: ['Content-Type', 'Authorization', 'X-Share-Access', 'X-Session-User', 'X-Turnstile-Token', 'X-Request-Id'], // (the website sends the captcha answer in X-Turnstile-Token from another origin: without it the browser refuses the sign-in or sign-up request before it is sent)
+    exposeHeaders: ['Content-Disposition', 'X-Request-Id', 'Retry-After'],
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   }),
 )
@@ -141,7 +141,8 @@ app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
 })
 
 // Every JSON body is small except these (they carry their own, larger, explicit limits): a global ceiling stops multi-megabyte junk before any parsing.
-const OWN_BODY_LIMIT = /^\/api\/v1\/(presentations\/[^/]+(\/images\/upload)?|sources\/(pdf|file|image|media)|free-tools\/(pdf|media)|media\/uploads\/[^/]+\/parts\/\d+|drafts\/attachments|support|brand\/kits\/[^/]+\/(logo|images)|admin\/posts(\/[^/]+|\/images\/upload)?|webhooks\/.*)$/
+// (every route with its own bodyLimit must be listed: app-body-limit.test.ts sends a real-sized file to each and fails when the 256 KB ceiling catches it)
+export const OWN_BODY_LIMIT = /^\/api\/v1\/(presentations\/[^/]+(\/images\/upload)?|sources\/(pdf|file|image|media|[^/]+\/(replace|page-picture))|file-templates|free-tools\/(pdf|media|transcript|script)|i18n\/translate|media\/uploads\/[^/]+\/parts\/\d+|drafts\/attachments|support|brand\/(from-file|kits\/[^/]+\/(logo|images))|admin\/posts(\/[^/]+|\/images\/upload)?|webhooks\/.*)$/
 const defaultBody = bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ success: false, error: { code: 'TOO_LARGE', message: 'Request is too large' } }, 413) })
 app.use('/api/v1/*', (c, next) => (['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) || OWN_BODY_LIMIT.test(new URL(c.req.url).pathname) ? next() : defaultBody(c, next)))
 app.use('/api/v1/*', originCheck)
@@ -203,7 +204,8 @@ app.onError((err, c) => {
   if (err instanceof GateError) return c.json({ success: false, error: { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) } }, err.status)
   // errors the framework raises about the REQUEST itself (unreadable JSON, bad headers…) are the caller's mistake: they get their own 4xx, not a 500 and a stack trace
   if (err instanceof HTTPException && err.status >= 400 && err.status < 500) return c.json({ success: false, error: { code: err.status === 400 ? 'INVALID_REQUEST' : 'REQUEST_REFUSED', message: err.status === 400 ? 'The request could not be read. Check that it is valid and complete.' : 'The request was refused.' } }, err.status)
-  console.error(err)
-  return c.json({ success: false, error: { code: 'INTERNAL', message: 'Something went wrong' } }, 500)
+  const requestId = c.get('requestId')
+  logEvent('error', 'unhandled', { requestId, method: c.req.method, path: c.req.path, error: err.name, detail: err.message.slice(0, 300), stack: err.stack?.split('\n').slice(1, 6).join(' | ') })
+  return c.json({ success: false, error: { code: 'INTERNAL', message: 'Something went wrong on our side. Please try again.', details: { reference: requestId?.slice(0, 8) } } }, 500)
 })
 app.notFound((c) => c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Not found' } }, 404))

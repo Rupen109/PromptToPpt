@@ -52,6 +52,29 @@ describe('save: optimistic concurrency + versions', () => {
     expect((await api(u.cookie, 'POST', `/presentations/${id}/versions/99/restore`, { baseRevision: restored.data.revision })).status).toBe(404)
   })
 
+  it('keepPrevious always keeps the server copy as a version of its own (recovery / conflict "keep both"), and is rate limited, never folded in', async () => {
+    const u = await signUp('sv'); const { id } = await makeDeck(u.id)
+    let { revision, document } = await get(u.cookie, id)
+    revision = (await json(await save(u.cookie, id, revision, edited(document, 'theirs')))).data.revision // v2 = a recent autosave (normally updated in place)
+    const kept = await json(await save(u.cookie, id, revision, edited(document, 'mine'), { keepPrevious: true }))
+    expect(kept.data.version).toBe(3)
+    const v2 = await db.select().from(presentationVersion).where(eq(presentationVersion.presentationId, id))
+    expect(v2.find((v) => v.version === 2)!.document.title).toBe('theirs') // the other copy is still there, untouched
+    expect(v2.find((v) => v.version === 3)!.document.title).toBe('mine')
+    // "load the latest, keep mine": restore the version before mine on top; both stay in history
+    const back = await json(await api(u.cookie, 'POST', `/presentations/${id}/versions/${kept.data.version - 1}/restore`, { baseRevision: kept.data.revision }))
+    expect(back.data.document.title).toBe('theirs')
+    revision = back.data.revision
+    let limited: Response | null = null
+    for (let i = 0; i < 8 && !limited; i++) {
+      const r = await save(u.cookie, id, revision, edited(document, `k${i}`), { keepPrevious: true })
+      if (r.status === 429) limited = r
+      else revision = (await json(r)).data.revision
+    }
+    expect(limited?.status).toBe(429) // asked too often: refused (the client waits and retries), never a quiet in-place overwrite
+    expect(limited?.headers.get('Retry-After')).toBe('20')
+  })
+
   it('rejects invalid documents, mismatched ids, other users, and oversize payloads', async () => {
     const u = await signUp('sv'); const other = await signUp('sv'); const { id } = await makeDeck(u.id)
     const { document } = await get(u.cookie, id)

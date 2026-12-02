@@ -34,7 +34,29 @@ export interface ApiClientConfig {
   sessionUser?: () => string | null
   /** called when the server says the session changed under this tab (409 SESSION_CHANGED) */
   onSessionChanged?: () => void
+  /** told about every request's outcome (the editor's connectivity monitor learns from real traffic instead of polling) */
+  onOutcome?: (o: RequestOutcome) => void
 }
+
+/** What happened to one request, for the connectivity monitor: an answer (any status) or none at all, and how long it took. */
+export interface RequestOutcome {
+  /** 'answer' = the server answered (any status); 'network' = no answer (offline, DNS, refused, cut off); 'timeout' = no answer in time */
+  kind: 'answer' | 'network' | 'timeout'
+  status: number
+  /** the answer came from our API (a JSON envelope), not from a proxy in front of it (a 502/503/504 page means the API itself is down) */
+  fromApi: boolean
+  ms: number
+  method: string
+  /** the time limit this request had (slow means slow against ITS limit: an AI request is allowed far longer than a read) */
+  limitMs: number
+}
+
+/**
+ * How long a request may wait for an answer, by kind (one rule, not one number for everything): reads are quick; a save carries up to 3 MB; AI work
+ * runs several model calls; uploads and exports move files. A caller may pass its own.
+ */
+export const TIMEOUTS = { read: 20_000, save: 60_000, write: 180_000, ai: 240_000, upload: 15 * 60_000, export: 5 * 60_000 } as const
+export type RequestKind = keyof typeof TIMEOUTS
 
 export interface CurrentUser {
   id: string
@@ -448,16 +470,61 @@ const qs = (o: object) => {
   return s ? `?${s}` : ''
 }
 
+/** What kind of failure it is (decides what the person is told and whether trying again can help). */
+export type ErrorCategory = 'network' | 'server' | 'auth' | 'limit' | 'plan' | 'conflict' | 'not_found' | 'invalid' | 'ai'
+
+/**
+ * Every failure of a request, as one shape. HTTP errors carry the server's code and words; a request that got NO answer is one too (status 0:
+ * NETWORK_OFFLINE, NETWORK_UNREACHABLE, NETWORK_TIMEOUT), so no caller has to recognise a raw TypeError. `requestId` is the id this request was sent
+ * with (the server logs it), `retryAfterMs` the wait the server asked for (429/503).
+ */
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
     public readonly code: string,
     message: string,
     public readonly details?: Record<string, unknown>,
+    public readonly requestId?: string,
+    public readonly retryAfterMs?: number,
   ) {
     super(message)
   }
+  get category(): ErrorCategory {
+    if (this.status === 0) return 'network'
+    if ((GATE_CODES as readonly string[]).includes(this.code)) return 'plan'
+    if (this.status === 401 || this.code === 'SESSION_CHANGED') return 'auth'
+    if (this.status === 429 || this.code === 'BUSY') return 'limit'
+    if (this.status === 409) return 'conflict'
+    if (this.status === 404) return 'not_found'
+    if (/^AI_|^IMAGE_/.test(this.code)) return 'ai'
+    if (this.status >= 500) return 'server'
+    return 'invalid'
+  }
+  /** trying the same request again later can work (no answer, the server failed or was busy, a rate limit) */
+  get retryable(): boolean {
+    const c = this.category
+    return c === 'network' || c === 'server' || c === 'limit' || (c === 'ai' && this.status >= 500)
+  }
 }
+
+/** the request got no answer: why, in the person's words (the browser's own text is never shown) */
+function networkError(e: unknown, timedOut: boolean, requestId: string): ApiError {
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+  if (timedOut) return new ApiError(0, 'NETWORK_TIMEOUT', 'The server took too long to answer.', undefined, requestId)
+  if (offline) return new ApiError(0, 'NETWORK_OFFLINE', 'You are offline.', undefined, requestId)
+  return new ApiError(0, 'NETWORK_UNREACHABLE', 'SlidesDone could not be reached.', { cause: e instanceof Error ? e.name : 'unknown' }, requestId)
+}
+
+/** Retry-After in ms (seconds or an HTTP date), capped at 5 minutes */
+function retryAfter(res: Response): number | undefined {
+  const v = res.headers.get('Retry-After')
+  if (!v) return undefined
+  const secs = Number(v)
+  const ms = Number.isFinite(secs) ? secs * 1000 : Date.parse(v) - Date.now()
+  return Number.isFinite(ms) && ms > 0 ? Math.min(ms, 300_000) : undefined
+}
+
+const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`)
 
 type Envelope<T> = { success: true; data: T } | { success: false; error: { code: string; message: string; details?: Record<string, unknown> } }
 
@@ -465,45 +532,64 @@ type Envelope<T> = { success: true; data: T } | { success: false; error: { code:
 /** A plan gate the server named. The narrowed `code` lets the UI offer the right thing (more credits vs a bigger plan). */
 export const isGateError = (e: unknown): e is ApiError & { code: GateCode } => e instanceof ApiError && (GATE_CODES as readonly string[]).includes(e.code)
 
-export function createApiClient({ apiUrl, sessionUser, onSessionChanged }: ApiClientConfig) {
+export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutcome }: ApiClientConfig) {
   const base = apiUrl.replace(/\/$/, '')
 
-  async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  /**
+   * Every request goes through here: an id (X-Request-Id, logged by the server, echoed back), a time limit for its kind, and NO answer turned into an
+   * ApiError like any other failure. The caller's own signal (a Cancel button) still cancels: that is rethrown as the AbortError it is.
+   */
+  async function send(path: string, init: RequestInit, kind: RequestKind, timeoutMs?: number): Promise<{ res: Response; requestId: string }> {
     const method = (init.method ?? 'GET').toUpperCase()
+    const requestId = newRequestId()
+    const limitMs = timeoutMs ?? TIMEOUTS[kind]
+    const timer = typeof AbortController !== 'undefined' ? new AbortController() : null
+    const t = timer ? setTimeout(() => timer.abort(), limitMs) : null
+    const own = init.signal ?? null
+    const signal = timer ? (own ? (typeof AbortSignal.any === 'function' ? AbortSignal.any([own, timer.signal]) : own) : timer.signal) : own
+    const started = Date.now()
     const expected = method === 'GET' || method === 'HEAD' ? null : (sessionUser?.() ?? null)
-    const res = await fetch(`${base}${path}`, {
-      ...init,
-      credentials: 'include', // session cookie (httpOnly) travels cross-origin
-      // a request that gets no answer ends after a while instead of leaving the page waiting for ever (uploads and exports pass their own signal or are long-running, so they keep none)
-      ...(init.signal || init.body instanceof FormData || method !== 'GET' ? {} : { signal: AbortSignal.timeout(20_000) }),
-      // FormData sets its own multipart boundary header; everything else is JSON
-      headers: { ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(expected ? { 'X-Session-User': expected } : {}), ...(init.headers as Record<string, string> | undefined) },
-    })
-    const body = (await res.json().catch(() => null)) as Envelope<T> | null
-    if (!res.ok || !body || !body.success) {
-      const err = body && !body.success ? body.error : { code: 'HTTP_ERROR', message: res.statusText }
-      if (err.code === 'SESSION_CHANGED') onSessionChanged?.()
-      throw new ApiError(res.status, err.code, err.message, 'details' in err ? err.details : undefined)
+    try {
+      const res = await fetch(`${base}${path}`, {
+        ...init,
+        credentials: 'include', // session cookie (httpOnly) travels cross-origin
+        ...(signal ? { signal } : {}),
+        // FormData sets its own multipart boundary header; everything else is JSON
+        headers: { ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'X-Request-Id': requestId, ...(expected ? { 'X-Session-User': expected } : {}), ...(init.headers as Record<string, string> | undefined) },
+      })
+      onOutcome?.({ kind: 'answer', status: res.status, fromApi: (res.headers.get('Content-Type') ?? '').includes('application/json') || res.ok, ms: Date.now() - started, method, limitMs })
+      return { res, requestId }
+    } catch (e) {
+      if (own?.aborted) throw e // the person cancelled: not a failure of the connection
+      const timedOut = !!timer?.signal.aborted
+      onOutcome?.({ kind: timedOut ? 'timeout' : 'network', status: 0, fromApi: false, ms: Date.now() - started, method, limitMs })
+      throw networkError(e, timedOut, requestId)
+    } finally {
+      if (t) clearTimeout(t)
     }
+  }
+
+  async function failure(res: Response, requestId: string): Promise<ApiError> {
+    const body = (await res.json().catch(() => null)) as Envelope<never> | null
+    const err = body && !body.success ? body.error : { code: res.status >= 500 ? 'SERVER_UNAVAILABLE' : 'HTTP_ERROR', message: res.status >= 500 ? 'The server is not available right now.' : res.statusText }
+    if (err.code === 'SESSION_CHANGED') onSessionChanged?.()
+    return new ApiError(res.status, err.code, err.message, 'details' in err ? err.details : undefined, res.headers.get('X-Request-Id') ?? requestId, retryAfter(res))
+  }
+
+  async function request<T>(path: string, init: RequestInit = {}, opts: { kind?: RequestKind; timeoutMs?: number } = {}): Promise<T> {
+    const method = (init.method ?? 'GET').toUpperCase()
+    const kind: RequestKind = opts.kind ?? (init.body instanceof FormData ? 'upload' : method === 'GET' || method === 'HEAD' ? 'read' : 'write')
+    const { res, requestId } = await send(path, init, kind, opts.timeoutMs)
+    if (!res.ok) throw await failure(res, requestId)
+    const body = (await res.json().catch(() => null)) as Envelope<T> | null
+    if (!body || !body.success) throw body && !body.success ? new ApiError(res.status, body.error.code, body.error.message, body.error.details, requestId) : new ApiError(res.status, 'BAD_ANSWER', 'The server sent an answer that could not be read.', undefined, requestId)
     return body.data
   }
 
   /** A POST that answers with a file (a picture) instead of JSON; errors still come as the usual envelope. */
   async function postForBlob(path: string, payload: unknown, signal?: AbortSignal): Promise<{ blob: Blob; headers: Headers }> {
-    const expected = sessionUser?.() ?? null
-    const res = await fetch(`${base}${path}`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...(expected ? { 'X-Session-User': expected } : {}) },
-      body: JSON.stringify(payload),
-      ...(signal ? { signal } : {}),
-    })
-    if (!res.ok) {
-      const body = (await res.json().catch(() => null)) as Envelope<never> | null
-      const err = body && !body.success ? body.error : { code: 'HTTP_ERROR', message: res.statusText }
-      if (err.code === 'SESSION_CHANGED') onSessionChanged?.()
-      throw new ApiError(res.status, err.code, err.message, 'details' in err ? err.details : undefined)
-    }
+    const { res, requestId } = await send(path, { method: 'POST', body: JSON.stringify(payload), ...(signal ? { signal } : {}) }, 'ai')
+    if (!res.ok) throw await failure(res, requestId)
     return { blob: await res.blob(), headers: res.headers }
   }
 
@@ -643,7 +729,7 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged }: ApiCl
     addTextSource: (text: string, title?: string) => request<SourceSummary>('/api/v1/sources/text', { method: 'POST', body: JSON.stringify({ text, ...(title ? { title } : {}) }) }),
     /** Wikipedia (paid plans, free) or live web search (Gold and Premium, costs credits): the facts come back as ready-made sources. */
     research: (body: { query: string; mode: 'wikipedia' | 'web'; language?: string; requestId: string }) =>
-      request<ResearchResult>('/api/v1/sources/research', { method: 'POST', body: JSON.stringify(body) }),
+      request<ResearchResult>('/api/v1/sources/research', { method: 'POST', body: JSON.stringify(body) }, { kind: 'ai' }),
     /** Image to deck: a JPG / PNG / WebP is read by AI into a text source (4 credits; refunded if it fails). The picture itself is not stored. */
     addImageSource: (file: File) => {
       const body = new FormData()
@@ -763,23 +849,26 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged }: ApiCl
     imageUsage: (deckId: string) => request<ImageUsage>(`/api/v1/presentations/${encodeURIComponent(deckId)}/images/usage`),
     /** One picture. Charged once per requestId (retries return the same picture); refunded on any failure. */
     generateImage: (deckId: string, body: { prompt: string; style?: ImageStyle; aspect: '16:9' | '4:3' | '1:1' | '3:4' | '9:16'; model?: string; requestId: string }) =>
-      request<GeneratedImage>(`/api/v1/presentations/${encodeURIComponent(deckId)}/images`, { method: 'POST', body: JSON.stringify(body) }),
-    /** Conflict-safe save: 409 CONFLICT (details.currentRevision) if someone else saved since `baseRevision`. */
-    savePresentation: (id: string, baseRevision: number, document: Presentation, snapshot = false) =>
-      request<SaveResult>(`/api/v1/presentations/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ baseRevision, document, snapshot }) }),
+      request<GeneratedImage>(`/api/v1/presentations/${encodeURIComponent(deckId)}/images`, { method: 'POST', body: JSON.stringify(body) }, { kind: 'ai' }),
+    /**
+     * Conflict-safe save: 409 CONFLICT (details.currentRevision) if someone else saved since `baseRevision`.
+     * `snapshot` asks for a new version (best effort); `keepPrevious` guarantees the server's current copy stays in Version history as it is.
+     */
+    savePresentation: (id: string, baseRevision: number, document: Presentation, snapshot = false, keepPrevious = false) =>
+      request<SaveResult>(`/api/v1/presentations/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ baseRevision, document, snapshot, ...(keepPrevious ? { keepPrevious } : {}) }) }, { kind: 'save' }),
     listVersions: (id: string) => request<VersionSummary[]>(`/api/v1/presentations/${encodeURIComponent(id)}/versions`),
     restoreVersion: (id: string, version: number, baseRevision: number) =>
       request<SaveResult & { document: Presentation }>(`/api/v1/presentations/${encodeURIComponent(id)}/versions/${version}/restore`, { method: 'POST', body: JSON.stringify({ baseRevision }) }),
     deletePresentation: (id: string) => request<null>(`/api/v1/presentations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     /** Pro+. Returns validated replacement content for ONE slide; apply it as a command. */
     aiEdit: (id: string, body: { slideId: string; command: AiEditCommand; argument?: string; model?: string; requestId: string }) =>
-      request<AiEditResult>(`/api/v1/presentations/${encodeURIComponent(id)}/ai-edit`, { method: 'POST', body: JSON.stringify(body) }),
+      request<AiEditResult>(`/api/v1/presentations/${encodeURIComponent(id)}/ai-edit`, { method: 'POST', body: JSON.stringify(body) }, { kind: 'ai' }),
     /** Paid plans. A question about the deck's own text: a short answer that points at slides. Read-only. */
     askDeck: (id: string, body: { question: string; history?: { role: 'user' | 'ai'; text: string }[]; model?: string; requestId: string; /** the slide on screen and what is selected: "this slide", "this chart" are answered about them */ activeSlideId?: string; selection?: { slideIds: string[]; elementIds: string[] } }) =>
-      request<AskDeckAnswer>(`/api/v1/presentations/${encodeURIComponent(id)}/ask`, { method: 'POST', body: JSON.stringify(body) }),
+      request<AskDeckAnswer>(`/api/v1/presentations/${encodeURIComponent(id)}/ask`, { method: 'POST', body: JSON.stringify(body) }, { kind: 'ai' }),
     /** Chat-style assistant: free-form instruction → validated theme/animation/content changes to apply as ONE undoable step. */
     aiAssist: (id: string, body: { instruction: string; scope: 'deck' | 'slide'; slideId?: string; /** a quick edit from the editor's menu (the server runs its fixed task on slideId) */ quick?: QuickEditId; activeSlideId?: string; /** what is selected in the editor right now */ selection?: { slideIds: string[]; elementIds: string[] }; model?: string; requestId: string; sourceIds?: string[]; recent?: { theme: boolean; slideIds: string[]; summary: string[] }[]; conversation?: { role: 'user' | 'assistant'; text: string }[]; /** a plan the person confirmed (from an option of the last answer); the server checks it against the deck again */ confirm?: Restructure; /** the slide types this page can draw (validation LAYOUT_IDS): the server never sends one it cannot */ canDraw?: readonly string[] }) =>
-      request<AiAssistResult>(`/api/v1/presentations/${encodeURIComponent(id)}/ai-assist`, { method: 'POST', body: JSON.stringify(body) }),
+      request<AiAssistResult>(`/api/v1/presentations/${encodeURIComponent(id)}/ai-assist`, { method: 'POST', body: JSON.stringify(body) }, { kind: 'ai' }),
     /** After applying an answer and saving: triggers the server's settlement of the credits (it checks the SAVED deck itself; `results` is only compared, never trusted). */
     aiAssistOutcome: (id: string, requestId: string, body: { results?: { key: string; status: string }[]; savedRevision?: number }) =>
       request<{ settled: boolean; verified: number; judged: number; refunded: boolean; reason: string; already: boolean }>(`/api/v1/presentations/${encodeURIComponent(id)}/ai-assist/${encodeURIComponent(requestId)}/outcome`, { method: 'POST', body: JSON.stringify(body) }),
@@ -798,16 +887,13 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged }: ApiCl
     /** PPTX comes back as a file (`{ blob, filename }`); the other formats are rendered in the browser after the server authorises them (`{ mode: 'client' }`). */
     /** `slideIds`: only these slides (in deck order); absent = the whole deck */
     async requestExport(presentationId: string, format: ExportFormat, slideIds?: string[]): Promise<{ mode: 'file'; blob: Blob; filename: string } | { mode: 'client'; format: ExportFormat; title: string; eventId: string }> {
-      const res = await fetch(`${base}/api/v1/exports`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ presentationId, format, ...(slideIds?.length ? { slideIds } : {}) }) })
+      const { res, requestId } = await send('/api/v1/exports', { method: 'POST', body: JSON.stringify({ presentationId, format, ...(slideIds?.length ? { slideIds } : {}) }) }, 'export')
+      if (!res.ok) throw await failure(res, requestId)
       if ((res.headers.get('Content-Type') ?? '').includes('application/json')) {
         const body = (await res.json().catch(() => null)) as Envelope<{ mode: 'client'; format: ExportFormat; title: string; eventId: string }> | null
-        if (!res.ok || !body || !body.success) {
-          const err = body && !body.success ? body.error : { code: 'HTTP_ERROR', message: res.statusText }
-          throw new ApiError(res.status, err.code, err.message, 'details' in err ? err.details : undefined)
-        }
+        if (!body || !body.success) throw new ApiError(res.status, body && !body.success ? body.error.code : 'BAD_ANSWER', body && !body.success ? body.error.message : 'The server sent an answer that could not be read.', undefined, requestId)
         return body.data
       }
-      if (!res.ok) throw new ApiError(res.status, 'HTTP_ERROR', res.statusText)
       // the real name (any language) is in filename*, RFC 6266; filename is only an ASCII fallback
       const cd = res.headers.get('Content-Disposition') ?? ''
       const encoded = /filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1]

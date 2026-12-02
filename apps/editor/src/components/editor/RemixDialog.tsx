@@ -2,6 +2,7 @@ import { Portal } from '@/components/Portal'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, isGateError, type ModelOption } from '@prompttoppt/api-client'
+import { NotSavedError } from '@/editor/autosave'
 import type { AspectRatio } from '@prompttoppt/validation'
 import { FormatPicker } from '@/components/FormatPicker'
 import { api } from '@/lib/api'
@@ -47,14 +48,14 @@ export function RemixDialog({ presentationId, title, slideCount, aspect, handEdi
     if (instruction.length < 3 || busy) return
     setBusy(true); setError(null)
     try {
-      await beforeStart().catch(() => {}) // never remix a stale copy: save what is on screen first
+      await beforeStart() // never remix a stale copy: the server must hold what is on screen (otherwise this stops with the reason)
       const slides = clamp(count)
       const src = await api.remixSource(presentationId)
       const job = await api.createJob({ prompt: instruction, slideCount: slides, sourceIds: [src.sourceId], remixOf: presentationId, ...(format !== aspect ? { aspectRatio: format } : {}), ...(modelId ? { model: modelId } : {}), idempotencyKey: idem.current })
       clearPending(); setPendingPrompt(`Remix of "${title}": ${instruction}`); setPendingJob(job.id)
       navigate('/create') // the create screen shows the progress and opens the new presentation when it is ready
     } catch (e) {
-      if (isGateError(e)) { onClose(); upgrade.show(e.message, e.code) } else setError(e instanceof ApiError ? e.message : 'Something went wrong. You were not charged.')
+      if (isGateError(e)) { onClose(); upgrade.show(e.message, e.code) } else setError(e instanceof ApiError || e instanceof NotSavedError ? e.message : 'Something went wrong. You were not charged.')
       setBusy(false)
     }
   }

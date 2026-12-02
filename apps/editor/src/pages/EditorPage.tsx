@@ -3,7 +3,7 @@ import { AlertTriangle, Ban, ChevronDown, ChevronRight, Home, Lock, MessageSquar
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, isGateError } from '@prompttoppt/api-client'
-import { describeSlides, type ExportFormat, type SlideContent } from '@prompttoppt/validation'
+import { describeSlides, type ExportFormat, type Presentation, type SlideContent } from '@prompttoppt/validation'
 import { undrawn } from '@prompttoppt/theme'
 import { ExportMenu } from '@/components/editor/ExportMenu'
 import { QuickEditsButton } from '@/components/editor/QuickEditsMenu'
@@ -30,7 +30,9 @@ import { TopToolbar } from '@/components/editor/toolbar/TopToolbar'
 import { TableDialog } from '@/components/editor/toolbar/TableDialog'
 import { ChartDialog } from '@/components/editor/toolbar/ChartDialog'
 import { CropDialog } from '@/components/editor/toolbar/CropDialog'
-import { readBackup, useAutosave, type SaveStatus } from '@/editor/autosave'
+import { NotSavedError, useAutosave, useSaveState } from '@/editor/autosave'
+import { clearDraft, getDraft, type Draft } from '@/editor/local-drafts'
+import { recoverDocs } from '@prompttoppt/validation'
 import * as C from '@/editor/commands'
 import * as T from '@/editor/toolbar-commands'
 import * as A from '@/editor/object-actions'
@@ -49,10 +51,7 @@ import { SlideLoader } from '../components/SlideLoader'
 /** Development only: the background removal dialog is not even part of a production build (`import.meta.env.DEV` is false there and the branch is dropped). */
 const BackgroundRemovalDialog = import.meta.env.DEV ? lazy(() => import('@/components/editor/bgremoval/BackgroundRemovalDialog').then((m) => ({ default: m.BackgroundRemovalDialog }))) : null
 
-const STATUS: Record<SaveStatus, { text: string; cls: string }> = {
-  saved: { text: 'Saved', cls: 'text-green-700' }, dirty: { text: 'Unsaved changes…', cls: 'text-slate-500' }, saving: { text: 'Saving…', cls: 'text-slate-500' },
-  offline: { text: 'Offline — will sync', cls: 'text-amber-700' }, conflict: { text: 'Conflict', cls: 'text-red-700' }, error: { text: 'Could not save', cls: 'text-red-700' },
-}
+const TONE = { ok: 'text-green-700', busy: 'text-slate-500', warn: 'text-amber-700', bad: 'text-red-700' } as const
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
 const tb = 'h-10 sm:h-9 px-3 shrink-0 whitespace-nowrap rounded-lg text-sm font-medium hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent flex items-center gap-1.5'
 
@@ -67,6 +66,8 @@ export function EditorPage() {
   const apply = useDoc((s) => s.apply)
   const { activeSlideId, setActiveSlide, select, edit, drawer, ribbon, setDrawer, notesOpen, toggleNotes, imageDialog, openImageDialog, closeImageDialog, bgRemoval, closeBgRemoval, tableEditId, editTable, chartEditId, editChart, cropId, openCrop } = useUi()
   const [load, setLoad] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading')
+  /** edits from an earlier session that cannot be merged on their own (an old copy without its starting point): the person chooses */
+  const [orphanDraft, setOrphanDraft] = useState<Draft | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; kind: 'insert' | 'more' } | null>(null)
   const [remix, setRemix] = useState(false)
@@ -126,10 +127,49 @@ export function EditorPage() {
     return () => { off = true }
   }, [accessSeq, id, flash])
 
-  // ── load (+ recover unsaved edits from a previous session if they're based on the current server revision)
+  const autosave = useAutosave(id, (d, r) => useDoc.getState().load(d, r), (e) => upgrade.show(e.message, e.code))
+  const { saveRecovered, saveNow } = autosave
+  /**
+   * Edits from an earlier session (offline, a closed tab, a crash) that the server never got:
+   *  same revision           the server has not moved: they are simply put back (and saved)
+   *  the server moved on     merged with the newer copy (my changes on top of theirs); the server's copy is kept in Version history first
+   *  no starting point kept  (copies written before 2026-12-03) cannot be merged safely: the person chooses, nothing is dropped silently
+   */
+  const recoverDraft = useCallback((draft: Draft, server: Presentation, revision: number) => {
+    if (JSON.stringify(draft.doc) === JSON.stringify(server)) { void clearDraft(id); return }
+    if (draft.revision === revision) {
+      useDoc.getState().replaceDoc(draft.doc, revision)
+      flash('Recovered unsaved changes from your last session.')
+      return
+    }
+    if (draft.revision < revision && draft.base) {
+      const r = recoverDocs(draft.base, draft.doc, server)
+      if (!r.changed) { void clearDraft(id); return }
+      useDoc.getState().replaceDoc(r.doc, revision)
+      void saveRecovered()
+      flash(`Recovered your unsaved changes from your last session and added them to the newer version${r.conflicts ? ` (${r.conflicts} slide${r.conflicts > 1 ? 's' : ''} changed on both sides: yours were kept)` : ''}. The version before is kept in Version history.`)
+      return
+    }
+    setOrphanDraft(draft)
+  }, [id, flash, saveRecovered])
+  async function keepOrphan(keep: boolean) {
+    const d = orphanDraft
+    setOrphanDraft(null)
+    if (!d) return
+    if (!keep) { await clearDraft(id); flash('The older unsaved changes were discarded.'); return }
+    useDoc.getState().replaceDoc(d.doc, useDoc.getState().revision)
+    await saveRecovered()
+    flash('Your earlier changes are back. The version they replaced is kept in Version history.')
+  }
+  /** Ctrl/Cmd+S and "Save version": says saved only when the server confirmed it */
+  const saveVersion = useCallback(async () => {
+    flash((await saveNow(true)) ? 'Version saved.' : useSaveState.getState().local === 'written' ? 'Not saved to the server yet: your changes are kept on this device and will sync.' : 'Not saved yet. We will keep trying.')
+  }, [saveNow, flash])
+
+  // ── load (+ recover edits from an earlier session that never reached the server: recoverDraft above)
   useEffect(() => {
     let off = false
-    api.getPresentation(id).then((p) => {
+    api.getPresentation(id).then(async (p) => {
       if (off) return
       setRole(p.role ?? 'owner')
       useUi.setState({ canExport: (p.role ?? 'owner') === 'owner' }) // only the owner exports (the slide menu offers "Download this slide" to the owner only)
@@ -145,11 +185,9 @@ export function EditorPage() {
       }
       // a viewer's copy refuses every change (the server refuses their saves too); they look, present and comment
       useDoc.getState().setReadOnly(p.role === 'viewer')
-      const backup = p.role === 'viewer' ? null : readBackup(id)
-      if (backup && backup.revision === p.revision && JSON.stringify(backup.doc) !== JSON.stringify(p.document)) {
-        useDoc.getState().replaceDoc(backup.doc, p.revision)
-        flash('Recovered unsaved changes from your last session.')
-      }
+      const draft = p.role === 'viewer' ? null : await getDraft(id)
+      if (off) return
+      if (draft) recoverDraft(draft, p.document, p.revision)
       setActiveSlide(useDoc.getState().doc!.slides[0]!.id)
       setLoad('ready')
     }).catch((e) => !off && setLoad(e instanceof ApiError && e.status === 404 ? 'missing' : 'error'))
@@ -157,9 +195,8 @@ export function EditorPage() {
       off = true
       useDoc.setState({ doc: null, past: [], future: [] })
     }
-  }, [id, setActiveSlide, flash])
+  }, [id, setActiveSlide, flash, recoverDraft])
 
-  const autosave = useAutosave(id, (d, r) => useDoc.getState().load(d, r))
   // live editing: presence + "someone saved" nudges. Works for the owner too, whenever anyone else is in the deck.
   useLiveSync(id, load === 'ready', autosave.pull)
   // a deck that is still being written: its slides arrive one after another; this follows the job until the last one lands
@@ -210,7 +247,7 @@ export function EditorPage() {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey
       const k = e.key.toLowerCase()
-      if (mod && k === 's') { e.preventDefault(); void autosave.saveNow(true); flash('Version saved.'); return }
+      if (mod && k === 's') { e.preventDefault(); void saveVersion(); return }
       // the grid on / off (PowerPoint's Shift+F9)
       if (e.shiftKey && e.key === 'F9') { e.preventDefault(); const g = useGrid.getState(); g.set({ show: !g.show }); return }
       // the Animation pane, Selection pane and effect gallery use the arrow and Delete keys themselves; only undo and redo still reach the deck from there
@@ -254,7 +291,7 @@ export function EditorPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [load, autosave, requireAdvanced, select, edit, setActiveSlide, flash])
+  }, [load, saveVersion, requireAdvanced, select, edit, setActiveSlide, flash])
 
   if (load === 'loading') return <SlideLoader fullScreen size="lg" label="Opening your presentation" />
   if (load !== 'ready' || !doc || !slide) {
@@ -274,10 +311,10 @@ export function EditorPage() {
     { label: slide.locked ? 'Unlock slide' : 'Lock slide', onClick: () => apply('Lock slide', (d) => C.setSlideLocked(d, slide.id, !slide.locked)) },
     { label: 'Speaker notes', onClick: () => toggleNotes(true) },
     { type: 'divider' },
-    { label: 'Save version', hint: '⌘S', onClick: () => { void autosave.saveNow(true); flash('Version saved.') } },
+    { label: 'Save version', hint: '⌘S', onClick: () => void saveVersion() },
     { label: 'Version history…', onClick: () => setVersions(true) },
     { type: 'divider' },
-    ...(role === 'owner' ? [{ label: 'Duplicate presentation', onClick: () => { void autosave.saveNow(false).catch(() => {}).then(() => api.duplicatePresentation(id)).then((r) => { navigate(`/edit/${r.id}`); flash('Copy created.') }).catch((e) => (isGateError(e) ? upgrade.show(e.message, e.code) : flash(e instanceof ApiError ? e.message : 'Could not copy the presentation.'))) } },
+    ...(role === 'owner' ? [{ label: 'Duplicate presentation', onClick: () => { void autosave.requireSaved().then(() => api.duplicatePresentation(id)).then((r) => { navigate(`/edit/${r.id}`); flash('Copy created.') }).catch((e) => (isGateError(e) ? upgrade.show(e.message, e.code) : flash(e instanceof ApiError || e instanceof NotSavedError ? e.message : 'Could not copy the presentation.'))) } },
     { label: 'Remix this presentation…', onClick: () => setRemix(true) }] as MenuItem[] : []),
     { type: 'divider' },
     { label: 'Delete presentation', danger: true, onClick: () => { if (confirm(`Delete "${doc.title}"? This can't be undone.`)) void api.deletePresentation(id).then(() => navigate('/')) } },
@@ -287,6 +324,10 @@ export function EditorPage() {
   const canPresent = !ent || ent.features.livePreview
 
   /** `slideIds`: only these slides ("This slide", "1-3, 5", or the slides the assistant prepared); absent = the whole deck */
+  async function resolveConflict(how: 'reload' | 'overwrite') {
+    try { flash(await autosave.resolve(how)) } catch (e) { flash(e instanceof ApiError ? e.message : 'Could not reach the server. Nothing was lost: try again.') }
+  }
+
   async function doExport(format: ExportFormat, slideIds?: string[]) {
     setExportMenu(false)
     const d0 = useDoc.getState().doc
@@ -295,7 +336,7 @@ export function EditorPage() {
     const part = slideIds && d0 && slideIds.length < d0.slides.length ? ` (${describeSlides(slideIds.map((sid) => d0.slides.findIndex((s) => s.id === sid) + 1), d0.slides.length)})` : ''
     setExporting(`Preparing ${format.toUpperCase()}${part}…`)
     try {
-      await autosave.saveNow(false) // export what the user sees, not the last autosave
+      await autosave.requireSaved() // export what the person sees, never an older copy
       const r = await api.requestExport(id, format, slideIds) // the SERVER decides whether the plan allows it (and builds the PPTX)
       if (r.mode === 'file') download(r.blob, r.filename)
       else {
@@ -306,20 +347,20 @@ export function EditorPage() {
       flash(`${format.toUpperCase()}${part} downloaded.`)
     } catch (e) {
       if (isGateError(e)) upgrade.show(e.message, e.code)
-      else if (e instanceof ApiError && e.code === 'SLIDES_GONE') flash(e.message)
+      else if (e instanceof NotSavedError || (e instanceof ApiError && (e.code === 'SLIDES_GONE' || e.category === 'network'))) flash(e.message)
       else flash('Export failed. Please try again.')
     } finally {
       setExporting(null)
     }
   }
-  const st = STATUS[autosave.status]
+  const st = autosave.text
 
   return (
     <div className="h-screen flex flex-col bg-[#eeeeee]">
       <header className="h-14 bg-white border-b border-border flex items-center gap-2 sm:gap-3 px-3 sm:px-4 max-[359px]:gap-1 max-[359px]:px-2 shrink-0">
         <Link to="/" aria-label="Home" className="font-bold text-lg w-8 h-9 pointer-coarse:w-10 pointer-coarse:h-10 grid place-items-center shrink-0"><Home aria-hidden size={20} /></Link>
         <input aria-label="Presentation title" readOnly={viewer} defaultValue={doc.title} key={doc.title} maxLength={200} onBlur={(e) => e.target.value.trim() !== doc.title && apply('Rename', (d) => C.setTitle(d, e.target.value))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} style={{ width: `${Math.min(Math.max(doc.title.length, 14) + 4, 44)}ch` }} className="font-semibold min-w-[56px] max-w-[45vw] h-9 px-3 rounded-lg bg-slate-100 border border-transparent hover:border-slate-300 focus:bg-white focus:border-primary focus:outline focus:outline-2 focus:outline-primary/30 truncate" />
-        <span role="status" aria-live="polite" title={autosave.message ?? undefined} className={`hidden sm:inline text-xs shrink-0 ${st.cls}`}>{st.text}</span>
+        <span role="status" aria-live="polite" data-testid="save-status" title={autosave.message ?? undefined} className={`hidden sm:inline text-xs shrink-0 ${TONE[st.tone]}`}>{st.text}</span>
         <div className="ml-auto flex items-center gap-2">
           <button onClick={() => { if (!canPresent) return upgrade.show(PRESENT_LOCKED); void autosave.saveNow(); navigate(`/present/${id}`) }} className="h-9 px-3 rounded-lg text-sm border border-border hover:bg-slate-50 whitespace-nowrap inline-flex items-center gap-1.5"><Play aria-hidden size={16} /><span className="max-sm:sr-only">Present</span></button>
           <PeerAvatars />
@@ -343,15 +384,24 @@ export function EditorPage() {
       {!viewer && ribbon === 'animations' && <AnimationsRibbon doc={doc} slide={slide} />}
       {!viewer && ribbon === 'transitions' && <TransitionsRibbon doc={doc} slide={slide} />}
 
-      {(autosave.status === 'conflict' || autosave.status === 'error' || autosave.status === 'offline') && autosave.message && (
-        <div role="alert" className={`px-4 py-2 text-sm flex items-center gap-3 ${autosave.status === 'offline' ? 'bg-amber-50 text-amber-900' : 'bg-red-50 text-red-800'}`}>
+      {orphanDraft && !viewer && (
+        <div role="alert" data-testid="draft-recovery" className="px-4 py-2 text-sm flex items-center gap-3 bg-amber-50 text-amber-900">
+          <span className="flex-1">Unsaved changes from an earlier session were found ({new Date(orphanDraft.savedAt).toLocaleString()}). They were made on an older version of this presentation.</span>
+          <button onClick={() => void keepOrphan(true)} className="font-semibold underline">Restore them (the current version is kept in history)</button>
+          <button onClick={() => void keepOrphan(false)} className="font-semibold underline">Discard</button>
+        </div>
+      )}
+      {/* the connection itself (offline / server down) is announced by the app-wide banner; this bar is about THIS deck's changes */}
+      {(autosave.status === 'conflict' || autosave.status === 'error' || autosave.status === 'auth' || ((autosave.status === 'retrying' || autosave.status === 'offline') && autosave.local === 'failed')) && autosave.message && (
+        <div role="alert" data-testid="save-alert" className={`px-4 py-2 text-sm flex items-center gap-3 ${autosave.status === 'conflict' || autosave.status === 'error' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`}>
           <span className="flex-1">{autosave.message}</span>
           {autosave.status === 'conflict' && (
             <>
-              <button onClick={() => void autosave.resolve('reload')} className="font-semibold underline">Load the latest (discard my changes)</button>
-              <button onClick={() => void autosave.resolve('overwrite')} className="font-semibold underline">Keep my changes (overwrite)</button>
+              <button onClick={() => void resolveConflict('reload')} className="font-semibold underline">Load the latest (yours is kept in history)</button>
+              <button onClick={() => void resolveConflict('overwrite')} className="font-semibold underline">Keep mine (theirs is kept in history)</button>
             </>
           )}
+          {autosave.status === 'error' && <button onClick={() => void autosave.saveNow()} className="font-semibold underline">Try again</button>}
         </div>
       )}
 
@@ -403,7 +453,7 @@ export function EditorPage() {
             <p className="text-slate-600">{maintenance ? "We're doing some quick maintenance, so the AI assistant is paused for a short while. Your work is safe — please try again soon." : 'The AI assistant is switched off right now. You can keep editing by hand.'}</p>
           </aside>
         )}
-        {!viewer && drawer === 'ai' && aiAvailable && <AiPanel doc={doc} slide={slide} presentationId={id} onRewrite={(brief, picturesOnly) => setRewrite({ brief, ...(picturesOnly ? { picturesOnly } : {}) })} onClose={() => setDrawer('ai')} onBeforeSend={() => autosave.saveNow(false)} onUiAction={(a) => {
+        {!viewer && drawer === 'ai' && aiAvailable && <AiPanel doc={doc} slide={slide} presentationId={id} onRewrite={(brief, picturesOnly) => setRewrite({ brief, ...(picturesOnly ? { picturesOnly } : {}) })} onClose={() => setDrawer('ai')} onBeforeSend={() => autosave.requireSaved()} onUiAction={(a) => {
           // the person pressed the button the assistant prepared: the same paths as the header's own buttons (plan and role checked again there)
           if (a.kind === 'present') { if (!canPresent) return upgrade.show(PRESENT_LOCKED); void autosave.saveNow(); navigate(`/present/${id}?slide=${a.fromSlide}`) }
           else if (a.kind === 'export') void doExport(a.format, a.slideIds)
@@ -435,7 +485,7 @@ export function EditorPage() {
         return BackgroundRemovalDialog && provider && el?.type === 'image' && el.src ? <Suspense fallback={null}><BackgroundRemovalDialog key={`${bgRemoval.slideId}:${bgRemoval.elementId}`} presentationId={id} slideId={bgRemoval.slideId} elementId={bgRemoval.elementId} src={el.src} alt={el.alt ?? ''} provider={provider} onClose={closeBgRemoval} /></Suspense> : null
       })()}
       {imageDialog && <ImageDialog key={imageDialog.elementId ?? 'new'} doc={doc} slide={slide} presentationId={id} request={imageDialog} onClose={closeImageDialog} />}
-      {remix && <RemixDialog presentationId={id} title={doc.title} slideCount={doc.slides.length} aspect={doc.aspectRatio} handEdited={doc.slides.filter((x) => x.manual).length} beforeStart={() => autosave.saveNow(false)} onClose={() => setRemix(false)} />}
+      {remix && <RemixDialog presentationId={id} title={doc.title} slideCount={doc.slides.length} aspect={doc.aspectRatio} handEdited={doc.slides.filter((x) => x.manual).length} beforeStart={() => autosave.requireSaved()} onClose={() => setRemix(false)} />}
       {menu && <ContextMenu x={menu.x} y={Math.max(8, menu.y)} items={menu.kind === 'insert' ? insertItems : moreItems} onClose={() => setMenu(null)} />}
       {versions && <VersionsDialog id={id} revision={revision} onClose={() => setVersions(false)} onRestored={(d, r) => { useDoc.getState().load(d, r); setActiveSlide(d.slides[0]!.id) }} />}
       {exporting && <div role="status" className="fixed bottom-6 left-6 bg-foreground text-white px-4 py-2 rounded-lg text-sm shadow-lg z-50">{exporting}</div>}

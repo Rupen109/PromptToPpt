@@ -2,6 +2,7 @@ import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, t
 import { CANVAS, TEXT_ALIGN_CSS, columnShares, bulletIndent, chartLookOn, patternSvg, gradientCss, canRotate, clipPolygonCss, dashArray, textShadowCss, transformOf, isRunItalic, runWeight, textBaseWeight, cropImgCss, highlightText, cellSpans, alignOf, isCropped, pictureColorMatrix, colorMatrixValues, pictureFilterCss, pictureOutline, pictureShadowCss, pictureZoomCss, shapeDef, type Animation, type AspectRatio, type PictureCrop, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
 import { resolveColor, slideBase, slideTheme } from '@prompttoppt/theme'
 import { MOTION_CSS } from './animations.css'
+import { RenderGuard } from './RenderGuard'
 import { Chart } from './charts'
 import { ensureFonts } from './fonts'
 import { hiddenAtStart } from './motion'
@@ -97,7 +98,27 @@ function splitParts(text: string, level: 'word' | 'letter'): ReactNode[] {
 /** CSS logical alignment: identical to left/right for left-to-right text, mirrored for right-to-left paragraphs. */
 const ALIGN_LOGICAL = TEXT_ALIGN_CSS
 
-export function ElementView({ el: given, theme, slide, play = false, fx }: { el: SlideElement; theme: Theme; slide: Slide; fx?: EffectView | undefined } & ViewProps) {
+type ElementViewProps = { el: SlideElement; theme: Theme; slide: Slide; fx?: EffectView | undefined } & ViewProps
+/**
+ * One slide object, drawn. Guarded: an object that fails to draw shows a placeholder in its own place, and the slide, the editor and the
+ * slideshow around it keep working (it is drawn again as soon as the object changes, e.g. after an edit or an undo).
+ */
+export function ElementView(props: ElementViewProps) {
+  const el = props.el
+  return (
+    <RenderGuard resetKey={el} fallback={el.hidden ? null : <BrokenElement el={el} />} onError={(e) => console.error(`[slide] object ${el.id} (${el.type}) could not be drawn:`, e.message)}>
+      <ElementViewInner {...props} />
+    </RenderGuard>
+  )
+}
+function BrokenElement({ el }: { el: SlideElement }) {
+  return (
+    <div data-broken-element={el.id} title="This object could not be drawn. Undo the last change, or delete the object and add it again." style={{ position: 'absolute', left: el.x, top: el.y, width: el.width, height: el.height, zIndex: el.zIndex, display: 'grid', placeItems: 'center', border: '3px dashed #94a3b8', background: 'repeating-linear-gradient(45deg, #f1f5f9 0 14px, #e2e8f0 14px 28px)', color: '#475569', fontFamily: 'system-ui, sans-serif', fontSize: Math.max(14, Math.min(28, el.height / 4)), textAlign: 'center', overflow: 'hidden', padding: 8 }}>
+      This object could not be drawn
+    </div>
+  )
+}
+function ElementViewInner({ el: given, theme, slide, play = false, fx }: ElementViewProps) {
   const el = given.rotation && !canRotate(given) ? { ...given, rotation: 0 } : given // charts and tables are drawn upright, as PowerPoint draws them
   if (el.hidden) return null // an object switched off in the Selection pane is not drawn anywhere (editor, Present mode, the share link, thumbnails, Morph)
   // the theme as THIS slide shows it (its own brand, then its own look: theme/slide-theme.ts) for fonts and the colour table; resolveColor takes the DECK theme + slide itself

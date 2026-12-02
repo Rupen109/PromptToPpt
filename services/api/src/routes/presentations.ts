@@ -212,9 +212,14 @@ presentations.put(
   '/:id',
   bodyLimit({ maxSize: 3 * 1024 * 1024, onError: (c) => c.json({ success: false, error: { code: 'TOO_LARGE', message: 'Presentation is too large' } }, 413) }),
   rateLimit({ windowMs: 60_000, max: 120, key: byUser('save') }),
-  zValidator('json', z.object({ baseRevision: z.number().int().min(1), document: z.unknown(), snapshot: z.boolean().default(false) })),
+  // keepPrevious: the copy the server holds now must stay in Version history as it is (recovering edits made offline, or keeping both sides of a
+  // conflict). Unlike `snapshot` it is never folded into the newest version: if the account asks for it too often the answer is 429 (retried), not a quiet overwrite.
+  zValidator('json', z.object({ baseRevision: z.number().int().min(1), document: z.unknown(), snapshot: z.boolean().default(false), keepPrevious: z.boolean().default(false) })),
   async (c) => {
     const id = c.req.param('id')
+    if (c.req.valid('json').keepPrevious && !allowKeep(c.get('session')!.user.id)) {
+      return c.json({ success: false, error: { code: 'RATE_LIMITED', message: 'Too many saved versions in a minute. Trying again shortly.' } }, 429, { 'Retry-After': '20' })
+    }
     // collaborators save into the owner's deck under the owner's plan limits
     const access = await resolveAccess(id, c.get('session')!.user.id)
     if (!access) return notFound(c)
@@ -247,7 +252,7 @@ presentations.put(
       // are never overwritten — otherwise the first autosave would destroy "the deck as generated".
       const mutable = !!latest && latest.createdBy === 'user' && Date.now() - latest.createdAt.getTime() <= SNAPSHOT_EVERY_MS
       // explicit "save a version" is honoured up to 12 times a minute per account (otherwise 120 saves/min × 3 MB would flood the database with history)
-      const cut = (body.snapshot && allowSnapshot(userId)) || !mutable
+      const cut = body.keepPrevious || (body.snapshot && allowSnapshot(userId)) || !mutable
       let version = p.latestVersion
       if (cut) {
         version = p.latestVersion + 1
@@ -919,16 +924,22 @@ async function refundPlanning(userId: string, requestId: string): Promise<boolea
   await refundCredits(userId, 'ai_assist', requestId)
   return true
 }
-const snapshotHits = new Map<string, number[]>()
-function allowSnapshot(userId: string): boolean {
-  const now = Date.now()
-  const hits = (snapshotHits.get(userId) ?? []).filter((t) => now - t < 60_000)
-  if (hits.length >= 12) { snapshotHits.set(userId, hits); return false }
-  hits.push(now)
-  snapshotHits.set(userId, hits)
-  if (snapshotHits.size > 5000) snapshotHits.clear()
-  return true
+/** at most `max` hits a minute per account, in memory (one API process) */
+function perMinute(max: number) {
+  const seen = new Map<string, number[]>()
+  return (userId: string): boolean => {
+    const now = Date.now()
+    const hits = (seen.get(userId) ?? []).filter((t) => now - t < 60_000)
+    if (hits.length >= max) { seen.set(userId, hits); return false }
+    hits.push(now)
+    seen.set(userId, hits)
+    if (seen.size > 5000) seen.clear()
+    return true
+  }
 }
+const allowSnapshot = perMinute(12)
+/** keep-both saves are rare (a recovery, a conflict): 6 a minute is far above real use and still bounds history growth */
+const allowKeep = perMinute(6)
 
 /** The quick-action chips of the assistant panel, generated from the capability registry for THIS person, deck and slide (never a typed list). */
 /** the deck's source registry (the panel in Edit with AI): status, what can be taken from each source and what was already made from it. Any member who can open the deck may look. */
