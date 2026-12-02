@@ -61,3 +61,16 @@ One quiet line above the input: "Working on **slide 2**", or "Working on **the t
 - "Give me three alternative versions" (an answer with options to choose from) — Ask can answer it, but there is no "apply this one" button.
 - Image editing beyond what exists (replace with a stock photo, generate, cut out the background, crop to a subject): "make this image brighter", "convert to a flat illustration" are not operations the editor has.
 - Multi-element *consistency* ("make these headings consistent") works through the existing object operations (size, weight, colour) only when the person names what to make consistent; it does not infer a house style.
+
+## Chat context: the sources the chat is about (built 2026-12-02)
+
+**The problem.** A person attaches a file, picture or link once, then says "add this chart also" on the 2nd or 5th message. Only the message's own attachments counted as "pointed at"; the stages that read the words did not know sources existed. The reply was "no reference data", or the deck's own sample chart was used.
+
+**The structure** (`services/api/src/assistant/context.ts`, no new stored state):
+- **Brief (`buildSourceBrief`).** Built each turn by the route from what is stored. It lists the deck's sources in attach order (a source attached in the chat becomes a deck source, so it is still there later). Each entry has a kind (file, link, picture, text, recording) and a standing ("now" = came with this message, "chat" = attached earlier). It also has a 160-character outline, and `usedOn`: the slides whose chart or table is a dataset citing it, so "one more" means a different one. No figures and no page text beyond the outline. At most 8 entries.
+- **Who reads it.** It goes into `DeckState.sources`, so the READ step (`reading.ts`) and the UNDERSTAND step (`understand.ts`) both get a `<sources>` block plus one rule (`SOURCE_CONTEXT_RULE`): figures asked for with no place named come from these sources, "also/more" means other figures, and a visual task is `from: "sources"`. With no sources the prompts are unchanged (the prompt-size budget test still holds).
+- **The data stage (`capabilities/visual.ts`).** With `from` = sources or page and nothing attached to this message, the source tables and passages count as pointed at (the same standing as a file attached now). Before this, the deck's sample tables won or the answer was "no data".
+- **Reading prose.** A source's parts ("part 6") are joined into passages of up to 3,000 characters (`joinParts`; pages "p. 4", slides and sheets stay apart). Two related sentences in neighbouring parts (the MTF book and the borrowing) can now land in one passage. An item label may be made of the passage's own words; the reader is asked once to look again when it gives up on prose that holds figures; "None" and internal passage ids never reach the person.
+- **Figures** written with "~" or "≈" are figures (`parseFigure`).
+
+**Tests:** `context.test.ts` (brief, usedOn, joins, prompts) and `visual.test.ts` (earlier source, labels, clean refusal). **Real run:** `ctx-chat` scenario with a link attached once and three later messages, on the paid key (the free key times out too often to judge).

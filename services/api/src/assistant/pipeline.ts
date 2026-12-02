@@ -1,3 +1,4 @@
+import type { SourceBrief } from './context.ts'
 import { randomUUID } from 'node:crypto'
 import type { ZodType } from 'zod'
 import { ASSIST_LIMITS } from '@prompttoppt/validation'
@@ -42,6 +43,8 @@ export interface AssistantInput {
   /** read pages and attached sources: facts a writing task may use */
   material?: { id: string; title: string; text: string }[] | undefined
   hasSources?: boolean | undefined
+  /** what the chat is about (context.ts): the sources in play, built by the route from what is stored */
+  sourceBrief?: SourceBrief[] | undefined
   /** who is asking, what their plan has and which flags are on: what the assistant may do is decided from these (registry.ts), not guessed */
   isOwner?: boolean | undefined
   /** what the person has selected in the editor right now */
@@ -162,7 +165,7 @@ function describeTask(t: Task): string {
 const PREVIEW_AT = 3
 
 export async function runAssistant(input: AssistantInput, deps: AssistantDeps): Promise<AssistantOutcome> {
-  const state = buildState(input.doc, { activeSlideId: input.activeSlideId, onlySlideId: input.onlySlideId, recent: input.recent, hasSources: input.hasSources, selection: input.selection })
+  const state = buildState(input.doc, { activeSlideId: input.activeSlideId, onlySlideId: input.onlySlideId, recent: input.recent, hasSources: input.hasSources, sourceBrief: input.sourceBrief, selection: input.selection })
   // a plan the person confirmed: the model is not asked anything. The same capability applies it after checking it against the deck as it is now (and `confirm` only ever comes from the request)
   const capCtx: CapCtx = { features: input.ent.features as CapCtx['features'], flags: input.flags ?? {}, isOwner: input.isOwner ?? true, hasSources: state.hasSources, planName: input.planName, slide: state.focus.current ? { n: state.slides.find((r) => r.id === state.focus.current)!.n, layout: state.slides.find((r) => r.id === state.focus.current)!.layout, fromFile: state.slides.find((r) => r.id === state.focus.current)!.fromFile, locked: state.slides.find((r) => r.id === state.focus.current)!.locked } : null }
   // "do the rest" (proceed): the person confirmed exactly the tasks they were asked about; they are checked again as new tasks, the model is not asked, and the blocked parts are skipped with their reasons

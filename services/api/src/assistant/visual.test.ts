@@ -276,7 +276,7 @@ describe('a link the person pasted is what is charted (the Zomato case: slide 12
     const calls: string[] = []
     const ctx = { ...base, write: async (req: { card: string }) => { calls.push(req.card); return { tables: [], missing: 'the page draws its charts with script' } } } as never
     const step = await visual.run(ctx, [], v({ make: ['chart'], from: 'any' }))
-    expect(calls).toEqual(['visual_extract']) // never the choosing call over slide 12's table
+    expect(calls).toEqual(['visual_extract', 'visual_extract']) // the reader is asked to look once more when it gives up; never the choosing call over slide 12's table
     expect(step.ops).toEqual([])
     expect(step.refused!.join(' ')).toMatch(/draws its charts with script/)
   })
@@ -311,6 +311,35 @@ describe('a link the person pasted is what is charted (the Zomato case: slide 12
     expect(periodClass('2024')).toBeNull()
     expect(extractedProblems({ header: ['Period', 'Revenue'], rows: [['Quarterly Revenue', '241.38'], ['Annual Revenue (TTM)', '779.56']] }, page).join(' ')).toMatch(/mix quarterly and annual/)
     expect(extractedProblems({ header: ['Period', 'Revenue'], rows: [['Quarterly Revenue', '241.38']] }, page)).toEqual([])
+  })
+  it('a source attached EARLIER in the chat is what "from the sources" means on a later message: its text is read (not a sample table of the deck), and the chart is made from it', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const earlierSource = { id: 'src1:0', title: 'Zerodha update', where: 'Zerodha update — part 6', locator: 'part 6', origin: 'source' as const, sourceId: 'src1', text: 'We started offering FDs this year and are already at ~₹130 crores in AUM. NPS is at ~₹155 crore.' } // (not attached to THIS message: no `attached`)
+    let seen: string[] = []
+    const ctx = { ...base, instruction: 'please add one more chart also', dataTexts: async () => [earlierSource],
+      write: async (req: { card: string; input: any }) => {
+        if (req.card === 'visual_extract') { seen = req.input.passages.map((p: { id: string }) => p.id); return { tables: [{ passage: 'src1:0', title: 'AUM of new products', header: ['Product', 'AUM (₹ crore)'], rows: [['FDs', '~₹130 crores'], ['NPS', '~₹155 crore']] }] } }
+        return { table: req.input.tables[0].id, items: 'rows', label: 'Product', series: ['AUM (₹ crore)'], tableView: 'same', title: 'AUM of new products' }
+      } } as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], from: 'sources' }))
+    expect(seen).toEqual(['src1:0'])
+    expect(step.ops.length).toBeGreaterThan(0)
+    expect(step.refused ?? []).toEqual([])
+  })
+  it('an item may be a short label made of the passage\'s own words ("Borrowed by clients"), but a word the passage does not have is an invention', async () => {
+    const { extractedProblems } = await import('./capabilities/visual.ts')
+    const p = { id: 'p1', title: 't', where: 'w', locator: 'part 7', origin: 'source' as const, text: 'Our MTF book now stands at ₹9,000 crores, our clients have borrowed ~₹6000 crore.' }
+    expect(extractedProblems({ header: ['Item', 'Amount'], rows: [['MTF book', '₹9,000 crores'], ['Borrowed by clients', '~₹6000 crore']] }, p)).toEqual([])
+    expect(extractedProblems({ header: ['Item', 'Amount'], rows: [['Total revenue', '₹9,000 crores']] }, p).join(' ')).toMatch(/is not a word of passage/)
+  })
+  it('what the reader says is missing reaches the person clean: no internal passage id, no "None", no doubled full stop', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const run = async (missing: string) => {
+      const ctx = { ...base, dataTexts: async () => [{ ...page, attached: true }], write: async (req: { card: string; input: any }) => { if (req.card === 'visual_extract') return { tables: [], missing }; throw new Error('not reached') } } as never
+      return visual.run(ctx, [], v({ make: ['chart'], from: 'page' }))
+    }
+    expect((await run('The passage B86Q1AW3kSb0n7Ir1NUag:6 says ~25% of net worth, but the figure 24,000 is not written.')).refused!.join(' ')).toBe('I could not make that: the text says ~25% of net worth, but the figure 24,000 is not written. Send those figures, or attach the file that has them.')
+    expect((await run('None.')).refused!.join(' ')).not.toMatch(/None/)
   })
   it('a follow-up with no link ("2 more charts from it"): the page the chat was about is read and charted, never slide 12', async () => {
     const { visual } = await import('./capabilities/visual.ts')

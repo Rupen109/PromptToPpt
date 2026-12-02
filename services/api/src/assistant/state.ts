@@ -1,3 +1,4 @@
+import type { SourceBrief } from './context.ts'
 import { commonSlideBackground, isDark, slideTitle, validateSlide } from '@prompttoppt/theme'
 import type { Presentation } from '@prompttoppt/validation'
 import type { RecentChange } from '../ai/ai-assist.ts'
@@ -38,6 +39,8 @@ export interface DeckState {
   /** the panel is limited to one slide ("This slide" mode) */
   onlySlideId: string | null
   hasSources: boolean
+  /** the documents, pictures and links this chat is about (context.ts): every stage that reads the person's words sees them */
+  sources: SourceBrief[]
   /** what the assistant changed earlier in this session, newest first (needed by undo) */
   recent: RecentChange[]
   /** what the person has selected in the editor (slides and elements): the objects "this" and "it" mean */
@@ -70,7 +73,7 @@ export function deckLook(doc: Presentation): DeckLook {
   }
 }
 
-export function buildState(doc: Presentation, o: { activeSlideId?: string | undefined; onlySlideId?: string | undefined; recent?: RecentChange[] | undefined; hasSources?: boolean | undefined; selection?: { slideIds?: string[] | undefined; elementIds?: string[] | undefined } | undefined }): DeckState {
+export function buildState(doc: Presentation, o: { activeSlideId?: string | undefined; onlySlideId?: string | undefined; recent?: RecentChange[] | undefined; hasSources?: boolean | undefined; sourceBrief?: SourceBrief[] | undefined; selection?: { slideIds?: string[] | undefined; elementIds?: string[] | undefined } | undefined }): DeckState {
   const slides = doc.slides.map((s, i): SlideRow => ({
     n: i + 1, id: s.id, layout: s.layoutId, fromFile: !!s.fromFile, title: slideTitle(s.content),
     background: s.background?.type === 'color' ? s.background.value.toUpperCase() : s.background?.type === 'image' ? 'picture' : s.background?.type === 'gradient' ? 'gradient' : 'theme',
@@ -93,6 +96,7 @@ export function buildState(doc: Presentation, o: { activeSlideId?: string | unde
     look: deckLook(doc),
     onlySlideId: exists(o.onlySlideId) ? o.onlySlideId! : null,
     hasSources: !!o.hasSources || doc.sources.length > 0,
+    sources: o.sourceBrief ?? [],
     recent,
     selection: { slideIds: (o.selection?.slideIds ?? []).filter(exists), elementIds: (o.selection?.elementIds ?? []).slice(0, 200) },
   }

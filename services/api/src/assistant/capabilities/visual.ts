@@ -576,7 +576,9 @@ export function extractedProblems(t: { header: string[]; rows: string[][] }, pas
   for (const r of t.rows) {
     for (const c of r) { const bad = figuresInTextNotIn(c, passage.text); if (bad.length) problems.push(`"${c}" is not written in passage ${passage.id} (${bad.join(', ')} is not there)`) }
     const label = (r[0] ?? '').trim()
-    if (label && !/\d/.test(label) && !passage.text.toLowerCase().includes(label.toLowerCase())) problems.push(`the item "${label}" is not a word of passage ${passage.id}`)
+    // an item is the passage's own words: written as it is there, or a short label made of its words ("Borrowed by clients" for "our clients have borrowed"); a word the passage does not have is an invention
+    const inPassage = (l: string) => passage.text.toLowerCase().includes(l.toLowerCase()) || (() => { const have = WORD(passage.text), words = [...WORD(l)]; return words.length > 0 && words.every((w) => have.has(w)) })()
+    if (label && !/\d/.test(label) && !inPassage(label)) problems.push(`the item "${label}" is not a word of passage ${passage.id}`)
   }
   return problems.slice(0, 6)
 }
@@ -598,6 +600,13 @@ async function readFromText(ctx: RunCtx, v: V, texts: Passage[]): Promise<{ tabl
     // the cheap model: copying figures out of a passage is simple, and code checks every one of them (a failed read is said, never guessed around)
     let out: z.infer<typeof extractOutput>
     try { out = await ctx.write({ card: 'visual_extract', rules: EXTRACT_RULES, route: 'fast', schema: extractOutput, input: { request: [v.about, ctx.instruction].filter(Boolean).join(' — ').slice(0, 600), passages: passages.map((p) => ({ id: p.id, where: p.where, text: p.text })), ...(problems.length ? { problems } : {}) } }) } catch { return { tables: [], read: false, missing: 'I could not read the text of your documents just now (the AI service is busy); please try again in a moment' } }
+    // what the reader says is missing is shown to the person: "None" is not a gap, and an internal passage id never reaches them ("passage Ab12…:6" = "the text"); it is one sentence without a closing full stop (the refusal adds its own)
+    if (out.missing !== undefined) {
+      const m = out.missing.replace(/\b(?:the\s+)?passages?\s+[\w-]{8,}:\d+/gi, 'the text').replace(/[\w-]{16,}:\d+/g, 'the text').replace(/[\s.]+$/, '').trim()
+      out = { ...out, missing: /^\W*(none|n\/a|nothing|no|null)?\W*$/i.test(m) ? undefined : m } // (the reader writing "None" for nothing missing is not a gap)
+    }
+    // a small model sometimes gives up on a first look at prose that does hold the figures (the passages were chosen BECAUSE they hold numbers): it is asked once to look again, naming what it must find
+    if (!out.tables.length && attempt === 0) { problems = ['you gave no table, but these passages hold figures: look again in every sentence for the figures the request names, and copy them into a table']; continue }
     if (!out.tables.length) return { tables: [], missing: out.missing, read: true }
     const checked = out.tables.map((t) => ({ t, p: passages.find((x) => x.id === t.passage) })).map((x) => ({ ...x, problems: extractedProblems(x.t, x.p) }))
     const good = checked.filter((x) => !x.problems.length)
@@ -770,6 +779,12 @@ export const visual: Capability<V> = {
     if ((v.from === 'page' || v.from === 'sources') && !tables.some((t) => t.origin === 'page' || (t.origin === 'source' && t.attached)) && !texts.some((p) => p.origin === 'page' || p.attached)) {
       const e = await ctx.earlierData?.()
       if (e) { texts = [...texts, ...e.texts]; const more = e.tables.filter((t) => t.columns.some((c) => c.kind === 'number')); if (more.length) tables = [...more, ...tables] }
+    }
+    // "from the sources / the page / the attached …" while nothing came with THIS message: the sources attached earlier in the chat are what the person points at (the same standing as a
+    // file attached now). Without this a follow-up ("add this chart also") read the deck's own sample tables, or found "no reference data", although the source was in the deck all along.
+    if ((v.from === 'sources' || v.from === 'page') && !tables.some((t) => t.attached) && !texts.some((p) => p.attached)) {
+      tables = tables.map((t) => (t.origin === 'source' ? { ...t, attached: true } : t))
+      texts = texts.map((p) => (p.origin === 'source' ? { ...p, attached: true } : p))
     }
     // read at most ONCE per request (it is a model call, and charged)
     let textTried = false

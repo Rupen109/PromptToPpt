@@ -11,6 +11,7 @@ import { UNSUPPORTED_IDS, unsupportedLabels } from './not-supported.ts'
 import { slideIndexText, type DeckState } from './state.ts'
 import { examplesFor } from './catalogue.ts'
 import { readingBlock, type Reading } from './reading.ts'
+import { sourceBriefBlock } from './context.ts'
 
 /**
  * STAGE 2 (the cheapest model, ~1,000 tokens): what the person wants, as data. It never writes slide content and never sees the slides'
@@ -368,6 +369,7 @@ Reply with ONLY JSON: {"kind":"edit"|"question"|"chat"|"off_topic"|"help","help"
       `<slides>\n${neutralise(slideIndexText(s))}\n</slides>`,
       `<look>${JSON.stringify(s.look)}</look>`,
       `<focus>${JSON.stringify(focus)}</focus>`,
+      ...(s.sources.length ? [sourceBriefBlock(s.sources)] : []),
       ...(conversation.length ? [`<conversation>\n${conversation.slice(-4).map((t) => `${t.role}: ${neutralise(t.text)}`).join('\n')}\n</conversation>`] : []),
       // the closest real phrasings from the catalogue and how they are read (catalogue.ts): chosen per message, so the static guide stays short
       ...(examples ? [examples] : []),
