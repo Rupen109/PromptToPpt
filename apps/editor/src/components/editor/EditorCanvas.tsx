@@ -201,6 +201,7 @@ export function EditorCanvas({ slide, theme, aspect, watermark, requireAdvanced 
   const apply = useDoc((s) => s.apply)
   const { selection, editingId, select, edit, drawer } = useUi()
   const sheetOpen = !!drawer
+  const ribbonOpen = useUi((s) => s.ribbon !== null)
   const { width: W, height: H } = CANVAS[aspect]
   // where this slide sits in the deck, for the footer (plain values, so the canvas only re-renders when they change)
   const footerAt = useDoc((st) => st.doc?.slides.findIndex((x) => x.id === slide.id) ?? -1)
@@ -465,7 +466,8 @@ export function EditorCanvas({ slide, theme, aspect, watermark, requireAdvanced 
             if (!typing || locked || typing.locked) return null
             return <TypingBar el={typing} slideId={slide.id} scale={scale} stageWidth={width} stageHeight={H * scale} theme={slideTheme(theme, slide)} requireAdvanced={requireAdvanced} />
           })()}
-          {primary && !readOnly && !editingId && !drag && !resize && !turn && !menu && !(sheetOpen && SMALL_SCREEN()) && <FormatBar el={primary} around={selBox(sel)} slideId={slide.id} scale={scale} stageWidth={width} stageHeight={H * scale} theme={slideTheme(theme, slide)} requireAdvanced={requireAdvanced} />}
+          {/* the floating format bar is for formatting: while the Animations or Transitions tab is open (choosing and timing effects) it would only cover the next object to click */}
+          {primary && !readOnly && !editingId && !drag && !resize && !turn && !menu && !ribbonOpen && !(sheetOpen && SMALL_SCREEN()) && <FormatBar el={primary} around={selBox(sel)} slideId={slide.id} scale={scale} stageWidth={width} stageHeight={H * scale} theme={slideTheme(theme, slide)} requireAdvanced={requireAdvanced} />}
         </div>
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.on === 'object' && selection.length ? objectMenuItems(slide, selection, requireAdvanced) : slideMenuItems(slide, requireAdvanced)} onClose={() => setMenu(null)} />}

@@ -67,8 +67,10 @@ export default async function () {
       await click('s-x')
       await tid('fx-gal-path-line').click()
       await tid('canvas-preview').waitFor({ state: 'detached', timeout: 9000 })
+      await tid('fx-options-open').click() // (the effect's options are in the ribbon's "Effect options" panel)
       await tid('fx-direction').selectOption('down')
       await tid('fx-distance').fill('120')
+      await p.keyboard.press('Escape')
       await settleSave()
       const e = (await docOf(d1)).slides[0].effects[0]
       expect(e.category === 'path' && e.type === 'path-line' && e.direction === 'down' && e.distance === 120, JSON.stringify(e))

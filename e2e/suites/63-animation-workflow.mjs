@@ -64,6 +64,16 @@ export default async function () {
       expect(await tid('fx-gal-fly-in').isDisabled(), 'an effect is enabled with nothing selected')
     })
 
+    await s.check('A1b the tab is ONE compact row (like PowerPoint): at most 130 px tall at any width, so the slide, the slide list and the side panels keep their room', p, async () => {
+      const was = p.viewportSize()
+      for (const w of [1280, 1440, 1920]) {
+        await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(250)
+        const h = (await tid('ribbon-animations').boundingBox()).height
+        expect(h <= 130, `the Animations tab is ${Math.round(h)} px tall at ${w} px wide`)
+      }
+      await p.setViewportSize(was); await p.waitForTimeout(300)
+    })
+
     await s.check('A2 pick Fly In for the heading: the effect appears in the pane and is plays in place on the canvas, then the preview goes away; saved to the deck', p, async () => {
       await click('t-a')
       await tid('fx-gal-fly-in').click()
@@ -94,13 +104,17 @@ export default async function () {
 
     await s.check('A4 effect options: direction From Bottom applies at once and is saved; a text box gets By word; options shown only for what the effect understands', p, async () => {
       await click('t-a')
+      await tid('fx-options-open').click() // (the options of the effect live in the "Effect options" panel of the one-row ribbon)
       await tid('fx-direction').selectOption('down')
       await tid('fx-textby').selectOption('word')
+      await p.keyboard.press('Escape')
       await settleSave()
       const fx = (await fxOf(deck))[0]
       expect(fx.direction === 'down' && fx.textBy === 'word', `saved ${JSON.stringify(fx)}`)
       await click('t-b')
+      await tid('fx-options-open').click()
       expect(await tid('fx-direction').count() === 0, 'a Fade has no direction control')
+      await p.keyboard.press('Escape')
     })
 
     await s.check('A5 timing group: Start With previous, Duration 1.5 s, Delay 0.3 s, Repeat 3, Rewind: all saved in milliseconds', p, async () => {
@@ -108,6 +122,7 @@ export default async function () {
       await tid('fx-start').selectOption('with')
       await tid('fx-duration').fill('1.5')
       await tid('fx-delay').fill('0.3')
+      await tid('fx-more-timing').click() // (Repeat, Rewind, Easing and Trigger are in "More timing")
       await tid('fx-repeat').selectOption('3')
       await tid('fx-reverse').check()
       await settleSave()
@@ -117,6 +132,7 @@ export default async function () {
       await settleSave()
       expect((await fxOf(deck)).find((f) => f.elementId === 't-b').loop === true, 'until end of slide not saved')
       await tid('fx-repeat').selectOption('1')
+      await p.keyboard.press('Escape')
     })
 
     await s.check('A6 Add Animation: a Pulse and a Fade Out on the same object (entrance, emphasis, exit) in that order', p, async () => {
@@ -208,7 +224,9 @@ export default async function () {
       await click('t-d')
       await tid('fx-gal-zoom-in').click()
       await tid('canvas-preview').waitFor({ state: 'detached', timeout: 8000 })
+      await tid('fx-more-timing').click()
       await tid('fx-trigger').selectOption('s-x')
+      await p.keyboard.press('Escape')
       await settleSave()
       const fx = (await fxOf(deck)).find((f) => f.elementId === 't-d')
       expect(fx.trigger === 's-x', `saved ${JSON.stringify(fx)}`)
