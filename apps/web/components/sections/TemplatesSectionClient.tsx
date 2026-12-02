@@ -61,7 +61,7 @@ export function TemplatesSectionClient({ filters, cards }: { filters: TemplateFi
           )
         })}
       </CardCarousel>
-      <p className="mt-6 lg:mt-10 text-center"><Link href="/templates" className="font-heading font-extrabold text-sm text-foreground underline underline-offset-4 decoration-2 hover:text-primary inline-flex items-center gap-1.5">Browse all templates<ArrowRight aria-hidden size={14} /></Link></p>
+      <p className="mt-6 lg:mt-10 text-center"><Link href={`/templates?category=${filter}`} className="font-heading font-extrabold text-sm text-foreground underline underline-offset-4 decoration-2 hover:text-primary inline-flex items-center gap-1.5">Browse all {filters.find((f) => f.id === filter)!.label.toLowerCase()} templates<ArrowRight aria-hidden size={14} /></Link></p>
     </Section>
   )
 }
