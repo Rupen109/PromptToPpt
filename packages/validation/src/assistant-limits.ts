@@ -21,6 +21,13 @@ export const ASSIST_LIMITS = {
   recentChanges: 5,
   recentLines: 8,
   recentLine: 160,
+  /**
+   * ONE time limit for a whole request, the same in the browser and on the server (pass C, docs/EDIT_WITH_AI_AUDIT.md). The server stops the request at this point
+   * (nothing applied, credits back, "this took too long"); the browser waits `deadlineMs + answerMarginMs` for that answer, then asks for it by its id.
+   * Set from the request records: the slowest real request took 122 s (a free-key outage), p99 114 s. Each model call still has its own shorter limit.
+   */
+  deadlineMs: 150_000,
+  answerMarginMs: 20_000,
 } as const
 
 /**

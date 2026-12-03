@@ -41,6 +41,35 @@ export function progressFor(userId: string, requestId: string) {
   }
 }
 
+/** the stages a request went through so far (empty when it reported none, or on another instance) */
+export const stagesOf = (userId: string, requestId: string): Stage[] => [...(channels.get(keyOf(userId, requestId))?.stages ?? [])]
+
+/**
+ * The first word of every stage text, in the past: a stage is said while it runs ("Rewriting 3 slides") and kept on the finished answer as what was done ("Rewrote 3
+ * slides"). Every stage text starts with one of these (progress.test.ts checks the texts the code reports); one that does not is kept as it is.
+ */
+const PAST: Record<string, string> = { Reading: 'Read', Rewriting: 'Rewrote', Writing: 'Wrote', Choosing: 'Chose', Finding: 'Found', Listing: 'Listed', Adding: 'Added', Building: 'Built', Working: 'Worked', Checking: 'Checked', Planning: 'Planned', Making: 'Made', Changing: 'Changed', Saving: 'Saved', Retrying: 'Retried' }
+export const pastOf = (text: string): string => { const [w, ...rest] = text.split(' '); const p = PAST[w ?? '']; return p ? [p, ...rest].join(' ') : text }
+export const KNOWN_STAGE_WORDS = Object.keys(PAST)
+
+/**
+ * What the request did, in order, each once, in the past ("Read your request", "Rewrote 3 slides"): kept on the finished answer (no times: the owner, 2026-12-03).
+ * "Working on: <the task>" is said while a task starts; when the task then reports its own, more exact step ("Rewrote 1 slide") only that one is kept.
+ */
+export const keptSteps = (stages: Stage[]): string[] => {
+  const steps = [...new Set(stages.map((s) => pastOf(s.text)))]
+  return steps.filter((t, i) => !(t.startsWith('Worked on') && i + 1 < steps.length && !steps[i + 1]!.startsWith('Worked on'))).slice(0, 12)
+}
+
+/**
+ * The timing of one request, for its log line: the total and how long each stage took (the "before" and "after" of every speed change, docs/EDIT_WITH_AI_AUDIT.md
+ * pass D). A stage is named by its FIRST WORD only ("Reading", "Working", "Rewriting"): stage texts can carry the person's own words, which are never logged.
+ */
+export function timing(stages: Stage[], startedAt: number, endedAt: number): { totalMs: number; stages: { stage: string; ms: number }[] } {
+  const firsts = stages.filter((s, i) => i === 0 || stages[i - 1]!.text !== s.text) // (a stage repeated with new counts is one stage)
+  return { totalMs: endedAt - startedAt, stages: firsts.map((s, i) => ({ stage: s.text.split(' ')[0]!.replace(/[^A-Za-z]/g, '').slice(0, 20), ms: (firsts[i + 1]?.at ?? endedAt) - s.at })) }
+}
+
 /** follow one request's stages: the ones so far, then each new one; `null` when it is finished. Returns the way to stop following. */
 export function followProgress(userId: string, requestId: string, onStage: Listener): () => void {
   const ch = channel(keyOf(userId, requestId))

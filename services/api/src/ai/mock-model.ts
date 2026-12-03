@@ -13,6 +13,21 @@ const params = (p: string): Record<string, any> => {
 }
 const words = (s: string) => (s.match(/<user_request>\n([\s\S]*?)\n<\/user_request>/)?.[1] ?? '').trim()
 
+/**
+ * The mock model, as the provider calls it. Test hook "slow_please" in an assistant message: its understanding call waits until the request is stopped (its abort
+ * signal) or 20 s pass, so the Stop and the deadline can be tested in the middle of a request (pass C).
+ */
+export function mockRespondAsync(req: TextRequest): string | Promise<string> {
+  if (/\[task:assist_understand\]/.test(req.system) && /<message>\n[^<]*slow_please/.test(req.prompt)) {
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => resolve(mockRespond(req)), 20_000)
+      const stop = () => { clearTimeout(t); reject(Object.assign(new Error('aborted'), { name: 'AbortError' })) }
+      if (req.signal?.aborted) stop(); else req.signal?.addEventListener('abort', stop, { once: true })
+    })
+  }
+  return mockRespond(req)
+}
+
 export function mockRespond(req: TextRequest): string {
   const task = req.system.match(/\[task:(\w+)\]/)?.[1]
   const p = params(req.prompt)

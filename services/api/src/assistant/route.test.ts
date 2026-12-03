@@ -2,7 +2,8 @@ import { eq, sql } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import { pageReader } from '../ai/linked-pages.ts'
 import { db } from '../db/index.ts'
-import { creditBalance, creditLedger } from '../db/schema.ts'
+import { aiUsageEvent, creditBalance, creditLedger } from '../db/schema.ts'
+import { runConfig } from './runs.ts'
 import { api, json, makeDeck, rid, setPlan, signUp } from '../test-utils.ts'
 
 /** POST /ai-assist on the v2 pipeline (the default), with the mock model (src/ai/mock-assistant.ts). Pro plan, Gemini Flash credit class: one unit = 2 credits. */
@@ -202,3 +203,62 @@ describe('quick edits (the editor\'s one-click menu): a fixed task on the slide 
     expect((await ask(free.cookie, deck.id, 'Make shorter', { quick: 'shorten', scope: 'slide', slideId: deck.doc.slides[0]!.id })).status).toBe(200)
   })
 })
+
+describe('POST /ai-assist (v2), pass C: Stop, one deadline, the steps kept on the answer, the request id on every model call', () => {
+  const start = (cookie: string, deckId: string, instruction: string, requestId: string, extra: object = {}) => Promise.resolve(api(cookie, 'POST', `/presentations/${deckId}/ai-assist`, { instruction, requestId, ...extra })).then(async (r: Response) => ({ status: r.status, body: await json(r) }))
+  const stop = async (cookie: string, deckId: string, requestId: string) => (await json(await api(cookie, 'POST', `/presentations/${deckId}/ai-assist/${requestId}/stop`))).data.state
+  const until = async (ok: () => Promise<boolean>) => { for (let i = 0; i < 100 && !(await ok()); i++) await new Promise((r) => setTimeout(r, 50)) }
+
+  it('Stop in the middle: the model call ends, nothing is applied, nothing is charged, and the answer says "Stopped"; another person cannot stop it', async () => {
+    const { u, id, doc, start: before } = await setup('pcA')
+    const other = await signUp('pcA2')
+    const requestId = `req-${rid()}-${rid()}`
+    const pending = start(u.cookie, id, 'slow_please shorten slide 2', requestId, { activeSlideId: doc.slides[0]!.id })
+    await until(async () => (await db.select().from(aiUsageEvent).where(eq(aiUsageEvent.requestId, requestId))).length > 0) // (the reading step ran: the understanding call is now waiting)
+    expect(await stop(other.cookie, id, requestId)).toBe('unknown') // (not theirs: it keeps running)
+    expect(await stop(u.cookie, id, requestId)).toBe('stopping')
+    const { status, body } = await pending
+    expect(status).toBe(200)
+    expect(body.data).toMatchObject({ stopped: 'person', reply: 'Stopped. Nothing was changed and no credits were used.', applied: [], edits: [], creditsCharged: 0 })
+    expect(body.data.steps).toEqual(['Read your request'])
+    expect(await balance(u.id)).toBe(before)
+    expect(await stop(u.cookie, id, requestId)).toBe('finished') // (a second press after it answered)
+  })
+
+  it('a Stop that arrives after the answer is told "finished" (the answer stands); an id that never arrived is "unknown"', async () => {
+    const { u, id, doc } = await setup('pcB')
+    const requestId = `req-${rid()}-${rid()}`
+    const done = await start(u.cookie, id, 'shorten slide 2', requestId, { activeSlideId: doc.slides[0]!.id })
+    expect(done.body.data.edits).toHaveLength(1)
+    expect(await stop(u.cookie, id, requestId)).toBe('finished')
+    expect(await stop(u.cookie, id, `req-${rid()}-${rid()}`)).toBe('unknown')
+  })
+
+  it('the deadline stops a request that runs too long: nothing applied, everything given back, and it says so', async () => {
+    const { u, id, doc, start: before } = await setup('pcC')
+    const was = runConfig.deadlineMs
+    runConfig.deadlineMs = 400
+    try {
+      const { body } = await start(u.cookie, id, 'slow_please shorten slide 2', `req-${rid()}-${rid()}`, { activeSlideId: doc.slides[0]!.id })
+      expect(body.data).toMatchObject({ stopped: 'deadline', applied: [], edits: [], creditsCharged: 0 })
+      expect(body.data.reply).toMatch(/^This was taking too long, so I stopped it\. Nothing was changed and no credits were used\./)
+      expect(await balance(u.id)).toBe(before)
+    } finally { runConfig.deadlineMs = was }
+  })
+
+  it('a finished answer carries what it did, in the past, and every model call of it is in the ledger under its request id', async () => {
+    const { u, id, doc } = await setup('pcD')
+    const requestId = `req-${rid()}-${rid()}`
+    const { body } = await start(u.cookie, id, 'shorten slide 2', requestId, { activeSlideId: doc.slides[0]!.id })
+    expect(body.data.steps[0]).toBe('Read your request')
+    expect(body.data.steps.join(' · ')).toMatch(/Worked on .*slide 2|Rewrote 1 slide/)
+    expect(body.data.steps.every((t: string) => !/^[A-Z][a-z]+ing\b/.test(t))).toBe(true) // (nothing still "…ing" on a finished answer)
+    const rows = await db.select({ type: aiUsageEvent.requestType }).from(aiUsageEvent).where(eq(aiUsageEvent.requestId, requestId))
+    expect(rows.map((r) => r.type).sort()).toEqual(expect.arrayContaining(['assist_read', 'assist_understand', 'assist_write']))
+    // the steps are kept with the saved conversation (they survive a reload)
+    await api(u.cookie, 'POST', `/presentations/${id}/chat`, { messages: [{ role: 'ai', reply: 'Done', applied: [], notes: [], steps: body.data.steps }] })
+    const saved = await json(await api(u.cookie, 'GET', `/presentations/${id}/chat`))
+    expect(saved.data.at(-1).steps).toEqual(body.data.steps)
+  })
+})
+

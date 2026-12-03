@@ -1,4 +1,4 @@
-import { Check, MessageSquare, Paperclip, Pencil, SendHorizontal, Sparkles, Target, X } from '@prompttoppt/ui/icons'
+import { Check, MessageSquare, Paperclip, Pencil, SendHorizontal, Sparkles, Square, Target, X } from '@prompttoppt/ui/icons'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { DeckSources } from './DeckSources'
@@ -21,7 +21,7 @@ import { useUi } from '@/editor/ui'
 
 type Msg =
   | { role: 'user'; text: string }
-  | { role: 'ai'; reply: string; applied: string[]; notes: string[]; upgrade?: string; continueWith?: string; /** a prepared present / export / share: one button, the person's click is the confirmation */ action?: UiAction; credits: number; images?: AiImageProposal[]; askAbout?: string; options?: { label: string; reply: string; confirm?: Restructure }[]; /** a long job done in parts: progress and the button for the next part */ continuation?: AiContinuation; undo?: string; /** the undo record of this answer (kept in memory when too big to save with the chat) */ undoId?: string; revertedUndo?: string[] }
+  | { role: 'ai'; reply: string; applied: string[]; notes: string[]; upgrade?: string; continueWith?: string; /** a prepared present / export / share: one button, the person's click is the confirmation */ action?: UiAction; credits: number; images?: AiImageProposal[]; askAbout?: string; options?: { label: string; reply: string; confirm?: Restructure }[]; /** a long job done in parts: progress and the button for the next part */ continuation?: AiContinuation; /** what the request did, in the past ("Read your request · Rewrote 3 slides"), from the server */ steps?: string[]; undo?: string; /** the undo record of this answer (kept in memory when too big to save with the chat) */ undoId?: string; revertedUndo?: string[] }
   | { role: 'error'; text: string }
 
 /** What the assistant changed (newest last), per presentation, kept for the whole page session so closing the panel does not lose it; rebuilt from the saved chat after a reload. */
@@ -32,7 +32,9 @@ const MAX_UNDO = 5
  * again must know one is running: it sends nothing until it ends, leaves it out of its "earlier requests" check (this page is applying it), and reloads the chat when
  * it ends (the answer was saved there by the panel that sent it).
  */
-const useAiRuns = create<{ running: Record<string, string> }>(() => ({ running: {} }))
+const useAiRuns = create<{ running: Record<string, string>; /** the Stop pressed on a running request (by request id): being stopped, too late (it had finished), or not reachable */ stops: Record<string, StopState> }>(() => ({ running: {}, stops: {} }))
+type StopState = 'stopping' | 'late' | 'unreachable'
+const setStop = (requestId: string, v: StopState | undefined) => useAiRuns.setState((s) => { const stops = { ...s.stops }; if (v) stops[requestId] = v; else delete stops[requestId]; return { stops } })
 const runStarted = (deckId: string, id: string) => useAiRuns.setState((s) => ({ running: { ...s.running, [deckId]: id } }))
 const runEnded = (deckId: string, id: string) => useAiRuns.setState((s) => { if (s.running[deckId] !== id) return s; const rest = { ...s.running }; delete rest[deckId]; return { running: rest } })
 const undoStackOf = (deckId: string) => UNDO_STACKS.get(deckId) ?? []
@@ -76,15 +78,33 @@ function followProgress(deckId: string, requestId: string, onStage: (s: { text: 
   return () => es.close()
 }
 
-/** the bubble while a request runs: what it is doing now (no running clock: the owner, 2026-12-03, found the seconds counter distracting; the stage line already shows it is moving) */
-function Working({ stage }: { stage: { text: string; done?: number; total?: number } | null }) {
+type Stage = { text: string; done?: number; total?: number }
+/** a new stage from the stream: the same stage with new counts replaces itself; a stage said again later is not listed twice */
+const withStage = (list: Stage[], s: Stage): Stage[] => (list.at(-1)?.text === s.text ? [...list.slice(0, -1), s] : list.some((x) => x.text === s.text) ? list : [...list, s])
+
+/**
+ * The bubble while a request runs: the real stages it went through (each one the server reported), what it is doing now, and Stop (pass C). No running clock: the
+ * owner, 2026-12-03, found the seconds counter distracting. "Stopped" is never said here: only the request's own answer says it, once the server stopped it.
+ */
+function Working({ stages, stop, onStop }: { stages: Stage[]; stop?: StopState | undefined; onStop?: (() => void) | undefined }) {
+  const now = stages.at(-1)
   return (
-    <div className="mr-4 bg-slate-100 rounded-2xl px-3 py-2 text-sm text-slate-600 flex items-center gap-2" role="status" aria-live="polite" data-testid="assist-working">
-      <span aria-hidden className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" />
-      <span className="flex-1 min-w-0">
-        <span className="block">Working on it…</span>
-        {stage && <span className="block text-xs text-slate-500" data-testid="assist-stage">{stage.text}{stage.total && stage.total > 1 ? ` (${stage.done ?? 0} of ${stage.total} done)` : ''}</span>}
-      </span>
+    <div className="mr-4 bg-slate-100 rounded-2xl px-3 py-2 text-sm text-slate-600 space-y-1.5" role="status" aria-live="polite" data-testid="assist-working">
+      {stages.length > 1 && (
+        <ul className="text-xs text-slate-500 space-y-0.5" aria-label="Done so far" data-testid="assist-stages">
+          {stages.slice(0, -1).map((x) => <li key={x.text} className="flex items-start gap-1.5"><Check aria-hidden size={12} className="mt-0.5 shrink-0" />{x.text}</li>)}
+        </ul>
+      )}
+      <div className="flex items-center gap-2">
+        <span aria-hidden className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" />
+        <span className="flex-1 min-w-0">
+          <span className="block">{stop === 'stopping' ? 'Stopping…' : 'Working on it…'}</span>
+          {now && <span className="block text-xs text-slate-500" data-testid="assist-stage">{now.text}{now.total && now.total > 1 ? ` (${now.done ?? 0} of ${now.total} done)` : ''}</span>}
+        </span>
+        {onStop && !stop && <button type="button" onClick={onStop} data-testid="assist-stop" className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold border border-slate-300 rounded-full px-2.5 py-1 hover:border-slate-500 hover:text-slate-800"><Square aria-hidden size={11} />Stop</button>}
+      </div>
+      {stop === 'late' && <p className="text-xs text-slate-500" data-testid="assist-stop-late">It had already finished, so its answer is on the way.</p>}
+      {stop === 'unreachable' && <p className="text-xs text-slate-500" data-testid="assist-stop-late">Stop could not reach it, so it will finish.</p>}
     </div>
   )
 }
@@ -140,8 +160,8 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
   const [sourcesOpen, setSourcesOpen] = useState(false)
   /** text pasted that is longer than a message can be, waiting for "attach it as a source" */
   const [longPaste, setLongPaste] = useState<string | null>(null)
-  /** what the running request is doing now (its progress stream), and when it started */
-  const [stage, setStage] = useState<{ text: string; done?: number; total?: number } | null>(null)
+  /** what the running request has done and is doing now (its progress stream) */
+  const [stages, setStages] = useState<Stage[]>([])
   const [attaching, setAttaching] = useState(false)
   const [attachError, setAttachError] = useState<string | null>(null)
   const [historyLoaded, setHistoryLoaded] = useState(false)
@@ -156,6 +176,8 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
   // nothing can be sent while a turn is running or the saved conversation is still being read (it replaces what is on screen: a turn sent in between would vanish from the chat)
   const liveUndo = new Set(undoStackOf(presentationId).map((u) => u.id)) // (answers whose change can still be undone from the chat)
   const runningElsewhere = useAiRuns((s) => s.running[presentationId] !== undefined) && !pending // (sent by this panel before it was closed and opened again)
+  const runId = useAiRuns((s) => s.running[presentationId])
+  const stopState = useAiRuns((s) => (runId ? s.stops[runId] : undefined))
   const busy = pending || runningElsewhere
   const waiting = busy || !historyLoaded
   const wasElsewhere = useRef(false)
@@ -281,7 +303,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       if (reverted.length) undoInfo = { ...undoInfo, revertedUndo: reverted }
       keepUndo(next)
     }
-    const aiMsg: Msg = { role: 'ai', reply: lead ? `${lead} ${shown.reply}` : shown.reply, applied: shown.applied, notes: shown.notes, ...(res.upgrade ? { upgrade: res.upgrade } : {}), ...(res.continueWith ? { continueWith: res.continueWith } : {}), ...(res.continuation ? { continuation: res.continuation } : {}), ...(res.uiAction ? { action: res.uiAction } : {}), credits: res.creditsCharged, images: res.images, ...(res.ask ? (res.options ? { options: res.options } : { askAbout: op.instruction }) : {}), ...undoInfo }
+    const aiMsg: Msg = { role: 'ai', reply: lead ? `${lead} ${shown.reply}` : shown.reply, applied: shown.applied, notes: shown.notes, ...(res.steps?.length ? { steps: res.steps } : {}), ...(res.upgrade ? { upgrade: res.upgrade } : {}), ...(res.continueWith ? { continueWith: res.continueWith } : {}), ...(res.continuation ? { continuation: res.continuation } : {}), ...(res.uiAction ? { action: res.uiAction } : {}), credits: res.creditsCharged, images: res.images, ...(res.ask ? (res.options ? { options: res.options } : { askAbout: op.instruction }) : {}), ...undoInfo }
     setMsgs((m) => [...m, aiMsg])
     remember(userMsg, aiMsg)
     void forgetOp(op.id)
@@ -291,6 +313,23 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     // "select …": go to that slide and select exactly the objects the server found (only ones still on it)
     if (res.selectObjects) { const s0 = useDoc.getState().doc?.slides.find((x) => x.id === res.selectObjects!.slideId); if (s0) { const ids = res.selectObjects.elementIds.filter((id) => s0.elements.some((e) => e.id === id)); useUi.getState().setActiveSlide(s0.id); useUi.getState().select(ids) } }
     return true
+  }
+
+  /**
+   * Stop the request running for this deck (sent from this panel, or from the panel before it was closed). The answer of that request says "Stopped" once the server
+   * stopped it; until then the bubble says "Stopping…". Too late (it had finished) or not reachable: said, and its answer is delivered as it is.
+   */
+  async function stopRunning() {
+    const rid = useAiRuns.getState().running[presentationId]
+    if (!rid || useAiRuns.getState().stops[rid]) return
+    setStop(rid, 'stopping')
+    try {
+      const { state } = await api.aiAssistStop(presentationId, rid)
+      if (state !== 'stopping') setStop(rid, state === 'finished' ? 'late' : 'unreachable')
+    } catch {
+      setStop(rid, undefined)
+      notify("Couldn't reach SlidesDone to stop it. It is still working: press Stop again, or wait for its answer.", { tone: 'error', key: 'ai-stop' })
+    }
   }
 
   /** what to say for a request that has no answer of its own (yet) */
@@ -382,15 +421,17 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       handling.current.add(op.id)
       runStarted(presentationId, op.id)
       await recordOp(op)
-      stopFollow = followProgress(presentationId, requestId, setStage)
+      stopFollow = followProgress(presentationId, requestId, (st) => { if (st) setStages((l) => withStage(l, st)) })
       const res = await api.aiAssist(presentationId, { instruction: t, ...(quick ? { scope: 'slide' as const, slideId: slide.id, quick } : { scope }), activeSlideId: slide.id, selection: { slideIds: [slide.id], elementIds: useUi.getState().selection.slice(0, 200) }, requestId, ...(attached.length ? { sourceIds: attached.map((a) => a.id) } : {}), ...(undoStack().length ? { recent: clipRecent([...undoStack()].reverse().map((u) => ({ theme: !!u.theme, slideIds: C.undoSlideIds(u), summary: u.summary }))) } : {}), conversation: conversationOf(msgs), canDraw: [...LAYOUT_IDS, 'el:add-table'], ...(confirm ? { confirm } : {}) })
       setAttached([])
-      deliver(res, op, userMsg)
+      // Stop pressed but the request had already finished (or Stop could not reach it): its answer stands, and the chat says why it was not stopped
+      const late = res.stopped ? undefined : useAiRuns.getState().stops[requestId]
+      deliver(res, op, userMsg, late === 'late' ? 'It had already finished when you pressed Stop.' : late === 'unreachable' ? 'Stop could not reach it in time, so it finished.' : undefined)
     } catch (e) {
       if (op && e instanceof ApiError && e.category === 'network') {
         // No answer came back: the request may well have finished (and been charged). Never guess: ask the server for it by its id, for up to two minutes.
         stopFollow()
-        setStage({ text: 'The connection dropped. Checking whether your request finished…' })
+        setStages((l) => withStage(l, { text: 'The connection dropped. Checking whether your request finished…' }))
         setAttached([])
         const until = Date.now() + 2 * 60_000
         for (let n = 0; Date.now() < until; n++) {
@@ -405,9 +446,9 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       else { const em: Msg = { role: 'error', text: e instanceof ApiError || e instanceof NotSavedError ? e.message : 'Something went wrong on this page. Changes that were not applied are not charged.' }; setMsgs((m) => [...m, em]); remember(userMsg, em) }
     } finally {
       if (op) handling.current.delete(op.id)
-      stopFollow(); setStage(null)
+      stopFollow(); setStages([])
       setPending(false)
-      if (op) { await LAST_SAVE.get(presentationId)?.catch(() => {}); runEnded(presentationId, op.id) } // (ends once its messages are saved: a panel opened meanwhile reloads them)
+      if (op) { await LAST_SAVE.get(presentationId)?.catch(() => {}); runEnded(presentationId, op.id); setStop(op.id, undefined) } // (ends once its messages are saved: a panel opened meanwhile reloads them)
     }
   }
 
@@ -452,6 +493,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
                 <ul className="text-xs text-green-800 space-y-0.5">{m.applied.map((a) => <li key={a} className="flex items-start gap-1.5"><Check aria-hidden size={14} className="mt-0.5 shrink-0" />{a}</li>)}</ul>
               )}
               {m.notes.length > 0 && <ul className="text-xs text-amber-800 space-y-0.5">{m.notes.map((n) => <li key={n}>• {n}</li>)}</ul>}
+              {m.steps && m.steps.length > 0 && <p className="text-[11px] text-slate-500" data-testid="assist-steps" aria-label="What I did">{m.steps.join(' · ')}</p>}
               {m.action && onUiAction && <button data-testid="ai-ui-action" className="self-start text-xs font-semibold px-3 py-1.5 rounded-md bg-primary text-white hover:opacity-90" onClick={() => onUiAction(m.action!)}>{actionLabel(m.action)}</button>}
               {m.continueWith && <button data-testid="ai-continue" className="self-start text-xs font-semibold px-3 py-1.5 rounded-md border border-border hover:bg-slate-50" onClick={() => void send(m.continueWith!)}>Do the next step</button>}
               {m.continuation && (
@@ -487,7 +529,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
             </div>
           ),
         )}
-        {busy && <Working stage={pending ? stage : null} />}
+        {busy && <Working stages={pending ? stages : []} stop={stopState} onStop={runId ? () => void stopRunning() : undefined} />}
         <div ref={endRef} />
       </div>
 

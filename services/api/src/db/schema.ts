@@ -267,6 +267,8 @@ export const aiUsageEvent = pgTable(
     userId: text('user_id'),
     presentationId: text('presentation_id'),
     jobId: text('job_id'),
+    /** the assistant request the call was part of (the editor's request id): its calls put together and timed */
+    requestId: text('request_id'),
     provider: text('provider').notNull(),
     model: text('model').notNull(),
     modelVersion: text('model_version'),
@@ -295,6 +297,7 @@ export const aiUsageEvent = pgTable(
     index('ai_usage_created_idx').on(t.createdAt),
     index('ai_usage_user_idx').on(t.userId, t.createdAt),
     index('ai_usage_job_idx').on(t.jobId),
+    index('ai_usage_request_idx').on(t.requestId),
   ],
 )
 

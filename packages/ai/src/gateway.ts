@@ -8,6 +8,8 @@ export interface UsageRecord {
   userId?: string | undefined
   presentationId?: string | undefined
   jobId?: string | undefined
+  /** the assistant request this call was part of (its calls can be put together and timed: docs/EDIT_WITH_AI_AUDIT.md pass C) */
+  requestId?: string | undefined
   provider: string
   model: string
   modelVersion?: string | undefined
@@ -80,7 +82,7 @@ export interface RunInput<T> {
   /** audio / video for models that can listen or watch (sent inline) */
   media?: MediaInput[]
   schema: ZodType<T>
-  ctx?: { userId?: string | undefined; presentationId?: string | undefined; jobId?: string | undefined }
+  ctx?: { userId?: string | undefined; presentationId?: string | undefined; jobId?: string | undefined; requestId?: string | undefined }
   temperature?: number
   maxOutputTokens?: number
   thinkingBudget?: number
@@ -97,7 +99,7 @@ export interface SearchRunInput {
   requestType: AIRequestType
   system: string
   prompt: string
-  ctx?: { userId?: string | undefined; presentationId?: string | undefined; jobId?: string | undefined }
+  ctx?: { userId?: string | undefined; presentationId?: string | undefined; jobId?: string | undefined; requestId?: string | undefined }
   maxOutputTokens?: number
   signal?: AbortSignal
 }
@@ -113,7 +115,7 @@ export interface ImageRunInput {
   model: string
   prompt: string
   aspectRatio: ImageAspect
-  ctx?: { userId?: string | undefined; presentationId?: string | undefined; jobId?: string | undefined }
+  ctx?: { userId?: string | undefined; presentationId?: string | undefined; jobId?: string | undefined; requestId?: string | undefined }
   signal?: AbortSignal
 }
 export interface ImageResult {

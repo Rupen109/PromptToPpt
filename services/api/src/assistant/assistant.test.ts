@@ -820,7 +820,9 @@ describe('a long message: every part is accounted for, the parts run in a sensib
     const f = fake({}, (card, input) => card === 'add_slide' ? { slides: [{ content: { layout: 'thank-you', title: 'Thank you' } }] } : rewrite(card, input))
     const out = await runAssistant({ doc: deck(), ent: pro, instruction: 'x', confirm: { kind: 'proceed', tasks } as never }, { ...f.deps, progress: (t) => { seen.push(t) } })
     expect(out.kind).toBe('done')
-    expect(seen.map((t) => t.split(' (')[0]!).filter((t) => !/^Rewriting/.test(t))).toEqual(['add a slide', 'change the words of slides', 'change the colours of the whole deck, or switch light and dark mode']) // (the text capability reports its own writing too)
+    expect(seen[0]).toBe('Planning 3 changes')
+    // each change said in a few words as it starts, in the order they RUN (the text capability reports its own writing too); a whole-deck change is never "this slide"
+    expect(seen.filter((t) => t.startsWith('Working on'))).toEqual(['Working on change 1 of 3: add a slide about thanks at the end', 'Working on change 2 of 3: shorter (slide 2)', 'Working on change 3 of 3: change the colours of the whole deck'])
     expect(f.calls.cards).toEqual(['add_slide', 'text'])
   })
   it('writing tasks on DIFFERENT slides run at the same time (one wave); on the SAME slide one after the other', async () => {

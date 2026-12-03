@@ -48,6 +48,7 @@ export async function recordUsage(r: UsageRecord): Promise<void> {
     userId: r.userId ?? null,
     presentationId: r.presentationId ?? null,
     jobId: r.jobId ?? null,
+    requestId: r.requestId ?? null,
     provider: r.provider,
     model: r.model,
     modelVersion: r.modelVersion ?? null,

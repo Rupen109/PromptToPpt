@@ -1,6 +1,8 @@
 import { streamSSE } from 'hono/streaming'
 import type { MiddlewareHandler } from 'hono'
-import { followProgress, progressFor } from '../assistant/progress.ts'
+import { followProgress, keptSteps, progressFor, stagesOf, timing } from '../assistant/progress.ts'
+import { logEvent } from '../lib/log.ts'
+import { endRun, startRun, stopRun, type RunHandle, type StopReason } from '../assistant/runs.ts'
 import { quickConfirm } from '../assistant/quick.ts'
 import { Hono } from 'hono'
 import { nothingChangedReply } from '../assistant/replies.ts'
@@ -512,6 +514,10 @@ function kitActions(userId: string, ent: Awaited<ReturnType<typeof getEntitlemen
   }
 }
 
+/** what a stopped request says (pass C): only ever said when nothing was applied */
+const stoppedText = (why: StopReason, charged: boolean) => (why === 'deadline'
+  ? 'This was taking too long, so I stopped it. Nothing was changed and no credits were used. Try again, or ask for a smaller part (one slide, or a few at a time).'
+  : `Stopped. Nothing was changed${charged ? '.' : ' and no credits were used.'}`)
 const nothingAppliedReply = (notes: string[]) => (notes.length ? "I couldn't do that — see the note below." : CAPABILITIES_REPLY)
 
 /**
@@ -522,14 +528,25 @@ const nothingAppliedReply = (notes: string[]) => (notes.length ? "I couldn't do 
  */
 const ASSIST_TIMEOUT_MS = { read: 8_000, readTotal: 12_000, understand: 25_000, write: 30_000 } as const
 
-/** the request's progress is always ended when it answers, however it answers (the editor's progress stream then closes) */
+/**
+ * The request's run and progress are always ended when it answers, however it answers (the editor's progress stream then closes), with ONE log line: how long
+ * each stage took, stages named by their first word only (pass C: the "before" for every speed change; the ledger rows of its model calls carry the same request id).
+ */
 const endsProgress: MiddlewareHandler<AppEnv> = async (c, next) => {
-  try { await next() } finally { const rid = (c.req as unknown as { valid: (t: 'json') => { requestId?: string } }).valid('json')?.requestId; if (rid) progressFor(c.get('session')!.user.id, rid).end() }
+  try { await next() } finally {
+    const rid = (c.req as unknown as { valid: (t: 'json') => { requestId?: string } }).valid('json')?.requestId
+    if (rid) {
+      const user = c.get('session')!.user.id
+      const r = endRun(user, rid)
+      if (r) logEvent('info', 'assist_request', { assistRequestId: rid, ...(r.stopped ? { stopped: r.stopped } : {}), ...timing(stagesOf(user, rid), r.started, Date.now()) })
+      progressFor(user, rid).end()
+    }
+  }
 }
 
 /**
  * What an assist request is doing right now (Server-Sent Events), for the person who sent it: "Reading your request", "Rewriting 12 slides (1 of 2)".
- * Only that person's own request (the key is their account + the request id they chose); it closes when the request answers, or after 3 minutes.
+ * Only that person's own request (the key is their account + the request id they chose); it closes when the request answers, or just after its deadline.
  */
 presentations.get('/:id/ai-assist/:requestId/progress', async (c) => {
   const rid = c.req.param('requestId')
@@ -544,10 +561,24 @@ presentations.get('/:id/ai-assist/:requestId/progress', async (c) => {
       void stream.writeSSE({ event: 'stage', data: JSON.stringify(st) }).catch(() => { open = false })
     })
     stream.onAbort(() => { open = false; stop() })
-    const until = Date.now() + 3 * 60_000
+    const until = Date.now() + ASSIST_LIMITS.deadlineMs + ASSIST_LIMITS.answerMarginMs // (the request itself ends by its deadline)
     while (open && !stream.aborted && Date.now() < until) { await stream.sleep(15_000); if (open) void stream.writeSSE({ event: 'ping', data: '{}' }).catch(() => { open = false }) }
     stop(); if (open) await stream.close()
   })
+})
+
+/**
+ * The person's Stop for their OWN running request (pass C). `stopping`: it is being stopped; its own answer comes back saying "Stopped" (nothing applied, credits
+ * back), so the editor says it only then. `finished`: it had already finished; its answer is delivered as it is. `unknown`: not running (never arrived, or on
+ * another server while it runs: it cannot be stopped from here).
+ */
+presentations.post('/:id/ai-assist/:requestId/stop', rateLimit({ windowMs: 60_000, max: 30, key: (c) => `assiststop:${(c.get('session') as { user: { id: string } }).user.id}` }), async (c) => {
+  const rid = c.req.param('requestId')
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(rid)) return c.json({ success: false, error: { code: 'BAD_REQUEST', message: 'Not a request id' } }, 400)
+  const user = c.get('session')!.user.id
+  let state = stopRun(user, rid)
+  if (state === 'unknown' && (await operationState(user, c.req.param('id'), rid)).state === 'done') state = 'finished'
+  return c.json({ success: true, data: { state } })
 })
 
 /**
@@ -571,6 +602,8 @@ presentations.post('/:id/ai-assist', rateLimit({ windowMs: 60_000, max: 15, key:
   const userId = access.ownerId // charged to the OWNER (see ai-edit)
   const isOwner = access.role === 'owner'
   const input = c.req.valid('json')
+  // ONE signal for the whole request: the person's Stop and the deadline abort every model call it makes (ended by endsProgress, however it answers)
+  const run = startRun(c.get('session')!.user.id, input.requestId)
   const off = (await refuseIfOn('maintenance_mode', c, userId)) ?? (await refuseIfOff('ai_assistant', c, userId)) // before credits are reserved
   if (off) return off
 
@@ -590,7 +623,7 @@ presentations.post('/:id/ai-assist', rateLimit({ windowMs: 60_000, max: 15, key:
   progress.stage('Reading your request')
   // a greeting, a thank-you or a plain "ok" is not a request: one short line at once, for free, with no model asked (also on v2)
   if (isSmallTalk(input.instruction) && !input.quick && !input.confirm) { progressFor(c.get('session')!.user.id, input.requestId).end(); return c.json({ success: true, data: { reply: smallTalkReply(input.instruction), theme: null, edits: [], additions: [], reverts: [], images: [], applied: [], notes: [], rewrite: null, creditsCharged: 0, model: input.model ?? '', sources: [] } }) }
-  if (await isFlagOn('assistant_v2', { userId })) return assistV2(c, { id, userId, isOwner, input, ent, doc, baseVersion: p.latestVersion, progress: progress.stage })
+  if (await isFlagOn('assistant_v2', { userId })) return assistV2(c, { id, userId, isOwner, input, ent, doc, baseVersion: p.latestVersion, progress: progress.stage, run })
   // quick edits are fixed assistant tasks: only the v2 pipeline runs them (the old single-prompt assistant would have to guess from the label)
   if (input.quick) return c.json({ success: false, error: { code: 'FEATURE_DISABLED', message: 'Quick edits are not available right now. Describe the change in the chat instead.' } }, 503)
 
@@ -616,6 +649,8 @@ presentations.post('/:id/ai-assist', rateLimit({ windowMs: 60_000, max: 15, key:
   const readCount = pages.filter((p) => p.status === 'read').length
   const price = (await creditPrice('ai_edit', tier)) * ((input.scope === 'deck' && !aimsAtOneSlide(input.instruction, Boolean(input.activeSlideId)) ? 2 : 1) + readCount) // a message that names one slide costs one edit, a deck-wide one two
   await reserveCredits(userId, price, 'ai_assist', input.requestId, { strict: true })
+  /** stopped (Stop, or the deadline) before its answer was used: nothing applied, nothing charged */
+  const stoppedV1 = async (why: StopReason) => { await refundCredits(userId, 'ai_assist', input.requestId); return c.json({ success: true, data: { reply: stoppedText(why, false), stopped: why, theme: null, edits: [], additions: [], reverts: [], images: [], applied: [], notes: [], rewrite: null, creditsCharged: 0, model: picked.id, sources: [] } }) }
 
   try {
     // The deck's own sources (attached when it was created, plus any attached to this message) stay in context for the whole journey
@@ -626,7 +661,7 @@ presentations.post('/:id/ai-assist', rateLimit({ windowMs: 60_000, max: 15, key:
     const runModel = (instruction: string) => gateway.run({
       route: 'quality', model: picked.id, requestType: 'ai_assist',
       ...aiAssistPrompt({ conversation: input.conversation, activeSlideId: input.activeSlideId, recent: input.recent, instruction, scope: input.scope, focusSlideId: input.slideId, doc, pages, sources: promptSources }),
-      schema: aiAssistOutput, ctx: { userId, presentationId: id },
+      schema: aiAssistOutput, ctx: { userId, presentationId: id, requestId: input.requestId }, signal: run.signal,
     })
     // a model's answer never carries the person's confirmation (overHand: a new layout for a slide they arranged by hand is only ever set by code from their "Yes")
     const fromModel = (o: Awaited<ReturnType<typeof runModel>>) => ({ ...o, operations: o.operations.map((x) => (x.op === 'restructure_slide' ? { op: x.op, slideId: x.slideId, content: x.content } : x)) })
@@ -640,6 +675,7 @@ presentations.post('/:id/ai-assist', rateLimit({ windowMs: 60_000, max: 15, key:
       const retried = again ? compileFor(again) : null
       if (again && retried && !retried.notes.some((n) => LIST_SHORTFALL.test(n))) { result = retried; out = again }
     }
+    if (!run.commit()) return stoppedV1(run.stopped!)
     if (!isOwner && result.rewrite) {
       // rebuilding every slide runs as a separate generation job under the OWNER's account: collaborators edit slides, the owner rebuilds decks
       await refundPlanning(userId, input.requestId)
@@ -671,6 +707,7 @@ presentations.post('/:id/ai-assist', rateLimit({ windowMs: 60_000, max: 15, key:
     return c.json({ success: true, data: { reply: replyFor(result.applied.length - result.images.length, result.images.length, result.applied.filter((a) => !a.startsWith('Proposed a picture'))), theme: result.theme, edits: result.edits, additions: result.additions, reverts: result.reverts, backgrounds: result.backgrounds, readability: result.readability, pictures, images: result.images, rewrite: result.rewrite, applied: result.applied, notes: result.notes, creditsCharged: price + enrichCharged, model: picked.id, sources: added } })
   } catch (e) {
     await refundCredits(userId, 'ai_assist', input.requestId)
+    if (run.stopped) return stoppedV1(run.stopped)
     if (e instanceof BillingError || e instanceof GateError) throw e
     if (e instanceof AIUnavailableError) return c.json({ success: false, error: { code: 'AI_UNAVAILABLE', message: 'The AI service is busy or unavailable. You were not charged — please try again.' } }, 503)
     console.error('[ai-assist]', e)
@@ -684,8 +721,8 @@ presentations.post('/:id/ai-assist', rateLimit({ windowMs: 60_000, max: 15, key:
  * Credits: one AI-edit unit (plus one per link read) is reserved before anything runs; a second unit is reserved before any writing call when
  * more than one slide will be written. Nothing applied, a question back, or putting back the assistant's own change = refunded.
  */
-async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolean; input: z.infer<typeof aiAssistInput>; ent: Awaited<ReturnType<typeof getEntitlements>>; doc: Presentation; baseVersion: number; progress?: (text: string, done?: number, total?: number) => void }) {
-  const { id, userId, isOwner, input, ent, doc, baseVersion } = o
+async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolean; input: z.infer<typeof aiAssistInput>; ent: Awaited<ReturnType<typeof getEntitlements>>; doc: Presentation; baseVersion: number; progress?: (text: string, done?: number, total?: number) => void; run: RunHandle }) {
+  const { id, userId, isOwner, input, ent, doc, baseVersion, run } = o
   const empty = { theme: null, edits: [], additions: [], reverts: [], images: [], applied: [], notes: [], rewrite: null, creditsCharged: 0, sources: [] as unknown[] }
   const { rows } = await catalog()
   const picked = chooseModel(ent, rows, input.model)
@@ -717,13 +754,25 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
   let extra = 0
   let moreRef = `${input.requestId}:more` // (re-priced under a new reference when a task failed: see below)
   /** gives the credits back for a reply that changed nothing; returns what to tell the person when it could not (the daily allowance of free checks is used up), so a charge is never silent */
+  /** what the request did, in the past, kept on its answer ("Read your request · Rewrote 3 slides"): the stages it really went through */
+  const steps = () => keptSteps(stagesOf(c.get('session')!.user.id, input.requestId))
   const refundAll = async (): Promise<{ creditsCharged?: number; charged?: string }> => { const free = await refundPlanning(userId, input.requestId); if (extra) await refundCredits(userId, 'ai_assist', moreRef); if (free) { await dropPages(); return {} } const total = base + pagesKept; return { creditsCharged: total, charged: `You have used today's ${MAX_FREE_PLANNING_PER_DAY} free checks and answers, so this reply used ${total} credits.` } }
+  /**
+   * Stopped (the person's Stop, or the deadline) before its answer was used: nothing is applied. The deadline is ours: everything is given back. A Stop is a reply that
+   * changed nothing: given back like one (within the daily allowance of free replies, said when not).
+   */
+  const stoppedReply = async (why: StopReason) => {
+    let paid: { creditsCharged?: number; charged?: string } = {}
+    if (why === 'deadline') { await refundCredits(userId, 'ai_assist', input.requestId); if (extra) await refundCredits(userId, 'ai_assist', moreRef); await dropPages() } else paid = await refundAll()
+    await refundCredits(userId, 'ai_assist', `${input.requestId}:enrich`).catch(() => {})
+    return c.json({ success: true, data: { ...empty, model: picked.id, reply: stoppedText(why, !!paid.charged), stopped: why, steps: steps(), ...(paid.charged ? { creditsCharged: paid.creditsCharged, notes: [paid.charged] } : {}) } })
+  }
   try {
     const deckIds = (doc.sources ?? []).map((x) => x.id)
     const sources = await loadSources(userId, [...new Set([...deckIds, ...input.sourceIds])])
     const added = sources.filter((x) => !deckIds.includes(x.id)).map((x) => ({ id: x.id, type: (['pdf', 'url', 'text'].includes(x.type) ? x.type : 'text') as 'pdf' | 'url' | 'text', title: x.title.slice(0, 300), ...(x.url ? { url: x.url } : {}) }))
     const material = [...pages.filter((p) => p.status === 'read').map((p) => ({ id: p.id, title: p.title, text: p.text })), ...trimSources(sources, 10_000).map((x) => ({ id: x.id, title: `DECK SOURCE: ${x.title}`, text: x.text }))]
-    const ctx = { userId, presentationId: id }
+    const ctx = { userId, presentationId: id, requestId: input.requestId }
     // the data tables within reach of a "make a chart / table from …" request (assistant/capabilities/visual.ts): the tables of the deck's sources and attached files, and of the pages
     // linked in the message. A link saved before whole-page tables were read is read again once (the same safe reader), and its tables kept.
     const dataTables = async (): Promise<DataTable[]> => {
@@ -778,15 +827,17 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     const outcome = await runAssistant(
       { dataTables, dataTexts, earlierData, sourcePieces, maxSlides: ent.limits.maxSlides, sourceBrief: buildSourceBrief(doc, sources, deckIds, input.sourceIds, await versionInfo(userId, [...deckIds, ...input.sourceIds])), doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, hasSources: sources.length > 0, selection: input.selection, uploads: await loadUploads(userId), confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand: brandAllowed(ent) ? await loadBrand(userId) : null, brandKits: brandAllowed(ent) ? await loadBrandKits(userId) : [], brandThemeList: brandAllowed(ent) ? await listBrandThemes(userId) : [], comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: await isFlagOn('background_removal', { userId }), image_generation: await isFlagOn('image_generation', { userId }) } },
       {
-        read: (p) => gateway.run({ route: 'fast', requestType: 'assist_read', ...p, schema: readingSchema, ctx, maxOutputTokens: 300, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.read, signal: AbortSignal.timeout(ASSIST_TIMEOUT_MS.readTotal) }), // (only helps: past its cap the message is understood on its own)
-        understand: (p, o) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: intentSchema, ctx, maxOutputTokens: Math.min(3000, 900 + 250 * (o?.parts ?? 0)), thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand }), // (a long message, read into many parts, needs a longer answer)
-        understandOps: (p) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: elementOpsAnswer, ctx, maxOutputTokens: 1200, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand }),
-        write: (p, schema, route) => { if (p.prompt.includes('<source')) materialSeen = true; return gateway.run({ route, ...(route === 'quality' ? { model: picked.id } : {}), requestType: 'assist_write', ...p, schema, ctx, maxOutputTokens: 8000, timeoutMs: ASSIST_TIMEOUT_MS.write }) },
+        read: (p) => gateway.run({ route: 'fast', requestType: 'assist_read', ...p, schema: readingSchema, ctx, maxOutputTokens: 300, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.read, signal: AbortSignal.any([AbortSignal.timeout(ASSIST_TIMEOUT_MS.readTotal), run.signal]) }), // (only helps: past its cap the message is understood on its own)
+        understand: (p, o) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: intentSchema, ctx, maxOutputTokens: Math.min(3000, 900 + 250 * (o?.parts ?? 0)), thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }), // (a long message, read into many parts, needs a longer answer)
+        understandOps: (p) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: elementOpsAnswer, ctx, maxOutputTokens: 1200, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }),
+        write: (p, schema, route) => { if (p.prompt.includes('<source')) materialSeen = true; return gateway.run({ route, ...(route === 'quality' ? { model: picked.id } : {}), requestType: 'assist_write', ...p, schema, ctx, maxOutputTokens: 8000, timeoutMs: ASSIST_TIMEOUT_MS.write, signal: run.signal }) },
         authorize: async (units) => { if (units > 1) { extra = perSlide * (units - 1); await reserveCredits(userId, extra, 'ai_assist', moreRef, { strict: true }) } },
         progress: o.progress,
       },
     )
-    const reply = (data: Record<string, unknown>) => c.json({ success: true, data: { ...empty, model: picked.id, sources: added, ...data } })
+    // THE POINT OF NO RETURN: stopped before here = nothing applied ("Stopped"); from here on the answer is finished and delivered (a later Stop is told "finished")
+    if (!run.commit()) return await stoppedReply(run.stopped!)
+    const reply = (data: Record<string, unknown>) => c.json({ success: true, data: { ...empty, model: picked.id, sources: added, steps: steps(), ...data } })
     if (pagesKept && !materialSeen) { await dropPages(); if (outcome.kind === 'done') outcome.notes.push('I did not need the page you linked for this, so reading it was not charged.') }
     if (outcome.kind !== 'done') {
       const paid = await refundAll()
@@ -846,6 +897,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
       ...(judged ? { requestId: input.requestId, expect } : {}),
     })
   } catch (e) {
+    if (run.stopped) return await stoppedReply(run.stopped) // (a model call ended by the Stop or the deadline)
     await refundAll().catch(() => {})
     await dropPages().catch(() => {})
     await refundCredits(userId, 'ai_assist', `${input.requestId}:enrich`).catch(() => {}) // a no-op unless the enrichment had already reserved its credits
@@ -953,7 +1005,7 @@ presentations.post('/:id/ai-assist/:requestId/outcome', rateLimit({ windowMs: 60
 // ─── AI assistant conversation (persisted per presentation) ──────────────────────────────────────────────
 /** a saved chat message. What the assistant wrote (reply, change lines, notes) is trimmed to the sizes kept, never a reason to lose the message; hard caps stop unbounded data */
 const kept = (max: number) => z.string().max(20_000).transform((t) => clip(t, max))
-const chatBody = z.object({ role: z.enum(['user', 'ai', 'error']), text: kept(ASSIST_LIMITS.instruction).optional(), reply: kept(4000).optional(), applied: z.array(kept(300)).max(200).transform((a) => a.slice(0, 30)).optional(), notes: z.array(kept(400)).max(200).transform((a) => a.slice(0, 20)).optional(), credits: z.number().optional(), undo: z.string().max(100_000).optional(), /** the buttons under an answer survive a reload (a confirm in them is checked again by the server when it is used) */ upgrade: kept(600).optional(), continueWith: kept(2000).optional(), askAbout: kept(300).optional(), options: z.array(z.object({ label: kept(120), reply: kept(ASSIST_LIMITS.instruction), confirm: z.unknown().optional() })).max(8).refine((o) => JSON.stringify(o).length <= 30_000, 'too large').optional().catch(undefined), action: z.record(z.string().max(40), z.unknown()).refine((o) => JSON.stringify(o).length <= 4000, 'too large').optional().catch(undefined), revertedUndo: z.array(z.string().max(64)).max(10).optional(), images: z.array(z.record(z.string().max(40), z.union([z.string().max(600), z.number(), z.boolean(), z.null()])).refine((o) => Object.keys(o).length <= 12, 'too many fields')).max(6).optional(), /** a long job done in parts: its progress and the button for the next part survive a refresh (the part itself is read from the deck, so a stale button is harmless) */ continuation: z.object({ finished: z.boolean().optional(), part: z.number(), parts: z.number(), total: z.number(), done: z.number(), remaining: z.number(), charts: z.number(), tables: z.number(), title: z.string().max(300), label: z.string().max(120), reply: z.string().max(400), confirm: z.object({ kind: z.literal('proceed'), tasks: z.array(z.object({ family: z.string().max(40), targets: z.array(z.unknown()).max(0), values: z.record(z.string().max(40), z.unknown()) })).max(1), later: z.array(z.string().max(200)).max(0) }) }).optional() })
+const chatBody = z.object({ role: z.enum(['user', 'ai', 'error']), text: kept(ASSIST_LIMITS.instruction).optional(), reply: kept(4000).optional(), applied: z.array(kept(300)).max(200).transform((a) => a.slice(0, 30)).optional(), notes: z.array(kept(400)).max(200).transform((a) => a.slice(0, 20)).optional(), credits: z.number().optional(), undo: z.string().max(100_000).optional(), /** the buttons under an answer survive a reload (a confirm in them is checked again by the server when it is used) */ upgrade: kept(600).optional(), continueWith: kept(2000).optional(), askAbout: kept(300).optional(), options: z.array(z.object({ label: kept(120), reply: kept(ASSIST_LIMITS.instruction), confirm: z.unknown().optional() })).max(8).refine((o) => JSON.stringify(o).length <= 30_000, 'too large').optional().catch(undefined), action: z.record(z.string().max(40), z.unknown()).refine((o) => JSON.stringify(o).length <= 4000, 'too large').optional().catch(undefined), revertedUndo: z.array(z.string().max(64)).max(10).optional(), /** what the request did, kept on the answer (pass C) */ steps: z.array(kept(160)).max(12).optional(), images: z.array(z.record(z.string().max(40), z.union([z.string().max(600), z.number(), z.boolean(), z.null()])).refine((o) => Object.keys(o).length <= 12, 'too many fields')).max(6).optional(), /** a long job done in parts: its progress and the button for the next part survive a refresh (the part itself is read from the deck, so a stale button is harmless) */ continuation: z.object({ finished: z.boolean().optional(), part: z.number(), parts: z.number(), total: z.number(), done: z.number(), remaining: z.number(), charts: z.number(), tables: z.number(), title: z.string().max(300), label: z.string().max(120), reply: z.string().max(400), confirm: z.object({ kind: z.literal('proceed'), tasks: z.array(z.object({ family: z.string().max(40), targets: z.array(z.unknown()).max(0), values: z.record(z.string().max(40), z.unknown()) })).max(1), later: z.array(z.string().max(200)).max(0) }) }).optional() })
 const MAX_CHAT = 200
 const MAX_VERSIONS = 100
 const MAX_FREE_PLANNING_PER_DAY = 25

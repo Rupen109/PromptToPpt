@@ -1,5 +1,5 @@
 import { createAuthClient } from 'better-auth/react'
-import { GATE_CODES } from '@prompttoppt/validation'
+import { ASSIST_LIMITS, GATE_CODES } from '@prompttoppt/validation'
 import type { BackgroundOp, GateCode, Persona, QuickEditId, AspectRatio, Direction, ElementChange, Entitlements, Expectation, MorphDecision, ExportFormat, PaidPlanId, PlanId, PlanView, Presentation, PromptAnalysis, Restructure, Slide, SlideContent, SubscriptionSummary, Theme, TopUpOffer } from '@prompttoppt/validation'
 
 export interface DeckSource {
@@ -231,6 +231,10 @@ export interface AiEditResult {
 export type AiImageProposal = AiAssistResult['images'][number]
 export interface AiAssistResult {
   reply: string
+  /** it was stopped before anything was applied (pass C): by the person's Stop, or by the request's deadline */
+  stopped?: 'person' | 'deadline'
+  /** what the request did, in the past ("Read your request", "Rewrote 3 slides"): kept on the answer */
+  steps?: string[]
   /** present when the answer changes the deck: the id the server holds this request under, and what the answer PROMISES as checkable facts about the deck (@prompttoppt/theme assist). The editor checks them on its live deck after applying, and reports the outcome; the server checks them again on the saved deck when it settles the credits */
   requestId?: string
   expect?: Expectation[]
@@ -900,7 +904,14 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
       request<AskDeckAnswer>(`/api/v1/presentations/${encodeURIComponent(id)}/ask`, { method: 'POST', body: JSON.stringify(body) }, { kind: 'ai' }),
     /** Chat-style assistant: free-form instruction → validated theme/animation/content changes to apply as ONE undoable step. */
     aiAssist: (id: string, body: { instruction: string; scope: 'deck' | 'slide'; slideId?: string; /** a quick edit from the editor's menu (the server runs its fixed task on slideId) */ quick?: QuickEditId; activeSlideId?: string; /** what is selected in the editor right now */ selection?: { slideIds: string[]; elementIds: string[] }; model?: string; requestId: string; sourceIds?: string[]; recent?: { theme: boolean; slideIds: string[]; summary: string[] }[]; conversation?: { role: 'user' | 'assistant'; text: string }[]; /** a plan the person confirmed (from an option of the last answer); the server checks it against the deck again */ confirm?: Restructure; /** the slide types this page can draw (validation LAYOUT_IDS): the server never sends one it cannot */ canDraw?: readonly string[] }) =>
-      request<AiAssistResult>(`/api/v1/presentations/${encodeURIComponent(id)}/ai-assist`, { method: 'POST', body: JSON.stringify(body) }, { kind: 'ai' }),
+      // waits the request's own deadline and a margin for its answer (the server answers "took too long" by then); past that the editor asks for it by its id
+      request<AiAssistResult>(`/api/v1/presentations/${encodeURIComponent(id)}/ai-assist`, { method: 'POST', body: JSON.stringify(body) }, { kind: 'ai', timeoutMs: ASSIST_LIMITS.deadlineMs + ASSIST_LIMITS.answerMarginMs }),
+    /**
+     * Stop a running assist request (only the sender's own). `stopping`: its answer comes back saying it was stopped (nothing applied); `finished`: it had already
+     * finished, its answer stands; `unknown`: it is not running where this reached.
+     */
+    aiAssistStop: (id: string, requestId: string) =>
+      request<{ state: 'stopping' | 'finished' | 'unknown' }>(`/api/v1/presentations/${encodeURIComponent(id)}/ai-assist/${encodeURIComponent(requestId)}/stop`, { method: 'POST', body: '{}' }),
     /**
      * An assist request read back by its id, after a dropped connection or a refresh (the server keeps every answer for a day):
      *  running   still being worked on

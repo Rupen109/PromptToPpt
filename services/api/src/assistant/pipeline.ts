@@ -152,17 +152,22 @@ export function creditsFor(units: number, price: AssistantInput['price']): numbe
 /** "It uses 13 credits." (or nothing when the price is not known) */
 export const creditsLine = (units: number, price: AssistantInput['price']) => { const n = creditsFor(units, price); return n === null ? '' : ` It uses ${n} credit${n === 1 ? '' : 's'}.` }
 
-/** one task in a few plain words (for the plan preview): what, and where */
+const clipWords = (t: string, max: number) => (t.length <= max ? t : `${t.slice(0, max - 1).replace(/\s+\S*$/, '')}…`)
+/** one task in a few plain words (for the plan preview and the progress steps): what, and where */
 function describeTask(t: Task): string {
   const refs = t.targets as { by: string; n?: number; from?: number; to?: number }[]
-  const where = !refs.length || refs.every((r) => r.by === 'current') ? 'this slide' : refs.every((r) => r.by === 'added_by_task') ? 'the new slide' : refs.map((r) => (r.by === 'number' ? `slide ${r.n}` : r.by === 'range' ? `slides ${r.from} to ${r.to}` : r.by === 'all' ? 'every slide' : r.by === 'last' ? 'the last slide' : 'the slides named')).join(', ')
+  // a change made to the whole deck (colours, fonts, footer…) is never "on this slide"
+  const deckWide = !refs.length && META[t.family].scopes.every((x) => x === 'deck')
+  const where = deckWide ? 'the whole deck' : !refs.length || refs.every((r) => r.by === 'current') ? 'this slide' : refs.every((r) => r.by === 'added_by_task') ? 'the new slide' : refs.map((r) => (r.by === 'number' ? `slide ${r.n}` : r.by === 'range' ? `slides ${r.from} to ${r.to}` : r.by === 'all' ? 'every slide' : r.by === 'last' ? 'the last slide' : 'the slides named')).join(', ')
   const v = t.values as { type?: string; ops?: { op: string; to?: string; effect?: string }[]; color?: string; request?: string }
+  if (t.family === 'add_slide') { const a = t.values as { count?: number; where?: string; about?: string }; return `add ${(a.count ?? 1) > 1 ? `${a.count} slides` : 'a slide'}${a.about ? ` about ${a.about}` : ''}${a.where === 'end' ? ' at the end' : a.where === 'start' ? ' at the start' : ''}` }
   if (t.family === 'duplicate_slide') return `duplicate ${where}`
   if (t.family === 'transition') return v.type === 'morph' ? `use Morph on ${where}` : `${v.type ?? 'a'} transition on ${where}`
   if (t.family === 'element' && v.ops?.length) return `${v.ops.map((o) => (o.op === 'move' ? `move ${o.to ?? ''}`.trim() : o.op === 'animate' ? `animate (${(o.effect ?? '').replace(/-/g, ' ')})` : o.op.replace(/_/g, ' '))).join(', ')} on ${where}`
   if (t.family === 'background' && v.color) return `background ${v.color} on ${where}`
   if (t.family === 'text' && v.request) return `${v.request} (${where})`
-  return `${META[t.family].label.split(' (')[0]} (${where})`
+  const head = META[t.family].label.split(/ \(|, or /)[0]!
+  return deckWide && /whole deck/.test(head) ? head : `${head} (${where})`
 }
 
 /** a message with this many separate changes is shown as a plan and confirmed first */
@@ -312,6 +317,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     ...(deps.progress ? { progress: deps.progress } : {}),
   })
 
+  if (planned.length > 1) deps.progress?.(`Planning ${planned.length} changes`)
   // PLAN PREVIEW: three or more separate changes in one message are listed first, in the person's own words, and confirmed; nothing runs or is charged before "Go ahead" (the confirm carries the very same tasks: no second reading)
   if (!input.confirm && planned.length >= PREVIEW_AT) {
     // the person's own words when every part has its own clear phrase; otherwise each task said by code (what, where), never fragments of the sentence
@@ -391,6 +397,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     const problems = x.p.cap.check?.(ctx, x.ids, x.p.values, step) ?? []
     let still = problems
     if (problems.length && x.p.cap.cost === 'writing') {
+      deps.progress?.('Retrying what the first try missed')
       const again = await x.p.cap.run(ctx, x.ids, x.p.values, problems.map((q) => q.why))
       const after = x.p.cap.check?.(ctx, x.ids, x.p.values, again) ?? []
       if (after.length < problems.length || (after.length === problems.length && again.ops.length >= step.ops.length)) { step = again; still = after }
@@ -447,7 +454,9 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
         wave.push(x); x.ids.forEach((id) => used.add(id))
       }
     }
-    deps.progress?.(planned.length === 1 ? META[first.p.task.family].label : wave.length === 1 ? `${META[first.p.task.family].label} (${i + 1} of ${planned.length})` : `${wave.length} changes at once (${i + 1}-${i + wave.length} of ${planned.length})`)
+    // said while it runs and kept on the answer ("Worked on …"): the task in a few words, never the capability's long catalogue label
+    const what = (t: Task) => clipWords(describeTask(t), 80)
+    deps.progress?.(planned.length === 1 ? `Working on: ${what(first.p.task)}` : wave.length === 1 ? `Working on change ${i + 1} of ${planned.length}: ${what(first.p.task)}` : `Working on ${wave.length} changes at once (${i + 1}–${i + wave.length} of ${planned.length})`)
     const results = await Promise.allSettled(wave.map(execute))
     for (const [k, x] of wave.entries()) {
       const r = results[k]!
