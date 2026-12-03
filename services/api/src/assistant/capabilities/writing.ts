@@ -10,7 +10,8 @@ import { insertionPoints } from '../resolve.ts'
 import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
 import { addSlideNote } from './template-notes.ts'
-import type { Capability, Preflight, RunCtx, Step, Unmet } from './types.ts'
+import { inPlaceBoxes, linesOf, rewriteInPlace } from './in-place.ts'
+import { emptySlideOps, type Capability, type Preflight, type RunCtx, type Step, type Unmet } from './types.ts'
 
 /**
  * The three families that need a model to WRITE: the words of slides (text), the same words in other layouts (layout) and new slides
@@ -58,6 +59,50 @@ export function writable(ctx: RunCtx, ids: string[]): { ok: string[]; notes: str
 }
 /** PREFLIGHT of the writing families: which slides will not be written, before any writing call */
 const writingPreflight = (ctx: RunCtx, ids: string[]): Preflight => { const w = writable(ctx, ids); return { blocked: w.blocked, doable: w.ok.length } }
+
+/**
+ * The WORDS of a slide arranged by hand or imported from a file (docs/EDIT_WITH_AI_AUDIT.md, pass B). It has no layout content to rewrite, and its placement is the
+ * person's own, so its words are changed WHERE THEY ARE: each text box keeps its place, size, styling and figures (capabilities/in-place.ts). It used to be refused
+ * ("edited by hand, so I left its words alone"), which closed most imported decks to every words change.
+ */
+export function wordsTargets(ctx: RunCtx, ids: string[]): { ok: string[]; inPlace: string[]; notes: string[]; blocked: Preflight['blocked'] } {
+  const w = writable(ctx, ids)
+  const inPlace: string[] = [], notes: string[] = [], blocked: Preflight['blocked'] = []
+  for (const b of w.blocked) {
+    const s = slideOf(ctx, b.slideId)!
+    if (b.why === 'edited by hand' && inPlaceBoxes(s).length) { inPlace.push(b.slideId); continue }
+    const why = b.why === 'edited by hand' ? 'it has no text I can change' : b.why
+    blocked.push({ ...b, why })
+    notes.push(`Slide ${numberFor(ctx, b.slideId)} ${b.why === 'edited by hand' ? 'has no text I can change' : 'is locked'}, so I left it alone.`)
+  }
+  return { ok: w.ok, inPlace: ids.filter((id) => inPlace.includes(id)), notes, blocked }
+}
+const wordsPreflight = (ctx: RunCtx, ids: string[]): Preflight => { const w = wordsTargets(ctx, ids); return { blocked: w.blocked, doable: w.ok.length + w.inPlace.length } }
+
+/** the slides whose words were changed in place, said once: their layout is the person's and stays */
+export const inPlaceLine = (ctx: RunCtx, ids: string[]) => (ids.length ? [`I changed the words of ${ids.length === 1 ? `slide ${numberFor(ctx, ids[0]!)}` : `slides ${ids.map((id) => numberFor(ctx, id)).join(', ').replace(/, (\d+)$/, ' and $1')}`} where they are, so ${ids.length === 1 ? 'its' : 'their'} layout stays as you made it.`] : [])
+
+const notesOut = z.object({ speakerNotes: z.string().max(1500).default('') })
+const NOTES_IN_PLACE_RULES = `Return {"speakerNotes":"<the notes>"}: speaker notes for the slide in input.slide (its words, box by box), doing what input.request asks.
+- Plain sentences the presenter says aloud, no markdown, no bullet characters.
+- Use only the slide's own words and facts (and <source> blocks): never add a figure, name, date or claim that is not there.
+- input.words, when given, is how many words the notes must have (atLeast and atMost): count before you answer.
+- input.problems, when present, lists what was wrong with your previous answer: fix exactly that.`
+
+/** speaker notes for a slide arranged by hand or imported: written from its boxes' words, checked by code (not empty, changed, the timed length), one retry */
+export async function notesInPlace(ctx: RunCtx, id: string, request: string, seconds: number | undefined): Promise<{ text: string } | { why: string }> {
+  const s = slideOf(ctx, id)!
+  const range = seconds ? notesWordRange(seconds) : undefined
+  const problem = (t: string) => (!t.trim() ? 'the notes came back empty' : t.trim() === (s.speakerNotes ?? '').trim() ? 'the notes did not change' : range && (notesWords(t) < range.atLeast || notesWords(t) > range.atMost) ? `the speaker notes must be ${range.atLeast}-${range.atMost} words (about ${seconds} seconds spoken); they have ${notesWords(t)}` : null)
+  let why: string | null = null
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const out = await ctx.write({ card: 'slide_notes', rules: NOTES_IN_PLACE_RULES, route: 'quality', schema: notesOut, material: ctx.material.length ? ctx.material : undefined, input: { request, slide: { n: numberFor(ctx, id), boxes: inPlaceBoxes(s).map((i) => linesOf(i.element)), notesNow: s.speakerNotes ?? '' }, ...(range ? { words: { atLeast: range.atLeast, atMost: range.atMost } } : {}), ...(why ? { problems: [`Your previous answer was rejected: ${why}.`] } : {}) } })
+    const t = out.speakerNotes.trim().slice(0, 1500)
+    why = problem(t)
+    if (!why) return { text: t }
+  }
+  return { why: why! }
+}
 
 /**
  * Groups written AT THE SAME TIME (at most WRITE_AT_ONCE calls in flight, which keeps within the model's rate limits): each group's prompt, model and checks are
@@ -168,9 +213,9 @@ const TEXT_RULES = `Return {"slides":[{"slideId":"<id>","content":{...}}]}: one 
 
 export const text: Capability<z.infer<typeof VALUES.text>> = {
   family: 'text', values: VALUES.text, scope: 'slides', cost: 'writing',
-  preflight: writingPreflight,
+  preflight: wordsPreflight,
   async run(ctx, ids, v, problems) {
-    const { ok, notes } = writable(ctx, ids)
+    const { ok, inPlace, notes } = wordsTargets(ctx, ids)
     const goal = textGoal(v)
     // BEFORE writing: a slide that cannot hold what is asked ("8 points" on a layout that holds 6) is asked about, never filled "as far as it goes" and called done
     const misfit = ok.map((id) => ({ id, fit: textGoalFit(slideOf(ctx, id)!.content as SlideContent, goal) })).filter((x) => !x.fit.ok) as { id: string; fit: { ok: false; why: string; fits: number } }[]
@@ -181,16 +226,30 @@ export const text: Capability<z.infer<typeof VALUES.text>> = {
     }
     // rewriting the words of MORE THAN HALF the deck (four slides or more) is shown first, with what it costs, and confirmed; the confirmed request and slides come from the request, never from the model
     const total = ctx.virtual.slides.length
-    if (ctx.confirm?.kind !== 'text_bulk' && ok.length >= 4 && ok.length * 2 > total) {
+    const all = [...ok, ...inPlace]
+    if (ctx.confirm?.kind !== 'text_bulk' && all.length >= 4 && all.length * 2 > total) {
       const notesOnly = !!v.notesOnly
-      return { ops: [], ask: { text: `This ${notesOnly ? 'writes the speaker notes of' : 'rewrites the words of'} ${ok.length} of the ${total} slides ("${v.request.slice(0, 160)}${v.request.length > 160 ? '…' : ''}"). ${costOf(ctx, ok.length)}Ctrl+Z puts ${notesOnly ? 'the old notes' : 'the old words'} back right after. Go ahead?`, options: [{ label: notesOnly ? 'Yes, write the notes' : 'Yes, rewrite them', reply: notesOnly ? 'Yes, write those notes' : 'Yes, rewrite those slides', confirm: { kind: 'text_bulk', request: v.request, ...goal, ...(v.notesSeconds ? { notesSeconds: v.notesSeconds } : {}), ...(v.notesOnly ? { notesOnly: true } : {}), slideIds: ok } }, { label: 'No, leave them', reply: 'No, leave my slides as they are' }] } }
+      return { ops: [], ask: { text: `This ${notesOnly ? 'writes the speaker notes of' : 'rewrites the words of'} ${all.length} of the ${total} slides ("${v.request.slice(0, 160)}${v.request.length > 160 ? '…' : ''}"). ${costOf(ctx, all.length)}Ctrl+Z puts ${notesOnly ? 'the old notes' : 'the old words'} back right after. Go ahead?`, options: [{ label: notesOnly ? 'Yes, write the notes' : 'Yes, rewrite them', reply: notesOnly ? 'Yes, write those notes' : 'Yes, rewrite those slides', confirm: { kind: 'text_bulk', request: v.request, ...goal, ...(v.notesSeconds ? { notesSeconds: v.notesSeconds } : {}), ...(v.notesOnly ? { notesOnly: true } : {}), slideIds: ids.filter((id) => all.includes(id)) } }, { label: 'No, leave them', reply: 'No, leave my slides as they are' }] } }
     }
     const ops: Step['ops'] = []
     const groups = batches(ctx, ok)
     let finished = 0
-    const say = () => ctx.progress?.(`${v.notesOnly ? 'Writing speaker notes for' : 'Rewriting'} ${ok.length} ${ok.length === 1 ? 'slide' : 'slides'}`, finished, groups.length)
+    const say = () => ctx.progress?.(`${v.notesOnly ? 'Writing speaker notes for' : 'Rewriting'} ${all.length} ${all.length === 1 ? 'slide' : 'slides'}`, finished, groups.length + inPlace.length)
     say()
-    const results = await inParallel(groups, WRITE_AT_ONCE, (group) => writeValid(ctx, group, problems,
+    // the slides arranged by hand or imported: their words (or notes) changed where they are, one call each, within the same limit of calls at once as the rest
+    type Job = { kind: 'content'; group: string[] } | { kind: 'inPlace'; id: string }
+    const jobs: Job[] = [...groups.map((group): Job => ({ kind: 'content', group })), ...inPlace.map((id): Job => ({ kind: 'inPlace', id }))]
+    const placed: { id: string; r: Awaited<ReturnType<typeof rewriteInPlace>> | null; notes?: { text: string } | { why: string } }[] = []
+    const results0 = await inParallel(jobs, WRITE_AT_ONCE, async (job) => {
+      if (job.kind === 'content') return runGroup(job.group)
+      const s = slideOf(ctx, job.id)!
+      if (v.notesOnly) placed.push({ id: job.id, r: null, notes: await notesInPlace(ctx, job.id, v.request, v.notesSeconds) })
+      else placed.push({ id: job.id, r: await rewriteInPlace(ctx, inPlaceBoxes(s), v.request, { goal, useSources: !!v.useSources || ctx.material.length > 0, slideLevel: true }) })
+      finished++; say()
+      return null
+    })
+    const results = results0.filter((r): r is NonNullable<typeof r> => !!r)
+    function runGroup(group: string[]) { return writeValid(ctx, group, problems,
         (sub, why) => ctx.write({
           card: 'text', rules: TEXT_RULES, route: 'quality', schema: slidesOut,
           input: { request: v.request, slides: sub.map((id) => slideInput(ctx, id, goal)), ...(v.notesSeconds ? { speakerNotesWords: notesWordRange(v.notesSeconds) } : {}), ...(why.length ? { problems: why } : {}) },
@@ -210,7 +269,7 @@ export const text: Capability<z.infer<typeof VALUES.text>> = {
           if (v.notesOnly) return { ...(slideOf(ctx, id)!.content as object), speakerNotes: String((raw as { speakerNotes?: unknown } | null)?.speakerNotes ?? '').slice(0, 1500) }
           return raw && typeof raw === 'object' && !Array.isArray(raw) && !(LAYOUT_IDS as readonly string[]).includes(String((raw as { layout?: unknown }).layout)) ? { ...(raw as object), layout: slideOf(ctx, id)!.layoutId } : raw
         },
-      ).then((r) => { finished++; say(); return r }))
+      ).then((r) => { finished++; say(); return r }) }
     for (const [gi, group] of groups.entries()) {
       const { good, failed } = results[gi]!
       for (const slideId of group) { const c = good.get(slideId); const lists = allowedLists(slideOf(ctx, slideId)!.content as SlideContent, goal); if (c) ops.push({ op: 'edit_slide', slideId, content: c, ...(lists?.length ? { lists } : {}) }) } // in the order asked; the lists the goal is about may change length
@@ -218,7 +277,22 @@ export const text: Capability<z.infer<typeof VALUES.text>> = {
     }
     // a timed script: its length is an ESTIMATE at a normal pace, said as one
     const timed = v.notesSeconds ? ops.flatMap((o) => (o.op === 'edit_slide' ? [`Slide ${numberFor(ctx, o.slideId)}: about ${v.notesSeconds! >= 90 ? `${Math.round(v.notesSeconds! / 60 * 10) / 10} minutes` : `${v.notesSeconds} seconds`} spoken at a normal pace (${notesWords((o.content as SlideContent).speakerNotes ?? '')} words; your own pace may differ).`] : [])) : []
-    return { ops, refused: notes, written: ops.length, ...(timed.length ? { notes: timed } : {}) } // (every refused note here is a part not done: a locked or hand-edited slide, a slide the goal could not be met on)
+    // the slides changed in place, in the order asked
+    const elementChanges: NonNullable<Step['slideOps']>['elementChanges'] = [], speakerNotes: { slideId: string; text: string }[] = [], already: string[] = []
+    let writtenInPlace = 0
+    const changedInPlace: string[] = []
+    /** the slides changed in place have no layout edit to be listed from: their own lines (an answer with ONLY those once read "I couldn't do that") */
+    const appliedInPlace: string[] = []
+    for (const id of inPlace) {
+      const x = placed.find((p) => p.id === id)
+      if (!x) continue
+      if (x.notes) { if ('text' in x.notes) { speakerNotes.push({ slideId: id, text: x.notes.text }); writtenInPlace++; appliedInPlace.push(`Wrote the speaker notes of slide ${numberFor(ctx, id)}`) } else notes.push(`Slide ${numberFor(ctx, id)}: I couldn't write its notes (${x.notes.why}), so I left them as they were.`); continue }
+      const r = x.r!
+      elementChanges.push(...r.elementChanges); notes.push(...r.refused); already.push(...r.already); writtenInPlace += r.written
+      if (r.elementChanges.length) { changedInPlace.push(id); appliedInPlace.push(`Rewrote slide ${numberFor(ctx, id)}`) }
+    }
+    const info = [...timed, ...(v.notesOnly ? [] : inPlaceLine(ctx, changedInPlace))]
+    return { ops, refused: notes, ...(already.length ? { already } : {}), ...(appliedInPlace.length ? { applied: appliedInPlace } : {}), written: ops.length + writtenInPlace, ...(info.length ? { notes: info } : {}), ...(elementChanges.length || speakerNotes.length ? { slideOps: { ...emptySlideOps(), elementChanges, speakerNotes } } : {}) } // (every refused note here is a part not done: a locked slide, a slide with no text, a slide the goal could not be met on)
   },
   // every slide in the result already met its goal (writeValid accepts nothing else); the check is the safety net that nothing slipped through
   check(ctx, ids, v, step) {
@@ -247,9 +321,27 @@ const LAYOUT_RULES = `Return {"slides":[{"slideId":"<id>","content":{...}}]}: ev
 Layout JSON shapes:
 ${LAYOUT_SHAPES}`
 
+/**
+ * A new LAYOUT for slides (pass B). A slide arranged by hand that still has its words as layout content can take one, but only once the person agrees: the new
+ * layout re-places everything from its words and their own placement goes (Undo brings it back). A slide imported from a file (or built by hand) has no layout
+ * content: it is said plainly, with what can be done instead (its words change in place).
+ */
+function layoutTargets(ctx: RunCtx, ids: string[]): { ok: string[]; hand: string[]; notes: string[]; blocked: Preflight['blocked'] } {
+  const w = writable(ctx, ids)
+  const hand: string[] = [], notes: string[] = [], blocked: Preflight['blocked'] = []
+  for (const b of w.blocked) {
+    const s = slideOf(ctx, b.slideId)!
+    if (b.why === 'edited by hand' && s.content) { hand.push(b.slideId); continue }
+    const n = numberFor(ctx, b.slideId)
+    if (b.why === 'edited by hand') { blocked.push({ ...b, why: 'it came from a file or was built by hand, so it has no layout to change', soft: true }); notes.push(`Slide ${n} came from a file or was built by hand, so it has no layout I can change. I can still change its words where they are ("rewrite the words of slide ${n}").`) }
+    else { blocked.push(b); notes.push(`Slide ${n} is locked, so I left it alone.`) }
+  }
+  return { ok: w.ok, hand: ids.filter((id) => hand.includes(id)), notes, blocked }
+}
+
 export const layout: Capability<z.infer<typeof VALUES.layout>> = {
   family: 'layout', values: VALUES.layout, scope: 'slides', cost: 'writing',
-  preflight: writingPreflight,
+  preflight: (ctx, ids) => { const t = layoutTargets(ctx, ids); return { blocked: t.blocked, doable: t.ok.length + t.hand.length } },
   async run(ctx, ids0, v0, problems) {
     // "look like slide N": the layout of that slide is the layout asked for (a slide built by hand or part of a template animation has no layout to copy)
     let ids = ids0, v = v0
@@ -262,8 +354,27 @@ export const layout: Capability<z.infer<typeof VALUES.layout>> = {
       if (ids.length < ids0.length) pre.push(`Slide ${v0.like} is the one being copied, so I left it as it is.`)
       v = { ...v0, layout: src.layoutId as never }
     }
-    const { ok, notes: n0 } = writable(ctx, ids)
-    const notes = [...pre, ...n0]
+    const t = layoutTargets(ctx, ids)
+    // ONLY slides imported from a file (no layout to change) and no layout named: the request was about how they read ("make slide 2 more professional" can mean words
+    // or looks), and the one thing that can be done is offered, never guessed: "Yes" rewrites their words where they are, with the person's own request (nothing charged before)
+    const wordsOnly = t.blocked.filter((b) => b.soft && inPlaceBoxes(slideOf(ctx, b.slideId)!).length).map((b) => b.slideId)
+    if (!t.ok.length && !t.hand.length && !v0.layout && v0.like === undefined && wordsOnly.length && wordsOnly.length === t.blocked.length) {
+      const ns = wordsOnly.map((id) => numberFor(ctx, id)), one = ns.length === 1
+      const which = one ? `Slide ${ns[0]}` : `Slides ${ns.slice(0, -1).join(', ')} and ${ns.at(-1)}`
+      return { ops: [], ask: { text: `${which} came from a file, so ${one ? 'it has' : 'they have'} no layout I can change. I can make ${one ? 'its' : 'their'} words more polished where they are, keeping every box in its place. Nothing was changed yet. Shall I?`, options: [{ label: 'Yes, change the words', reply: 'Yes, change the words where they are', confirm: { kind: 'text_bulk', request: ctx.instruction.slice(0, 400), slideIds: wordsOnly } }, { label: 'No, leave it', reply: 'No, leave it as it is' }] } }
+    }
+    const notes = [...pre, ...t.notes]
+    // slides the person arranged by hand: asked first (nothing done, nothing charged); confirmed, they are re-laid out like the others
+    const agreed = ctx.confirm?.kind === 'relayout' ? new Set(ctx.confirm.slideIds) : new Set<string>()
+    const unasked = t.hand.filter((id) => !agreed.has(id))
+    if (unasked.length) {
+      const ns = unasked.map((id) => numberFor(ctx, id)), one = ns.length === 1
+      const which = one ? `Slide ${ns[0]}` : `Slides ${ns.slice(0, -1).join(', ')} and ${ns.at(-1)}`
+      const all = [...t.ok, ...t.hand]
+      return { ops: [], ask: { text: `${which} ${one ? 'was' : 'were'} arranged by hand. A new layout re-places everything on ${one ? 'it' : 'them'} from ${one ? 'its' : 'their'} words, so your own placement and sizes go (Undo brings them back). Nothing was changed yet. Go ahead?`, options: [{ label: 'Yes, new layout', reply: 'Yes, give them a new layout', confirm: { kind: 'relayout', slideIds: ids.filter((id) => all.includes(id)), ...(v.layout ? { layout: v.layout } : {}) } }, { label: 'No, keep my layout', reply: 'No, keep my layout' }] } }
+    }
+    const ok = [...t.ok, ...t.hand]
+    const overHand = new Set(t.hand)
     const ops: Step['ops'] = []
     const groups = batches(ctx, ok)
     let finished = 0
@@ -284,10 +395,10 @@ export const layout: Capability<z.infer<typeof VALUES.layout>> = {
       ).then((r) => { finished++; say(); return r }))
     for (const [gi, group] of groups.entries()) {
       const { good, failed } = results[gi]!
-      for (const slideId of group) { const c = good.get(slideId); if (c) ops.push({ op: 'restructure_slide', slideId, content: c }) }
+      for (const slideId of group) { const c = good.get(slideId); if (c) ops.push({ op: 'restructure_slide', slideId, content: c, ...(overHand.has(slideId) ? { overHand: true as const } : {}) }) }
       notes.push(...couldNotFit(ctx, failed))
     }
-    return { ops, refused: notes, written: ops.length } // (every note here is a part not done: a locked or hand-edited slide, a slide the goal could not be met on)
+    return { ops, refused: notes, written: ops.length } // (every note here is a part not done: a locked slide, a slide with no layout content, a slide the goal could not be met on)
   },
   check(ctx, ids, v, step) {
     const chosen = step.ops.filter((o) => o.op === 'restructure_slide').map((o) => (o as { content: SlideContent }).content.layout)

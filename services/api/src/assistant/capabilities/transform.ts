@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import { reviewFindings, slideTitle } from '@prompttoppt/theme'
-import { LAYOUT_IDS, textGoalProblem, type SlideContent } from '@prompttoppt/validation'
+import { LAYOUT_IDS, textGoalProblem, type ElementChange, type SlideContent } from '@prompttoppt/validation'
 import { LAYOUT_SHAPES } from '../../ai/prompts.ts'
 import { figuresOf } from '../../generation/policy.ts'
 import { textOf } from '../../generation/quality.ts'
@@ -10,7 +10,8 @@ import { transformPlanSchema, transformWrites, type TransformPlan } from '../tra
 import { VALUES } from '../understand.ts'
 import type { Question } from '../resolve.ts'
 import type { Capability, RunCtx, Step } from './types.ts'
-import { inParallel, newSlidesOut, notesProblem, notesWordRange, parseContent, sameWords, slideInput, slidesOut, textGoal, timedProblem, writeValid, writable } from './writing.ts'
+import { inParallel, inPlaceLine, newSlidesOut, notesInPlace, notesProblem, notesWordRange, parseContent, sameWords, slideInput, slidesOut, textGoal, timedProblem, wordsTargets, writeValid, writable } from './writing.ts'
+import { inPlaceBoxes, linesOf, rewriteInPlace } from './in-place.ts'
 
 /**
  * The DECK LANE: one goal applied with judgement across the whole deck ("make it more professional", "an investor pitch", "fit 15 minutes", "add 5 slides that fit",
@@ -33,12 +34,15 @@ const slideOf = (ctx: RunCtx, id: string) => ctx.virtual.slides.find((s) => s.id
 const n = (ctx: RunCtx, id: string) => numberOf(ctx.state, id) || ctx.virtual.slides.findIndex((s) => s.id === id) + 1
 const listNs = (ns: number[]) => (ns.length === 1 ? `slide ${ns[0]}` : `slides ${ns.slice(0, -1).join(', ')} and ${ns.at(-1)}`)
 
-/** what may not be touched, and why: a locked slide is kept as it is; a hand-edited or template slide keeps its words (it may be deleted or moved) */
-function untouchable(ctx: RunCtx, id: string): { words: boolean; all: boolean; why: string } {
+/**
+ * what may not be touched, and why: a locked slide is kept as it is; a template slide keeps its words (it may be deleted or moved). A slide arranged by hand or
+ * imported keeps its LAYOUT, but its words change in place (pass B); one with no text on it keeps its words too.
+ */
+function untouchable(ctx: RunCtx, id: string): { words: boolean; all: boolean; why: string; /** its layout is the person's: words only, in place */ inPlace?: boolean } {
   const s = slideOf(ctx, id)!
   const row = ctx.state.slides.find((r) => r.id === id)
   if (s.locked) return { words: true, all: true, why: 'locked' }
-  if (s.manual || !s.content) return { words: true, all: false, why: 'edited by hand' }
+  if (s.manual || !s.content) return inPlaceBoxes(s).length ? { words: false, all: false, why: 'arranged by hand', inPlace: true } : { words: true, all: false, why: 'arranged by hand with no text on it' }
   if (slideKindOf(row?.layout, row?.fromFile) !== 'normal') return { words: true, all: false, why: 'part of a template' }
   return { words: false, all: false, why: '' }
 }
@@ -49,14 +53,15 @@ function deckMap(ctx: RunCtx) {
   const issues = (num: number) => found.filter((f) => f.slides.some((s) => s.n === num)).map((f) => f.id)
   return ctx.virtual.slides.map((s, i) => {
     const u = untouchable(ctx, s.id)
-    const text = s.content ? textOf(s.content as SlideContent).join(' · ') : ''
-    return { id: s.id, n: i + 1, title: slideTitle(s.content) || '(no title)', layout: s.layoutId, words: text.split(/\s+/).filter(Boolean).length, text: text.slice(0, 260), figures: figures(s.content as SlideContent), ...(u.words ? { keepWords: u.why } : {}), ...(u.all ? { locked: true } : {}), ...(issues(i + 1).length ? { issues: issues(i + 1) } : {}) }
+    const text = s.content && !u.inPlace ? textOf(s.content as SlideContent).join(' · ') : inPlaceBoxes(s).map((b) => linesOf(b.element).join(' · ')).join(' · ')
+    const boxTitle = () => { const t = s.elements.find((e) => e.type === 'text' && e.role === 'title'); return t ? linesOf(t).join(' ') : '' }
+    return { id: s.id, n: i + 1, title: slideTitle(s.content) || boxTitle() || '(no title)', layout: s.layoutId, ...(u.inPlace ? { keepLayout: true } : {}), words: text.split(/\s+/).filter(Boolean).length, text: text.slice(0, 260), figures: figures(s.content as SlideContent), ...(u.words ? { keepWords: u.why } : {}), ...(u.all ? { locked: true } : {}), ...(issues(i + 1).length ? { issues: issues(i + 1) } : {}) }
   })
 }
 
 const PLAN_RULES = `You are the editor of a slide deck. Plan how to change the WHOLE deck toward input.goal, with judgement, as a good presentation coach would. Return {"goal":"<input.goal>","brief":"<the brief every writer follows: audience, tone, what to lead with, what to cut, in 2-4 sentences>","actions":[{"slideId":"<id>","action":"keep"|"rewrite"|"shorten"|"expand"|"layout"|"delete","note":"<one line of direction for this slide>","layout":"<for action layout, if you choose it>","reason":"<for delete>"}],"add":[{"afterSlideId":"<id of the slide it follows, or null for the end>","atStart":true (before everything),"title":"<title>","about":"<what it says, from the deck's own material>","layout":"<optional>"}],"order":["<ids of the surviving slides in the new order>"] (only when the order should change),"sections":[{"title":"<section>","beforeSlideId":"<id>"}] (only when sections help),"notesSeconds":N (only for a talk length: seconds of speaking per slide)}
 - EXACTLY one action per slide of input.deck.slides, every slide, in the deck's order. A slide that already does its job is "keep": do not change slides for the sake of it.
-- Slides marked locked are always "keep". Slides marked keepWords may only be "keep" or "delete" (their words are the person's own).
+- Slides marked locked are always "keep". Slides marked keepWords may only be "keep" or "delete" (their words are the person's own). Slides marked keepLayout were arranged by hand: their words may be rewritten, shortened or expanded, but never "layout".
 - "delete" needs a reason and is rare: a repeat, filler, or what a shorter talk cannot afford. Never delete more than input.limits.maxDelete slides. A deleted slide's figures go with it: say so in the reason.
 - "layout" changes how a slide shows its words (bullets into process steps, a timeline, a comparison, key figures): only when the words read better that way. Layouts: ${LAYOUT_IDS.join(', ')}.
 - "add" new slides only where the deck is missing something the goal needs (input.limits.addSlides when given = exactly that many). Say what each one is about from the DECK's own material; a slide the deck has no material for (a pitch's "funding ask" with no figures) says so in "about" so the writer leaves blanks like "[your monthly revenue]" instead of inventing.
@@ -80,6 +85,7 @@ function checkPlan(ctx: RunCtx, raw: unknown, v: Pick<Values, 'addSlides' | 'min
     const u = untouchable(ctx, a.slideId)
     if (u.all && a.action !== 'keep') return { ok: false, why: `slide ${n(ctx, a.slideId)} is ${u.why}: it must be "keep"` }
     if (u.words && a.action !== 'keep' && a.action !== 'delete') return { ok: false, why: `slide ${n(ctx, a.slideId)} was ${u.why}: it may only be "keep" or "delete"` }
+    if (u.inPlace && a.action === 'layout') return { ok: false, why: `slide ${n(ctx, a.slideId)} was arranged by hand: its words may change, its layout may not` }
     if (a.action === 'delete' && !a.reason) return { ok: false, why: `slide ${n(ctx, a.slideId)}: a delete needs a reason` }
     if (a.action === 'layout' && a.layout && !(LAYOUT_IDS as readonly string[]).includes(a.layout)) return { ok: false, why: `${a.layout} is not a layout` }
     if (a.action === 'layout' && a.layout && a.layout === slideOf(ctx, a.slideId)!.layoutId) return { ok: false, why: `slide ${n(ctx, a.slideId)} already has the ${a.layout} layout` }
@@ -193,9 +199,12 @@ async function apply(ctx: RunCtx, raw: TransformPlan): Promise<Step> {
   // the words: rewrite / shorten / expand, and new layouts, written in waves of parallel calls that all share the brief
   const textIds = (k: 'rewrite' | 'shorten' | 'expand') => plan.actions.filter((a) => a.action === k).map((a) => a.slideId)
   const goalOf = { rewrite: textGoal({}), shorten: textGoal({ length: 'shorter' }), expand: textGoal({ length: 'longer' }) }
-  type Job = { kind: 'rewrite' | 'shorten' | 'expand' | 'layout' | 'notes'; ids: string[] }
+  type Job = { kind: 'rewrite' | 'shorten' | 'expand' | 'layout' | 'notes'; ids: string[]; /** a slide arranged by hand or imported: its words changed where they are (one slide per job) */ inPlace?: boolean }
+  const keptIds = plan.actions.filter((a) => a.action === 'keep').map((a) => a.slideId)
   const jobs: Job[] = [
     ...(['rewrite', 'shorten', 'expand'] as const).flatMap((k) => batched(writable(ctx, textIds(k)).ok).map((b): Job => ({ kind: k, ids: b }))),
+    ...(['rewrite', 'shorten', 'expand'] as const).flatMap((k) => wordsTargets(ctx, textIds(k)).inPlace.map((id): Job => ({ kind: k, ids: [id], inPlace: true }))),
+    ...(notesWords ? wordsTargets(ctx, keptIds).inPlace.map((id): Job => ({ kind: 'notes', ids: [id], inPlace: true })) : []),
     ...batched(writable(ctx, plan.actions.filter((a) => a.action === 'layout').map((a) => a.slideId)).ok).map((b): Job => ({ kind: 'layout', ids: b })),
     ...(notesWords ? batched(writable(ctx, plan.actions.filter((a) => a.action === 'keep').map((a) => a.slideId)).ok).map((b): Job => ({ kind: 'notes', ids: b })) : []),
   ]
@@ -203,9 +212,25 @@ async function apply(ctx: RunCtx, raw: TransformPlan): Promise<Step> {
   const say = () => ctx.progress?.(`Writing ${jobs.reduce((a, j) => a + j.ids.length, 0)} slides toward "${plan.goal.slice(0, 40)}"`, finished, jobs.length)
   if (jobs.length) say()
   // a writing call that fails outright (the AI busy, a timeout) loses only its own slides: they are reported as not done, and every other slide still lands
+  const inPlaceDone = new Map<string, { changes: ElementChange[]; notes?: string }>()
   const results = await inParallel(jobs, WAVE, async (job): Promise<{ good: Map<string, SlideContent>; failed: Map<string, string> }> => {
-    try { return await writeJob(job) } catch (e) { finished++; say(); return { good: new Map(), failed: new Map(job.ids.map((id) => [id, e instanceof Error && /busy|unavailable|quota|timed out|rate/i.test(e.message) ? 'the AI service was busy; ask again for this slide' : 'the writing failed; ask again for this slide'])) } }
+    try { return job.inPlace ? await inPlaceJob(job) : await writeJob(job) } catch (e) { finished++; say(); return { good: new Map(), failed: new Map(job.ids.map((id) => [id, e instanceof Error && /busy|unavailable|quota|timed out|rate/i.test(e.message) ? 'the AI service was busy; ask again for this slide' : 'the writing failed; ask again for this slide'])) } }
   })
+  /** a slide arranged by hand or imported: the brief and its own direction, written into its text boxes where they are (or its notes) */
+  async function inPlaceJob(job: Job): Promise<{ good: Map<string, SlideContent>; failed: Map<string, string> }> {
+    const id = job.ids[0]!
+    const failed = new Map<string, string>()
+    if (job.kind === 'notes') {
+      const r = await notesInPlace(ctx, id, `${plan.brief} Speaker notes for this slide.`, plan.notesSeconds)
+      if ('text' in r) inPlaceDone.set(id, { changes: [], notes: r.text }); else failed.set(id, r.why)
+    } else {
+      const r = await rewriteInPlace(ctx, inPlaceBoxes(slideOf(ctx, id)!), `${plan.brief} ${noteOf(id)}`.trim().slice(0, 1200), { goal: goalOf[job.kind as 'rewrite'], slideLevel: true })
+      if (r.elementChanges.length) inPlaceDone.set(id, { changes: r.elementChanges }); else failed.set(id, (r.refused[0] ?? 'the words came back the same').replace(/^Slide \d+: /, '').replace(/^I couldn't do that \((.*)\), so I left its words as they were\.$/, '$1'))
+      if (r.elementChanges.length && r.refused.length) refused.push(...r.refused)
+    }
+    finished++; say()
+    return { good: new Map(), failed }
+  }
   async function writeJob(job: Job) {
     const r = job.kind === 'notes'
       ? await writeValid(ctx, job.ids, undefined,
@@ -228,8 +253,13 @@ async function apply(ctx: RunCtx, raw: TransformPlan): Promise<Step> {
     for (const id of job.ids) { const c = good.get(id); if (!c) continue; ops.push(job.kind === 'layout' ? { op: 'restructure_slide', slideId: id, content: c } : { op: 'edit_slide', slideId: id, content: c }); written++ }
     for (const [id, why] of failed) refused.push(`Slide ${n(ctx, id)}: I couldn't do that (${why.replace(/[.\s]+$/, '').slice(0, 160)}), so I left it as it was.`)
   }
+  // the slides changed in place: their object changes and notes, written once
+  const elementChanges: ElementChange[] = [], speakerNotes: { slideId: string; text: string }[] = []
+  for (const [id, x] of inPlaceDone) { elementChanges.push(...x.changes); if (x.notes) speakerNotes.push({ slideId: id, text: x.notes }); written++ }
+  const inPlaceWords = [...inPlaceDone.entries()].filter(([, x]) => x.changes.length).map(([id]) => id)
+  if (inPlaceWords.length) info.push(...inPlaceLine(ctx, inPlaceWords))
   // slides the plan would write but may not be written (changed since the plan): said, never worked around
-  for (const a of plan.actions) if (a.action !== 'keep' && a.action !== 'delete' && !writable(ctx, [a.slideId]).ok.length) refused.push(`Slide ${n(ctx, a.slideId)} is ${untouchable(ctx, a.slideId).why}, so I left it alone.`)
+  for (const a of plan.actions) if (a.action !== 'keep' && a.action !== 'delete' && !writable(ctx, [a.slideId]).ok.length && !(a.action !== 'layout' && untouchable(ctx, a.slideId).inPlace)) refused.push(`Slide ${n(ctx, a.slideId)} is ${untouchable(ctx, a.slideId).why}, so I left it alone.`)
 
   // new slides (and section dividers), written from the deck's own material with blanks where it has none
   const adds: { id: string; afterSlideId: string | null; atStart?: boolean | undefined; content: SlideContent }[] = []
@@ -269,10 +299,12 @@ async function apply(ctx: RunCtx, raw: TransformPlan): Promise<Step> {
   const applied: string[] = []
   if (deleted.length) { applied.push(`Deleted ${listNs(deleted.map((id) => n(ctx, id)).sort((a, b) => a - b))}`); for (const id of deleted) { const f = figures(slideOf(ctx, id)?.content as SlideContent); if (f.length) info.push(`Slide ${n(ctx, id)} went with its figures ${f.slice(0, 5).join(', ')} (${plan.actions.find((a) => a.slideId === id)?.reason ?? ''}).`) } }
   if (moves.length) applied.push('Put the slides in the new order')
+  // the slides changed in place have no layout edit to be listed from: their own lines (an answer with ONLY those once read "I couldn't do that")
+  for (const [id, x] of inPlaceDone) applied.push(x.changes.length ? `Rewrote slide ${n(ctx, id)}` : `Wrote the speaker notes of slide ${n(ctx, id)}`)
   if (adds.some((a) => a.content.layout === 'section-divider')) info.push(`Added ${plan.sections!.length} section divider${plan.sections!.length === 1 ? '' : 's'}.`)
   const kept = plan.actions.filter((a) => a.action === 'keep').length
   if (kept && !notesWords) info.push(`${kept === 1 ? 'One slide' : `${kept} slides`} already did ${kept === 1 ? 'its' : 'their'} job, so I left ${kept === 1 ? 'it' : 'them'} exactly as ${kept === 1 ? 'it was' : 'they were'} (and did not charge for ${kept === 1 ? 'it' : 'them'}).`)
-  return { ops, slideOps: { removals: deleted.filter((id) => !slideOf(ctx, id)?.locked), moves }, applied, notes: [...notes, ...info], refused, written, added: adds.map((a) => a.id) }
+  return { ops, slideOps: { removals: deleted.filter((id) => !slideOf(ctx, id)?.locked), moves, ...(elementChanges.length ? { elementChanges } : {}), ...(speakerNotes.length ? { speakerNotes } : {}) }, applied, notes: [...notes, ...info], refused, written, added: adds.map((a) => a.id) }
 }
 
 export const transform: Capability<Values> = {

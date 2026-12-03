@@ -22,7 +22,7 @@ export function buildAnswer(before: Presentation, p: AnswerParts): { changes: An
   const changes: AnswerChanges = {
     theme: g.theme ?? p.slideOps.brandThemes[0] ?? null, edits: g.edits, additions, backgrounds: g.backgrounds, gradients: p.slideOps.gradients, blurs: p.slideOps.blurs, patterns: p.slideOps.patterns, backgroundCopies: p.slideOps.backgroundCopies, ...(p.slideOps.backgroundOps.length ? { backgroundOps: p.slideOps.backgroundOps } : {}), slideBrands: p.slideOps.slideBrands, clearPictures: p.slideOps.clearPictures, pictureSwaps: [...p.slideOps.swaps.map((x) => ({ ...x, replaced: true as const })), ...p.pictureSwaps], elementChanges: p.slideOps.elementChanges,
     ...(p.slideOps.datasets.length ? { datasets: p.slideOps.datasets } : {}),
-    readability: g.readability, pictures: p.pictures, duplicates: p.slideOps.duplicates, moves: p.slideOps.moves, locks: p.slideOps.locks, transitions: p.slideOps.transitions, removals: p.slideOps.removals, reverts: g.reverts, images: g.images, rewrite: g.rewrite,
+    readability: g.readability, pictures: p.pictures, duplicates: p.slideOps.duplicates, moves: p.slideOps.moves, locks: p.slideOps.locks, transitions: p.slideOps.transitions, ...(p.slideOps.speakerNotes.length ? { speakerNotes: p.slideOps.speakerNotes } : {}), removals: p.slideOps.removals, reverts: g.reverts, images: g.images, rewrite: g.rewrite,
   }
   return { changes, expect: expectationsFromChanges(before, changes) }
 }

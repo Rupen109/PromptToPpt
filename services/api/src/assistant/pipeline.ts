@@ -19,7 +19,7 @@ import { emptySlideOps, type Capability, type Continuation, type Preflight, type
 import { blockedText } from './capabilities/preflight.ts'
 import { writePrompt, type WriteRequest } from './planner.ts'
 import { needsObjects, resolveElements, resolveTargets, type Question } from './resolve.ts'
-import { buildState, type DeckState } from './state.ts'
+import { buildState, numberOf, type DeckState } from './state.ts'
 import { readingPrompt, type Reading } from './reading.ts'
 import { transformPlanSchema, transformWrites } from './transform-plan.ts'
 import { intentSchema, objectsPrompt, understandPrompt, type ElementOpsAnswer, type Family, type Intent, type Ref, type Task } from './understand.ts'
@@ -323,6 +323,26 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
 
   // FEASIBILITY (before anything runs or is charged): when part of the request will not be done (a locked slide or object, a hand-edited or animated-template slide) and part can,
   // the person is asked first, with the reasons. "Yes" sends the very same tasks back (proceed); "No" changes nothing. Nothing doable at all: the run below says why, as before.
+  {
+    const looked = planned.map((p) => {
+      const r = targetsOf(state, p.task, p.cap, input.instruction, addedByTask)
+      if (!r.ok) return { p, ok: false as const }
+      const t = templateSplit(state, p.task.family, r.ids)
+      const pf = p.cap.preflight?.(ctxFor(), t.ids, p.values)
+      const blockedIds = new Set((pf?.blocked ?? []).map((b) => b.slideId))
+      return { p, ok: true as const, t, pf, doableIds: t.ids.filter((id) => !blockedIds.has(id)) }
+    })
+    // a part that does not APPLY to its slides at all (soft: an imported slide has no layout to change) while another part of the same message serves those very slides
+    // ("make slide 2 more professional" read as new words AND a new layout) is left out before anything runs or is charged, and said: it is not a part the person was refused
+    for (const x of looked) {
+      if (!x.ok || !x.pf || x.pf.doable > 0 || !x.pf.blocked.length || !x.pf.blocked.every((b) => b.soft)) continue
+      const served = new Set(looked.filter((y) => y !== x && y.ok).flatMap((y) => (y.ok ? y.doableIds : [])))
+      if (!x.pf.blocked.every((b) => served.has(b.slideId))) continue
+      planned.splice(planned.indexOf(x.p), 1)
+      const ns = [...new Set(x.pf.blocked.map((b) => numberOf(state, b.slideId)))].sort((a, b) => a - b)
+      notes.push(`${ns.length === 1 ? `Slide ${ns[0]}` : `Slides ${ns.join(', ')}`} came from a file or ${ns.length === 1 ? 'was' : 'were'} built by hand, so I kept ${ns.length === 1 ? 'its' : 'their'} layout.`)
+    }
+  }
   if (!proceed) {
     let blocked: Preflight['blocked'] = [], doable = 0, objects = false
     for (const p of planned) {
@@ -625,6 +645,8 @@ function done(input: AssistantInput, state: DeckState, ops: AssistOperation[], s
 function confirmedTask(c: Restructure, state: DeckState) {
   // the slides a confirmed bulk rewrite was about, by number as they are NOW (a slide that is gone is simply not there; the capability checks the rest)
   if (c.kind === 'text_bulk') return { family: 'text', targets: c.slideIds.flatMap((id) => { const row = state.slides.find((r) => r.id === id); return row ? [{ by: 'number', n: row.n }] : [] }), values: { request: c.request, ...(c.addPoints ? { addPoints: c.addPoints } : {}), ...(c.totalPoints ? { totalPoints: c.totalPoints } : {}), ...(c.length ? { length: c.length } : {}), ...(c.notesOnly ? { notesOnly: true } : {}), ...(c.notesSeconds ? { notesSeconds: c.notesSeconds } : {}) } }
+  // a new layout for slides arranged by hand, confirmed: the layout task again, on those slides as they are NOW (the capability checks each)
+  if (c.kind === 'relayout') return { family: 'layout', targets: c.slideIds.flatMap((id) => { const row = state.slides.find((r) => r.id === id); return row ? [{ by: 'number', n: row.n }] : [] }), values: { ...(c.layout ? { layout: c.layout } : {}) } }
   if (c.kind === 'refresh_pictures') return { family: 'refresh_pictures', targets: [], values: {} }
   if (c.kind === 'add_bulk') return { family: 'add_slide', targets: [], values: { count: c.count, where: c.where, ...(c.about ? { about: c.about } : {}), ...(c.layout ? { layout: c.layout } : {}) } }
   if (c.kind === 'clear_pictures') return { family: 'picture', targets: [{ by: 'all' }], values: { remove: true } }

@@ -138,7 +138,7 @@ The owner chose 2, 3 and 7 and asked me to add what users need. Added: the trust
 | C | Stop, one deadline, real progress steps kept on the message, request id on every ledger row (needed to time the steps) | 3 + the ledger part of 0 |
 | D | Speed: parallel lookups, sources only when used, thumbnails re-render only when their slide changes; measured before and after | 4 |
 | E | Check after every edit ("Needs your attention", "Try these again") | 6 |
-| F | Single-slide polish, chart axis titles, conflicting source values asked about in text | 7 (without the per-slide palette) |
+| F | Single-slide polish (including what "make slide N more professional" means: found in pass B), chart axis titles, conflicting source values asked about in text | 7 (without the per-slide palette) |
 
 Phase 13's 38 test cases are spread over the passes: each pass adds its cases as offline scenarios (free, the real pipeline with a perfect model) and, where the model's choice matters, a small real-model browser suite on the free keys.
 
@@ -156,6 +156,29 @@ Phase 13's 38 test cases are spread over the passes: each pass adds its cases as
 | **Found by suite 132:** "Change the title of slide 1 to "Trust check title"" wrote "Trust Check" (the writer shortens titles), and the check passed against its own words | `rewrite_text` gets `text` = the words the person typed; code writes them letter for letter, no writing call (also faster and not counted as written); the writer's rules say quoted new words are kept exactly | `capabilities/elements.ts`, `understand.ts` | `assistant.test.ts` (3); suite 132 re-run: the real model sent `text`, saved title exact |
 
 Verification: whole-repo `pnpm test` (ai 77, ui 177, api-client 22, theme 1359, editor 888, api 1931, all pass); suites 132 (2/2, one real call each run), 127 (11/11), 128 (4/4, one real call), 130 (8/8); typecheck and lint clean (the 7 lint warnings are older, in `CommentsPanel.tsx` and `autosave.ts`). Suites 129 (files) and 131 (chaos) were not re-run: Pass A does not touch uploads or saving.
+
+### Pass B as built (2026-12-03)
+
+A slide is "arranged by hand" (`manual`) once its boxes were moved or resized; a slide **imported** from a file (or built by hand) has `manual` and no layout content at all. Both used to be refused for words ("edited by hand, so I left its words alone"). Now:
+
+| Request | Slide moved by hand (has its layout content) | Slide imported (text boxes only) |
+|---|---|---|
+| Words: rewrite, tone, shorter, longer, translate | Changed **in place**: one writing call per slide for all its text boxes; each box keeps its place, size and styling; goal checked (shorter/longer by word count) with one retry; "I changed the words of slide N where they are, so its layout stays as you made it." | Same |
+| Add points | Into its list box; when its points are separate boxes: refused, with "give slide N a new layout" offered | Same |
+| Speaker notes | Written as a change of their own (`speakerNotes` → `speaker_notes`), checked not empty and changed | Same |
+| Whole-deck goal ("more professional for investors") | The planner sees its real words and `keepLayout`; it is rewritten in place; a plan that gives it a layout is refused and re-planned | Same |
+| New layout | **Asked first** ("…your own placement and sizes go (Undo brings them back). Nothing was changed yet. Go ahead?"); "Yes, new layout" re-lays it out (`restructure_slide` with `overHand`, set only by code from the confirmation); Undo under the answer puts the whole hand-arranged slide back exactly | No layout to change. A named layout: said, with "rewrite the words of slide N" offered. No layout named: the words change is **offered** ("Yes, change the words", the person's own request, written in place) |
+| Words AND layout read for one imported slide | — | The layout part is left out before pricing ("…so I kept its layout"), the words are done, no "do the rest?" question |
+
+Where: `capabilities/in-place.ts` (new: the in-place writer and its checks), `writing.ts` (text, notes and layout), `transform.ts`, `pipeline.ts` (relayout confirm, the soft drop), `state.ts` (an imported slide is listed by its own title, marked "words only (from a file: no layout)"; it used to read "blank | (no title)"), `ai-assist.ts` (`overHand`, `relayout`), the editor's apply, undo and claims (`commands.ts`, `assist-apply.ts`, `packages/theme/src/assist/*`).
+
+**Found by suite 134 (real model):**
+- An answer whose only changes were in place had no "applied" line, so the reply read "I couldn't do that — see the note below" while the note said the words were changed. Each in-place slide now has its own line ("Rewrote slide N", "Wrote the speaker notes of slide N").
+- **"Make slide 2 more professional"** on one slide is read differently on every run: a new layout (with an invented layout name), a whole-deck transform, or a design repair. The reading step restated it as "Apply a professional layout to slide 2". What "more professional" means for ONE slide (words, looks or both) is the single-slide polish of **Pass F**. Until then an imported slide gets the offer or the honest note above, and suite 134 asks for the words plainly.
+
+Proof: `assistant.test.ts` "pass B" (15), `assist-apply.test.ts` (speaker notes; exact undo of a re-laid-out hand slide); suite 134 (2/2, real model: an imported slide's words change with every box in place, "Done — 2 changes applied" + the in-place note; a hand slide asked first, re-laid out on "Yes", Undo exact).
+
+Verification: whole-repo `pnpm test` (ai 77, ui 177, api-client 22, theme 1359, editor 890, api 1949, all pass); suites 134 (2/2) and 132 (2/2); typecheck and lint clean (the same 7 older warnings).
 
 ### Not proposed (and why)
 

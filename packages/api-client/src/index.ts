@@ -249,6 +249,8 @@ export interface AiAssistResult {
   duplicates?: { slideId: string; newId: string }[]
   locks?: { slideId: string; locked: boolean }[]
   transitions?: { slideId: string; to: { type: 'none' | 'fade' | 'slide' | 'zoom' | 'push' | 'wipe' | 'morph'; duration?: number; direction?: 'left' | 'right' | 'up' | 'down'; advanceAfter?: number } }[]
+  /** speaker notes of slides arranged by hand or imported, written as they are */
+  speakerNotes?: { slideId: string; text: string }[]
   /** two-colour gradient backgrounds for single slides */
   gradients?: { slideId: string; from: string; to: string; kind?: 'radial'; angle?: number }[]
   blurs?: { slideId: string; blur: number }[]

@@ -311,6 +311,39 @@ describe('hand edits made while the request ran are kept (base = the deck the se
     expect(r.checks.filter((c) => c.reason === 'changed_meanwhile')).toHaveLength(1)
   })
 
+  it('speaker notes of a slide arranged by hand (pass B): written, verified and said; the chat Undo record puts the old notes back; notes the person typed meanwhile are kept', () => {
+    useDoc.getState().apply('Hand edit', (d) => { d.slides[1]!.manual = true; d.slides[1]!.speakerNotes = 'old notes'; d.slides[3]!.manual = true })
+    const before = doc()
+    const r = applyAssistVerified(answerOf({ speakerNotes: [{ slideId: 's1', text: 'New notes for slide 2.' }] }))
+    expect(r.checks.map((c) => c.status)).toEqual(['done'])
+    expect(r.composed.applied).toEqual(['Wrote the speaker notes of slide 2'])
+    expect(doc().slides[1]!.speakerNotes).toBe('New notes for slide 2.')
+    const undo = snapshotAssist(before, doc(), false, [])
+    expect(undo.speakerNotes).toEqual({ s1: 'old notes' })
+    useDoc.getState().apply('Undo AI', (d) => revertAssist(d, undo, 'all'))
+    expect(doc().slides[1]!.speakerNotes).toBe('old notes')
+    const base = doc()
+    useDoc.getState().apply('Notes', (d) => { d.slides[3]!.speakerNotes = 'mine' })
+    const r2 = applyAssistVerified(answerOf({ speakerNotes: [{ slideId: 's3', text: 'AI notes' }] }), { base })
+    expect(doc().slides[3]!.speakerNotes).toBe('mine')
+    expect(r2.checks[0]!.reason).toBe('changed_meanwhile')
+  })
+
+  it('a slide arranged by hand given a new layout (the person agreed): applied, and the chat Undo puts their own placement back exactly (pass B)', () => {
+    useDoc.getState().apply('Hand placement', (d) => { const s = d.slides[1]!; s.manual = true; const t = s.elements.find((e) => e.type === 'text')!; t.x += 37; t.y += 11 })
+    const before = doc()
+    const handSlide = json({ ...before, slides: [before.slides[1]!] } as Presentation)
+    const content = { layout: 'process', title: 'Body', steps: ['a', 'b', 'c'].map((x) => ({ label: x, detail: x })), speakerNotes: '', sources: [] } as unknown as SlideContent
+    const r = applyAssistVerified(answerOf({ edits: [{ slideId: 's1', content }] }))
+    expect(r.checks[0]!.status).toBe('done')
+    expect(doc().slides[1]!.layoutId).toBe('process')
+    expect(doc().slides[1]!.manual).toBeFalsy()
+    const undo = snapshotAssist(before, doc(), false, [])
+    expect(Object.keys(undo.handSlides ?? {})).toEqual(['s1'])
+    useDoc.getState().apply('Undo AI', (d) => revertAssist(d, undo, 'all'))
+    expect(json({ ...doc(), slides: [doc().slides[1]!] } as Presentation)).toBe(handSlide) // the hand placement, exactly
+  })
+
   it('nothing changed meanwhile (or no base given): applied exactly as before', () => {
     const base = doc()
     expect(applyAssistVerified(answerOf({ edits: [edit(1, 'X')] }), { base }).checks[0]!.status).toBe('done')

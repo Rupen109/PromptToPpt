@@ -186,6 +186,12 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
       if (!transitionMatches(s.transition, e.to)) return no(e, s.locked ? 'locked' : 'not_applied', { slideId: e.slideId, evidence: [s.locked ? 'the slide is locked' : `the slide arrives with ${s.transition?.type ?? 'no transition'}`] })
       return e.already ? same(e, ['it already arrived like that'], { slideId: e.slideId }) : ok(e, [`the slide arrives with ${e.to.type}`], { slideId: e.slideId })
     }
+    case 'speaker_notes': {
+      const s = slideOf(doc, e.slideId)
+      if (!s) return no(e, 'missing_slide', { slideId: e.slideId })
+      if ((s.speakerNotes ?? '').trim() !== e.text.trim()) return no(e, s.locked ? 'locked' : 'not_applied', { slideId: e.slideId, evidence: [s.locked ? 'the slide is locked' : 'the speaker notes are not the ones written'] })
+      return e.already ? same(e, ['the notes already said that'], { slideId: e.slideId }) : ok(e, ['the speaker notes are written'], { slideId: e.slideId })
+    }
     case 'removal': {
       const s = slideOf(doc, e.slideId)
       if (!s) return ok(e, ['the slide is gone'], { slideId: e.slideId })

@@ -21,7 +21,7 @@ export interface Reservation { ref: string; units: number; kind: 'base' | 'more'
  */
 const KIND_CLASS: Record<ExpectationKind, 'change' | 'info'> = {
   theme: 'change', edit: 'change', addition: 'change', background: 'change', gradient: 'change', background_blur: 'change', background_op: 'change', background_pattern: 'change', background_copy: 'change', slide_brand: 'change', clear_pictures: 'change', picture_swap: 'change', readability: 'change', photo: 'change',
-  duplicate: 'change', move: 'change', lock: 'change', removal: 'change', element: 'change', transition: 'change',
+  duplicate: 'change', move: 'change', lock: 'change', removal: 'change', element: 'change', transition: 'change', speaker_notes: 'change',
   revert: 'info', proposal: 'info', rewrite: 'info',
 }
 const CHANGE_KINDS = new Set((Object.keys(KIND_CLASS) as ExpectationKind[]).filter((k) => KIND_CLASS[k] === 'change'))

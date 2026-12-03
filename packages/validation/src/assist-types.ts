@@ -33,7 +33,7 @@ export interface TransformPlan {
   sections?: { title: string; beforeSlideId: string }[] | undefined
   notesSeconds?: number | undefined
 }
-export type Restructure = { kind: 'remove'; slideIds: string[] } | { kind: 'reorder'; order: string[] } | { kind: 'refresh_pictures' } | { kind: 'clear_pictures' } | { kind: 'clear_animations' } | { kind: 'text_bulk'; request: string; addPoints?: number | undefined; totalPoints?: number | undefined; length?: 'longer' | 'shorter' | undefined; notesOnly?: boolean | undefined; notesSeconds?: number | undefined; slideIds: string[] } | { kind: 'add_bulk'; about?: string | undefined; count: number; where: 'end' | 'start' | 'spread'; layout?: string | undefined } | { kind: 'rewrite'; brief: string } | { kind: 'sections'; items: { title: string; beforeSlideId: string }[] } | { kind: 'transform'; plan: TransformPlan } | { kind: 'proceed'; tasks: { family: string; targets: unknown[]; values: Record<string, unknown>; phrase?: string | undefined }[]; /** the parts of a long message left for the next step */ later?: string[] | undefined; /** the deck when the question was asked: slide order and the slide on screen */ at?: { slides: string[]; current?: string | undefined } | undefined }
+export type Restructure = { kind: 'remove'; slideIds: string[] } | { kind: 'reorder'; order: string[] } | { kind: 'refresh_pictures' } | { kind: 'clear_pictures' } | { kind: 'clear_animations' } | { kind: 'text_bulk'; request: string; addPoints?: number | undefined; totalPoints?: number | undefined; length?: 'longer' | 'shorter' | undefined; notesOnly?: boolean | undefined; notesSeconds?: number | undefined; slideIds: string[] } | { kind: 'add_bulk'; about?: string | undefined; count: number; where: 'end' | 'start' | 'spread'; layout?: string | undefined } | { kind: 'rewrite'; brief: string } | { kind: 'relayout'; /** slides arranged by hand the person agreed may be re-laid out (their placement is replaced) */ slideIds: string[]; layout?: string | undefined } | { kind: 'sections'; items: { title: string; beforeSlideId: string }[] } | { kind: 'transform'; plan: TransformPlan } | { kind: 'proceed'; tasks: { family: string; targets: unknown[]; values: Record<string, unknown>; phrase?: string | undefined }[]; /** the parts of a long message left for the next step */ later?: string[] | undefined; /** the deck when the question was asked: slide order and the slide on screen */ at?: { slides: string[]; current?: string | undefined } | undefined }
 /** a shape the assistant may draw: the basic kinds and every shape of the editor's library (SHAPE_PATH_IDS); the schema checks the name, never a model */
 export type ShapeKind = string
 export interface ElementChange {
@@ -92,6 +92,8 @@ export type Expectation = { key: string } & (
   | { kind: 'move'; slideId: string; afterSlideId: string | null; inPlace: boolean; /** the slide's number when the person asked */ from?: number | undefined }
   | { kind: 'lock'; slideId: string; locked: boolean; wasLocked: boolean }
   | { kind: 'transition'; slideId: string; to: TransitionSpec; /** the slide already arrives like that */ already: boolean }
+  /** a slide's speaker notes written as they are (a slide arranged by hand or imported: its notes are not part of layout content) */
+  | { kind: 'speaker_notes'; slideId: string; text: string; /** the notes already said that */ already: boolean }
   | { kind: 'removal'; slideId: string; slideNo: number }
   | { kind: 'element'; change: ElementChange; /** true when the element already is as asked */ already: boolean }
   | { kind: 'revert'; theme: boolean; slideIds: string[] }
@@ -127,6 +129,8 @@ export interface AnswerChanges {
   moves?: { slideId: string; afterSlideId: string | null }[] | undefined
   locks?: { slideId: string; locked: boolean }[] | undefined
   transitions?: { slideId: string; to: TransitionSpec }[] | undefined
+  /** speaker notes of slides arranged by hand or imported (a slide with layout content gets its notes with its content) */
+  speakerNotes?: { slideId: string; text: string }[] | undefined
   removals?: string[] | undefined
   elementChanges?: ElementChange[] | undefined
   reverts?: { slideId?: string | undefined; part?: string | undefined }[] | undefined

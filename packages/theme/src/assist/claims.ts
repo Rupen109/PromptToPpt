@@ -36,6 +36,7 @@ const DONE: Record<string, (rows: Row[], num: (r: Row) => number, doc: Presentat
   },
   'edit:text': (rows, num) => `Rewrote the text on ${listOf(rows.map(num))}`,
   'edit:notes': (rows, num) => `Wrote the speaker notes of ${listOf(rows.map(num))}`,
+  speaker_notes: (rows, num) => `Wrote the speaker notes of ${listOf(rows.map(num))}`,
   'edit:layout': (rows, num) => `Changed the layout of ${listOf(rows.map(num))}`,
   'edit:picture_off': (rows, num) => `Removed the picture from ${listOf(rows.map(num))} (the words stay, in a text layout)`,
   addition: (rows, num) => `Added ${rows.length === 1 ? 'a slide' : `${rows.length} slides`} (${listOf(rows.map(num))})`,
@@ -73,6 +74,7 @@ const TRANSITION_WORD = { none: 'no transition', fade: 'fade', slide: 'slide', z
 
 const SAME: Record<string, string> = {
   transition: 'already arrived like that',
+  speaker_notes: 'already had those speaker notes',
   theme: 'The design is already like that', background: 'already had that background', background_op: 'already had that background', clear_pictures: 'had no picture to remove', readability: 'was already readable',
   'lock:true': 'was already locked', 'lock:false': 'was not locked', move: 'was already there', edit: 'already read like that', element: 'was already like that',
 }
@@ -91,6 +93,7 @@ const WHY = (reason: SkipReason, plural: boolean, where: string, what: string): 
 }
 const WHAT: Record<string, string> = {
   'swap:replace': 'The new picture',
+  speaker_notes: 'The speaker notes',
   'swap:photo': 'The new photo',
   theme: 'The design change', edit: 'The text change', addition: 'The new slide', background: 'The background change', background_op: 'The background change', background_copy: 'Copying the background', gradient: 'The gradient', background_blur: 'Softening the background picture', background_pattern: 'The background pattern', slide_brand: 'The brand change', clear_pictures: 'Removing the pictures',
   picture_swap: 'The new picture', readability: 'The text fix', photo: 'The picture', duplicate: 'The copy', move: 'The move', lock: 'The lock change', transition: 'The transition change', removal: 'Deleting the slide', revert: 'Putting it back', element: 'The change',

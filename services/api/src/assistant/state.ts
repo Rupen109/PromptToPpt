@@ -19,8 +19,10 @@ export interface SlideRow {
   /** what is ON the background: its overlay ("dark overlay 45%"), a gradient's direction, how the picture sits; empty when nothing */
   backgroundDetail?: string | undefined
   locked: boolean
-  /** edited by hand in the editor: the assistant does not rewrite its words */
+  /** arranged by hand in the editor (or imported): its words change in place, its layout is the person's (capabilities/in-place.ts) */
   handEdited: boolean
+  /** imported from a file (or built by hand) with no layout content at all: only its words can change, in place; its title comes from its title box */
+  wordsOnly: boolean
   pictures: number
   /** some text on it does not read on what is behind it */
   lowContrast: boolean
@@ -77,10 +79,10 @@ export function deckLook(doc: Presentation): DeckLook {
 
 export function buildState(doc: Presentation, o: { activeSlideId?: string | undefined; onlySlideId?: string | undefined; recent?: RecentChange[] | undefined; hasSources?: boolean | undefined; sourceBrief?: SourceBrief[] | undefined; selection?: { slideIds?: string[] | undefined; elementIds?: string[] | undefined } | undefined }): DeckState {
   const slides = doc.slides.map((s, i): SlideRow => ({
-    n: i + 1, id: s.id, layout: s.layoutId, fromFile: !!s.fromFile, title: slideTitle(s.content),
+    n: i + 1, id: s.id, layout: s.layoutId, fromFile: !!s.fromFile, title: s.content ? slideTitle(s.content) : boxTitle(s),
     background: s.background?.type === 'color' ? s.background.value.toUpperCase() : s.background?.type === 'image' ? 'picture' : s.background?.type === 'gradient' ? 'gradient' : 'theme',
     ...(Array.isArray(s.elements) ? { backgroundDetail: backgroundDetail(s, doc) } : {}),
-    locked: s.locked, handEdited: !!s.manual,
+    locked: s.locked, handEdited: !!s.manual, wordsOnly: !!s.manual && !s.content,
     pictures: Array.isArray(s.elements) ? s.elements.filter((e) => e.type === 'image' && !e.decorative).length : 0,
     lowContrast: Array.isArray(s.elements) && s.elements.length > 0 && validateSlide(s, doc.theme).some((x) => x.code === 'contrast'),
   }))
@@ -107,7 +109,14 @@ export function buildState(doc: Presentation, o: { activeSlideId?: string | unde
 
 /** One line per slide for a prompt: "7 | split-image-text | Architect of Pokhran-II | bg #7C2D12 | locked". */
 export const slideIndexText = (s: DeckState) =>
-  s.slides.map((r) => [r.n, r.layout, r.title || '(no title)', `bg ${r.background}${r.backgroundDetail ? ` (${r.backgroundDetail})` : ''}`, ...(r.pictures ? [`${r.pictures} picture${r.pictures > 1 ? 's' : ''}`] : []), ...(r.lowContrast ? ['text hard to read'] : []), ...(r.locked ? ['locked'] : []), ...(r.handEdited ? ['hand-edited'] : [])].join(' | ')).join('\n')
+  s.slides.map((r) => [r.n, r.layout, r.title || '(no title)', `bg ${r.background}${r.backgroundDetail ? ` (${r.backgroundDetail})` : ''}`, ...(r.pictures ? [`${r.pictures} picture${r.pictures > 1 ? 's' : ''}`] : []), ...(r.lowContrast ? ['text hard to read'] : []), ...(r.locked ? ['locked'] : []), ...(r.wordsOnly ? ['words only (from a file: no layout)'] : r.handEdited ? ['hand-edited'] : [])].join(' | ')).join('\n')
+
+/** the title of a slide that has only text boxes (imported, built by hand): its title box, else the first line of its first text box */
+function boxTitle(s: Presentation['slides'][number]): string {
+  const texts = (s.elements ?? []).filter((e) => e.type === 'text' && !e.decorative) as Extract<Presentation['slides'][number]['elements'][number], { type: 'text' }>[]
+  const box = texts.find((e) => e.role === 'title') ?? texts[0]
+  return (box?.paragraphs[0]?.runs.map((r) => r.text).join('') ?? '').trim().slice(0, 80)
+}
 
 export const numberOf = (s: DeckState, id: string) => (s.slides.find((r) => r.id === id)?.n ?? 0)
 

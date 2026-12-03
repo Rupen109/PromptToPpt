@@ -87,7 +87,7 @@ const SLIDE_STEPS = new Set(['edit', 'readability', 'clear_pictures', 'photo'])
 const OBJECT_STEPS = new Set(['element', 'picture_swap'])
 /** what a property step also touches without overwriting anything: it works on the live slide, so the person's objects stay (a new background only recolours text for contrast) */
 const NOT_A_PROPERTY = new Set(['elements', 'manual', 'ownLook', 'validation'])
-const PROPERTY_STEPS = new Set(['background', 'background_copy', 'background_op', 'blur', 'gradient', 'pattern', 'slide_brand', 'transition', 'lock'])
+const PROPERTY_STEPS = new Set(['background', 'background_copy', 'background_op', 'blur', 'gradient', 'pattern', 'slide_brand', 'transition', 'lock', 'speaker_notes'])
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
 /** what the person changed between `base` and `now`: whole slides, and single objects (by id) */

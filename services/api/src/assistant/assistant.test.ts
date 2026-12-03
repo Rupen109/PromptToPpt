@@ -930,6 +930,33 @@ describe('the deck lane (transform): a whole-deck goal is planned, checked, show
     expect(minimalMoves(['a', 'b', 'c', 'd'], ['d', 'a', 'b', 'c'])).toEqual([{ slideId: 'd', afterSlideId: null }])
     expect(minimalMoves(['a', 'b', 'c'], ['a', 'b', 'c'])).toEqual([])
   })
+  it('pass B: an imported slide is rewritten IN PLACE on "Go ahead" (its text boxes, its layout kept), and the planner sees its real words', async () => {
+    const d = withFigure(); d.slides[4]!.manual = true; delete (d.slides[4] as { content?: unknown }).content // slide 5: imported (no layout content)
+    const seen: any[] = []
+    const planF = fake({ tasks: [{ family: 'transform', targets: [], values: { goal } }] }, (_c, input) => { seen.push(input); return { goal: input.goal, brief: 'Confident and concise. Keep every figure.', actions: input.deck.slides.map((x: any) => ({ slideId: x.id, action: x.id === 's5' ? 'rewrite' : 'keep' })), add: [] } })
+    const asked = await runAssistant({ doc: d, ent: pro, instruction: goal }, planF.deps)
+    expect(asked.kind).toBe('ask')
+    expect(seen[0].deck.slides[4]).toMatchObject({ id: 's5', keepLayout: true, title: 'Market trends' })
+    expect(seen[0].deck.slides[4].text).toMatch(/First point here/)
+    const plan = (asked as { question: { options: { confirm?: { plan: unknown } }[] } }).question.options[0]!.confirm!.plan
+    const f = fake({}, (card, input) => { expect(card).toBe('element_text'); expect(input.request).toMatch(/Confident and concise/); return { objects: input.objects.map((o: any) => ({ id: o.id, lines: o.lines.map((l: string) => `${l} (executive)`) })) } })
+    const out = done(await runAssistant({ doc: d, ent: pro, instruction: 'Yes', confirm: { kind: 'transform', plan } as never }, f.deps))
+    expect(out.compiled.edits).toEqual([])
+    expect(out.slideOps.elementChanges.length).toBeGreaterThan(0)
+    expect(out.slideOps.elementChanges.every((c) => c.slideId === 's5')).toBe(true)
+    expect(out.notes.join(' ')).toMatch(/I changed the words of slide 5 where they are/)
+    expect(out.refused).toEqual([])
+    expect(out.applied).toContain('Rewrote slide 5') // (an answer with only in-place changes once had no applied line and read "I couldn't do that")
+  })
+  it('pass B: a planner that gives a hand-arranged slide a new layout is told no and plans again', async () => {
+    const d = deck(); d.slides[5]!.manual = true
+    const seen: any[] = []
+    const f = fake({ tasks: [{ family: 'transform', targets: [], values: { goal } }] }, (_c, input) => { seen.push(input); return { goal: input.goal, brief: 'Confident and concise. Keep every figure.', actions: input.deck.slides.map((x: any) => ({ slideId: x.id, action: x.id === 's6' ? (input.problems ? 'rewrite' : 'layout') : 'keep' })), add: [] } })
+    const out = await runAssistant({ doc: d, ent: pro, instruction: goal }, f.deps)
+    expect(seen).toHaveLength(2)
+    expect(seen[1].problems[0]).toMatch(/slide 6 was arranged by hand: its words may change, its layout may not/)
+    expect(out.kind).toBe('ask')
+  })
   void plans
 })
 
@@ -949,6 +976,157 @@ describe('the deck lane: what the real model taught (2026-11-26)', () => {
     expect(out.compiled.edits.map((e) => e.slideId)).toEqual(['s2'])
     expect(out.refused.join(' ')).toMatch(/Slide 4: I couldn't do that \(the AI service was busy; ask again for this slide\)/)
     expect(out.units).toBe(2) // the price of the plan as confirmed (the route settles what really landed)
+  })
+})
+
+describe('pass B: the words of a slide arranged by hand or imported change WHERE THEY ARE (they used to be refused)', () => {
+  const textTask = (n: number | number[], values: Record<string, unknown>) => ({ tasks: [{ family: 'text' as const, targets: [n].flat().map((k) => ({ by: 'number' as const, n: k })), values: { request: 'make it more professional', ...values } }] })
+  /** slide 3 moved by hand (it keeps its content), slide 4 imported (no content at all) */
+  const handDeck = () => { const d = deck(); d.slides[2]!.manual = true; d.slides[3]!.manual = true; delete (d.slides[3] as { content?: unknown }).content; return d }
+  const textOf = (d: Presentation, i: number) => d.slides[i]!.elements.filter((e) => e.type === 'text').map((e) => (e as { paragraphs: { runs: { text: string }[] }[] }).paragraphs.map((p) => p.runs.map((r) => r.text).join('')))
+  const polish = (input: any) => ({ objects: input.objects.map((o: any) => ({ id: o.id, lines: o.lines.map((l: string) => `${l} (refined)`) })) })
+
+  it('the request reader sees an imported slide by its own title, marked "words only" (it once read "blank | (no title)" and guessed a new layout for "more professional")', () => {
+    const d = handDeck()
+    const rows = slideIndexText(buildState(d, {})).split('\n')
+    const t = textOf(d, 3)[0]![0]!
+    expect(rows[3]).toBe(`4 | ${d.slides[3]!.layoutId} | ${t} | bg ${rows[3]!.split(' | bg ')[1]!.split(' | ')[0]} | words only (from a file: no layout)`)
+    expect(rows[2]).toMatch(/\| hand-edited$/) // moved by hand, still has its layout
+  })
+
+  it('a hand-moved slide: one call for its text boxes, each box keeps its place and styling, no layout rewrite, and it is said', async () => {
+    const d = handDeck()
+    const { out, calls } = await run(textTask(3, {}), (card, input) => { expect(card).toBe('element_text'); return polish(input) }, { doc: d })
+    const r = done(out)
+    expect(calls.cards).toEqual(['element_text'])
+    expect(r.compiled.edits).toEqual([]) // no layout content rewritten
+    const ch = r.slideOps.elementChanges
+    expect(ch.length).toBe(textOf(d, 2).length) // every text box of the slide
+    expect(ch.every((c) => c.slideId === 's3' && Object.keys(c.patch!).join() === 'paragraphs')).toBe(true)
+    expect(r.notes.join(' ')).toMatch(/I changed the words of slide 3 where they are, so its layout stays as you made it/)
+    expect(r.applied).toEqual(['Rewrote slide 3']) // the route reads an answer with no applied line as "I couldn't do that" (what the real run showed)
+    expect(r.refused).toEqual([])
+  })
+
+  it('an imported slide (no layout content) is changed the same way; a normal slide in the same request still gets its layout rewrite', async () => {
+    const d = handDeck()
+    const { out, calls } = await run(textTask([2, 4], {}), (card, input) => (card === 'element_text' ? polish(input) : { slides: input.slides.map((x: any) => ({ slideId: x.slideId, content: { ...x.content, title: `${x.content.title} (refined)` } })) }), { doc: d })
+    const r = done(out)
+    expect(calls.cards.sort()).toEqual(['element_text', 'text'])
+    expect(r.compiled.edits.map((e) => e.slideId)).toEqual(['s2'])
+    expect(new Set(r.slideOps.elementChanges.map((c) => c.slideId))).toEqual(new Set(['s4']))
+  })
+
+  it('"shorter" is checked over the whole slide: an answer that is not shorter is asked again once, then refused with the reason (nothing changed)', async () => {
+    const d = handDeck()
+    let asks = 0
+    const { out } = await run(textTask(3, { request: 'make it shorter', length: 'shorter' }), (_c, input) => { asks++; expect(input.words.atMost).toBeGreaterThan(0); return polish(input) }, { doc: d })
+    const r = done(out)
+    expect(asks).toBe(2)
+    expect(r.slideOps.elementChanges).toEqual([])
+    expect(r.refused.join(' ')).toMatch(/Slide 3: I couldn't do that \(it must be shorter: at most \d+ words in all/)
+  })
+
+  it('"add 2 points" goes to the box that holds the points, which must come back with exactly that many', async () => {
+    const d = handDeck()
+    // one list box of three lines (as an imported PowerPoint slide has), not one box per point
+    const body = d.slides[2]!.elements.find((e) => e.type === 'text' && (e as { role?: string }).role === 'body') as { paragraphs: { runs: { text: string }[] }[] }
+    body.paragraphs = ['First point here', 'Second point here', 'Third point here'].map((text) => ({ runs: [{ text }] }))
+    d.slides[2]!.elements = d.slides[2]!.elements.filter((e) => e.type !== 'text' || e === (body as unknown) || (e as { role?: string }).role === 'title')
+    const { out } = await run(textTask(3, { request: 'add 2 more points', addPoints: 2 }), (_c, input) => ({ objects: input.objects.map((o: any) => ({ id: o.id, lines: o.wantLines ? [...o.lines, 'Fourth point here', 'Fifth point here'] : o.lines })) }), { doc: d })
+    const r = done(out)
+    expect(r.slideOps.elementChanges).toHaveLength(1) // only the list box changed (the title came back the same and stays)
+    expect((r.slideOps.elementChanges[0]!.patch!.paragraphs as unknown[]).length).toBe(5)
+  })
+  it('points that are separate boxes the person placed: no points squeezed into some box; it says a new layout would do it', async () => {
+    const { out, calls } = await run(textTask(3, { request: 'add 2 more points', addPoints: 2 }), () => { throw new Error('no writing call') }, { doc: handDeck() })
+    const r = done(out)
+    expect(calls.write).toBe(0)
+    expect(r.slideOps.elementChanges).toEqual([])
+    expect(r.refused.join(' ')).toMatch(/Slide 3 was arranged by hand and its points are not one list, so I can't add points without re-arranging it\. Nothing was changed\. Say "give slide 3 a new layout"/)
+  })
+
+  it('speaker notes of a hand-moved slide: written as a slide change of their own, checked (not empty, changed)', async () => {
+    const d = handDeck()
+    const { out, calls } = await run(textTask(3, { request: 'write speaker notes', notesOnly: true }), (card, input) => { expect(card).toBe('slide_notes'); expect(input.slide.boxes.length).toBeGreaterThan(0); return { speakerNotes: 'Here we cover what the slide says, point by point.' } }, { doc: d })
+    const r = done(out)
+    expect(calls.cards).toEqual(['slide_notes'])
+    expect(r.slideOps.speakerNotes).toEqual([{ slideId: 's3', text: 'Here we cover what the slide says, point by point.' }])
+    expect(r.applied).toEqual(['Wrote the speaker notes of slide 3'])
+    expect(r.slideOps.elementChanges).toEqual([])
+  })
+
+  it('a hand-made slide with no text, and a locked slide, are still left alone, with the reason', async () => {
+    const d = handDeck()
+    d.slides[2]!.elements = d.slides[2]!.elements.filter((e) => e.type !== 'text')
+    const { out, asked } = await runProceed(textTask([2, 3, 11], {}), (card, input) => (card === 'element_text' ? polish(input) : { slides: input.slides.map((x: any) => ({ slideId: x.slideId, content: { ...x.content, title: `${x.content.title} (refined)` } })) }), { doc: d })
+    expect(asked).toMatch(/not on slide 3 \(it has no text I can change\) and slide 11 \(it is locked\)|slide 3.*no text I can change/)
+    const r = done(out)
+    expect(r.compiled.edits.map((e) => e.slideId)).toEqual(['s2'])
+  })
+})
+
+describe('pass B: a new layout for a slide arranged by hand is asked first, never refused silently', () => {
+  const layoutTask = (n: number, values: Record<string, unknown> = {}) => ({ tasks: [{ family: 'layout' as const, targets: [{ by: 'number' as const, n }], values }] })
+  const asProcess = (input: any) => ({ slides: input.slides.map((x: any) => ({ slideId: x.slideId, content: { layout: 'process', title: x.content.title, steps: x.content.bullets.map((b: string) => ({ label: b.slice(0, 12), detail: b })), speakerNotes: '', sources: [] } })) })
+  it('asks (nothing written or charged), and on "Yes" re-lays it out: the change carries the confirmation, so the server check lets it through', async () => {
+    const d = deck(); d.slides[2]!.manual = true
+    const first = await run(layoutTask(3, { layout: 'process' }), () => { throw new Error('no writing before the person agrees') }, { doc: d })
+    expect(first.out.kind).toBe('ask')
+    if (first.out.kind !== 'ask') return
+    expect(first.out.question.text).toMatch(/^Slide 3 was arranged by hand\. A new layout re-places everything on it from its words, so your own placement and sizes go \(Undo brings them back\)\. Nothing was changed yet\. Go ahead\?$/)
+    expect(first.calls.write).toBe(0)
+    const yes = first.out.question.options[0]!.confirm
+    expect(yes).toEqual({ kind: 'relayout', slideIds: ['s3'], layout: 'process' })
+    const second = await run({}, (_c, input) => asProcess(input), { doc: d, confirm: yes as never })
+    const r = done(second.out)
+    expect(r.compiled.edits.map((e) => [e.slideId, e.content.layout])).toEqual([['s3', 'process']])
+    expect(r.refused).toEqual([])
+  })
+  it('"make slide 3 more professional" read as new words AND a new layout on an imported slide (what the real model did): no "do the rest?" question, the words change in place, the layout part is left out unpriced and said', async () => {
+    const d = deck(); d.slides[2]!.manual = true; delete (d.slides[2] as { content?: unknown }).content
+    const f = fake({ tasks: [{ family: 'text', targets: [{ by: 'number', n: 3 }], values: { request: 'make it more professional' } }, { family: 'layout', targets: [{ by: 'number', n: 3 }], values: {} }] }, (card, input) => { expect(card).toBe('element_text'); return { objects: input.objects.map((o: any) => ({ id: o.id, lines: o.lines.map((l: string) => `${l} (refined)`) })) } })
+    const out = await runAssistant({ doc: d, ent: pro, instruction: 'make slide 3 more professional', activeSlideId: 's3' }, f.deps)
+    const r = done(out)
+    expect(f.calls.cards).toEqual(['element_text'])
+    expect(r.slideOps.elementChanges.length).toBeGreaterThan(0)
+    expect(r.notes.join(' ')).toMatch(/Slide 3 came from a file or was built by hand, so I kept its layout\./)
+    expect(r.refused).toEqual([])
+    expect(f.calls.authorized).toEqual([1]) // only the words were priced
+  })
+  it('a slide imported from a file has no layout to change: a NAMED layout is refused with what can be done instead; nothing is written', async () => {
+    const d = deck(); d.slides[2]!.manual = true; delete (d.slides[2] as { content?: unknown }).content
+    const { out, calls } = await run(layoutTask(3, { layout: 'process' }), () => { throw new Error('no writing') }, { doc: d })
+    const r = done(out)
+    expect(calls.write).toBe(0)
+    expect(r.refused.join(' ')).toMatch(/Slide 3 came from a file or was built by hand, so it has no layout I can change\. I can still change its words where they are \("rewrite the words of slide 3"\)/)
+  })
+  it('"make slide 3 more professional" read as ONLY a new layout on an imported slide (what the real model did): the words are offered, never guessed; "Yes" rewrites them in place with the person\'s own request', async () => {
+    const d = deck(); d.slides[2]!.manual = true; delete (d.slides[2] as { content?: unknown }).content
+    const f = fake({ tasks: [{ family: 'layout', targets: [{ by: 'number', n: 3 }], values: {} }] }, () => { throw new Error('no writing before the person agrees') })
+    const out = await runAssistant({ doc: d, ent: pro, instruction: 'make slide 3 more professional', activeSlideId: 's3' }, f.deps)
+    expect(out.kind).toBe('ask')
+    if (out.kind !== 'ask') return
+    expect(out.question.text).toBe('Slide 3 came from a file, so it has no layout I can change. I can make its words more polished where they are, keeping every box in its place. Nothing was changed yet. Shall I?')
+    expect(f.calls.write).toBe(0) // (the reservation made before a question is given back by the route, as for every question)
+    const yes = out.question.options[0]!.confirm
+    expect(yes).toEqual({ kind: 'text_bulk', request: 'make slide 3 more professional', slideIds: ['s3'] })
+    const second = await run({}, (card, input) => { expect(card).toBe('element_text'); return { objects: input.objects.map((o: any) => ({ id: o.id, lines: o.lines.map((l: string) => `${l} (refined)`) })) } }, { doc: d, confirm: yes as never })
+    const r = done(second.out)
+    expect(r.slideOps.elementChanges.length).toBeGreaterThan(0)
+    expect(r.compiled.edits).toEqual([])
+    expect(r.notes.join(' ')).toMatch(/I changed the words of slide 3 where they are/)
+  })
+  it('the compile check refuses a new layout on a hand-edited slide unless the change carries the person\'s confirmation (set by code from it)', async () => {
+    const { compileAssist } = await import('../ai/ai-assist.ts')
+    const d = deck(); d.slides[2]!.manual = true
+    const c = { layout: 'process', title: 'Education', steps: [{ label: 'One', detail: 'One' }, { label: 'Two', detail: 'Two' }, { label: 'Three', detail: 'Three' }], speakerNotes: '', sources: [] }
+    const out = (ops: unknown[]) => ({ reply: 'ok', operations: ops, unsupported: [], onTopic: true }) as never
+    const without = compileAssist(d, out([{ op: 'restructure_slide', slideId: 's3', content: c }]), { features: { premiumTemplates: true } } as never, 'deck')
+    expect(without.edits).toEqual([])
+    expect(without.refused.join(' ')).toMatch(/Slide 3 was edited by hand/)
+    const confirmed = compileAssist(d, out([{ op: 'restructure_slide', slideId: 's3', content: c, overHand: true }]), { features: { premiumTemplates: true } } as never, 'deck')
+    expect(confirmed.edits.map((e) => e.slideId)).toEqual(['s3'])
   })
 })
 

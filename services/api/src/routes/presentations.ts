@@ -628,7 +628,9 @@ presentations.post('/:id/ai-assist', rateLimit({ windowMs: 60_000, max: 15, key:
       ...aiAssistPrompt({ conversation: input.conversation, activeSlideId: input.activeSlideId, recent: input.recent, instruction, scope: input.scope, focusSlideId: input.slideId, doc, pages, sources: promptSources }),
       schema: aiAssistOutput, ctx: { userId, presentationId: id },
     })
-    const compileFor = (o: Awaited<ReturnType<typeof runModel>>) => compileAssist({ ...doc, sources: [...(doc.sources ?? []), ...added] }, o, ent, input.scope, input.slideId, [...pages.filter((p) => p.status === 'read').map((p) => p.text), ...sources.map((x) => x.text)], input.recent, input.instruction)
+    // a model's answer never carries the person's confirmation (overHand: a new layout for a slide they arranged by hand is only ever set by code from their "Yes")
+    const fromModel = (o: Awaited<ReturnType<typeof runModel>>) => ({ ...o, operations: o.operations.map((x) => (x.op === 'restructure_slide' ? { op: x.op, slideId: x.slideId, content: x.content } : x)) })
+    const compileFor = (o: Awaited<ReturnType<typeof runModel>>) => compileAssist({ ...doc, sources: [...(doc.sources ?? []), ...added] }, fromModel(o), ent, input.scope, input.slideId, [...pages.filter((p) => p.status === 'read').map((p) => p.text), ...sources.map((x) => x.text)], input.recent, input.instruction)
     let out = await runModel(input.instruction)
     let result = compileFor(out)
     // "add 2 more points" answered by only rewording the points: ask the model once more, precisely, before telling the person it did not work
