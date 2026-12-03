@@ -324,6 +324,28 @@ describe('POST /webhooks/razorpay', () => {
     expect(ghost.status).toBe(200)
   })
 
+  it('after a price change, a subscriber still on the OLD provider plan keeps renewing: charged means access (the provider vouches for the plan we made)', async () => {
+    const u = await signUp('wh-oldprice')
+    const s = { ...rzpSub({ userId: u.id, planId: 'gold' }), plan_id: 'plan_gold_m_before_repricing' }
+    // the price table has moved on to a new provider plan (Razorpay plans are immutable); the old one is ours, made for exactly these terms
+    const fetchPlan = vi.spyOn(razorpay, 'fetchPlan').mockImplementation(async (id) => {
+      if (id === 'plan_gold_m_before_repricing') return { id, period: 'monthly', interval: 1, item: { amount: 65000, currency: 'INR' }, notes: { planId: 'gold', interval: 'month', currency: 'INR' } }
+      if (id === 'plan_someone_elses') return { id, period: 'monthly', interval: 1, item: { amount: 100, currency: 'INR' }, notes: [] }
+      throw new RazorpayApiError(400, 'The id provided does not exist')
+    })
+    expect((await subEvent('subscription.charged', s, rzpPay({ amount: 65000 }))).status).toBe(200)
+    expect(await subRow(u.id)).toMatchObject({ planId: 'gold', status: 'active', providerRef: s.id })
+    expect(fetchPlan).toHaveBeenCalledWith('plan_gold_m_before_repricing')
+
+    // still refused: a plan we did not make for these terms, an unknown plan, and the CURRENT plan of other terms (no provider call needed)
+    for (const plan_id of ['plan_someone_elses', 'plan_unknown', PLAN_IDS['pro-INR-month']!]) {
+      const v = await signUp('wh-notours')
+      expect((await subEvent('subscription.activated', { ...rzpSub({ userId: v.id, planId: 'gold' }), plan_id })).status).toBe(200)
+      expect(await subRow(v.id)).toBeUndefined()
+    }
+    expect(fetchPlan).not.toHaveBeenCalledWith(PLAN_IDS['pro-INR-month'])
+  })
+
   it('payment.failed is recorded against the subscription owner', async () => {
     const u = await signUp('wh')
     const s = rzpSub({ userId: u.id })

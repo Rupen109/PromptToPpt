@@ -26,6 +26,15 @@ export interface RzpPayment {
   order_id?: string | null
 }
 
+/** A provider plan (what a subscription is billed by). Immutable at Razorpay: a new price is a new plan. */
+export interface RzpPlan {
+  id: string
+  period: 'daily' | 'weekly' | 'monthly' | 'yearly'
+  interval: number
+  item: { amount: number; currency: string }
+  notes?: Notes
+}
+
 /** A one-off payment (a credit top-up). Subscriptions are a different object: this one is paid once and never renews. */
 export interface RzpOrder {
   id: string

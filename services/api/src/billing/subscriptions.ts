@@ -11,7 +11,7 @@ import { sendMail } from '../lib/mailer.ts'
 import { clawbackPlanCredits } from './credits.ts'
 import { BillingError } from './errors.ts'
 import { SIM_KEY_ID, simulatorEnabled } from './simulator.ts'
-import { notesOf, razorpay, razorpayEnabled, razorpayTestMode, RazorpayApiError, verifyCheckoutSignature, verifyWebhookSignature, type RzpOrder, type RzpPayment, type RzpSubscription } from './razorpay.ts'
+import { notesOf, razorpay, razorpayEnabled, razorpayTestMode, RazorpayApiError, verifyCheckoutSignature, verifyWebhookSignature, type RzpOrder, type RzpPayment, type RzpPlan, type RzpSubscription } from './razorpay.ts'
 
 type Interval = 'month' | 'year'
 type PaidPlan = PaidPlanId
@@ -104,6 +104,30 @@ async function openCheckout(userId: string, planId: PaidPlan, interval: Interval
 const unix = (s: number | null | undefined) => (typeof s === 'number' ? new Date(s * 1000) : null)
 
 /**
+ * Was this provider plan made by us for exactly these terms (plan, currency, billing period)?
+ *  · Usually it is the plan our price table points at now.
+ *  · After a price change the table points at a NEW provider plan, but everyone who subscribed earlier keeps being charged on the old one (Razorpay plans
+ *    are immutable). Their renewals must still extend their access, so for a plan id the table no longer knows, the provider's own record of the plan is the
+ *    proof: the notes we wrote when we created it, its currency and its period.
+ *  · The current plan of OTHER terms (notes saying Gold on a Pro-priced plan) is refused without asking anyone.
+ * A provider that cannot be reached throws (the webhook answers 500 and is retried); a plan it does not know is simply not ours.
+ */
+async function providerPlanIsFor(providerPlanId: string, terms: { planId: string; currency: string; interval: Interval }, current: string | null): Promise<boolean> {
+  if (current && providerPlanId === current) return true
+  const [other] = await db.select({ id: planPrice.id }).from(planPrice).where(eq(planPrice.providerPriceId, providerPlanId))
+  if (other) return false
+  let p: RzpPlan
+  try {
+    p = await razorpay.fetchPlan(providerPlanId)
+  } catch (e) {
+    if (e instanceof RazorpayApiError && (e.status === 400 || e.status === 404)) return false
+    throw e
+  }
+  const n = notesOf(p.notes)
+  return n['planId'] === terms.planId && n['currency'] === terms.currency && n['interval'] === terms.interval && p.item.currency === terms.currency && p.period === PERIOD[terms.interval] && p.interval === 1 && p.item.amount > 0
+}
+
+/**
  * Brings our `subscription` row in line with the provider's state. Called by both the verified webhook and the checkout
  * confirmation, so the two can race/repeat safely: it is idempotent, never moves a running period backwards, ignores
  * events about a subscription that has been replaced, and never ends access before the paid period does.
@@ -116,8 +140,8 @@ export async function applySubscription(entity: RzpSubscription, opts: { paidCon
 
   const [owner] = await db.select({ id: user.id }).from(user).where(eq(user.id, userId))
   const [price] = await db.select().from(planPrice).where(eq(planPrice.id, priceId(planId, currency, interval)))
-  // Defence in depth: the provider plan on the subscription must be the one we created for exactly these terms.
-  if (!owner || !price || price.providerPriceId !== entity.plan_id) return 'ignored'
+  // Defence in depth: the provider plan on the subscription must be one we created for exactly these terms.
+  if (!owner || !price || !(await providerPlanIsFor(entity.plan_id, { planId, currency, interval }, price.providerPriceId))) return 'ignored'
 
   const [existing] = await db.select().from(subscription).where(eq(subscription.userId, userId))
   const sameSub = existing?.providerRef === entity.id

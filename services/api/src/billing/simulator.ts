@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { nanoid } from 'nanoid'
 import { env } from '../env.ts'
-import { RazorpayApiError, notesOf, type RzpOrder, type RzpPayment, type RzpSubscription } from './razorpay-types.ts'
+import { RazorpayApiError, notesOf, type RzpOrder, type RzpPayment, type RzpPlan, type RzpSubscription } from './razorpay-types.ts'
 
 /**
  * TEST PAYMENTS. With PAYMENTS_SIMULATOR=true the server talks to this in-process stand-in instead of Razorpay, so the whole purchase can be tried without a
@@ -14,6 +14,7 @@ export const simulatorEnabled = () => env.PAYMENTS_SIMULATOR
 export const SIM_SECRET = 'simulator-key-secret-not-for-production'
 export const SIM_KEY_ID = 'rzp_test_simulator'
 
+const plans = new Map<string, RzpPlan>()
 const subs = new Map<string, RzpSubscription>()
 const orders = new Map<string, RzpOrder>()
 const pays = new Map<string, RzpPayment>()
@@ -21,7 +22,16 @@ const notFound = () => new RazorpayApiError(400, 'The ID provided is invalid or 
 const unix = (d: Date) => Math.floor(d.getTime() / 1000)
 
 export const simProvider = {
-  createPlan: async () => ({ id: `plan_sim_${nanoid(10)}` }),
+  createPlan: async (p: { period: 'monthly' | 'yearly'; amount: number; currency: string; notes?: Record<string, string> }): Promise<{ id: string }> => {
+    const plan: RzpPlan = { id: `plan_sim_${nanoid(10)}`, period: p.period, interval: 1, item: { amount: p.amount, currency: p.currency }, notes: p.notes ?? {} }
+    plans.set(plan.id, plan)
+    return { id: plan.id }
+  },
+  fetchPlan: async (id: string): Promise<RzpPlan> => {
+    const p = plans.get(id)
+    if (!p) throw notFound()
+    return { ...p }
+  },
   createSubscription: async (p: { planId: string; notes: Record<string, string> }): Promise<RzpSubscription> => {
     const s: RzpSubscription = { id: `sub_sim_${nanoid(10)}`, plan_id: p.planId, status: 'created', current_start: null, current_end: null, paid_count: 0, notes: p.notes }
     subs.set(s.id, s)
