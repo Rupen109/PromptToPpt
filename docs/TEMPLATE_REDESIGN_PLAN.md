@@ -306,3 +306,40 @@ Checks: theme 1,359 tests; full repo suite green; all 15 sample decks exported t
 
 Found along the way: the preview page needed a `<!doctype html>` (quirks mode drew every table far too small, which is probably why round 4's Brand Book table looked tiny); the new tables size their own text (up to 44-52 px). Known limits: the preview does not load the web fonts (line wraps are approximate); a few small decorative labels on the Quote Pad cover are fixed English; the sample photos come from the shared category library and do not always match the sample topic (a real deck brings its own).
 
+
+## Round 6 — 20 more templates built to what each category needs now (2026-12-03)
+
+Owner: 3 more templates in each of Business & Strategy, Marketing, Education, Sales and Pitch, and 5 in Product. Each has its own theme AND its own layout, content that fits the category, and 13–15 slides. Built to what is trending and what people need in such decks today (web research per category).
+
+Rules: the round-4/5 rules, unchanged.
+- Every template has its own cover and its own composition for every slide type in its deck.
+- Every deck is data-led.
+- Pictures come from the category library only.
+- The type scale and the `legible` checks apply.
+
+The split per category is 2 light (one free for Starter) + 1 dark; Product is 3 light (one free) + 2 dark. Every category stays within one design of half light, half dark. New rows go in `templates/r6/<category>.ts` and compositions in `layout/r6/<category>.ts`, with `added: '2026-12-03'`. The covers of all rounds are merged in `layout/rounds.ts`.
+
+Built 2026-12-03 (catalogue 182 → 202; six agents, one per category, each did its own web research; then the lead reviewed every slide):
+
+| Category | Light, free | Light | Dark | From the research |
+|---|---|---|---|---|
+| Product (5) | Ship Log: release notes as a developer tool (commit graph, changelog, diff, diffstat) | Now Next Later: pinboard roadmap (lanes, impact × effort stickies, scored backlog); Feature Tour: showcase with screenshots and numbered hotspots, phone steps, feature-tick table, pricing tiers | Launch Keynote: stage-lit launch (spotlit numbers, pricing on pedestals, launch dates); Cohort Review: product-led metrics (north star, AARRR funnel, retention heat table, experiment loop) | Launch: problem → value → how it works → specs → pricing → availability → call to action. Now/next/later replacing dated roadmaps. Showcase decks lead with screenshots. Reviews centre on activation, retention and cohorts |
+| Business & Strategy | Bullseye: OKR plan on target rings (one goal, objective tree, key results, ease × impact) | Pre-Read: board pre-read as binder pages (answer-first charts, scorecard against plan, options A/B, decisions asked) | Transit Map: transformation as a metro map (workstream lines, route roadmap, departures-board table) | Executive summary first; KPIs and P&L against plan; risks; decisions on their own slide; today → target, owners and a benefits ramp |
+| Marketing | Flight Plan: campaign brief as a boarding pass (personas, from/to message, channel budget, 12-week flight path, content calendar) | Feed Report: social and content report as a feed (story-ring figures, creator table, content audit, top posts) | Mixdown: channel mix and budget on a mixing desk (fader figures, LED-meter funnel, last-click vs data-driven attribution) | Reports lead with results against goals, then efficiency; creator and user-made content per creator and format; attribution compared side by side; go-to-market with personas, positioning and a timeline |
+| Education | Exit Ticket: lesson deck on tickets (objectives, hook number, worked example, quick check with the answer on click, exit ticket) | Journal: thesis defence as a journal paper (research questions, method flow, booktabs tables, captions) | Skill Tree: gamified training (levels, XP bars, quest timeline, rubric, level check) | Objectives first, chunked content, a knowledge check and recap; the standard defence order; measurable outcomes, levels, rubric |
+| Sales | Business Case: buyer-centred proposal (their words, cost of doing nothing, goals → how we meet them, payback curve, 3-year ROI, pricing steps, mutual action plan) | Quota Line: quarterly sales review in bullet graphs (bookings ÷ quota, pipeline conversion, forecast categories, rep league table banded by attainment) | Battlecard: competitive enablement as playing cards (where we win / they win, head-to-head with "say this", objections by suit, talk track) | Proposals written from the buyer's side with ROI, proof and a mutual action plan; reviews lead with the verdict and forecast categories; battlecards with landmines, objections and a talk track |
+| Pitch | Hockey Stick: Series A deck (TAM/SAM/SOM circles, traction, unit economics, competition map, team, the ask on the curve) | Climate Stripes: climate-tech deck (warming stripes, impact next to revenue, carbon avoided, a band that cools over time) | Countdown: demo-day deck (one huge number per slide in a stopwatch dial) | Series A wants proof before vision (traction first, unit economics); demo day: one idea and one number per slide; climate: checkable impact next to revenue |
+
+New compositions: about 150, none shared with any other template (`variants.test.ts` now covers all 50 signature templates). Each deck has 13–15 slides, 11–12 of them in the template's own compositions, with fictional organisations and the sample-figures note on every figure slide.
+
+Checks:
+- theme 1,596 tests (was 1,359), full repo suite;
+- every slide of the 20 decks looked at in the preview, by its agent and again by the lead;
+- all 20 decks made in the app from the template, exported to .pptx through the editor's Export menu and opened in the real PowerPoint: no repair, slide counts right.
+
+Known limits:
+- The preview does not load web fonts, so its line breaks are approximate (Bebas, Space Mono).
+- Pictures at the bottom of a long multi-template preview sometimes are not loaded yet when it is shot (they are there when a template is shot alone).
+- Sample photos come from each category's library and do not always match the topic.
+- A few compositions fall back to the default layout when the words are too long for their room (`hk-forces`, `hk-market`, `hk-field`, `cdn-dials`).
+- Some small readouts use fixed symbols (≥ 100%, ÷, +, −).

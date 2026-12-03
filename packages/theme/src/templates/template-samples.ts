@@ -1,4 +1,5 @@
 import { R5_SAMPLES } from './r5'
+import { R6_SAMPLES } from './r6'
 import type { SlideContent } from '@prompttoppt/validation'
 
 /**
@@ -363,4 +364,4 @@ const BASE_SAMPLES: Record<string, SlideContent[]> = {
 }
 
 /** every template's own sample deck: the catalogue's, and round 5's (templates/r5) */
-export const TEMPLATE_SAMPLES: Record<string, SlideContent[]> = { ...BASE_SAMPLES, ...R5_SAMPLES }
+export const TEMPLATE_SAMPLES: Record<string, SlideContent[]> = { ...BASE_SAMPLES, ...R5_SAMPLES, ...R6_SAMPLES }

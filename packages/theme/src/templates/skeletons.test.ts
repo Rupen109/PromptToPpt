@@ -33,7 +33,7 @@ describe('category starter decks', () => {
     }
   })
 
-  it('all 137 designs compose their category deck clean (no overflow/contrast errors) at 16:9; every 4th also at 4:3 and 1:1', () => {
+  it('every design composes its category deck clean (no overflow/contrast errors) at 16:9; every 4th also at 4:3 and 1:1', () => {
     for (const [i, d] of DESIGNS.entries()) {
       for (const aspect of i % 4 === 0 ? ASPECT_RATIOS : (['16:9'] as const)) {
         let n = 0
@@ -44,7 +44,7 @@ describe('category starter decks', () => {
         expect(bad, `${d.id} @ ${aspect}: ${JSON.stringify(bad.slice(0, 2))}`).toEqual([])
       }
     }
-  })
+  }, 60_000) // (every design: slow under the whole-repo run)
 
   it('photo-led decks: every design uses pictures, composes clean in all aspects, and keeps text readable', () => {
     const base = 'https://cdn.example.com/template-assets'
@@ -61,5 +61,5 @@ describe('category starter decks', () => {
         expect(bad, `${d.id} @ ${aspect}: ${JSON.stringify(bad.slice(0, 2))}`).toEqual([])
       }
     }
-  })
+  }, 60_000)
 })

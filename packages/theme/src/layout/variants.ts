@@ -6,7 +6,7 @@ import { header } from './header'
 import { solid, strong, strong2 } from './ink'
 import { FAMILY_VARIANTS } from './families'
 import { SIGNATURE_VARIANTS } from './signatures'
-import { R5_VARIANTS } from './r5'
+import { ROUND_VARIANTS } from './rounds'
 import { card, cardBgHex, grid, hug, onBg, pal, para, shape, text, textNeed, type Ctx } from './primitives'
 
 /**
@@ -660,7 +660,7 @@ const BASE = {
   pillars: { default: { draw: pillarsColumns }, temple: { draw: pillarsTemple, fits: wide } } satisfies Set<'pillars'>,
   quiz: { default: { draw: quizGrid }, panel: { draw: quizPanel, fits: wide } } satisfies Set<'quiz'>,
 } as const
-const merged: Record<string, Record<string, Variant<never>>> = Object.fromEntries(Object.entries(BASE).map(([l, set]) => [l, { ...set, ...((FAMILY_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}), ...((SIGNATURE_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}), ...((R5_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}) }]))
+const merged: Record<string, Record<string, Variant<never>>> = Object.fromEntries(Object.entries(BASE).map(([l, set]) => [l, { ...set, ...((FAMILY_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}), ...((SIGNATURE_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}), ...((ROUND_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}) }]))
 /** every slide type's compositions: the round-3 set above and the three families (families.ts) */
 export const VARIANTS = merged as unknown as typeof BASE
 export type VariantLayout = keyof typeof VARIANTS

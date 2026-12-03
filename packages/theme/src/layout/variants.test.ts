@@ -4,7 +4,7 @@ import { THEMES, applyValidation, composeSlide } from '../index'
 import { SAMPLES } from '../samples'
 import { DESIGNS } from '../templates/build'
 import { VARIANTS, VARIANT_NAMES } from './variants'
-import { ALL_COVERS as COVERS } from './r5'
+import { ALL_COVERS as COVERS } from './rounds'
 import { TEMPLATE_SAMPLES } from '../templates/template-samples'
 import { initialsOf } from './content'
 
@@ -58,11 +58,12 @@ describe('layout variants', () => {
       expect(bad.slice(0, 5)).toEqual([])
     }, 60_000)
   }
-  // rounds 4 and 5 (docs/TEMPLATE_REDESIGN_PLAN.md): every one of these templates is built its own way
+  // rounds 4, 5 and 6 (docs/TEMPLATE_REDESIGN_PLAN.md): every one of these templates is built its own way
   const round4 = DESIGNS.filter((d) => d.theme.style?.layouts?.['title'])
-  it('round-4 and round-5 templates: no cover and no slide composition is shared with any other template', () => {
-    expect(round4).toHaveLength(30)
+  it('round-4, round-5 and round-6 templates: no cover and no slide composition is shared with any other template', () => {
+    expect(round4).toHaveLength(50)
     expect(round4.filter((d) => d.added === '2026-12-01')).toHaveLength(15)
+    expect(round4.filter((d) => d.added === '2026-12-03')).toHaveLength(20)
     const owners = new Map<string, string[]>()
     for (const d of DESIGNS) for (const [layout, name] of Object.entries(d.theme.style?.layouts ?? {})) {
       const key = `${layout === 'timeline' ? 'process' : layout}/${name}`
