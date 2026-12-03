@@ -57,6 +57,16 @@ export const PAID_PLAN_IDS = ['pro', 'gold', 'premium'] as const
 export const paidPlanIdSchema = z.enum(PAID_PLAN_IDS)
 export type PaidPlanId = z.infer<typeof paidPlanIdSchema>
 
+/**
+ * Two per-plan numbers that are not columns of the plan table: how many brand kits a plan keeps, and how many people may be invited to edit a deck.
+ * ONE place for each, because the server enforces them (services/api src/brand/kits.ts, src/collab/access.ts) and the pricing copy prints them
+ * (planHighlights): if they lived twice they could disagree. The plan's flag decides whether the feature exists at all (`brandKit`, `advancedSharing`).
+ */
+const BRAND_KITS: Record<string, number> = { gold: 5, premium: 5 }
+const COLLABORATORS: Record<string, number> = { pro: 3, gold: 10, premium: 10 }
+export const brandKitLimit = (planId: string, features: Pick<PlanFeatures, 'brandKit'>): number => (features.brandKit === true ? (BRAND_KITS[planId] ?? 5) : 0)
+export const collaboratorLimit = (planId: string, features: Pick<PlanFeatures, 'advancedSharing'>): number => (features.advancedSharing === true ? (COLLABORATORS[planId] ?? 0) : 0)
+
 export const CURRENCIES = ['INR', 'USD'] as const
 export const currencySchema = z.enum(CURRENCIES)
 export type Currency = z.infer<typeof currencySchema>

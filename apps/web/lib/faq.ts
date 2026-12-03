@@ -15,7 +15,7 @@ export const GENERAL_FAQS: readonly Faq[] = [
   },
   {
     q: 'Is SlidesDone free?',
-    a: 'Yes, you can start for free with monthly credits and no card. Paid plans add export, premium AI models, more credits and longer decks. The pricing page always shows the current plans and limits.',
+    a: 'Yes, you can start for free with monthly credits and no card. Paid plans add export, presenting and share links, AI edits, more credits and longer decks; Premium also lets you choose the AI model. The pricing page always shows the current plans and limits.',
   },
   {
     q: 'Which files and sources can I turn into a presentation?',
@@ -27,7 +27,7 @@ export const GENERAL_FAQS: readonly Faq[] = [
   },
   {
     q: 'Are the exported presentations really 100% editable in PowerPoint?',
-    a: 'Yes. Every slide is built from real text boxes, shapes, charts and tables, not flattened pictures, which is what makes a PowerPoint export editable. Export to PPTX, PDF and images is part of the Pro and Gold plans; check the pricing section for exactly what each plan includes.',
+    a: 'Yes. Every slide is built from real text boxes, shapes, charts and tables, not flattened pictures, which is what makes a PowerPoint export editable. Export is part of every paid plan: Pro exports PPTX, PDF and JPG, and Gold and Premium add PNG and HTML; check the pricing section for exactly what each plan includes.',
   },
   {
     q: 'Can I build a presentation myself without AI?',

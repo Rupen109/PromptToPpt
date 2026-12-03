@@ -3,10 +3,9 @@ import { zValidator } from '../lib/validate.ts'
 import { and, asc, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
-import { presentationSchema, type Presentation } from '@prompttoppt/validation'
+import { collaboratorLimit, presentationSchema, type Presentation } from '@prompttoppt/validation'
 import { GateError } from '../billing/errors.ts'
 import { assertLivePreview, getEntitlements, livePlanFor } from '../billing/entitlements.ts'
-import { COLLABORATOR_LIMITS } from '../collab/access.ts'
 import { kickUser, publishAccess } from '../live/bus.ts'
 import { db } from '../db/index.ts'
 import { presentation, presentationMember, presentationVersion, shareLink, shareView, user } from '../db/schema.ts'
@@ -142,7 +141,7 @@ sharing.get('/:id/members', async (c) => {
   if (!(await ownDeck(id, userId))) return notFound(c)
   const rows = await db.select().from(presentationMember).where(eq(presentationMember.presentationId, id)).orderBy(asc(presentationMember.createdAt))
   const { plan } = await livePlanFor(userId)
-  return c.json({ success: true, data: { members: rows.map(memberView), limit: plan.features.advancedSharing ? (COLLABORATOR_LIMITS[plan.id] ?? 0) : 0 } })
+  return c.json({ success: true, data: { members: rows.map(memberView), limit: collaboratorLimit(plan.id, plan.features) } })
 })
 
 /** what an invited person may do: change the deck (editor) or only view, present and comment (viewer; collab/access.ts) */
@@ -154,7 +153,7 @@ sharing.post('/:id/members', rateLimit({ windowMs: 3600_000, max: 20, key: byUse
   if (!deck) return notFound(c)
   const ent = await getEntitlements(userId)
   if (!ent.features.advancedSharing) throw new GateError('UPGRADE_REQUIRED', 'Inviting people to edit together is available on Pro, Gold and Premium.', 403, { feature: 'collaboration' })
-  const limit = COLLABORATOR_LIMITS[ent.plan.id] ?? 0
+  const limit = collaboratorLimit(ent.plan.id, ent.features) // by the owner's plan; the same number the pricing page prints
   const email = c.req.valid('json').email.trim()
   const role = c.req.valid('json').role
   const canon = canonicalEmail(email)

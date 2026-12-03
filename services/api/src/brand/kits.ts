@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { SUPPORTED_FONTS } from '@prompttoppt/theme'
+import { brandKitLimit } from '@prompttoppt/validation'
 import { GateError } from '../billing/errors.ts'
 import { db } from '../db/index.ts'
 import { brandKit, brandKitImage } from '../db/schema.ts'
@@ -10,12 +11,12 @@ import { imageSize } from '../export/png.ts'
 
 /**
  * THE rule for everything brand (owner decision 2026-11-21: Starter and Pro cannot use brand kits): the plan's `brandKit` feature. It decides the kits, a brand read from a website or a file,
- * starting a deck with a kit, and the assistant's brand answers. Every check goes through `brandAllowed` / `assertBrand`, never a plan name. `MAX_KITS` only says how many kits an allowed plan keeps.
+ * starting a deck with a kit, and the assistant's brand answers. Every check goes through `brandAllowed` / `assertBrand`, never a plan name. `kitLimit` only says how many kits an allowed plan keeps.
  */
-export const MAX_KITS: Record<string, number> = { gold: 5, premium: 5 }
 export const BRAND_LOCKED = 'Brand kits are available on Gold and Premium.'
 export const brandAllowed = (ent: { features: { brandKit: boolean } }): boolean => ent.features.brandKit === true
-export const kitLimit = (ent: { plan: { id: string }; features: { brandKit: boolean } }): number => (brandAllowed(ent) ? (MAX_KITS[ent.plan.id] ?? 5) : 0)
+/** how many kits this plan keeps: the same number the pricing page prints (brandKitLimit, packages/validation src/plans.ts) */
+export const kitLimit = (ent: { plan: { id: string }; features: { brandKit: boolean } }): number => brandKitLimit(ent.plan.id, ent.features)
 export function assertBrand(ent: { features: { brandKit: boolean } }, message = BRAND_LOCKED): void {
   if (!brandAllowed(ent)) throw new GateError('UPGRADE_REQUIRED', message, 403, { feature: 'brand' })
 }

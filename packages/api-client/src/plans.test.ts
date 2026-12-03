@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { PlanView } from '@prompttoppt/validation'
+import { brandKitLimit, collaboratorLimit, type PlanView } from '@prompttoppt/validation'
 import { currentPlanNote, formatMoney, planActionLabel, planHighlights, planStanding, priceFor } from './plans'
 
 // the v5 plans (docs/PLANS_AND_FEATURES_V5.md), as the server sends them
@@ -21,6 +21,19 @@ describe('pricing copy is derived from plan data', () => {
     expect(items).toEqual(expect.arrayContaining(['1,150 credits / month', '15 presentations / month', 'Up to 15 slides per presentation', 'Premium templates', 'No watermark', 'Export in PDF, PPTX, JPG', 'AI edits', 'Live preview, present mode and share links', 'AI models chosen for each job: fast for edits, our best for writing slides and pictures', 'Up to 10 AI images per presentation']))
     expect(items).not.toContain('Wikipedia & live web search data')
     expect(items.join(' ')).not.toMatch(/Google Slides|Clone/) // deferred features are never advertised
+  })
+  it('brand kits and editing together are promised exactly as the server allows them (one number each, shared with the API)', () => {
+    // Pro has no brand kits (features.brandKit false; the server refuses them: services/api src/brand/kits.ts), so its copy must not offer one
+    expect(planHighlights(pro).items.some((i) => /brand kit/i.test(i))).toBe(false)
+    for (const p of [pro, gold, premium]) {
+      const items = planHighlights(p).items
+      const kits = brandKitLimit(p.id, p.features)
+      expect(items.some((i) => /brand kit/i.test(i))).toBe(kits > 0)
+      if (kits > 1) expect(items).toContain(`Up to ${kits} brand kits (logo, colours, fonts)`)
+      expect(items).toContain(`Edit together: invite up to ${collaboratorLimit(p.id, p.features)} people per presentation`)
+    }
+    expect(planHighlights({ ...gold, features: { ...gold.features, brandKit: false } }).items.some((i) => /brand kit/i.test(i))).toBe(false) // the flag decides, not the plan's name
+    expect(planHighlights(starter).items).toContain('No share links')
   })
   it('Gold shows only what is new over Pro', () => {
     const h = planHighlights(gold, pro)

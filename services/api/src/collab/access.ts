@@ -4,8 +4,6 @@ import { presentation, presentationMember } from '../db/schema.ts'
 import { livePlanFor } from '../billing/entitlements.ts'
 import { GateError, ViewOnlyError } from '../billing/errors.ts'
 
-/** Collaborators allowed per deck, by the OWNER's plan (the plan flag `advancedSharing` switches collaboration on at all). */
-export const COLLABORATOR_LIMITS: Record<string, number> = { pro: 3, gold: 10, premium: 10 }
 
 export type Role = 'owner' | 'editor' | 'viewer'
 /** what a request needs: to look (open, present, live updates, comments) or to change / spend (everything else, the default) */
