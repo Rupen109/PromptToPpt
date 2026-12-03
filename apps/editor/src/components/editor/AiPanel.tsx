@@ -300,11 +300,14 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     const unsub = useConnectivity.subscribe((n, p) => { if ((n.state === 'online' || n.state === 'unstable') && n.state !== p.state) void checkRef.current() })
     return unsub
   }, [historyLoaded, presentationId])
+  // every few seconds for as long as anything is still being finished (keyed on "anything left", not on the list: a check that finds the same request still
+  // running leaves the list as it was, and polling keyed on the list stopped after one look: "Finishing your earlier request" forever after a refresh)
+  const stillFinishing = finishing.length > 0
   useEffect(() => {
-    if (!finishing.length) return
-    const t = setTimeout(() => void checkRef.current(), 5000)
-    return () => clearTimeout(t)
-  }, [finishing])
+    if (!stillFinishing) return
+    const t = setInterval(() => void checkRef.current(), 5000)
+    return () => clearInterval(t)
+  }, [stillFinishing])
 
   async function takeRecovered(op: AiOp, result: AiAssistResult, show: boolean) {
     setRecovered((r) => r.filter((x) => x.op.id !== op.id))
