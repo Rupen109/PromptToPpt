@@ -106,10 +106,13 @@ function hkHead(c: Ctx, title: string, o: { x?: number; w?: number } = {}): numb
   return ry + 40
 }
 
-/** The curve fills the lower right of the slide, flat then climbing off the top edge; the picture in a ringed circle above the flat run; the title on the left. */
+/**
+ * The curve runs in flat from the left edge along the foot of the slide, then climbs off the TOP edge (its box reaches above the slide, so the line leaves through the
+ * top, never through the corner, and the area under it fills the right edge to the top: no hard edge anywhere); the picture in a ringed circle above the flat run; the title on the left.
+ */
 function coverCurve(c: Ctx, s: Cover) {
-  const x0 = Math.round(c.W * 0.36), top = Math.round(c.H * 0.06)
-  stickArea(c, x0, top, c.W - x0, c.H - top, tint(c, P(c), 0.86), A(c), 12, 3.2, 0.1)
+  const top = -Math.round(c.H * 0.14), h = c.H - top
+  stickArea(c, 0, top, c.W, h, tint(c, P(c), 0.86), A(c), 12, 3.6, Math.round(c.H * 0.085) / h)
   const D = Math.round(c.H * 0.4), px = Math.round(c.W * 0.52), py = Math.round(c.H * 0.13)
   ring(c, px + D / 2, py + D / 2, D / 2 + 20, P(c), 4)
   if (c.photo) picture(c, c.photo, px, py, D, D, { clip: 'circle' })
@@ -331,7 +334,13 @@ function teamBench(c: Ctx, s: C<'team'>) {
 /** The ask: the sum huge on the left over a hockey-stick curve, what it is for under it; where the money goes on the right, each line led by a rising mark. */
 function bigAsk(c: Ctx, s: C<'big-number'>) {
   const y = s.title ? hkHead(c, s.title) : c.M + 40
-  stickArea(c, 0, c.H * 0.72, c.W * 0.5, c.H * 0.28, tint(c, P(c), 0.88), A(c), 8, 3, 0.1)
+  // the curve rises to a dot; the area under it fades out towards its rising end, so it never stops at a hard vertical edge in the middle of the slide
+  const ay = c.H * 0.72, aw = c.W * 0.5, ah = c.H * 0.28, under = tint(c, P(c), 0.88)
+  shape(c, under, 0, ay, aw, ah, { shape: 'polygon', points: [[0, 1], ...Array.from({ length: 25 }, (_, i) => [i / 24, 1 - lift(i / 24, 3, 0.1)] as [number, number]), [1, 1]], gradient: { from: under, to: c.bodyBg, angle: 90 }, decorative: true })
+  const line = stickPts(0, ay, aw, ah, 3, 0.1)
+  path(c, line, A(c), 8)
+  const end = line[line.length - 1]!
+  disc(c, end[0], end[1], 12, A(c))
   const has = s.context.length > 0
   const lw = has ? inner(c) * 0.5 : inner(c)
   const vh = Math.min(280, c.H * 0.72 - y - 200)
