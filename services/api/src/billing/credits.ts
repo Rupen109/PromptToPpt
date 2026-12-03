@@ -145,19 +145,21 @@ export async function refundCredits(userId: string, refType: string, refId: stri
   })
 }
 
-/** Zeroes both pots (refund / chargeback). Idempotent per `ref`. The credits it removes were granted by the payment that was returned. */
-export async function clawbackCredits(userId: string, ref: string): Promise<void> {
+/**
+ * A SUBSCRIPTION payment came back (refund / chargeback): zeroes the plan pot, which is what that payment granted. Idempotent per `ref`.
+ * The bought pot is never touched here: each top-up is its own payment, and only its own refund takes its credits back (`clawbackExtra`).
+ */
+export async function clawbackPlanCredits(userId: string, ref: string): Promise<void> {
   await db.transaction(async (tx) => {
     const row = await lockBalance(tx, userId)
-    const have = row.balance + row.extra
-    if (have <= 0) return
+    if (row.balance <= 0) return
     const [done] = await tx
       .insert(creditLedger)
-      .values({ id: nanoid(), userId, delta: -have, extraDelta: -row.extra, balanceAfter: 0, reason: 'clawback', refType: 'payment', refId: ref, idempotencyKey: `clawback:${userId}:${ref}` })
+      .values({ id: nanoid(), userId, delta: -row.balance, extraDelta: 0, balanceAfter: row.extra, reason: 'clawback', refType: 'payment', refId: ref, idempotencyKey: `clawback:${userId}:${ref}` })
       .onConflictDoNothing()
       .returning({ id: creditLedger.id })
     if (!done) return
-    await tx.update(creditBalance).set({ balance: 0, extra: 0, updatedAt: new Date() }).where(eq(creditBalance.userId, userId))
+    await tx.update(creditBalance).set({ balance: 0, updatedAt: new Date() }).where(eq(creditBalance.userId, userId))
   })
 }
 

@@ -217,6 +217,30 @@ describe('what bought credits are worth', () => {
     expect((await getEntitlements(u.id)).plan.id).toBe('pro')
   })
 
+  it('a refunded or disputed SUBSCRIPTION payment ends the plan and takes its plan credits, but never the credits a separate top-up paid for', async () => {
+    for (const kind of ['refunded', 'disputed'] as const) {
+      const u = await signUp(`tu-subback-${kind}`)
+      await setPlan(u.id, 'pro')
+      await db.update(subscription).set({ provider: 'razorpay', providerRef: `sub_${rid()}` }).where(eq(subscription.userId, u.id))
+      const [sub] = await db.select().from(subscription).where(eq(subscription.userId, u.id))
+      const subPay = `pay_${rid()}`
+      await db.insert(payment).values({ id: rid(), userId: u.id, provider: 'razorpay', providerPaymentId: subPay, providerSubscriptionId: sub!.providerRef, planId: 'pro', interval: 'month', currency: 'INR', amountMinor: 30000, status: 'captured' })
+      // a top-up, bought and paid for on its own (its payment is not the one coming back)
+      const s = (await json(await start(u.cookie))).data
+      const paid = pay(s.orderId)
+      await verify(u.cookie, s.orderId, paid.payment.id)
+      expect((await pots(u.id)).extra).toBe(1150)
+
+      if (kind === 'refunded') await webhook('refund.processed', { refund: { entity: { id: `rfnd_${rid()}`, payment_id: subPay, amount: 30000 } } })
+      else await webhook('payment.dispute.created', { dispute: { entity: { id: `disp_${rid()}`, payment_id: subPay } } })
+      const ent = await getEntitlements(u.id)
+      expect(ent.plan.id).toBe('starter') // the subscription is over
+      expect(ent.credits.bought).toBe(1150) // the top-up's credits stay: that payment was not returned
+      const [topUp] = await db.select().from(creditTopUp).where(eq(creditTopUp.providerOrderId, s.orderId))
+      expect(topUp!.status).toBe('paid')
+    }
+  })
+
   it('a refunded top-up never takes more than is left', async () => {
     const u = await signUp('tu-spent')
     await setPlan(u.id, 'pro')

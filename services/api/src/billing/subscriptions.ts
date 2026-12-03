@@ -8,7 +8,7 @@ import { env } from '../env.ts'
 import { audit } from '../lib/audit.ts'
 import * as mail from '../lib/email-templates.ts'
 import { sendMail } from '../lib/mailer.ts'
-import { clawbackCredits } from './credits.ts'
+import { clawbackPlanCredits } from './credits.ts'
 import { BillingError } from './errors.ts'
 import { SIM_KEY_ID, simulatorEnabled } from './simulator.ts'
 import { notesOf, razorpay, razorpayEnabled, razorpayTestMode, RazorpayApiError, verifyCheckoutSignature, verifyWebhookSignature, type RzpOrder, type RzpPayment, type RzpSubscription } from './razorpay.ts'
@@ -324,7 +324,7 @@ export async function revokeForPayment(providerPaymentId: string, kind: 'refunde
     await db.update(subscription).set({ status: 'cancelled', cancelAtPeriodEnd: true, currentPeriodEnd: new Date(), updatedAt: new Date() }).where(eq(subscription.userId, pay.userId))
     if (sub.provider === 'razorpay' && sub.providerRef) await razorpay.cancelSubscription(sub.providerRef, false).catch((e) => console.error('could not cancel refunded subscription', sub.providerRef, e))
   }
-  await clawbackCredits(pay.userId, `${kind}:${pay.providerPaymentId}`)
+  await clawbackPlanCredits(pay.userId, `${kind}:${pay.providerPaymentId}`)
   void audit(pay.userId, 'billing.access_revoked', { reason: kind, paymentId: pay.providerPaymentId }, null)
   if (kind === 'refunded' && firstTime) {
     const [u] = await db.select({ email: user.email, name: user.name }).from(user).where(eq(user.id, pay.userId))

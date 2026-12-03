@@ -49,6 +49,7 @@ The plan's credits are always spent **first**, so buying late in the month never
 - An order that is not paid, or paid for less than it asked, never grants.
 - An order belonging to another account is refused even with a valid signature.
 - A refunded or disputed top-up payment takes back **its own** credits only (never more than is left) and leaves the plan and the plan's credits alone — unlike a refunded *subscription* payment, which ends the plan.
+- Each payment takes back only what it granted: a refunded or disputed *subscription* payment ends the plan and empties the plan's pot (`clawbackPlanCredits`), but never the bought pot, which separate top-up payments paid for (fixed 2026-12-03: it used to empty both).
 
 ## Where it shows
 
