@@ -5,6 +5,7 @@ import { api, newDeck, openDeck, person } from '../kits-lib.mjs'
  * Stop, one deadline and progress you can follow (docs/EDIT_WITH_AI_AUDIT.md, pass C), in a real browser with real AI calls:
  *  - Stop pressed while the AI works: the bubble says "Stopping…", then the answer says "Stopped" (only once the server stopped it): nothing on the slide changed, no credits used;
  *  - a normal answer keeps what it did under it ("Read your request · …"), and the stages show while it works;
+ *  - pass D: a page linked in the message is read while the message is understood, and used for the writing;
  *  - Stop pressed after the server had already finished (its answer held back in the browser for the test): it is told so, and the change stands, with Undo.
  * (The deadline itself is proved by the route tests: a real request is not kept waiting 150 s here.)
  */
@@ -85,6 +86,21 @@ export default async function () {
       expect(/It had already finished when you pressed Stop\./.test(said ?? ''), 'the answer does not say Stop came too late')
       expect(JSON.stringify((await api.get(A, `/presentations/${id}`)).data.document.slides[0]).includes('Too late to stop'), 'the change was not applied')
       expect(await chat(p).getByRole('button', { name: 'Undo' }).count() >= 1, 'no Undo under the change')
+    })
+
+    await s.check('pass D: a page linked in the message is read while the message is understood, then used to write the slide (and charged as read)', p, async () => {
+      const count = async () => (await api.get(A, `/presentations/${id}`)).data.document.slides.length
+      const before = await count(), credits = await balance(A)
+      await box(p).fill('Add a slide after slide 1 with three short points using the facts on https://en.wikipedia.org/wiki/Slide_show')
+      await box(p).press('Enter')
+      await idle(p)
+      await saved(p)
+      const said = (await chat(p).textContent()) ?? ''
+      expect(!/Couldn't read https:\/\/en\.wikipedia\.org/.test(said), `the page was not read: ${said.slice(-300)}`)
+      expect(await count() === before + 1, `no slide was added: ${said.slice(-300)}`)
+      const added = JSON.stringify((await api.get(A, `/presentations/${id}`)).data.document.slides[1])
+      expect(/projector|projection|photograph|transparenc|carousel|35 ?mm|still images|screen/i.test(added), `the new slide does not use the page: ${added.slice(0, 400)}`)
+      expect(await balance(A) < credits, 'nothing was charged')
     })
   } finally {
     await b.close()

@@ -46,6 +46,11 @@ export interface AssistantInput {
   recent?: RecentChange[] | undefined
   /** read pages and attached sources: facts a writing task may use */
   material?: { id: string; title: string; text: string }[] | undefined
+  /**
+   * Material that arrives later: the pages linked in the message, read while the message is understood (pass D). Waited for only once tasks will really run (a question,
+   * a chat or a plan to confirm never waits for it); it then comes before `material`, as the pages of the message always did.
+   */
+  materialLater?: (() => Promise<{ id: string; title: string; text: string }[]>) | undefined
   hasSources?: boolean | undefined
   /** what the chat is about (context.ts): the sources in play, built by the route from what is stored */
   sourceBrief?: SourceBrief[] | undefined
@@ -307,6 +312,12 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   }
   if (planned.length === 0) return { ...done(input, state, [], emptySlideOps(), [], notes, kinds, 0, [], 0), ...(upgrade ? { upgrade } : {}), ...(later.length ? { later } : {}) }
 
+  if (input.materialLater) {
+    const late = input.materialLater()
+    // said only when the page is really what it waits for
+    if (!(await Promise.race([late.then(() => true), new Promise<false>((r) => setTimeout(() => r(false), 50).unref?.())]))) deps.progress?.('Reading the page you linked')
+    input = { ...input, material: [...(await late), ...(input.material ?? [])], materialLater: undefined }
+  }
   const newId = deps.newId ?? (() => randomUUID().replace(/-/g, '').slice(0, 12))
   const virtual: Presentation = structuredClone(input.doc)
   const addedByTask = new Map<number, string[]>()

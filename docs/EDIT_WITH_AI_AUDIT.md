@@ -193,6 +193,27 @@ First real timings from the new log line (free keys, local): "Reading" (read + u
 
 Verification: whole-repo `pnpm test` (ai 77, ui 177, api-client 22, theme 1359, editor 890, api 1961, all pass); suites 135 (3/3, real model), 132 (2/2), 134 (2/2); typecheck and lint clean (the older warnings only: 7 editor, 4 web).
 
+### Pass D as built (2026-12-03): measured first, then only what the numbers support
+
+**Where the time goes (server).** The request records (`ai_operation` start and end) and the ledger rows of the same request (`request_id`, pass C) give each request's timeline. Model calls are 90–99% of the wall time. Everything before the first model call (access, plan, flags, deck, sources, brand, kits, prices) takes **10–22 ms** locally. The rest of the "other" time is the pause between key-ring retries on the free keys, which is dev-only. The waits that matter are:
+- the read and understand calls, one after the other (1.5–8 s each on free keys, about 1.3 s each at production medians);
+- a second understanding call now and then (the "second look" or "every part" check), 2–9 s;
+- the writing;
+- links in a message, read before anything else started (up to 15 s each).
+
+**Where the time goes (browser).** Bench: a 60-slide Premium deck in the real editor, 30 nudges of an object (each is one change), dev build. One change cost **108 ms** of main-thread work (12 slides: 44 ms; about 1.3 ms per thumbnail): every change redrew every thumbnail in the rail. Applying an AI answer itself (the dry run, the commit, the checks and the hand-edit comparison) takes **5–8 ms** on 60 slides (vitest bench), so that path was left as it is.
+
+| Item | Decision | Before → after | Where | Proof |
+|---|---|---|---|---|
+| Rail redraws every thumbnail on every change | Each thumbnail is a memoised item. The store keeps every unchanged slide as the same object, so only the changed slide's thumbnail is drawn again. Its actions are one stable object that reads the latest state through a ref | Per change on 60 slides: **108 → 18 ms** of work (median 139 → 49 ms including the two frames); long tasks over 30 nudges **4.1 s → 0.16 s**. With the AI panel open: 53 ms | `components/editor/SlideRail.tsx` (`RailItem`) | Bench above; suite 04's rail checks (click, menu, right-click, drag to reorder) |
+| Links read before anything started | The pages linked in the message are read **while** the message is understood. The pipeline waits for them only once tasks will really run, after the plan preview (`materialLater`), and says "Reading the page you linked" only if it is still waiting. A page is charged only then. A question, a chat or a plan to confirm never waits for its links | The time of the page read is hidden behind read and understand (2.5–4 s at production medians). A question back with a link that never loads: answered at once instead of after the reader's 15 s limit | `routes/presentations.ts` (`linkReads`, `pagesNow`), `assistant/pipeline.ts` | Route test "pass D: … never waits for it and costs nothing"; the two existing link-charging tests; suite 135 check 4 (real page, real model) |
+| Sources loaded twice, lookups one after another | Sources loaded once (their links, text and tables). Prices, versions, uploads, brand, kits, brand themes and flags are looked up together | Saves a few ms (the whole pre-model time was 10–22 ms), so honest gain ≈ 0; done because it is also the simpler code | `routes/presentations.ts` | Route tests |
+| Wait for the reading before understanding | **Measured, not shipped.** I tried understanding the message on its own while it is read, and using that when the reading adds nothing (a new single request, no default chosen, no new word). On 20 recent real messages the reading added nothing for only **3**: it nearly always chose a default or reworded ("Make" became "Change", "words" became "text"). So 17 of 20 messages would pay an extra call for nothing. Reverted | — | — | The 20-message reading run (free key) |
+| A cap on the slide index for big decks | **Not done.** 60 slides add about 630 tokens to a 4,100-token understanding prompt, too little to change the wait. A cap would lose references like "slide 47" | — | — | Measured on the prompt builder |
+| Journal copy of the deck per request | **Kept.** It is written once per request, before sending, and is what keeps hand edits after a refresh | — | — | — |
+
+**Still open (needs the paid model to measure):** merging the reading into the understanding call (one call that writes the restatement first, then the tasks) would remove one round trip from every request. It changes what the model is asked, so it is decided only by a side-by-side evaluation on the production model (the R cases in `e2e/ai-full-qa.mjs`, reading on and off), not on the free keys, whose times swing from 1 s to 70 s.
+
 ### Not proposed (and why)
 
 - **Rewriting the pipeline, a second task engine, a new source registry**: the spec forbids them, and the existing stages are sound; the gaps are in the joints.

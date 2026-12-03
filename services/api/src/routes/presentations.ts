@@ -16,7 +16,7 @@ import { PREMIUM_THEME_IDS, composeSlide, describeElement, designById, expectati
 import { aspectRatioSchema, compactSlides, findUrls, presentationSchema, profileColumns, LAYOUTS_BEFORE_DATA_SLIDES, type AccessTier, type Presentation, type SlideContent, ASSIST_LIMITS, clip } from '@prompttoppt/validation'
 import { aiAssistInput, aiAssistOutput, aiAssistPrompt, compileAssist, isSmallTalk, smallTalkReply, CHAT_REPLY, LIST_SHORTFALL, morePointsAsked, aimsAtOneSlide, namesOneSlide, needsSlideChoice, photoApplied } from '../ai/ai-assist.ts'
 import { resolvePhoto } from '../ai/photo-resolve.ts'
-import { readLinkedPages } from '../ai/linked-pages.ts'
+import { readLinkedPages, type LinkedPage } from '../ai/linked-pages.ts'
 import { aiEditInput, aiEditOutput, aiEditPrompt } from '../ai/ai-edit.ts'
 import { sameUrl } from '../sources/same-url.ts'
 import { askDeckInput, askDeckOutput, askDeckPrompt, deckDigest } from '../ai/ask-deck.ts'
@@ -734,21 +734,31 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
   if (extracting) {
     if (!(await acquireExtraction(id))) return c.json({ success: true, data: { ...empty, model: picked.id, reply: 'The next part is still being added. It will appear in a moment; then you can continue.', notes: [] } })
   }
+  // the deck's sources and the files attached to this message, loaded ONCE: their links, their text (the writers' material) and their tables
+  const deckIds = (doc.sources ?? []).map((x) => x.id)
+  const [sources, unit, perSlide] = await Promise.all([loadSources(userId, [...new Set([...deckIds, ...input.sourceIds])]), creditPrice('ai_edit', tier), creditPrice('ai_write_slide', tier)]) // (perSlide: each slide written after the first, docs/MARGIN_POLICY.md)
   // a link the deck or this message already has as a SOURCE is not read (and charged) a second time: its words and tables come from the source
-  const haveUrls = new Set((await loadSources(userId, [...new Set([...(doc.sources ?? []).map((x) => x.id), ...input.sourceIds])])).flatMap((x) => (x.url ? [sameUrl(x.url)] : [])))
-  const pages = await readLinkedPages(findUrls(input.instruction).filter((u) => !haveUrls.has(sameUrl(u))))
-  const readCount = pages.filter((p) => p.status === 'read').length
+  const haveUrls = new Set(sources.flatMap((x) => (x.url ? [sameUrl(x.url)] : [])))
+  const linked = findUrls(input.instruction).filter((u) => !haveUrls.has(sameUrl(u)))
+  // The pages linked in the message are read WHILE the message is understood (pass D, docs/EDIT_WITH_AI_AUDIT.md): nothing waits for them until a task needs their words
+  // (`pagesNow`), and they are charged only then, one unit per page read. A message that turns out to be a question, a chat or a plan to confirm never waits for them.
+  const linkReads = readLinkedPages(linked) // (never rejects: a page that cannot be read comes back as "failed")
+  const used: { pages: LinkedPage[] | null } = { pages: null } // the pages, once a task needed them
+  let pagesNeeded: Promise<LinkedPage[]> | null = null
+  // reading the pages in the message is charged on its own (one unit each) and given back when the page's words were never used: a link that was not needed costs nothing
+  let pagesKept = 0
+  const pagesNow = () => (pagesNeeded ??= linkReads.then(async (got) => {
+    const units = unit * got.filter((p) => p.status === 'read').length
+    if (units) { await reserveCredits(userId, units, 'ai_assist', `${input.requestId}:pages`, { strict: true }); pagesKept = units }
+    used.pages = got
+    return got
+  }))
   // A FOLLOW-UP ("2 more charts from it", "do the rest") means the page the chat was about: the link of the last few messages, read again only when a chart or table is made from data (lazy: a message
   // about anything else never waits for it). It is not charged on its own (making the chart is); it counts as a page only when the understanding says the figures are "from the page".
-  let earlier: Promise<typeof pages> | null = null
-  const earlierPages = () => (earlier ??= pages.length ? Promise.resolve([]) : readLinkedPages(findUrls(input.conversation.filter((t) => t.role === 'user').slice(-4).map((t) => t.text).join('\n')).filter((u) => !haveUrls.has(sameUrl(u))).slice(0, 1)).then((r) => r.map((x) => ({ ...x, id: `earlier${x.id}` }))))
-  const unit = await creditPrice('ai_edit', tier)
-  const perSlide = await creditPrice('ai_write_slide', tier) // each slide written after the first (docs/MARGIN_POLICY.md)
+  let earlier: Promise<LinkedPage[]> | null = null
+  const earlierPages = () => (earlier ??= linked.length ? Promise.resolve([]) : readLinkedPages(findUrls(input.conversation.filter((t) => t.role === 'user').slice(-4).map((t) => t.text).join('\n')).filter((u) => !haveUrls.has(sameUrl(u))).slice(0, 1)).then((r) => r.map((x) => ({ ...x, id: `earlier${x.id}` }))))
   const base = unit
   await reserveCredits(userId, base, 'ai_assist', input.requestId, { strict: true })
-  // reading the pages in the message is charged on its own (one unit each) and given back when the page's words were never used: a link that was not needed costs nothing
-  let pagesKept = unit * readCount
-  if (pagesKept) { try { await reserveCredits(userId, pagesKept, 'ai_assist', `${input.requestId}:pages`, { strict: true }) } catch (e) { await refundCredits(userId, 'ai_assist', input.requestId); throw e } }
   const dropPages = async () => { if (pagesKept) { await refundCredits(userId, 'ai_assist', `${input.requestId}:pages`); pagesKept = 0 } }
   let materialSeen = false
   let extra = 0
@@ -768,10 +778,9 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     return c.json({ success: true, data: { ...empty, model: picked.id, reply: stoppedText(why, !!paid.charged), stopped: why, steps: steps(), ...(paid.charged ? { creditsCharged: paid.creditsCharged, notes: [paid.charged] } : {}) } })
   }
   try {
-    const deckIds = (doc.sources ?? []).map((x) => x.id)
-    const sources = await loadSources(userId, [...new Set([...deckIds, ...input.sourceIds])])
     const added = sources.filter((x) => !deckIds.includes(x.id)).map((x) => ({ id: x.id, type: (['pdf', 'url', 'text'].includes(x.type) ? x.type : 'text') as 'pdf' | 'url' | 'text', title: x.title.slice(0, 300), ...(x.url ? { url: x.url } : {}) }))
-    const material = [...pages.filter((p) => p.status === 'read').map((p) => ({ id: p.id, title: p.title, text: p.text })), ...trimSources(sources, 10_000).map((x) => ({ id: x.id, title: `DECK SOURCE: ${x.title}`, text: x.text }))]
+    const material = trimSources(sources, 10_000).map((x) => ({ id: x.id, title: `DECK SOURCE: ${x.title}`, text: x.text }))
+    const pagesMaterial = async () => (await pagesNow()).filter((p) => p.status === 'read').map((p) => ({ id: p.id, title: p.title, text: p.text }))
     const ctx = { userId, presentationId: id, requestId: input.requestId }
     // the data tables within reach of a "make a chart / table from …" request (assistant/capabilities/visual.ts): the tables of the deck's sources and attached files, and of the pages
     // linked in the message. A link saved before whole-page tables were read is read again once (the same safe reader), and its tables kept.
@@ -786,7 +795,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
       const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return u } }
       return [
         ...found.map((t): DataTable => ({ id: t.id, title: t.title, where: `${t.sourceTitle} — ${t.locator}`, header: t.header, rows: t.rows, columns: t.columns, origin: 'source', sourceId: t.sourceId, locator: t.locator, ...(input.sourceIds.includes(t.sourceId) ? { attached: true } : {}) })),
-        ...pages.flatMap((p) => (p.tables ?? []).map((t, k): DataTable => ({ id: `${p.id}-t${k + 1}`, title: t.title, where: `${host(p.url)} — ${t.locator}`, header: t.header, rows: t.rows, columns: profileColumns(t.header, t.rows), origin: 'page', url: p.url, locator: t.locator }))),
+        ...(await pagesNow()).flatMap((p) => (p.tables ?? []).map((t, k): DataTable => ({ id: `${p.id}-t${k + 1}`, title: t.title, where: `${host(p.url)} — ${t.locator}`, header: t.header, rows: t.rows, columns: profileColumns(t.header, t.rows), origin: 'page', url: p.url, locator: t.locator }))),
       ]
     }
     // the TEXT of the same sources and pages, as passages with their place ("[p. 4] …" in the loaded source text): figures written in prose are read from these
@@ -796,7 +805,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
         const parts = x.text.split(/\n?\[([^\]\n]{1,60})\] /).slice(1)
         for (const g of joinParts(parts)) out.push({ id: `${x.id}:${g.at}`, title: x.title, where: `${x.title} — ${g.locator}`, locator: g.locator, text: g.text, origin: 'source', sourceId: x.id, ...(input.sourceIds.includes(x.id) ? { attached: true } : {}) })
       }
-      for (const p of pages) if (p.status === 'read') p.text.split(/\n{2,}/).reduce<string[]>((acc, para) => { const last = acc.at(-1); if (last !== undefined && last.length + para.length < 1500) acc[acc.length - 1] = `${last}\n\n${para}`; else acc.push(para); return acc }, []).forEach((t, k) => out.push({ id: `${p.id}:${k}`, title: p.title, where: `${(() => { try { return new URL(p.url).hostname.replace(/^www\./, '') } catch { return p.url } })()} — part ${k + 1}`, locator: `part ${k + 1}`, text: t, origin: 'page', url: p.url, attached: true }))
+      for (const p of await pagesNow()) if (p.status === 'read') p.text.split(/\n{2,}/).reduce<string[]>((acc, para) => { const last = acc.at(-1); if (last !== undefined && last.length + para.length < 1500) acc[acc.length - 1] = `${last}\n\n${para}`; else acc.push(para); return acc }, []).forEach((t, k) => out.push({ id: `${p.id}:${k}`, title: p.title, where: `${(() => { try { return new URL(p.url).hostname.replace(/^www\./, '') } catch { return p.url } })()} — part ${k + 1}`, locator: `part ${k + 1}`, text: t, origin: 'page', url: p.url, attached: true }))
       // a long source is loaded only up to its cap: the pieces that match the request are searched in the database, so a figure written deep in a big document is still found
       out.push(...await searchPassages(userId, [...new Set([...deckIds, ...input.sourceIds])], input.instruction, new Map(sources.map((x) => [x.id, x.title])), new Set(input.sourceIds), out).catch(() => []))
       return out
@@ -824,8 +833,14 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
       if (q.about) return (await searchChunks(userId, ids, q.about, 3)).map((h) => ({ sourceId: h.sourceId, title: titles.get(h.sourceId) ?? 'Source', locator: h.locator, text: h.text }))
       return []
     }
+    // what the assistant may need to know about this person, looked up at once (not one after another)
+    const branded = brandAllowed(ent)
+    const [versions, uploads, brand, brandKits, brandThemeList, bgRemoval, imageGen] = await Promise.all([
+      versionInfo(userId, [...deckIds, ...input.sourceIds]), loadUploads(userId), branded ? loadBrand(userId) : null, branded ? loadBrandKits(userId) : [], branded ? listBrandThemes(userId) : [],
+      isFlagOn('background_removal', { userId }), isFlagOn('image_generation', { userId }),
+    ])
     const outcome = await runAssistant(
-      { dataTables, dataTexts, earlierData, sourcePieces, maxSlides: ent.limits.maxSlides, sourceBrief: buildSourceBrief(doc, sources, deckIds, input.sourceIds, await versionInfo(userId, [...deckIds, ...input.sourceIds])), doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, hasSources: sources.length > 0, selection: input.selection, uploads: await loadUploads(userId), confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand: brandAllowed(ent) ? await loadBrand(userId) : null, brandKits: brandAllowed(ent) ? await loadBrandKits(userId) : [], brandThemeList: brandAllowed(ent) ? await listBrandThemes(userId) : [], comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: await isFlagOn('background_removal', { userId }), image_generation: await isFlagOn('image_generation', { userId }) } },
+      { dataTables, dataTexts, earlierData, sourcePieces, maxSlides: ent.limits.maxSlides, sourceBrief: buildSourceBrief(doc, sources, deckIds, input.sourceIds, versions), doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, materialLater: linked.length ? pagesMaterial : undefined, hasSources: sources.length > 0, selection: input.selection, uploads, confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand, brandKits, brandThemeList, comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: bgRemoval, image_generation: imageGen } },
       {
         read: (p) => gateway.run({ route: 'fast', requestType: 'assist_read', ...p, schema: readingSchema, ctx, maxOutputTokens: 300, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.read, signal: AbortSignal.any([AbortSignal.timeout(ASSIST_TIMEOUT_MS.readTotal), run.signal]) }), // (only helps: past its cap the message is understood on its own)
         understand: (p, o) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: intentSchema, ctx, maxOutputTokens: Math.min(3000, 900 + 250 * (o?.parts ?? 0)), thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }), // (a long message, read into many parts, needs a longer answer)
@@ -857,7 +872,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     const result = outcome.compiled
     if (!isOwner && result.rewrite) { await refundAll(); return reply({ reply: 'Only the owner can rebuild the whole presentation. I can still change individual slides, colours and fonts for you.' }) }
     const enrichCharged = result.enrich ? await enrichFromSources(result, { doc, userId, requestId: input.requestId, tier, model: picked.id, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, instruction: input.instruction, sourceIds: [...new Set([...deckIds, ...input.sourceIds])], known: new Set([...(doc.sources ?? []).map((x) => x.id), ...added.map((x) => x.id)]), allTexts: sources.map((x) => x.text) }) : 0
-    for (const p of pages) if (p.status === 'failed') { const t = `Couldn't read ${p.url} — ${p.reason ?? 'unknown problem'}`; outcome.notes.push(t); outcome.refused.push(t) }
+    for (const p of used.pages ?? []) if (p.status === 'failed') { const t = `Couldn't read ${p.url} — ${p.reason ?? 'unknown problem'}`; outcome.notes.push(t); outcome.refused.push(t) }
     const photoSwaps: { slideId: string; elementId: string; url: string; alt: string; source: 'photo' }[] = []
     const pictures = await placePhotos(result, c.get('session')!.user.id, userId, photoSwaps)
     pictures.push(...outcome.slideOps.uploads.map((u) => ({ ...u, source: 'upload' as const }))) // (the person's own uploads, put on slides that had no picture)

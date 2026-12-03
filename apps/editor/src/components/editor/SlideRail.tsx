@@ -1,7 +1,7 @@
 import { applyBackground } from '@/editor/background'
 import { ChevronDown, MoreHorizontal } from '@prompttoppt/ui/icons'
 import { Lock, MessageSquare } from '@prompttoppt/ui/icons'
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Slide, Theme } from '@prompttoppt/validation'
 import { api } from '@/lib/api'
 import type { LayoutId, Presentation } from '@prompttoppt/validation'
@@ -37,6 +37,36 @@ function Here({ slideId }: { slideId: string }) {
   if (!here.length) return null
   return <span className="absolute left-1.5 bottom-1.5 z-10 flex gap-0.5" aria-label={`${here.map((p) => p.name).join(', ')} viewing`}>{here.slice(0, 3).map((p) => <i key={p.userId} title={`${p.name} is here`} className="w-3 h-3 rounded-full border border-white" style={{ background: p.color }} />)}</span>
 }
+
+interface RailActions { open(id: string): void; menu(id: string, x: number, y: number): void; dragStart(i: number): void; dragEnd(): void; dragOver(i: number): boolean; drop(i: number): void }
+interface RailItemProps { slide: Slide; index: number; total: number; title: string; theme: Theme; aspect: Presentation['aspectRatio']; watermark: boolean; active: boolean; readOnly: boolean; dragging: boolean; dropMark: 'above' | 'below' | null; on: RailActions }
+
+/** one thumbnail of the rail: memoised, so a change to one slide redraws that slide's thumbnail only (the store keeps every unchanged slide the same object) */
+const RailItem = memo(function RailItem({ slide: s, index: i, total, title, theme, aspect, watermark, active, readOnly, dragging, dropMark, on }: RailItemProps) {
+  return (
+    <div className="relative max-md:shrink-0 max-md:w-32" onDragOver={(e) => { if (on.dragOver(i)) e.preventDefault() }} onDrop={(e) => { e.preventDefault(); on.drop(i) }}>
+      {dropMark && <div aria-hidden className={`absolute left-0 right-0 h-1 bg-primary rounded z-10 ${dropMark === 'below' ? '-bottom-1.5' : '-top-1.5'}`} />}
+      <button
+        draggable={!readOnly}
+        onDragStart={(e) => { on.dragStart(i); e.dataTransfer.effectAllowed = 'move' }}
+        onDragEnd={() => on.dragEnd()}
+        onClick={() => on.open(s.id)}
+        onContextMenu={(e) => { e.preventDefault(); on.menu(s.id, e.clientX, e.clientY) }}
+        aria-label={`Slide ${i + 1}`}
+        aria-current={active}
+        data-testid={`thumb-${i}`}
+        className={`relative block w-full rounded-md p-0.5 ${active ? 'ring-2 ring-primary' : 'ring-1 ring-border hover:ring-slate-400'} ${dragging ? 'opacity-40' : ''}`}
+      >
+        <span className="absolute left-1.5 top-1.5 z-10 text-[11px] font-bold bg-black/60 text-white rounded px-1.5">{i + 1}</span>
+        <Here slideId={s.id} />
+        <Bubble slideId={s.id} index={i} />
+        {s.locked && <span aria-label="Locked" className="absolute right-1.5 top-1.5 z-10 text-[11px] inline-flex"><Lock aria-hidden size={12} /></span>}
+        <SlideCanvas slide={s} theme={theme} aspect={aspect} width={172} watermark={watermark} footer={{ index: i, total, title }} />
+      </button>
+      {!readOnly && <button aria-label={`Slide ${i + 1} options`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); on.menu(s.id, r.right + 4, r.top) }} className="absolute right-1 bottom-1 z-10 w-6 h-6 pointer-coarse:w-9 pointer-coarse:h-9 rounded bg-white/90 border border-border text-xs hover:bg-white grid place-items-center"><MoreHorizontal aria-hidden size={14} /></button>}
+    </div>
+  )
+})
 
 export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: boolean }) {
   const apply = useDoc((s) => s.apply)
@@ -75,6 +105,20 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
   }
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [dropAt, setDropAt] = useState<number | null>(null)
+  /**
+   * What a thumbnail can do, as ONE object that never changes (it calls the latest render's state through a ref): a thumbnail is redrawn only when ITS slide, its
+   * number or its state changes (pass D, docs/EDIT_WITH_AI_AUDIT.md: on a 60-slide deck every change used to redraw all 60).
+   */
+  const latest = useRef({ dragFrom, apply, setActiveSlide, setMenu, setDragFrom, setDropAt })
+  useLayoutEffect(() => { latest.current = { dragFrom, apply, setActiveSlide, setMenu, setDragFrom, setDropAt } }, [dragFrom, apply, setActiveSlide]) // (after a render, before any event can call them; the setters never change)
+  const on = useMemo<RailActions>(() => ({
+    open: (id) => latest.current.setActiveSlide(id),
+    menu: (id, x, y) => { latest.current.setActiveSlide(id); latest.current.setMenu({ x, y, slideId: id }) },
+    dragStart: (i) => latest.current.setDragFrom(i),
+    dragEnd: () => { latest.current.setDragFrom(null); latest.current.setDropAt(null) },
+    dragOver: (i) => { if (latest.current.dragFrom === null) return false; latest.current.setDropAt(i); return true },
+    drop: (i) => { const from = latest.current.dragFrom; if (from !== null && from !== i) latest.current.apply('Reorder slides', (d) => C.moveSlide(d, from, i)); latest.current.setDragFrom(null); latest.current.setDropAt(null) },
+  }), [])
 
   const indexOf = (id: string) => doc.slides.findIndex((s) => s.id === id)
   const addAfter = (idx: number, layout: LayoutId | PlaceholderKind | 'blank') => {
@@ -152,27 +196,8 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
         )}
       </div>}
       {doc.slides.map((s, i) => (
-        <div key={s.id} className="relative max-md:shrink-0 max-md:w-32" onDragOver={(e) => { if (dragFrom === null) return; e.preventDefault(); setDropAt(i) }} onDrop={(e) => { e.preventDefault(); if (dragFrom !== null && dragFrom !== i) apply('Reorder slides', (d) => C.moveSlide(d, dragFrom, i)); setDragFrom(null); setDropAt(null) }}>
-          {dropAt === i && dragFrom !== null && dragFrom !== i && <div aria-hidden className={`absolute left-0 right-0 h-1 bg-primary rounded z-10 ${dragFrom < i ? '-bottom-1.5' : '-top-1.5'}`} />}
-          <button
-            draggable={!readOnly}
-            onDragStart={(e) => { setDragFrom(i); e.dataTransfer.effectAllowed = 'move' }}
-            onDragEnd={() => { setDragFrom(null); setDropAt(null) }}
-            onClick={() => setActiveSlide(s.id)}
-            onContextMenu={(e) => { e.preventDefault(); setActiveSlide(s.id); setMenu({ x: e.clientX, y: e.clientY, slideId: s.id }) }}
-            aria-label={`Slide ${i + 1}`}
-            aria-current={s.id === activeSlideId}
-            data-testid={`thumb-${i}`}
-            className={`relative block w-full rounded-md p-0.5 ${s.id === activeSlideId ? 'ring-2 ring-primary' : 'ring-1 ring-border hover:ring-slate-400'} ${dragFrom === i ? 'opacity-40' : ''}`}
-          >
-            <span className="absolute left-1.5 top-1.5 z-10 text-[11px] font-bold bg-black/60 text-white rounded px-1.5">{i + 1}</span>
-            <Here slideId={s.id} />
-            <Bubble slideId={s.id} index={i} />
-            {s.locked && <span aria-label="Locked" className="absolute right-1.5 top-1.5 z-10 text-[11px] inline-flex"><Lock aria-hidden size={12} /></span>}
-            <SlideCanvas slide={s} theme={doc.theme} aspect={doc.aspectRatio} width={172} watermark={watermark} footer={{ index: i, total: doc.slides.length, title: doc.title }} />
-          </button>
-          {!readOnly && <button aria-label={`Slide ${i + 1} options`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setActiveSlide(s.id); setMenu({ x: r.right + 4, y: r.top, slideId: s.id }) }} className="absolute right-1 bottom-1 z-10 w-6 h-6 pointer-coarse:w-9 pointer-coarse:h-9 rounded bg-white/90 border border-border text-xs hover:bg-white grid place-items-center"><MoreHorizontal aria-hidden size={14} /></button>}
-        </div>
+        <RailItem key={s.id} slide={s} index={i} total={doc.slides.length} title={doc.title} theme={doc.theme} aspect={doc.aspectRatio} watermark={watermark} active={s.id === activeSlideId} readOnly={readOnly}
+          dragging={dragFrom === i} dropMark={dropAt === i && dragFrom !== null && dragFrom !== i ? (dragFrom < i ? 'below' : 'above') : null} on={on} />
       ))}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.slideId)} onClose={() => setMenu(null)} />}
     </nav>

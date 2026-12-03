@@ -153,6 +153,19 @@ describe('a pasted link is charged only when its words are used', () => {
     expect(body.data.notes.join(' ')).toMatch(/did not need the page you linked/)
     expect(await balance(u.id)).toBe(start - 4)
   })
+  it('pass D: the page is read while the message is understood; a message that ends as a question back never waits for it and costs nothing', async () => {
+    // a page that never finishes loading: an answer that waited for it would take the reader's whole 15 s limit
+    const read = vi.spyOn(pageReader, 'read').mockReturnValue(new Promise(() => {}) as never)
+    const { u, id, doc, start } = await setup('v2link3')
+    const t0 = Date.now()
+    const { body } = await ask(u.cookie, id, 'ask_please, the notes are at https://www.tata.com/newsroom/launch', { activeSlideId: doc.slides[1]!.id })
+    const calls = read.mock.calls.length
+    read.mockRestore()
+    expect(body.data).toMatchObject({ ask: true, creditsCharged: 0 })
+    expect(Date.now() - t0).toBeLessThan(5000)
+    expect(calls).toBe(1) // (started at once, never waited for)
+    expect(await balance(u.id)).toBe(start)
+  })
 })
 
 describe('small talk: one short line, at once, free, no model asked', () => {
