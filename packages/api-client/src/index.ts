@@ -295,6 +295,8 @@ export interface AiAssistResult {
   refused?: string[]
   /** the notes that say a part was already so ("Nothing needed changing") */
   already?: string[]
+  /** parts whose AI call failed (not done, not charged): their words and the slide they were for, for a "Try again" that runs just them */
+  retry?: { text: string; slideId?: string }[]
   /** a plan limit is why something was refused: the reason, so the panel can offer the upgrade */
   upgrade?: string
   /** a big message was done step by step: send this (the parts still to do, in the person's words) to continue */

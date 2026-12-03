@@ -1,7 +1,9 @@
-import { Check, MessageSquare, Paperclip, Pencil, SendHorizontal, Sparkles, Square, Target, X } from '@prompttoppt/ui/icons'
+import { Check, MessageSquare, RotateCcw, Paperclip, Pencil, SendHorizontal, Sparkles, Square, Target, X } from '@prompttoppt/ui/icons'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { DeckSources } from './DeckSources'
+import { AiAttention } from './AiAttention'
+import { introducedAttention, type Attention } from '@prompttoppt/theme'
 import { ApiError, isGateError, type AiAssistResult, type AiContinuation, type AiImageProposal, type ModelOption, type SourceSummary } from '@prompttoppt/api-client'
 import { OFFER_FOR_MS, forgetOp, opsFor, recordOp, type AiOp } from '@/editor/ai-journal'
 import { useConnectivity } from '@/lib/connectivity'
@@ -21,12 +23,14 @@ import { useUi } from '@/editor/ui'
 
 type Msg =
   | { role: 'user'; text: string }
-  | { role: 'ai'; reply: string; applied: string[]; notes: string[]; upgrade?: string; continueWith?: string; /** a prepared present / export / share: one button, the person's click is the confirmation */ action?: UiAction; credits: number; images?: AiImageProposal[]; askAbout?: string; options?: { label: string; reply: string; confirm?: Restructure }[]; /** a long job done in parts: progress and the button for the next part */ continuation?: AiContinuation; /** what the request did, in the past ("Read your request · Rewrote 3 slides"), from the server */ steps?: string[]; undo?: string; /** the undo record of this answer (kept in memory when too big to save with the chat) */ undoId?: string; revertedUndo?: string[] }
+  | { role: 'ai'; reply: string; applied: string[]; notes: string[]; upgrade?: string; continueWith?: string; /** a prepared present / export / share: one button, the person's click is the confirmation */ action?: UiAction; credits: number; images?: AiImageProposal[]; askAbout?: string; options?: { label: string; reply: string; confirm?: Restructure }[]; /** a long job done in parts: progress and the button for the next part */ continuation?: AiContinuation; /** what the request did, in the past ("Read your request · Rewrote 3 slides"), from the server */ steps?: string[]; undo?: string; /** the undo record of this answer (kept in memory when too big to save with the chat) */ undoId?: string; revertedUndo?: string[]; /** problems this answer brought into the slides it changed (pass E): shown under it with Show and a certain fix */ attention?: Attention[]; /** parts whose AI call failed: "Try again" sends just them */ retry?: { text: string; slideId?: string }[] }
   | { role: 'error'; text: string }
 
 /** What the assistant changed (newest last), per presentation, kept for the whole page session so closing the panel does not lose it; rebuilt from the saved chat after a reload. */
 const UNDO_STACKS = new Map<string, C.AssistUndo[]>()
 const MAX_UNDO = 5
+/** the most problems kept on one answer (a new design on a big deck can touch every slide) */
+const MAX_ATTENTION = 40
 /**
  * The request running for each deck on this page, kept OUTSIDE the panel: closing the panel does not stop a request (its answer is still applied), so a panel opened
  * again must know one is running: it sends nothing until it ends, leaves it out of its "earlier requests" check (this page is applying it), and reloads the chat when
@@ -262,6 +266,9 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     // built from those checks (an answer that changes nothing says so). Answers without changes (a question, a chat reply) keep the server's words.
     let shown = { reply: res.reply, applied: res.applied, notes: res.notes }
     let verifiedReport: { requestId: string; results: { key: string; status: string }[] } | null = null
+    // THE CHECK AFTER THE EDIT: what this answer brought into the slides it changed (nothing is changed by the check)
+    let attention: Attention[] = []
+    let checked = false
     if (res.expect && res.expect.length) {
       const log = undoStack()
       const reverted: string[] = []
@@ -271,6 +278,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
         extra: (d) => { for (const rv of res.reverts ?? []) { const e = log[log.length - 1 - rv.change]; if (e) { C.revertAssist(d, e, rv.part, rv.slideId); if (rv.part === 'all') reverted.push(e.id) } } },
       })
       shown = { reply: r.composed.reply, applied: r.composed.applied, notes: r.composed.notes }
+      if (r.changed) { attention = introducedAttention(r.before, r.after).slice(0, MAX_ATTENTION); checked = true }
       let next = log.filter((u) => !reverted.includes(u.id))
       if (r.changed) {
         const u = C.snapshotAssist(r.before, r.after, !!res.theme, r.composed.applied, undefined, [...C.lookSlideIds(res), ...changedPictureSlides(r.before, r.after)])
@@ -303,7 +311,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       if (reverted.length) undoInfo = { ...undoInfo, revertedUndo: reverted }
       keepUndo(next)
     }
-    const aiMsg: Msg = { role: 'ai', reply: lead ? `${lead} ${shown.reply}` : shown.reply, applied: shown.applied, notes: shown.notes, ...(res.steps?.length ? { steps: res.steps } : {}), ...(res.upgrade ? { upgrade: res.upgrade } : {}), ...(res.continueWith ? { continueWith: res.continueWith } : {}), ...(res.continuation ? { continuation: res.continuation } : {}), ...(res.uiAction ? { action: res.uiAction } : {}), credits: res.creditsCharged, images: res.images, ...(res.ask ? (res.options ? { options: res.options } : { askAbout: op.instruction }) : {}), ...undoInfo }
+    const aiMsg: Msg = { role: 'ai', reply: lead ? `${lead} ${shown.reply}` : shown.reply, applied: shown.applied, notes: shown.notes, ...(res.steps?.length || checked ? { steps: [...(res.steps ?? []), checked ? (attention.length ? `Checked the changed slides: ${attention.length} to look at` : 'Checked the changed slides') : ''].filter(Boolean).slice(0, 12) } : {}), ...(attention.length ? { attention } : {}), ...(res.retry?.length ? { retry: res.retry } : {}), ...(res.upgrade ? { upgrade: res.upgrade } : {}), ...(res.continueWith ? { continueWith: res.continueWith } : {}), ...(res.continuation ? { continuation: res.continuation } : {}), ...(res.uiAction ? { action: res.uiAction } : {}), credits: res.creditsCharged, images: res.images, ...(res.ask ? (res.options ? { options: res.options } : { askAbout: op.instruction }) : {}), ...undoInfo }
     setMsgs((m) => [...m, aiMsg])
     remember(userMsg, aiMsg)
     void forgetOp(op.id)
@@ -313,6 +321,17 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     // "select …": go to that slide and select exactly the objects the server found (only ones still on it)
     if (res.selectObjects) { const s0 = useDoc.getState().doc?.slides.find((x) => x.id === res.selectObjects!.slideId); if (s0) { const ids = res.selectObjects.elementIds.filter((id) => s0.elements.some((e) => e.id === id)); useUi.getState().setActiveSlide(s0.id); useUi.getState().select(ids) } }
     return true
+  }
+
+  /**
+   * "Try again": only the parts that failed, sent as one new message (a new request: charged only for what it does). Each part names the slide it was for by its number NOW
+   * (another part may have added a slide since); a part whose slide was deleted is not sent, and that is said.
+   */
+  function retryParts(parts: { text: string; slideId?: string }[]) {
+    const slides = useDoc.getState().doc?.slides ?? []
+    const keep = parts.flatMap((p) => { if (!p.slideId) return [p.text]; const n = slides.findIndex((x) => x.id === p.slideId) + 1; return n ? [`${p.text} (slide ${n})`] : [] })
+    if (keep.length < parts.length) notify(keep.length ? 'A slide one part was for has been deleted, so that part is left out.' : 'The slide this was for has been deleted, so there is nothing to try again.', { key: 'ai-retry' })
+    if (keep.length) void send(keep.join('; '))
   }
 
   /**
@@ -493,6 +512,8 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
                 <ul className="text-xs text-green-800 space-y-0.5">{m.applied.map((a) => <li key={a} className="flex items-start gap-1.5"><Check aria-hidden size={14} className="mt-0.5 shrink-0" />{a}</li>)}</ul>
               )}
               {m.notes.length > 0 && <ul className="text-xs text-amber-800 space-y-0.5">{m.notes.map((n) => <li key={n}>• {n}</li>)}</ul>}
+              {m.attention && m.attention.length > 0 && <AiAttention items={m.attention} />}
+              {m.retry && m.retry.length > 0 && !busy && <button data-testid="ai-retry" className="self-start inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md border border-border hover:bg-slate-50" onClick={() => retryParts(m.retry!)}><RotateCcw aria-hidden size={13} />{m.retry.length === 1 ? 'Try again' : `Try these ${m.retry.length} again`}</button>}
               {m.steps && m.steps.length > 0 && <p className="text-[11px] text-slate-500" data-testid="assist-steps" aria-label="What I did">{m.steps.join(' · ')}</p>}
               {m.action && onUiAction && <button data-testid="ai-ui-action" className="self-start text-xs font-semibold px-3 py-1.5 rounded-md bg-primary text-white hover:opacity-90" onClick={() => onUiAction(m.action!)}>{actionLabel(m.action)}</button>}
               {m.continueWith && <button data-testid="ai-continue" className="self-start text-xs font-semibold px-3 py-1.5 rounded-md border border-border hover:bg-slate-50" onClick={() => void send(m.continueWith!)}>Do the next step</button>}

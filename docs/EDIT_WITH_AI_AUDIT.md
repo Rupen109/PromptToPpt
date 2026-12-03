@@ -214,6 +214,32 @@ Verification: whole-repo `pnpm test` (ai 77, ui 177, api-client 22, theme 1359, 
 
 **Still open (needs the paid model to measure):** merging the reading into the understanding call (one call that writes the restatement first, then the tasks) would remove one round trip from every request. It changes what the model is asked, so it is decided only by a side-by-side evaluation on the production model (the R cases in `e2e/ai-full-qa.mjs`, reading on and off), not on the free keys, whose times swing from 1 s to 70 s.
 
+### Pass E as built (2026-12-03): the check after every edit
+
+After an answer is applied, the slides it changed are checked by code (`packages/theme/src/assist/after-edit.ts`), and only the problems **this answer brought in** are reported under it as **"Needs your attention"**: a problem the slide already had is not the answer's doing and is not repeated. The check changes nothing; where a fix is certain the item offers it, applied through the editor's own commands as one undoable step (`apps/editor/src/editor/attention.ts`).
+
+| Problem | Looked at | Fix offered (only when certain) |
+|---|---|---|
+| Words don't fit their box | every changed slide (the editor's own text measure) | the largest text size that fits, never under 11 pt |
+| Text too small to read | every changed slide (captions only on hand-arranged slides) | the readable size, when it still fits |
+| Text hard to read on its background | every changed slide | the slide's readability pass |
+| Empty slide, empty "Click to add" box | every changed slide | remove the empty box |
+| Something partly off the slide | hand-arranged slides | moved back on (when it fits) |
+| Words, a chart or a table on top of each other | hand-arranged slides | none (Show only) |
+| A table running past the bottom | hand-arranged slides | the largest text size at which every row fits |
+| A picture squeezed into a strip | hand-arranged slides | none (pictures are cropped, never stretched, so this is the only way one looks wrong) |
+
+Decisions, measured:
+- **Composed slides are trusted for their geometry.** On 2,153 freshly composed template slides the geometry checks found 190 "overlaps", 58 "off the slide", 20 small captions and 3 "tables too big", every one of them designed closeness, not a problem. So geometry is checked on hand-arranged slides (a person's or an answer's object changes); the words checks run everywhere. A test keeps it at zero false alarms on every template's slides.
+- **The table check is a lower bound** (one line per row): a wrapping estimate was 40% too tall against the browser (Flight Plan's table). The editor already grows a table's box to its real rows, so a box past the bottom is caught too.
+- **Fixes run places first, colours last** ("Fix all"): a box moved back onto a dark panel needs light words, so the readability pass runs after the move. Found by the editor test.
+- Each item has **Show** (goes to the slide, selects the objects). An item the deck no longer has shows as fixed, so the list stays true after a reload, a hand fix or Undo. Saved with the chat (ids and codes only; re-checked on the live deck).
+- The answer's steps end with "Checked the changed slides" (with the count when something needs a look).
+
+**Try again.** A part whose AI call failed (pass A: named, not charged) now comes back with its own words and the slide it was for (by id, so a slide that moved is still found). "Try again" sends just those parts as a new request; a part whose slide was deleted is left out and that is said.
+
+Proof: `after-edit.test.ts` (each problem, each fix, only-new, no false alarms on every template), `attention.test.ts` (fixes through the store, one undo step, locked objects untouched, fix order), `assistant.test.ts` "pass E" (retry parts), e2e suite **136-ai-attention** (real browser, real AI: a long title typed into a small box on a hand-arranged slide is reported, "Make it fit" fixes it, Undo takes the fix back, the list survives a reload; an edit with no problem shows no list). "Try again" cannot be forced against the real model, so it is proved offline only.
+
 ### Not proposed (and why)
 
 - **Rewriting the pipeline, a second task engine, a new source registry**: the spec forbids them, and the existing stages are sound; the gaps are in the joints.

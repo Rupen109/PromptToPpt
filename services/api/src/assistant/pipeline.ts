@@ -29,6 +29,9 @@ import { intentSchema, objectsPrompt, understandPrompt, type ElementOpsAnswer, t
  * words must be written) → CHECK (each capability's own check, one targeted retry) → VALIDATE (compileAssist: locks, plan, content sanitiser).
  * The route only does auth, credits and the response; the model calls come in through `deps`, so every stage is testable without a model.
  */
+/** a part to run again on its own ("Try again"): the words to send, and the slide it was for */
+export interface RetryPart { text: string; slideId?: string }
+
 export interface AssistantInput {
   doc: Presentation
   /** the data tables of the deck's sources, attached files and linked pages (the route reads them: sources/tables.ts), for charts and tables made from data */
@@ -99,7 +102,7 @@ export type AssistantOutcome =
   | { kind: 'answer'; text: string }
   | { kind: 'ask'; question: Question }
   /** `compiled.applied` lists the validated changes; `applied` the slide-management lines (delete, move, duplicate, lock, gradients, picture removal) */
-  | { kind: 'done'; /** a workflow action prepared for the person to confirm */ ui?: UiAction; /** done outside the deck (confirmed): what was done */ outside?: string[]; /** answers built by code (summaries) */ answers?: string[]; compiled: CompiledAssist; slideOps: SlideOps; applied: string[]; notes: string[]; /** the notes that are a part NOT done */ refused: string[]; /** the notes that say a part was already so */ already: string[]; units: number; families: Family[]; written: number; /** what is still to do after a big message (the person's own words, one per part): offered as the next step */ later?: string[]; /** a plan limit is why something was refused: the reason, so the panel can offer the upgrade */ upgrade?: string; /** a long job done in parts: the button for the next part */ continuation?: Continuation }
+  | { kind: 'done'; /** a workflow action prepared for the person to confirm */ ui?: UiAction; /** done outside the deck (confirmed): what was done */ outside?: string[]; /** answers built by code (summaries) */ answers?: string[]; compiled: CompiledAssist; slideOps: SlideOps; applied: string[]; notes: string[]; /** the notes that are a part NOT done */ refused: string[]; /** the notes that say a part was already so */ already: string[]; units: number; families: Family[]; written: number; /** what is still to do after a big message (the person's own words, one per part): offered as the next step */ later?: string[]; /** a plan limit is why something was refused: the reason, so the panel can offer the upgrade */ upgrade?: string; /** a long job done in parts: the button for the next part */ continuation?: Continuation; /** parts whose AI call failed (not done, not charged): their own words and the slide they were for, so the panel can offer "Try again" for just them */ retry?: RetryPart[] }
 
 /** how many tasks one message does; a longer message is done step by step (the rest is named and offered as the next step) */
 const MAX_STEP = ASSIST_LIMITS.changesPerMessage
@@ -446,13 +449,16 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   // the rest of the message is kept. Only when nothing at all was done does the failure stand for the whole message (the route says so and charges nothing, as before).
   // Anything else (a plan limit, credits, a bug) still stops the message as before.
   const failed: Planned[] = []
+  const retry: RetryPart[] = []
   let firstFailure: AIUnavailableError | undefined
   const failedTask = (x: Prepared, e: AIUnavailableError) => {
     failed.push(x.p)
     firstFailure ??= e
     if (referenced.has(x.p.index)) addedByTask.set(x.p.index, [])
     const what = (x.p.task.phrase ?? '').trim() || describeTask(x.p.task)
-    refuse(`I couldn't do "${what}": ${e.answersRejected ? "the AI's answer didn't fit, so I left it" : 'the AI service did not answer in time'}. Nothing was changed for it and it was not charged; ask for it again on its own.`)
+    refuse(`I couldn't do "${what}": ${e.answersRejected ? "the AI's answer didn't fit, so I left it" : 'the AI service did not answer in time'}. Nothing was changed for it and it was not charged; press Try again to run just that part.`)
+    // the part's own words, and the one slide it was for (by id: its number may move when another part adds a slide)
+    retry.push({ text: clipWords(what, 300), ...(x.ids.length === 1 && x.p.cap.scope !== 'deck' && !CHANGES_SLIDES.has(x.p.task.family) ? { slideId: x.ids[0]! } : {}) })
   }
   for (let i = 0; i < planned.length;) {
     const first = prepare(planned[i]!)
@@ -483,7 +489,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     if (nothingDone) throw firstFailure
     charged = Math.max(units > 0 ? 1 : 0, priceUnits(planned.filter((p) => !failed.includes(p)))) // the price of what ran; the route gives the rest back
   }
-  return { ...done(input, state, ops, slideOps, applied, notes, kinds, charged, planned.map((p) => p.task.family), written, virtual, traced), ...(upgrade ? { upgrade } : {}), ...(later.length ? { later } : {}), ...(continuation ? { continuation } : {}), ...(ui ? { ui } : {}), ...(outside.length ? { outside } : {}), ...(answers.length ? { answers } : {}) }
+  return { ...done(input, state, ops, slideOps, applied, notes, kinds, charged, planned.map((p) => p.task.family), written, virtual, traced), ...(upgrade ? { upgrade } : {}), ...(later.length ? { later } : {}), ...(retry.length ? { retry } : {}), ...(continuation ? { continuation } : {}), ...(ui ? { ui } : {}), ...(outside.length ? { outside } : {}), ...(answers.length ? { answers } : {}) }
 }
 
 /**

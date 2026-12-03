@@ -245,6 +245,14 @@ describe('one task failing never loses the others (docs/EDIT_WITH_AI_AUDIT.md, p
     expect(calls.authorized).toEqual([2]) // reserved for both before writing
     expect(r.units).toBe(1) // charged for what ran; the route gives the second slide's credits back
   })
+  it('pass E: the failed part comes back to try again on its own, with its own words and the slide it was for (by id, so a moved slide is still found)', async () => {
+    const { out } = await run(twoSlides, shorter('s3'))
+    const r = done(out)
+    expect(r.retry).toEqual([{ text: 'shorten slide 3', slideId: 's3' }])
+    expect(r.refused.join(' ')).toMatch(/press Try again to run just that part/)
+    // nothing failed: nothing to try again
+    expect(done((await run(twoSlides, shorter('none'))).out).retry).toBeUndefined()
+  })
   it('every task fails: the message fails as before (the route says the AI is busy and charges nothing)', async () => {
     await expect(run(twoSlides, () => { throw down() })).rejects.toBeInstanceOf(AIUnavailableError)
   })
