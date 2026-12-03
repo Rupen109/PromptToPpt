@@ -5,7 +5,7 @@
 2. Browser opens Razorpay Checkout (`checkout.js`, loaded on demand). On success it calls `POST /billing/verify` with Razorpay's `{payment_id, subscription_id, signature}`.
 3. Server verifies `HMAC_SHA256(payment_id|subscription_id, KEY_SECRET)`, fetches the subscription from Razorpay, checks `notes.userId === session user`, and activates it (`applySubscription`).
 4. Razorpay also calls `POST /api/v1/webhooks/razorpay` (HMAC of the RAW body with `RAZORPAY_WEBHOOK_SECRET`) for activation, every renewal (`subscription.charged`), failures, cancellation. Both paths use the same idempotent `applySubscription`, so they can race or repeat safely. **The webhook is the source of truth for renewals** — without it a plan would lapse at the end of the first period.
-5. Credits: the plan allowance is granted lazily when the subscription period key changes (no rollover). Upgrading resets the balance to the new plan's allowance.
+5. Credits: the plan allowance is granted lazily when the subscription period key changes (no rollover). Upgrading resets the balance to the new plan's allowance. Each period is granted once: coming back to one already granted (Starter's month after a plan ends early in it, e.g. a revoked owner grant or a refund) grants nothing again and cuts the plan's credits to that plan's allowance, so a bigger plan's credits never stay on a smaller one (`ensureAllowance`, proved in `grants.test.ts`). A refunded subscription payment empties the plan's credits only, never credits bought with top-ups.
 
 ## Rules enforced in code (`services/api/src/billing/subscriptions.ts`, covered by `payments.test.ts`)
 - Events about a replaced subscription are ignored; switching plan cancels the old Razorpay subscription immediately (no proration yet).

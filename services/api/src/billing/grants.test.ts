@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { app } from '../app.ts'
 import { db } from '../db/index.ts'
-import { planGrant, subscription, user } from '../db/schema.ts'
+import { creditBalance, planGrant, subscription, user } from '../db/schema.ts'
 import { mailOutbox } from '../lib/mailer.ts'
 import { api, json, origin, rid, setPlan, signUp } from '../test-utils.ts'
 import { getEntitlements, periodFor } from './entitlements.ts'
@@ -92,6 +92,25 @@ describe('owner grants a paid plan', () => {
     expect(rows.filter((x) => !x.revokedAt).map((x) => x.planId)).toEqual(['premium'])
     const list = (await json(await api(o.cookie, 'GET', '/admin/grants'))).data.items
     expect(list.find((x: { email: string; status: string }) => x.email === waiting && x.status === 'pending')?.planId).toBe('premium')
+  })
+
+  it('back on Starter in a month it was already granted, the person keeps at most Starter’s credits — never the revoked plan’s', async () => {
+    const o = await owner()
+    const u = await signUp('revoke-credits')
+    const [{ email }] = await db.select({ email: user.email }).from(user).where(eq(user.id, u.id)) as [{ email: string }]
+    const starter = await getEntitlements(u.id) // this month's Starter credits are granted now
+    expect(starter.plan.id).toBe('starter')
+    const g = (await json(await grant(o.cookie, { email, planId: 'premium', months: 1 }))).data
+    expect((await getEntitlements(u.id)).credits.balance).toBe(3700)
+    await api(o.cookie, 'POST', `/admin/grants/${g.id}/revoke`)
+    const after = await getEntitlements(u.id)
+    expect(after.plan.id).toBe('starter')
+    expect(after.credits.balance).toBeLessThanOrEqual(after.credits.monthlyAllowance) // not 3,700 Premium credits on the free plan
+    expect(after.credits.balance).toBe(150)
+    // and it stays that way: the month's Starter grant is not handed out a second time
+    expect((await getEntitlements(u.id)).credits.balance).toBe(150)
+    const [bal] = await db.select().from(creditBalance).where(eq(creditBalance.userId, u.id))
+    expect(bal!.periodKey).toBe(after.period.key)
   })
 
   it('only an owner can grant, list or revoke; bad input is refused', async () => {

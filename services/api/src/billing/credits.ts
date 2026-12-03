@@ -31,6 +31,10 @@ async function lockBalance(tx: Tx, userId: string) {
  * Idempotent: the grant has a unique key per (user, period), so concurrent requests grant exactly once.
  * Unused PLAN credits do not roll over: the balance is reset to the allowance. Credits the person BOUGHT (`extra`) are
  * never touched by a reset — they were paid for outside the period and stay until they are spent.
+ *
+ * Coming BACK to a period that was already granted (Starter's calendar month after a plan ends early in it: an owner grant revoked, a refunded
+ * subscription) grants nothing again, but the plan pot is cut to this plan's allowance: the credits of the plan that just ended never stay on
+ * a smaller one. (It is not raised: a refund's clawback stays a clawback.)
  */
 export async function ensureAllowance(userId: string, p: Pick<PlanRow, 'monthlyCredits'>, period: Period): Promise<number> {
   return db.transaction(async (tx) => {
@@ -42,9 +46,19 @@ export async function ensureAllowance(userId: string, p: Pick<PlanRow, 'monthlyC
       .values({ id: nanoid(), userId, delta: target - row.balance, balanceAfter: target + row.extra, reason: 'plan_grant', refType: 'period', refId: period.key, idempotencyKey: `grant:${userId}:${period.key}` })
       .onConflictDoNothing()
       .returning({ id: creditLedger.id })
-    if (!granted) return row.balance + row.extra
-    await tx.update(creditBalance).set({ balance: target, periodKey: period.key, updatedAt: new Date() }).where(eq(creditBalance.userId, userId))
-    return target + row.extra
+    if (granted) {
+      await tx.update(creditBalance).set({ balance: target, periodKey: period.key, updatedAt: new Date() }).where(eq(creditBalance.userId, userId))
+      return target + row.extra
+    }
+    // this period was granted before: adopt it again (so the next call is the fast path above) and keep at most this plan's allowance
+    const kept = Math.min(row.balance, target)
+    if (kept < row.balance) {
+      // the row lock makes this run once per return (afterwards periodKey = this period), so every cut is its own ledger row
+      const id = nanoid()
+      await tx.insert(creditLedger).values({ id, userId, delta: kept - row.balance, balanceAfter: kept + row.extra, reason: 'adjustment', refType: 'period', refId: period.key, idempotencyKey: `return:${userId}:${period.key}:${id}` })
+    }
+    await tx.update(creditBalance).set({ balance: kept, periodKey: period.key, updatedAt: new Date() }).where(eq(creditBalance.userId, userId))
+    return kept + row.extra
   })
 }
 
