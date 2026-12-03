@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { AIUnavailableError } from '@prompttoppt/ai'
 import { composeSlide, getTheme } from '@prompttoppt/theme'
 import type { Presentation, SlideContent } from '@prompttoppt/validation'
 import { CAPABILITIES } from './capabilities/index.ts'
@@ -226,6 +227,82 @@ describe('the pipeline: questions, chat and refusals cost nothing', () => {
   it('credits are authorised once, after planning and before the writing call', async () => {
     const { calls } = await run({ tasks: [{ family: 'text', targets: [{ by: 'range', from: 2, to: 3 }], values: { request: 'shorter' } }] }, (_c, input) => ({ slides: input.slides.map((s: any) => ({ slideId: s.slideId, content: { ...s.content, title: 'Short' } })) }))
     expect(calls.authorized).toEqual([2])
+  })
+})
+
+describe('one task failing never loses the others (docs/EDIT_WITH_AI_AUDIT.md, pass A)', () => {
+  const down = () => new AIUnavailableError('All models failed', ['timeout'])
+  const shorter = (fail: string) => (_c: string, input: any) => { if (input.slides.some((x: any) => x.slideId === fail)) throw down(); return { slides: input.slides.map((x: any) => ({ slideId: x.slideId, content: { ...x.content, title: 'Short' } })) } }
+  const twoSlides = { tasks: [
+    { family: 'text' as const, targets: [{ by: 'number' as const, n: 2 }], values: { request: 'shorter' }, phrase: 'shorten slide 2' },
+    { family: 'text' as const, targets: [{ by: 'number' as const, n: 3 }], values: { request: 'shorter' }, phrase: 'shorten slide 3' },
+  ] }
+  it('two rewrites at once, the AI fails on one: the other is kept, the failed one is named and not charged', async () => {
+    const { out, calls } = await run(twoSlides, shorter('s3'))
+    const r = done(out)
+    expect(r.compiled.edits.map((e) => e.slideId)).toEqual(['s2'])
+    expect(r.refused.join(' ')).toMatch(/couldn't do "shorten slide 3": the AI service did not answer in time.*not charged/)
+    expect(calls.authorized).toEqual([2]) // reserved for both before writing
+    expect(r.units).toBe(1) // charged for what ran; the route gives the second slide's credits back
+  })
+  it('every task fails: the message fails as before (the route says the AI is busy and charges nothing)', async () => {
+    await expect(run(twoSlides, () => { throw down() })).rejects.toBeInstanceOf(AIUnavailableError)
+  })
+  it('an error that is not the AI service (a bug, a plan limit) still stops the whole message, as before', async () => {
+    await expect(run(twoSlides, (_c, input) => { if (input.slides.some((x: any) => x.slideId === 's3')) throw new Error('bug'); return { slides: [] } })).rejects.toThrow('bug')
+  })
+  it('"add a thank you page and make it brown", the new slide could not be written: the colour is NOT put on the slide on screen', async () => {
+    const { out } = await run({ tasks: [
+      { family: 'add_slide', targets: [], values: { count: 1, where: 'end', about: 'thank you' } },
+      { family: 'background', targets: [{ by: 'added_by_task', task: 0 }], values: { color: '#7C2D12' } },
+      { family: 'text', targets: [{ by: 'number', n: 2 }], values: { request: 'shorter' } },
+    ] }, (card, input) => { if (card !== 'text') throw down(); return { slides: input.slides.map((x: any) => ({ slideId: x.slideId, content: { ...x.content, title: 'Short' } })) } }, { confirm: undefined })
+    // three changes are shown as a plan first; the answer to "Yes, go ahead" is what runs
+    const plan = out.kind === 'ask' ? out.question.options.find((o) => o.confirm) : undefined
+    const second = plan ? (await run({}, (card, input) => { if (card !== 'text') throw down(); return { slides: input.slides.map((x: any) => ({ slideId: x.slideId, content: { ...x.content, title: 'Short' } })) } }, { confirm: plan.confirm as never })).out : out
+    const r = done(second)
+    expect(r.compiled.backgrounds).toEqual([])
+    expect(r.compiled.additions).toEqual([])
+    expect(r.compiled.edits.map((e) => e.slideId)).toEqual(['s2'])
+    expect(r.refused.join(' ')).toMatch(/new slide that part was meant for was not added/)
+  })
+})
+
+describe('"Yes, go ahead" answers the deck as it was when asked (docs/EDIT_WITH_AI_AUDIT.md, pass A)', () => {
+  const short = (_c: string, input: any) => ({ slides: input.slides.map((x: any) => ({ slideId: x.slideId, content: { ...x.content, title: 'Short' } })) })
+  const ask = async () => {
+    const first = await run({ tasks: [{ family: 'text', targets: [{ by: 'number', n: 2 }, { by: 'number', n: 11 }], values: { request: 'shorter' } }] }, short)
+    if (first.out.kind !== 'ask') throw new Error('expected a question')
+    return first.out.question.options.find((o) => o.confirm?.kind === 'proceed')!.confirm as any
+  }
+  it('the question carries the slide order and the slide on screen', async () => {
+    const confirm = await ask()
+    expect(confirm.at).toEqual({ slides: deck().slides.map((x) => x.id), current: 's2' })
+  })
+  it('a slide deleted before "Yes": nothing is done, nothing written, and the person is told why', async () => {
+    const confirm = await ask()
+    const d = deck(); d.slides.splice(0, 1) // slide 2 is now another slide
+    const { out, calls } = await run({}, short, { confirm, doc: d })
+    const r = done(out)
+    expect(r.compiled.edits).toEqual([])
+    expect(calls.write).toBe(0)
+    expect(r.refused.join(' ')).toMatch(/added, moved or deleted since I asked/)
+  })
+  it('the same slides, words changed meanwhile: it goes ahead', async () => {
+    const confirm = await ask()
+    const { out } = await run({}, short, { confirm })
+    expect(done(out).compiled.edits.map((e) => e.slideId)).toEqual(['s2'])
+  })
+  it('"this slide" is the slide the question was about, even if the person moved to another one before "Yes"', async () => {
+    const confirm = { kind: 'proceed', tasks: [{ family: 'text', targets: [{ by: 'current' }], values: { request: 'shorter' } }], at: { slides: deck().slides.map((x) => x.id), current: 's3' } }
+    const { out } = await run({}, short, { confirm: confirm as never, activeSlideId: 's5' })
+    expect(done(out).compiled.edits.map((e) => e.slideId)).toEqual(['s3'])
+  })
+  it('an older page (no stamp) runs as before, numbers read on the deck as it is now (the reason for the stamp)', async () => {
+    const { at: _at, ...confirm } = await ask()
+    const d = deck(); d.slides.splice(0, 1)
+    const { out } = await run({}, short, { confirm, doc: d })
+    expect(done(out).compiled.edits.map((e) => e.slideId)).toEqual(['s3', 's12']) // "slides 2 and 11" are now other slides
   })
 })
 
@@ -901,6 +978,40 @@ describe('context: the words of a SELECTED text box (and nothing else)', () => {
     expect(ch.patch!.paragraphs).toEqual([{ runs: [{ text: 'Teams compete across a full league season, each playing every rival.', bold: true, color: 'accent' }] }]) // the styling stays
     expect(Object.keys(ch.patch!)).toEqual(['paragraphs']) // nothing else about the box is touched
     expect(ch.verb).toBe('Rewrote the words of {}') // (the wording the editor builds its "Done" line from)
+  })
+  describe('the words the person TYPED ("change the title to Q3 results") go in exactly, by code (suite 132 found a writer turning "Trust check title" into "Trust Check")', () => {
+    const typed = async (d: Presentation, elId: string, text: string, say = `change it to "${text}"`) => {
+      const f = fake({ tasks: [{ family: 'element', targets: [], values: { elements: [{ by: 'selected' }], ops: [{ op: 'rewrite_text', request: say, text }] } }] }, () => { throw new Error('no writing call for words the person typed') })
+      const out = await runAssistant({ doc: d, ent: proAdv, instruction: say, activeSlideId: 's2', selection: { slideIds: ['s2'], elementIds: [elId] } }, f.deps)
+      return { r: done(out), calls: f.calls }
+    }
+    it('letter for letter, the box keeps its styling, no writing call and nothing counted as written by a model', async () => {
+      const d = deck()
+      const el = pick(d, 2) as { id: string; paragraphs: { runs: { text: string; bold?: boolean; color?: string }[] }[] }
+      el.paragraphs = [{ runs: [{ text: 'Untitled presentation', bold: true, color: 'accent' }] }]
+      const { r, calls } = await typed(d, el.id, 'Trust check title')
+      expect(calls.write).toBe(0)
+      expect(r.slideOps.elementChanges).toHaveLength(1)
+      expect(r.slideOps.elementChanges[0]!.patch!.paragraphs).toEqual([{ runs: [{ text: 'Trust check title', bold: true, color: 'accent' }] }])
+      expect(r.slideOps.elementChanges[0]!.verb).toBe('Changed the words of {}')
+      expect(r.written).toBe(0)
+    })
+    it('their own figures replace the old ones (no "dropped the figure" refusal), and a new line makes a new line', async () => {
+      const d = deck()
+      const el = pick(d, 2) as { id: string; paragraphs: { runs: { text: string }[] }[] }
+      el.paragraphs = [{ runs: [{ text: 'Revenue grew 40% in 2025' }] }]
+      const { r } = await typed(d, el.id, 'Growth ahead\nQ3 plan')
+      expect(r.refused).toEqual([])
+      expect(r.slideOps.elementChanges[0]!.patch!.paragraphs!.map((p: { runs: { text: string }[] }) => p.runs.map((x) => x.text).join(''))).toEqual(['Growth ahead', 'Q3 plan'])
+    })
+    it('words it already has: nothing changed, said as already so', async () => {
+      const d = deck()
+      const el = pick(d, 2) as { id: string; paragraphs: { runs: { text: string }[] }[] }
+      el.paragraphs = [{ runs: [{ text: 'Same words' }] }]
+      const { r } = await typed(d, el.id, 'Same words')
+      expect(r.slideOps.elementChanges).toEqual([])
+      expect(r.already.join(' ')).toMatch(/already says that/)
+    })
   })
   it('keeps every figure: an answer that drops one leaves the box exactly as it was and says so', async () => {
     const d = deck()

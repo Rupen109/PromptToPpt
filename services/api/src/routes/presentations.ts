@@ -713,8 +713,9 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
   const dropPages = async () => { if (pagesKept) { await refundCredits(userId, 'ai_assist', `${input.requestId}:pages`); pagesKept = 0 } }
   let materialSeen = false
   let extra = 0
+  let moreRef = `${input.requestId}:more` // (re-priced under a new reference when a task failed: see below)
   /** gives the credits back for a reply that changed nothing; returns what to tell the person when it could not (the daily allowance of free checks is used up), so a charge is never silent */
-  const refundAll = async (): Promise<{ creditsCharged?: number; charged?: string }> => { const free = await refundPlanning(userId, input.requestId); if (extra) await refundCredits(userId, 'ai_assist', `${input.requestId}:more`); if (free) { await dropPages(); return {} } const total = base + pagesKept; return { creditsCharged: total, charged: `You have used today's ${MAX_FREE_PLANNING_PER_DAY} free checks and answers, so this reply used ${total} credits.` } }
+  const refundAll = async (): Promise<{ creditsCharged?: number; charged?: string }> => { const free = await refundPlanning(userId, input.requestId); if (extra) await refundCredits(userId, 'ai_assist', moreRef); if (free) { await dropPages(); return {} } const total = base + pagesKept; return { creditsCharged: total, charged: `You have used today's ${MAX_FREE_PLANNING_PER_DAY} free checks and answers, so this reply used ${total} credits.` } }
   try {
     const deckIds = (doc.sources ?? []).map((x) => x.id)
     const sources = await loadSources(userId, [...new Set([...deckIds, ...input.sourceIds])])
@@ -779,7 +780,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
         understand: (p, o) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: intentSchema, ctx, maxOutputTokens: Math.min(3000, 900 + 250 * (o?.parts ?? 0)), thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand }), // (a long message, read into many parts, needs a longer answer)
         understandOps: (p) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: elementOpsAnswer, ctx, maxOutputTokens: 1200, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand }),
         write: (p, schema, route) => { if (p.prompt.includes('<source')) materialSeen = true; return gateway.run({ route, ...(route === 'quality' ? { model: picked.id } : {}), requestType: 'assist_write', ...p, schema, ctx, maxOutputTokens: 8000, timeoutMs: ASSIST_TIMEOUT_MS.write }) },
-        authorize: async (units) => { if (units > 1) { extra = perSlide * (units - 1); await reserveCredits(userId, extra, 'ai_assist', `${input.requestId}:more`, { strict: true }) } },
+        authorize: async (units) => { if (units > 1) { extra = perSlide * (units - 1); await reserveCredits(userId, extra, 'ai_assist', moreRef, { strict: true }) } },
         progress: o.progress,
       },
     )
@@ -791,6 +792,14 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
       if (outcome.kind === 'ask') return reply({ reply: outcome.question.text, ask: true, options: outcome.question.options, ...told })
       if (outcome.kind === 'answer') return reply({ reply: outcome.text, ...told })
       return reply({ reply: outcome.kind === 'chat' ? CHAT_REPLY : CAPABILITIES_REPLY, ...told })
+    }
+    // a task that failed on its own is not paid for: the slides reserved for it are given back, and only what ran stays reserved
+    const ranExtra = perSlide * Math.max(0, outcome.units - 1)
+    if (extra > ranExtra) {
+      await refundCredits(userId, 'ai_assist', moreRef)
+      extra = ranExtra
+      moreRef = `${input.requestId}:more-ran`
+      if (extra) await reserveCredits(userId, extra, 'ai_assist', moreRef, { strict: true })
     }
     const result = outcome.compiled
     if (!isOwner && result.rewrite) { await refundAll(); return reply({ reply: 'Only the owner can rebuild the whole presentation. I can still change individual slides, colours and fonts for you.' }) }
@@ -825,7 +834,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     const drawable = new Set(input.canDraw ?? LAYOUTS_BEFORE_DATA_SLIDES)
     const cannotDraw = [...additions.map((a) => a.content.layout), ...result.edits.map((e) => e.content.layout), ...((changes.elementChanges ?? []).some((c) => c.addTable) ? ['el:add-table'] : [])].filter((l) => !drawable.has(l))
     if (cannotDraw.length) { await refundAll(); return reply({ reply: 'SlidesDone was updated while this page was open, and this page cannot show that kind of slide yet. Reload the page (your work is saved) and ask again. Nothing was changed or charged.', refused: ['reload'], notes: [] }) }
-    const reservations = [{ ref: input.requestId, units: base, kind: 'base' as const }, ...(pagesKept ? [{ ref: `${input.requestId}:pages`, units: pagesKept, kind: 'enrich' as const }] : []), ...(extra ? [{ ref: `${input.requestId}:more`, units: extra, kind: 'more' as const }] : []), ...(enrichCharged ? [{ ref: `${input.requestId}:enrich`, units: enrichCharged, kind: 'enrich' as const }] : [])]
+    const reservations = [{ ref: input.requestId, units: base, kind: 'base' as const }, ...(pagesKept ? [{ ref: `${input.requestId}:pages`, units: pagesKept, kind: 'enrich' as const }] : []), ...(extra ? [{ ref: moreRef, units: extra, kind: 'more' as const }] : []), ...(enrichCharged ? [{ ref: `${input.requestId}:enrich`, units: enrichCharged, kind: 'enrich' as const }] : [])]
     const judged = changesTheDeck(expect)
     if (judged) await db.insert(aiAssistRequest).values({ id: input.requestId, userId, presentationId: id, expectations: expect, reservations, baseVersion }).onConflictDoNothing()
     return reply({
@@ -942,7 +951,7 @@ presentations.post('/:id/ai-assist/:requestId/outcome', rateLimit({ windowMs: 60
 // ─── AI assistant conversation (persisted per presentation) ──────────────────────────────────────────────
 /** a saved chat message. What the assistant wrote (reply, change lines, notes) is trimmed to the sizes kept, never a reason to lose the message; hard caps stop unbounded data */
 const kept = (max: number) => z.string().max(20_000).transform((t) => clip(t, max))
-const chatBody = z.object({ role: z.enum(['user', 'ai', 'error']), text: kept(ASSIST_LIMITS.instruction).optional(), reply: kept(4000).optional(), applied: z.array(kept(300)).max(200).transform((a) => a.slice(0, 30)).optional(), notes: z.array(kept(400)).max(200).transform((a) => a.slice(0, 20)).optional(), credits: z.number().optional(), undo: z.string().max(100_000).optional(), revertedUndo: z.array(z.string().max(64)).max(10).optional(), images: z.array(z.record(z.string().max(40), z.union([z.string().max(600), z.number(), z.boolean(), z.null()])).refine((o) => Object.keys(o).length <= 12, 'too many fields')).max(6).optional(), /** a long job done in parts: its progress and the button for the next part survive a refresh (the part itself is read from the deck, so a stale button is harmless) */ continuation: z.object({ finished: z.boolean().optional(), part: z.number(), parts: z.number(), total: z.number(), done: z.number(), remaining: z.number(), charts: z.number(), tables: z.number(), title: z.string().max(300), label: z.string().max(120), reply: z.string().max(400), confirm: z.object({ kind: z.literal('proceed'), tasks: z.array(z.object({ family: z.string().max(40), targets: z.array(z.unknown()).max(0), values: z.record(z.string().max(40), z.unknown()) })).max(1), later: z.array(z.string().max(200)).max(0) }) }).optional() })
+const chatBody = z.object({ role: z.enum(['user', 'ai', 'error']), text: kept(ASSIST_LIMITS.instruction).optional(), reply: kept(4000).optional(), applied: z.array(kept(300)).max(200).transform((a) => a.slice(0, 30)).optional(), notes: z.array(kept(400)).max(200).transform((a) => a.slice(0, 20)).optional(), credits: z.number().optional(), undo: z.string().max(100_000).optional(), /** the buttons under an answer survive a reload (a confirm in them is checked again by the server when it is used) */ upgrade: kept(600).optional(), continueWith: kept(2000).optional(), askAbout: kept(300).optional(), options: z.array(z.object({ label: kept(120), reply: kept(ASSIST_LIMITS.instruction), confirm: z.unknown().optional() })).max(8).refine((o) => JSON.stringify(o).length <= 30_000, 'too large').optional().catch(undefined), action: z.record(z.string().max(40), z.unknown()).refine((o) => JSON.stringify(o).length <= 4000, 'too large').optional().catch(undefined), revertedUndo: z.array(z.string().max(64)).max(10).optional(), images: z.array(z.record(z.string().max(40), z.union([z.string().max(600), z.number(), z.boolean(), z.null()])).refine((o) => Object.keys(o).length <= 12, 'too many fields')).max(6).optional(), /** a long job done in parts: its progress and the button for the next part survive a refresh (the part itself is read from the deck, so a stale button is harmless) */ continuation: z.object({ finished: z.boolean().optional(), part: z.number(), parts: z.number(), total: z.number(), done: z.number(), remaining: z.number(), charts: z.number(), tables: z.number(), title: z.string().max(300), label: z.string().max(120), reply: z.string().max(400), confirm: z.object({ kind: z.literal('proceed'), tasks: z.array(z.object({ family: z.string().max(40), targets: z.array(z.unknown()).max(0), values: z.record(z.string().max(40), z.unknown()) })).max(1), later: z.array(z.string().max(200)).max(0) }) }).optional() })
 const MAX_CHAT = 200
 const MAX_VERSIONS = 100
 const MAX_FREE_PLANNING_PER_DAY = 25

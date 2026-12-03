@@ -235,4 +235,18 @@ describe('assistant chat keeps the undo record with the message', () => {
     const tooBig = await api(u.cookie, 'POST', `/presentations/${id}/chat`, { messages: [{ role: 'ai', reply: 'x', undo: 'x'.repeat(100_001) }] })
     expect(tooBig.status).toBe(400)
   })
+  it('the buttons under an answer (a question\'s options, the next step, upgrade, a prepared action) come back after a reload; one too big is dropped, the message still saved', async () => {
+    const u = await signUp('chatbtn')
+    const { id } = await makeDeck(u.id)
+    const options = [{ label: 'Yes, go ahead', reply: 'Yes, go ahead', confirm: { kind: 'proceed', tasks: [] } }, { label: 'No', reply: 'No' }]
+    const save = await api(u.cookie, 'POST', `/presentations/${id}/chat`, { messages: [
+      { role: 'ai', reply: 'I\'ll make these 3 changes… Go ahead?', applied: [], notes: [], credits: 0, options, continueWith: 'add a summary slide', upgrade: 'Morph is on the Gold plan.', askAbout: 'which slide', action: { kind: 'present', fromSlide: 2 } },
+      { role: 'ai', reply: 'Big', applied: [], notes: [], credits: 0, options: [{ label: 'x', reply: 'x', confirm: { blob: 'y'.repeat(31_000) } }] },
+    ] })
+    expect(save.status).toBe(200)
+    const rows = (await json(await api(u.cookie, 'GET', `/presentations/${id}/chat`))).data
+    expect(rows[0]).toMatchObject({ options, continueWith: 'add a summary slide', upgrade: 'Morph is on the Gold plan.', askAbout: 'which slide', action: { kind: 'present', fromSlide: 2 } })
+    expect(rows[1].reply).toBe('Big')
+    expect(rows[1].options).toBeUndefined()
+  })
 })

@@ -69,7 +69,13 @@ export function resolveTargets(s: DeckState, refs: Ref[], o: { instruction: stri
         for (let i = sec.start; i <= sec.end; i++) push(s.slides[i])
         break
       }
-      case 'added_by_task': (o.addedByTask?.get(ref.task) ?? []).forEach((id) => { if (!ids.includes(id)) ids.push(id) }); break
+      case 'added_by_task': {
+        const got = o.addedByTask?.get(ref.task)
+        // the task that was to add the slide ran and added none (it failed, or had nothing to add): this part is not moved onto another slide
+        if (got && got.length === 0) return { ok: false, refuse: 'The new slide that part was meant for was not added, so I left that part.' }
+        ;(got ?? []).forEach((id) => { if (!ids.includes(id)) ids.push(id) })
+        break
+      }
       case 'title': {
         const found = byTitle(s, ref.text)
         if (found.length === 0) return { ok: false, refuse: `I couldn't find a slide about "${ref.text}". The slides are: ${s.slides.map((r) => `${r.n}. ${r.title || r.layout}`).join(', ').slice(0, 400)}.` }

@@ -291,6 +291,26 @@ describe('hand edits made while the request ran are kept (base = the deck the se
     expect((doc().slides[0]!.elements.find((e) => e.id === 'pic') as { src: string }).src).toBe('https://x.test/b.png')
   })
 
+  it('a slide the person changed is not deleted; the others are (docs/EDIT_WITH_AI_AUDIT.md, pass A)', () => {
+    const base = doc()
+    const a = answerOf({ removals: ['s1', 's3'] })
+    nudge(1, titleOf(1)) // the person worked on slide 2 while waiting
+    const r = applyAssistVerified(a, { base })
+    expect(doc().slides.map((x) => x.id)).toContain('s1')
+    expect(doc().slides.map((x) => x.id)).not.toContain('s3')
+    expect(r.checks.some((c) => c.reason === 'changed_meanwhile')).toBe(true)
+  })
+
+  it('a background the person set meanwhile is kept; a background on a slide whose WORDS they changed is still applied (different property)', () => {
+    const base = doc()
+    useDoc.getState().apply('Background', (d) => { d.slides[1]!.background = { type: 'color', value: '#111111' } as never })
+    nudge(2, titleOf(2))
+    const r = applyAssistVerified(answerOf({ backgrounds: [{ slideId: 's1', color: '#7C2D12' }, { slideId: 's2', color: '#7C2D12' }] }), { base })
+    expect(JSON.stringify(doc().slides[1]!.background)).toContain('#111111')
+    expect(JSON.stringify(doc().slides[2]!.background)).toContain('7C2D12')
+    expect(r.checks.filter((c) => c.reason === 'changed_meanwhile')).toHaveLength(1)
+  })
+
   it('nothing changed meanwhile (or no base given): applied exactly as before', () => {
     const base = doc()
     expect(applyAssistVerified(answerOf({ edits: [edit(1, 'X')] }), { base }).checks[0]!.status).toBe('done')

@@ -1,0 +1,170 @@
+# Edit with AI: audit and improvement plan (2026-12-03)
+
+The owner's spec "Complete Edit with AI Intelligence, Feature Gap Analysis, UX Improvements & Performance Optimization" (13 phases) asks for an audit first, then a prioritised plan, then incremental passes that extend what exists. This document is that audit and plan. Nothing in the code was changed for it.
+
+It builds on, and does not repeat, the earlier designs: `AI_ASSISTANT_V2_ARCHITECTURE.md` (the pipeline), `AI_EDIT_V3_ARCHITECTURE.md` (goals, checks, honest replies; W0–W5 built), `AI_EDIT_BIG_REQUESTS.md` (steps and deck lanes), `AI_EDIT_CONTEXT.md` (selection and chat sources), `SOURCE_AWARE_EDITING.md` (sources, versions, extract-all) and `EDITOR_RELIABILITY.md` (saving, recovery, replay by request id).
+
+**How it was checked:** the server pipeline, the capability families and the browser side were read in full. The findings marked ✔ were confirmed line by line. Timings are real numbers from the local usage ledger (39,270 assistant model calls, 2026-11-01 to 2026-12-02).
+
+## 1. What exists today (the short version)
+
+Edit with AI is already a structured system, not one prompt:
+
+| Stage | What it is | Where |
+|---|---|---|
+| Deck state | Code: one line per slide, focus (current slide, last changed), theme, selection, sources brief, the last 5 AI changes | `assistant/state.ts`, `context.ts` |
+| Read | Fast model: restates a messy message, resolves "it"/"that", labels follow-up / correction / undo / chat (optional, skipped on failure) | `assistant/reading.ts` |
+| Understand | Fast model, typed answer: up to 10 tasks, each a *family* (32 families) with targets and values; a second call for object operations | `assistant/understand.ts` |
+| Resolve | Code: targets → slide and object ids (the model never names ids); one free question when unclear | `assistant/resolve.ts` |
+| Do + check | Each capability runs, checks its own result, retries once; writing tasks on different slides run 4 at a time | `assistant/pipeline.ts`, `capabilities/*` |
+| Apply + verify | Browser: dry run per step, one undo step, every promised change verified on the live deck, nothing else changed (collateral), reply written from the checks only | `editor/assist-apply.ts`, `packages/theme/src/assist` |
+| Settle | Server re-verifies the saved deck, refunds what did not land | `assistant/settle.ts` |
+| Recovery | Request ids, replay, journal on the device, offer after refresh | `assistant/operations.ts`, `editor/ai-journal.ts` (Reliability Pass 2) |
+
+Big requests: the *steps* lane (3–10 tasks, in phases and waves) and the *deck* lane (`transform`: deck map, one plan, preview and confirm, waves). Extract-all for sources works in parts with a Continue card.
+
+## 2. The spec's scenarios against the code
+
+S = supported, P = partial, M = missing, R = refused by design (an owner decision).
+
+### 2.1–2.3 Understanding, context, follow-ups
+
+| Scenario | | Notes |
+|---|---|---|
+| Messy / conversational wording ("this looks boring", "make it better") | S | Read step + default rule ("act with a default when the change is easy to undo") |
+| One clarification question instead of a destructive guess | S | `clarity: ask`, several title matches, unclear object; confirm before deleting 3+ slides, rewriting most of the deck, rebuilds, 3+ tasks |
+| Selected object(s) only | S | `retargetToSelection` moves a words change onto the selected boxes (code, not prompt) |
+| Active slide / whole deck | S | |
+| **Selected slides in the rail** | M ✔ | The rail selects one slide; the request always sends `[activeSlide]` (`AiPanel.tsx:339`); the server has no "selected slides" target |
+| Attached sources, earlier AI changes, theme | S | Sources brief (8), last 5 changes × 8 lines |
+| Brand kit in the model's view | P | Loaded into code, not into prompts |
+| Follow-ups ("slightly lighter", "the same on the next slide") | P | The chat is cut to 8 turns; the earlier change is kept only as summary lines (160 characters), not its values, so the model re-derives them. When the slides "just changed" no longer exist it silently falls back to the slide on screen (`resolve.ts:51-55`) |
+
+### 2.4–2.10 What can be asked
+
+| Area | Status | The gaps |
+|---|---|---|
+| Content: rewrite, shorten, expand, tone, grammar, translate, bullets, notes, fact update, verbatim from a source | S | **But every words change refuses a slide marked "edited by hand"** (see 3.1) |
+| Slides: add, delete, duplicate, move, merge, split, agenda/summary/thank-you/dividers, change layout | S | Same hand-edited refusal for layout, merge and split |
+| Design: redesign keeping content, hierarchy, spacing, balance, "premium" | P | `layout` swaps the layout and may trim words; repair's "design" focus only fixes contrast; no single-slide polish (spacing, hierarchy, alignment as one job) |
+| Charts and tables: types, table↔chart, update figures, compare datasets, extract all from a PDF, colours, legend, highlight, never invent | S | 3D for columns and pies only; **no axis titles** (not in the chart schema); charts drawn on a web page's canvas often unreadable |
+| Pictures: generate, replace, remove, crop with vision, filters, overlay, stock search | S | No picture from a web address or a reference deck; uploads used only when the message says "my/uploaded"; background removal is dev-only (Photoroom key and terms pending) |
+| Icons | R | `not-supported.ts` (stickers were removed by the owner) |
+| Theme and background: deck theme, palette, fonts, gradient, picture, overlay, brand, brand kit | S | No template or palette per slide (only brand per slide + backgrounds); fonts from a fixed list; a deck-wide brand clears per-slide brands |
+| Reference-based: "look like this image", "layout of page 5 of this PDF" | M | Images are read as text descriptions; only "look like slide N" inside the deck works. Website: colours, fonts and logo only. No notion of design vs content vs data reference: every attachment is treated as facts |
+| Several sources: compare, conflicts, missing values | P | Charts and tables ask on conflicting values and name gaps; **prose writers pick silently** (no conflict check) |
+
+### 2.5 Phases 4–11 (planning, accuracy, speed, UX, reliability)
+
+| Requirement | Status | Finding |
+|---|---|---|
+| Plan with targets, order, dependencies | P | Fixed phases + message order; a later task can target slides an earlier task added. No status per operation |
+| **One failure keeps the rest** | M ✔ | A wave is `Promise.all(wave.map(execute))` with no per-task catch (`pipeline.ts:393`): one writing call that fails on every model loses the whole message, finished tasks included (refunded, but nothing kept) |
+| **Dependent task when its slide was not added** | wrong ✔ | `added_by_task` with nothing added → empty targets → the resolver's default puts the change on the **current slide** (`resolve.ts:85-89`) |
+| Update vs add vs replace vs remove | S | Closed lists of task kinds and operations; code enforces (selected chart is updated, not added; layout must stay for a rewrite) |
+| Stale targets | P | Ids are resolved by code against the saved deck. **But "Yes, go ahead" sends back slide *numbers*** (`pipeline.ts:298,315`), re-resolved against a deck that may have changed; `baseVersion` is stored and never compared |
+| Retry only the failed part | P | Writers retry only failed slides; the browser lists failures but has no "retry the failed ones" action |
+| **Cancel** | M | No Stop button, no cancel endpoint, the request's abort signal is not passed to the models (the gateway accepts one). Closing the panel still applies the answer |
+| Progress from real events | S/P | Real server-sent stages, but only the latest line is shown, nothing stays on the finished message; the stream closes at 3 min while the browser waits 4 min |
+| Overall deadline | M | Per-call timeouts only (read 8 s, understand 25 s, write 30 s, each times the model chain) |
+| Completion summary | S | Built from checks on the live deck (never the model's words): "Done", "Partly done — X of Y", reasons per slide. No separate "needs your attention" |
+| **Chat "Undo"** | wrong ✔ | Calls the editor's global undo (`AiPanel.tsx:436`): on any older message, or after a hand edit, it undoes the newest step, not that answer; it repeats per click; `recent` still tells the server the change is in place |
+| Hand edits during a request | P | Guarded for words and object steps only; theme, background, add, remove and move steps can overwrite what was done meanwhile; the older answer path has no guard |
+| Panel closed and reopened mid-request | wrong | The new panel can send a second request, and its journal check can offer an answer the old one already applied |
+| Buttons after a reload | P | Question options, "next step" and upgrade buttons are dropped when the chat is saved |
+| Quality check after an edit | P | Overflow, small text, contrast, missing content exist (`validate.ts`) but **do not run after an AI edit**; no overlap, off-slide, table overflow, chart readability checks |
+| Model by task | P | By *stage* (fast for read/understand/objects, the plan's quality model for writing), not by difficulty. Fine for cost; no change proposed without measurement |
+
+### 2.6 Speed: real measurements (local ledger)
+
+| Model call | Calls (all) | Median | Slowest 10% | Tokens in / out |
+|---|---|---|---|---|
+| Read | 528 | 1.3 s | 3.9 s | 774 / 61 |
+| Understand | 29,541 | 1.2 s (1.7 s last 10 days) | 4.0 s (8.1 s) | 1,177 / 36 |
+| Write | 9,197 | 1.6–1.8 s | 4.5 s (10.4 s) | 672 / 111 |
+
+- **A simple object change is 3 fast calls in a row** (read → understand → objects): about 4 s at the median before anything is applied. A slide redesign adds 1–4 quality calls.
+- **Whole requests cannot be timed today.** Assistant calls are written to the ledger without the request id, so the calls of one request cannot be put together. Nothing measures context building, applying or saving.
+- **Before the first model call**, about 9 lookups run one after another (brand, kits, themes, flags…), sources are loaded twice, and every source's full text is loaded for every message, even "make the title bold". Links in the message are fetched before anything is understood.
+- **In the browser,** the editor page subscribes to the whole deck, so every change (each keystroke, each AI answer) re-renders every thumbnail in the rail; `SlideCanvas` is not memoised. Each answer runs every step twice (dry run, then real) and makes several whole-deck JSON comparisons, and writes a full deck copy to IndexedDB for the journal.
+- Local failures are mostly the free keys (`UNAVAILABLE`, timeouts). 4% of answers needed the "invalid output" repair.
+
+## 3. What matters most, and why
+
+### 3.1 The biggest functional gap: "edited by hand" locks a slide's words ✔
+
+Every object change, by a person **or by the AI**, marks the slide `manual` (`commands.ts:36`, `touch`). From then on the words, layout, merge, split and repair capabilities refuse it ("Slide 3 was edited by hand, so I left its words alone", `writing.ts:54`). Imported PowerPoint and PDF pages start that way. So "make the title bigger" followed by "shorten this slide" fails, and every imported deck is mostly closed to words changes. `manual` exists to stop a *re-layout* from undoing a person's placement. It was never meant to stop the words from changing.
+
+**Structure:** separate "keep my placement" from "may change the words". On a hand-edited slide, a words change is done *in place*: the existing `rewrite_text` operation on each text box (it keeps positions, styles and every figure), driven by the same writer. A *layout* change on such a slide is offered with a preview and confirmation ("this will re-arrange your slide"), never refused silently. No new flag, no data migration.
+
+### 3.2 Answers that do the wrong thing (trust)
+
+1. Chat "Undo" undoes the wrong thing (2.5).
+2. One failed task loses the whole message.
+3. A dependent task lands on the current slide when its slide was not added.
+4. "Yes, go ahead" by slide number after the deck changed.
+5. Concurrent hand edits overwritten by theme/background/remove/move steps.
+6. Reopening the panel mid-request: a second request or a double apply.
+
+### 3.3 Cancel, deadline, progress
+
+There is no way to stop, and no promise of when it ends.
+
+### 3.4 Speed you can feel
+
+Three round trips before anything happens, serial lookups, sources loaded when not needed, and a rail that re-renders on every change. None of this can be shown to improve today because nothing measures a whole request.
+
+## 4. Plan (passes in order of risk; each ships with tests and a real-browser check)
+
+| Pass | Scope | Size |
+|---|---|---|
+| **0. Measure** | Request id on every ledger row of an assistant request; one log line per request with time per stage (context, read, understand, resolve, do, answer) and size of what was sent; a browser-side timing of apply and save. A free benchmark: mock provider, a 5-slide and a 50-slide deck, the spec's 38 cases where they can run offline. This is the "before" for every later pass. No behaviour change | S |
+| **1. Answers you can trust** | Chat Undo undoes *that* answer (the existing per-answer undo record, refused with a reason when the slide changed since; the button only on answers still in place). Tasks fail one by one (the rest kept, the failed one named and refunded). A dependent task without its slide is refused, never moved to the current slide. Confirmations carry slide ids and the deck revision; a changed deck asks again. The "changed meanwhile" guard covers every step kind. One request per deck in a store outside the panel (no double send, no double apply). Question and next-step buttons survive a reload | M |
+| **2. Hand-edited and imported slides** | 3.1: words changes in place on hand-edited slides; layout changes offered with a preview. Imported decks become editable by words | M |
+| **3. Stop, deadline, progress** | A Stop button: the server cancels the request (abort signal to the model calls, nothing applied, unused credits back, the record says "cancelled"); the browser says "Stopped" only when the server confirms, otherwise "it had already finished" and offers it. One overall deadline per request, the same in browser and server. Progress as a short list of real stages that stays on the finished message ("Read your message · Planned 3 changes · Wrote slides 2–4 · Checked"), no percentages | M |
+| **4. Speed** | Lookups in parallel, sources loaded once and only for tasks that use them, links fetched only when a task needs them, a cap on the slide index for big decks; measure whether the read step can be merged into understand for short messages without losing quality (decided by Pass 0 numbers, not guessed). Browser: thumbnails and canvas re-render only for changed slides (per-slide selectors + memo), no double run of steps, cheaper collateral check, no full deck copy per journal entry. Every change measured against Pass 0 | M |
+| **5. Context** | Several slides selected in the rail, sent and used as the target ("apply the same design to these"). The last change's real values kept with it, so "slightly lighter" and "the same on the next slide" are computed from what was done, not re-guessed; a referent that no longer exists is asked about, not swapped for the slide on screen | M |
+| **6. Quality after every edit** | After an answer is applied, the existing checks (overflow, small text, contrast, missing content) plus new ones (overlap, off-slide, table overflow, picture distortion) run on the changed slides; only problems this answer *introduced* are reported under "Needs your attention", with a one-click fix where one is certain; nothing is changed unasked. Failed items get a "Try these again" button that re-runs only them under a new id | M |
+| **7. Capability gaps** | Single-slide polish (spacing, hierarchy, alignment, balance as one job, content kept); chart axis titles (schema + canvas + PPTX + assistant); prose writers detect conflicting source values and ask; per-slide palette | L |
+
+### Agreed order (owner, 2026-12-03)
+
+The owner chose 2, 3 and 7 and asked me to add what users need. Added: the trust fixes (they give wrong results), the speed wins users feel, and the check after every edit. Rail multi-select and follow-up values (Pass 5) come later; icons and reference designs are not in scope for now.
+
+| Order | Pass | From the table above |
+|---|---|---|
+| A | Answers you can trust | 1 |
+| B | Hand-edited and imported slides: words changed in place | 2 |
+| C | Stop, one deadline, real progress steps kept on the message, request id on every ledger row (needed to time the steps) | 3 + the ledger part of 0 |
+| D | Speed: parallel lookups, sources only when used, thumbnails re-render only when their slide changes; measured before and after | 4 |
+| E | Check after every edit ("Needs your attention", "Try these again") | 6 |
+| F | Single-slide polish, chart axis titles, conflicting source values asked about in text | 7 (without the per-slide palette) |
+
+Phase 13's 38 test cases are spread over the passes: each pass adds its cases as offline scenarios (free, the real pipeline with a perfect model) and, where the model's choice matters, a small real-model browser suite on the free keys.
+
+### Pass A as built (2026-12-03)
+
+| Problem | What changed | Where | Proof |
+|---|---|---|---|
+| Chat "Undo" took back the newest step (a hand edit, a later answer) | Undo under an answer undoes *that* answer: the editor's own undo when it is still the newest step, else only its slides put back from its record; refused with the slides named when something it touched changed since. The button shows only on answers still in place | `apps/editor/src/editor/assist-undo.ts`, `AiPanel.tsx` | `assist-undo.test.ts` (6); suite 132 check 2 |
+| One failed task lost the whole message | Tasks run with `allSettled`: an AI failure leaves that part, names it, and charges only for the parts done (the reserved "more" credits re-reserved to match); only when nothing was done does the request fail as before | `assistant/pipeline.ts`, `routes/presentations.ts` | `assistant.test.ts` "one task failing never loses the others" (4) |
+| A task for a slide that was not added landed on the current slide | Refused: "The new slide that part was meant for was not added" | `assistant/resolve.ts` | same describe |
+| "Yes, go ahead" ran by slide number on a deck that changed | The question stamps the slide ids (and the slide on screen); slides added, moved or deleted since = not done, asked again; words changed since = goes ahead on the same slides | `pipeline.ts runAssistant`, `ai-assist.ts`, `assist-types.ts` | "Yes, go ahead answers the deck as it was" (5) |
+| Background/transition/lock/remove steps overwrote a hand edit made while the AI ran | The "changed meanwhile" guard covers every step kind: a slide changed meanwhile is never removed; a property the person set is kept | `editor/assist-apply.ts` | `assist-apply.test.ts` (2 new) |
+| Panel closed and reopened mid-request: a second send, the earlier-requests card offering the answer being applied | One request per deck in a store outside the panel; the journal check skips the request running on this page; the reopened panel shows "Working" and reloads the chat when it ends | `AiPanel.tsx` | suite 132 check 1 (exactly 1 POST, no recovered card) |
+| Question buttons lost after a reload | `options`, `askAbout`, `continueWith`, `upgrade`, `action` saved with the message (too big = dropped, the message still saved) | `routes/presentations.ts` | `presentations.test.ts` (1) |
+| **Found by suite 132:** "Change the title of slide 1 to "Trust check title"" wrote "Trust Check" (the writer shortens titles), and the check passed against its own words | `rewrite_text` gets `text` = the words the person typed; code writes them letter for letter, no writing call (also faster and not counted as written); the writer's rules say quoted new words are kept exactly | `capabilities/elements.ts`, `understand.ts` | `assistant.test.ts` (3); suite 132 re-run: the real model sent `text`, saved title exact |
+
+Verification: whole-repo `pnpm test` (ai 77, ui 177, api-client 22, theme 1359, editor 888, api 1931, all pass); suites 132 (2/2, one real call each run), 127 (11/11), 128 (4/4, one real call), 130 (8/8); typecheck and lint clean (the 7 lint warnings are older, in `CommentsPanel.tsx` and `autosave.ts`). Suites 129 (files) and 131 (chaos) were not re-run: Pass A does not touch uploads or saving.
+
+### Not proposed (and why)
+
+- **Rewriting the pipeline, a second task engine, a new source registry**: the spec forbids them, and the existing stages are sound; the gaps are in the joints.
+- **Streaming the model's text**: answers are typed data checked before anything is applied; streaming half an answer would show changes that may be refused. Real stage progress (Pass 3) gives the feedback without that risk.
+- **Choosing a cheaper or dearer model by guessing difficulty**: decided only after Pass 0 shows where time and money go.
+
+## 5. Decisions for the owner (business, not technical)
+
+1. **Small object edits on lower plans.** Every object change by AI (move, resize, crop, chart style, table cell) needs the `advancedEditor` plan feature. Is that intended for Pro and below?
+2. **Icons.** Refused today (stickers were removed). Should Edit with AI add icons from a built-in icon set (line icons, theme coloured)? It would need an icon element and PPTX export.
+3. **Reference design from a picture or PDF page** ("make this slide look like this image"): a vision call per request (about one write call's cost). Worth building now, or after launch?

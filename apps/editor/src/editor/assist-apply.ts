@@ -75,27 +75,50 @@ export function applyAssistVerified(answer: AssistAnswer, o: { extra?: (d: D) =>
   return { checks, composed: compose(answer.expect, checks, after, [...(o.notes ?? []), ...(side ? [side] : [])], { refused: o.refused ?? [], already: o.already ?? [] }), changed: before !== after, errors, collateral, before, after }
 }
 
-/** steps that rewrite a whole slide, and steps that change single objects (the rest — design, backgrounds, new slides, order — never erase what someone typed) */
+/**
+ * What a step may not overwrite:
+ *  - steps that rewrite a whole slide: any slide the person changed;
+ *  - steps that change single objects: any object the person changed;
+ *  - a removal: a slide the person changed (deleting it would throw their work away);
+ *  - steps that set one property of a slide (its background, brand, transition, lock): that property, when the person set it too.
+ * Design (theme) changes, new slides and order never erase what someone did: they are not held back (a new design recolours a slide whose words were just typed, as it should).
+ */
 const SLIDE_STEPS = new Set(['edit', 'readability', 'clear_pictures', 'photo'])
 const OBJECT_STEPS = new Set(['element', 'picture_swap'])
+/** what a property step also touches without overwriting anything: it works on the live slide, so the person's objects stay (a new background only recolours text for contrast) */
+const NOT_A_PROPERTY = new Set(['elements', 'manual', 'ownLook', 'validation'])
+const PROPERTY_STEPS = new Set(['background', 'background_copy', 'background_op', 'blur', 'gradient', 'pattern', 'slide_brand', 'transition', 'lock'])
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
 /** what the person changed between `base` and `now`: whole slides, and single objects (by id) */
-export function changedSince(base: Presentation, now: Presentation): { slides: Set<string>; objects: Set<string> } {
-  const slides = new Set<string>(), objects = new Set<string>()
+export function changedSince(base: Presentation, now: Presentation): { slides: Set<string>; objects: Set<string>; fields: Map<string, Set<string>> } {
+  const slides = new Set<string>(), objects = new Set<string>(), fields = new Map<string, Set<string>>()
   for (const b of base.slides) {
     const n = now.slides.find((x) => x.id === b.id)
     if (!n) { slides.add(b.id); continue }
     if (same(b, n)) continue
     slides.add(b.id)
+    fields.set(b.id, changedKeys(b, n))
     for (const e of b.elements) { const m = n.elements.find((x) => x.id === e.id); if (!m || !same(e, m)) objects.add(e.id) }
   }
-  return { slides, objects }
+  return { slides, objects, fields }
 }
+/** the top-level properties of a slide that differ */
+const changedKeys = (a: object, b: object) => new Set([...Object.keys(a), ...Object.keys(b)].filter((k) => !same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])))
 
 /** does this step (tried from `from` to `to`) change a slide or an object the person changed since the request was sent? */
-function overwritesMine(key: string, from: Presentation, to: Presentation, mine: { slides: Set<string>; objects: Set<string> }): boolean {
+function overwritesMine(key: string, from: Presentation, to: Presentation, mine: ReturnType<typeof changedSince>): boolean {
   const kind = key.split(':')[0]!
+  if (kind === 'removal') return from.slides.some((s) => mine.slides.has(s.id) && !to.slides.some((x) => x.id === s.id))
+  if (PROPERTY_STEPS.has(kind)) {
+    for (const s of to.slides) {
+      const was = from.slides.find((x) => x.id === s.id)
+      const theirs = mine.fields.get(s.id)
+      if (!was || was === s || !theirs) continue
+      for (const k of changedKeys(was, s)) if (!NOT_A_PROPERTY.has(k) && theirs.has(k)) return true
+    }
+    return false
+  }
   if (!SLIDE_STEPS.has(kind) && !OBJECT_STEPS.has(kind)) return false
   for (const s of to.slides) {
     const was = from.slides.find((x) => x.id === s.id)

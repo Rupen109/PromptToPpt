@@ -1,5 +1,6 @@
 import type { SourceBrief } from './context.ts'
 import { randomUUID } from 'node:crypto'
+import { AIUnavailableError } from '@prompttoppt/ai'
 import type { ZodType } from 'zod'
 import { ASSIST_LIMITS } from '@prompttoppt/validation'
 import type { Entitlements, Presentation, Restructure, SlideContent } from '@prompttoppt/validation'
@@ -167,7 +168,29 @@ function describeTask(t: Task): string {
 /** a message with this many separate changes is shown as a plan and confirmed first */
 const PREVIEW_AT = 3
 
+/**
+ * A "Yes, go ahead" answers a question about the deck AS IT WAS: its tasks name slides by number ("slide 3") and by "this slide". Every question that carries such a
+ * confirmation is stamped with the slide order and the slide on screen (one place, whichever capability asked). On "Yes": the slide on screen is the one the question was
+ * about, and when slides were added, moved or deleted since, nothing is done and the person is asked to ask again (the numbers may point at other slides now).
+ * Changes to what is ON the slides do not matter here: each task checks the slides it changes when it runs. A confirmation without a stamp (an older page) runs as before.
+ */
 export async function runAssistant(input: AssistantInput, deps: AssistantDeps): Promise<AssistantOutcome> {
+  const at = input.confirm?.kind === 'proceed' ? input.confirm.at : undefined
+  if (at) {
+    const now = input.doc.slides.map((s) => s.id)
+    if (now.length !== at.slides.length || now.some((id, i) => id !== at.slides[i])) {
+      const t = 'Slides were added, moved or deleted since I asked, so I did not go ahead: the slide numbers in that plan may point at other slides now. Ask again and I will plan it on the deck as it is now.'
+      return done(input, buildState(input.doc, { activeSlideId: input.activeSlideId, recent: input.recent, selection: input.selection }), [], emptySlideOps(), [], [t], { refused: [t], already: [] }, 0, [], 0)
+    }
+    if (at.current && now.includes(at.current)) input = { ...input, activeSlideId: at.current }
+  }
+  const out = await runTurn(input, deps)
+  if (out.kind !== 'ask') return out
+  const stamp = { slides: input.doc.slides.map((s) => s.id), ...(input.activeSlideId ? { current: input.activeSlideId } : {}) }
+  return { ...out, question: { ...out.question, options: out.question.options.map((o) => (o.confirm?.kind === 'proceed' && !o.confirm.at ? { ...o, confirm: { ...o.confirm, at: stamp } } : o)) } }
+}
+
+async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<AssistantOutcome> {
   const state = buildState(input.doc, { activeSlideId: input.activeSlideId, onlySlideId: input.onlySlideId, recent: input.recent, hasSources: input.hasSources, sourceBrief: input.sourceBrief, selection: input.selection })
   // a plan the person confirmed: the model is not asked anything. The same capability applies it after checking it against the deck as it is now (and `confirm` only ever comes from the request)
   const capCtx: CapCtx = { features: input.ent.features as CapCtx['features'], flags: input.flags ?? {}, isOwner: input.isOwner ?? true, hasSources: state.hasSources, planName: input.planName, slide: state.focus.current ? { n: state.slides.find((r) => r.id === state.focus.current)!.n, layout: state.slides.find((r) => r.id === state.focus.current)!.layout, fromFile: state.slides.find((r) => r.id === state.focus.current)!.fromFile, locked: state.slides.find((r) => r.id === state.focus.current)!.locked } : null }
@@ -376,7 +399,22 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
     traced.push(...(step.traced ?? []))
     if (step.continuation) continuation = step.continuation
     if (step.added?.length) { addedByTask.set(x.p.index, step.added); addToVirtual(virtual, step.ops, slideOps.duplicates) }
+    else if (referenced.has(x.p.index)) addedByTask.set(x.p.index, []) // it ran and added no slide: a later task meant for "the new slide" is refused (resolveTargets), never moved to the slide on screen
     return null
+  }
+  // the tasks a later task points at with "added_by_task" ("add a slide … and put a chart on it")
+  const referenced = new Set(planned.flatMap((p) => (p.task.targets as Ref[]).flatMap((t) => (t.by === 'added_by_task' ? [t.task] : []))))
+  // ONE TASK FAILING NEVER LOSES THE OTHERS: a task whose model calls all failed (the AI service down, or no answer that fits the rules) is named in the answer, not charged, and
+  // the rest of the message is kept. Only when nothing at all was done does the failure stand for the whole message (the route says so and charges nothing, as before).
+  // Anything else (a plan limit, credits, a bug) still stops the message as before.
+  const failed: Planned[] = []
+  let firstFailure: AIUnavailableError | undefined
+  const failedTask = (x: Prepared, e: AIUnavailableError) => {
+    failed.push(x.p)
+    firstFailure ??= e
+    if (referenced.has(x.p.index)) addedByTask.set(x.p.index, [])
+    const what = (x.p.task.phrase ?? '').trim() || describeTask(x.p.task)
+    refuse(`I couldn't do "${what}": ${e.answersRejected ? "the AI's answer didn't fit, so I left it" : 'the AI service did not answer in time'}. Nothing was changed for it and it was not charged; ask for it again on its own.`)
   }
   for (let i = 0; i < planned.length;) {
     const first = prepare(planned[i]!)
@@ -390,11 +428,22 @@ export async function runAssistant(input: AssistantInput, deps: AssistantDeps): 
       }
     }
     deps.progress?.(planned.length === 1 ? META[first.p.task.family].label : wave.length === 1 ? `${META[first.p.task.family].label} (${i + 1} of ${planned.length})` : `${wave.length} changes at once (${i + 1}-${i + wave.length} of ${planned.length})`)
-    const results = await Promise.all(wave.map(execute))
-    for (const [k, x] of wave.entries()) { const ask = merge(x, results[k]!); if (ask) return { kind: 'ask', question: ask } }
+    const results = await Promise.allSettled(wave.map(execute))
+    for (const [k, x] of wave.entries()) {
+      const r = results[k]!
+      if (r.status === 'rejected') { if (!(r.reason instanceof AIUnavailableError)) throw r.reason; failedTask(x, r.reason); continue }
+      const ask = merge(x, r.value)
+      if (ask) return { kind: 'ask', question: ask }
+    }
     i += wave.length
   }
-  return { ...done(input, state, ops, slideOps, applied, notes, kinds, units, planned.map((p) => p.task.family), written, virtual, traced), ...(upgrade ? { upgrade } : {}), ...(later.length ? { later } : {}), ...(continuation ? { continuation } : {}), ...(ui ? { ui } : {}), ...(outside.length ? { outside } : {}), ...(answers.length ? { answers } : {}) }
+  let charged = units
+  if (firstFailure) {
+    const nothingDone = !ops.length && !applied.length && !answers.length && !outside.length && !ui && !continuation && Object.values(slideOps).every((a) => !(a as unknown[]).length)
+    if (nothingDone) throw firstFailure
+    charged = Math.max(units > 0 ? 1 : 0, priceUnits(planned.filter((p) => !failed.includes(p)))) // the price of what ran; the route gives the rest back
+  }
+  return { ...done(input, state, ops, slideOps, applied, notes, kinds, charged, planned.map((p) => p.task.family), written, virtual, traced), ...(upgrade ? { upgrade } : {}), ...(later.length ? { later } : {}), ...(continuation ? { continuation } : {}), ...(ui ? { ui } : {}), ...(outside.length ? { outside } : {}), ...(answers.length ? { answers } : {}) }
 }
 
 /**

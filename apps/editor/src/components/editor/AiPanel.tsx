@@ -1,5 +1,6 @@
 import { Check, MessageSquare, Paperclip, Pencil, SendHorizontal, Sparkles, Target, X } from '@prompttoppt/ui/icons'
 import { useEffect, useRef, useState } from 'react'
+import { create } from 'zustand'
 import { DeckSources } from './DeckSources'
 import { ApiError, isGateError, type AiAssistResult, type AiContinuation, type AiImageProposal, type ModelOption, type SourceSummary } from '@prompttoppt/api-client'
 import { OFFER_FOR_MS, forgetOp, opsFor, recordOp, type AiOp } from '@/editor/ai-journal'
@@ -9,6 +10,8 @@ import { SourcesDialog } from '@/components/SourcesDialog'
 import { AskDeck } from '@/components/editor/AskDeck'
 import { LAYOUT_IDS, QUICK_EDITS, type QuickEditId, ASSIST_LIMITS, clip, clipConversation, clipRecent, compactSlides, findUrls, type Presentation, type Restructure, type Slide } from '@prompttoppt/validation'
 import { applyAssistVerified, type AssistAnswer } from '@/editor/assist-apply'
+import { planAnswerUndo, undoIdIn } from '@/editor/assist-undo'
+import { notify } from '@/lib/notify'
 import * as C from '@/editor/commands'
 import { useDoc } from '@/editor/store'
 import { api } from '@/lib/api'
@@ -18,12 +21,27 @@ import { useUi } from '@/editor/ui'
 
 type Msg =
   | { role: 'user'; text: string }
-  | { role: 'ai'; reply: string; applied: string[]; notes: string[]; upgrade?: string; continueWith?: string; /** a prepared present / export / share: one button, the person's click is the confirmation */ action?: UiAction; credits: number; images?: AiImageProposal[]; askAbout?: string; options?: { label: string; reply: string; confirm?: Restructure }[]; /** a long job done in parts: progress and the button for the next part */ continuation?: AiContinuation; undo?: string; revertedUndo?: string[] }
+  | { role: 'ai'; reply: string; applied: string[]; notes: string[]; upgrade?: string; continueWith?: string; /** a prepared present / export / share: one button, the person's click is the confirmation */ action?: UiAction; credits: number; images?: AiImageProposal[]; askAbout?: string; options?: { label: string; reply: string; confirm?: Restructure }[]; /** a long job done in parts: progress and the button for the next part */ continuation?: AiContinuation; undo?: string; /** the undo record of this answer (kept in memory when too big to save with the chat) */ undoId?: string; revertedUndo?: string[] }
   | { role: 'error'; text: string }
 
 /** What the assistant changed (newest last), per presentation, kept for the whole page session so closing the panel does not lose it; rebuilt from the saved chat after a reload. */
 const UNDO_STACKS = new Map<string, C.AssistUndo[]>()
 const MAX_UNDO = 5
+/**
+ * The request running for each deck on this page, kept OUTSIDE the panel: closing the panel does not stop a request (its answer is still applied), so a panel opened
+ * again must know one is running: it sends nothing until it ends, leaves it out of its "earlier requests" check (this page is applying it), and reloads the chat when
+ * it ends (the answer was saved there by the panel that sent it).
+ */
+const useAiRuns = create<{ running: Record<string, string> }>(() => ({ running: {} }))
+const runStarted = (deckId: string, id: string) => useAiRuns.setState((s) => ({ running: { ...s.running, [deckId]: id } }))
+const runEnded = (deckId: string, id: string) => useAiRuns.setState((s) => { if (s.running[deckId] !== id) return s; const rest = { ...s.running }; delete rest[deckId]; return { running: rest } })
+const undoStackOf = (deckId: string) => UNDO_STACKS.get(deckId) ?? []
+/** the undo record id of an answer: kept on the message, or read from the saved record */
+const undoIdOf = (m: Extract<Msg, { role: 'ai' }>) => m.undoId ?? undoIdIn(m.undo)
+/** the last save of each deck's chat on this page: a run ends only once its messages are saved */
+const LAST_SAVE = new Map<string, Promise<unknown>>()
+/** the deck as each answer left it (by undo id; shares its memory with the live deck): lets the chat's Undo tell "nothing changed since" from "changed since" */
+const AFTER = new Map<string, Presentation>()
 const MAX_UNDO_JSON = 90_000 // saved with the chat message; bigger than this is kept in memory only
 
 /** The undo records still available, from the saved conversation: every change that was not later put back. */
@@ -136,9 +154,19 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
   // the quick actions: asked of the server, which builds them from what the assistant can really do for this person, deck and slide (nothing typed here can be offered by mistake)
   const [chips, setChips] = useState<{ group: string; text: string }[]>([])
   // nothing can be sent while a turn is running or the saved conversation is still being read (it replaces what is on screen: a turn sent in between would vanish from the chat)
-  const waiting = pending || !historyLoaded
+  const liveUndo = new Set(undoStackOf(presentationId).map((u) => u.id)) // (answers whose change can still be undone from the chat)
+  const runningElsewhere = useAiRuns((s) => s.running[presentationId] !== undefined) && !pending // (sent by this panel before it was closed and opened again)
+  const busy = pending || runningElsewhere
+  const waiting = busy || !historyLoaded
+  const wasElsewhere = useRef(false)
+  useEffect(() => {
+    if (wasElsewhere.current && !runningElsewhere) api.aiChat(presentationId).then((rows) => setMsgs(rows as unknown as Msg[])).catch(() => {})
+    wasElsewhere.current = runningElsewhere
+  }, [runningElsewhere, presentationId])
   const endRef = useRef<HTMLDivElement>(null)
   const undoStack = () => UNDO_STACKS.get(presentationId) ?? []
+  /** the newest few undo records (and the decks they left, only for those) */
+  const keepUndo = (next: C.AssistUndo[]) => { const kept = next.slice(-MAX_UNDO); for (const u of next) if (!kept.includes(u)) AFTER.delete(u.id); UNDO_STACKS.set(presentationId, kept) }
   const links = findUrls(text)
   const slideNo = doc.slides.findIndex((s) => s.id === slide.id) + 1
 
@@ -154,7 +182,23 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     return () => { off = true }
   }, [presentationId, slide.id, slide.layoutId, slide.locked, doc.sources.length, ent?.plan.id])
   /** best-effort: never blocks or fails the conversation. Picture proposals are not saved (they are one-off buttons). */
-  const remember = (...m: Msg[]) => void api.saveAiChat(presentationId, m.map((x) => (x.role === 'ai' ? { ...x, images: undefined } : x)) as unknown as Record<string, unknown>[]).catch(() => {})
+  const remember = (...m: Msg[]) => void LAST_SAVE.set(presentationId, api.saveAiChat(presentationId, m.map((x) => (x.role === 'ai' ? { ...x, images: undefined } : x)) as unknown as Record<string, unknown>[]).catch(() => {}))
+  /** the chat's Undo under one answer: that answer, never the newest step whatever it is (see editor/assist-undo.ts) */
+  function undoAnswer(id: string) {
+    const rec = undoStack().find((u) => u.id === id)
+    const st = useDoc.getState()
+    if (!rec || !st.doc || st.readOnly) return
+    const how = planAnswerUndo({ doc: st.doc, past: st.past }, rec, AFTER.get(id))
+    if (how.kind === 'refuse') { notify(how.why, { tone: 'error', key: 'ai-undo' }); return }
+    if (how.kind === 'exact') st.undo()
+    else apply('Undo AI change', (d) => C.revertAssist(d, rec, 'all'))
+    AFTER.delete(id)
+    keepUndo(undoStack().filter((u) => u.id !== id))
+    const said = rec.summary.slice(0, 3).map((t) => t.replace(/[.\s]+$/, '')).join('; ')
+    const m: Msg = { role: 'ai', reply: `Undone${said ? `: ${said.replace(/^./, (x) => x.toLowerCase())}${rec.summary.length > 3 ? '…' : '.'}` : '.'}`, applied: [], notes: [], credits: 0, revertedUndo: [id] }
+    setMsgs((x) => [...x, m])
+    remember(m)
+  }
   async function clearChat() {
     if (msgs.length === 0 || !confirm('Clear this conversation? Your slides are not affected.')) return
     setMsgs([])
@@ -177,7 +221,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
   const quickEdit = useUi((st) => st.quickEdit)
   const sentQuick = useRef(0)
   useEffect(() => {
-    if (!quickEdit || !historyLoaded || pending || sentQuick.current === quickEdit.n) return
+    if (!quickEdit || !historyLoaded || busy || sentQuick.current === quickEdit.n) return
     sentQuick.current = quickEdit.n
     useUi.setState({ quickEdit: null })
     void send(`${QUICK_EDITS.find((q) => q.id === quickEdit.id)!.label} (slide ${slideNo})`, undefined, quickEdit.id)
@@ -191,7 +235,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
   function deliver(res: AiAssistResult, op: AiOp, userMsg: Msg, lead?: string): boolean {
     if (useDoc.getState().doc?.id !== op.deckId) return false
     if (res.sources?.length) apply('Attach sources', (d) => C.addSources(d, res.sources!))
-    let undoInfo: { undo?: string; revertedUndo?: string[] } = {}
+    let undoInfo: { undo?: string; undoId?: string; revertedUndo?: string[] } = {}
     // What the chat says comes from the DECK, not from the plan: the answer is applied as one transaction, every promised change is checked on the live deck afterwards, and the message is
     // built from those checks (an answer that changes nothing says so). Answers without changes (a question, a chat reply) keep the server's words.
     let shown = { reply: res.reply, applied: res.applied, notes: res.notes }
@@ -209,11 +253,12 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       if (r.changed) {
         const u = C.snapshotAssist(r.before, r.after, !!res.theme, r.composed.applied, undefined, [...C.lookSlideIds(res), ...changedPictureSlides(r.before, r.after)])
         next = [...next, u]
+        AFTER.set(u.id, r.after)
         const json = JSON.stringify(u)
-        if (json.length <= MAX_UNDO_JSON) undoInfo = { undo: json }
+        undoInfo = json.length <= MAX_UNDO_JSON ? { undo: json, undoId: u.id } : { undoId: u.id }
       }
       if (reverted.length) undoInfo = { ...undoInfo, revertedUndo: reverted }
-      UNDO_STACKS.set(presentationId, next.slice(-MAX_UNDO))
+      keepUndo(next)
       if (res.requestId) verifiedReport = { requestId: res.requestId, results: r.checks.map((c) => ({ key: c.key, status: c.status })) }
     } else if (res.applied.length) {
       // an older answer without promises to check: applied as before (one undo step)
@@ -229,11 +274,12 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       if (before && after && before !== after) {
         const u = C.snapshotAssist(before, after, !!res.theme, res.applied, undefined, [...C.lookSlideIds(res), ...changedPictureSlides(before, after)])
         next = [...next, u]
+        AFTER.set(u.id, after)
         const json = JSON.stringify(u)
-        if (json.length <= MAX_UNDO_JSON) undoInfo = { undo: json }
+        undoInfo = json.length <= MAX_UNDO_JSON ? { undo: json, undoId: u.id } : { undoId: u.id }
       }
       if (reverted.length) undoInfo = { ...undoInfo, revertedUndo: reverted }
-      UNDO_STACKS.set(presentationId, next.slice(-MAX_UNDO))
+      keepUndo(next)
     }
     const aiMsg: Msg = { role: 'ai', reply: lead ? `${lead} ${shown.reply}` : shown.reply, applied: shown.applied, notes: shown.notes, ...(res.upgrade ? { upgrade: res.upgrade } : {}), ...(res.continueWith ? { continueWith: res.continueWith } : {}), ...(res.continuation ? { continuation: res.continuation } : {}), ...(res.uiAction ? { action: res.uiAction } : {}), credits: res.creditsCharged, images: res.images, ...(res.ask ? (res.options ? { options: res.options } : { askAbout: op.instruction }) : {}), ...undoInfo }
     setMsgs((m) => [...m, aiMsg])
@@ -284,7 +330,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
 
   /** this deck's requests left in the journal (a refresh, a crash, a lost connection): each is looked up once; ones still running are looked at again */
   async function checkJournal() {
-    const ops = (await opsFor(presentationId)).filter((o) => !handling.current.has(o.id) && !recovered.some((r) => r.op.id === o.id))
+    const ops = (await opsFor(presentationId)).filter((o) => !handling.current.has(o.id) && useAiRuns.getState().running[o.deckId] !== o.id && !recovered.some((r) => r.op.id === o.id))
     for (const op of ops) {
       handling.current.add(op.id)
       const r = await resolveOp(op, 'later', { role: 'user', text: op.shown }).finally(() => handling.current.delete(op.id))
@@ -320,7 +366,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
   async function send(instruction: string, confirm?: NonNullable<Extract<Msg, { role: 'ai' }>['options']>[number]['confirm'], quick?: QuickEditId) {
     if (!historyLoaded) return
     const t = instruction.trim()
-    if (!t || pending) return
+    if (!t || pending || useAiRuns.getState().running[presentationId]) return
     if (!ent?.features.aiEdits) return upgrade.show('AI edits are available on the Pro plan.')
     const userMsg: Msg = { role: 'user', text: attached.length ? `${t}\nAttached: ${attached.map((a) => a.title).join(', ')}` : t }
     setMsgs((m) => [...m, userMsg])
@@ -334,6 +380,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       // written on this device BEFORE it is sent: if the answer does not come back (a dropped connection, a refresh, a crash) it is asked for by this id
       op = { id: requestId, deckId: presentationId, kind: 'assist', instruction: t, shown: userMsg.text, base: useDoc.getState().doc, startedAt: Date.now() }
       handling.current.add(op.id)
+      runStarted(presentationId, op.id)
       await recordOp(op)
       stopFollow = followProgress(presentationId, requestId, setStage)
       const res = await api.aiAssist(presentationId, { instruction: t, ...(quick ? { scope: 'slide' as const, slideId: slide.id, quick } : { scope }), activeSlideId: slide.id, selection: { slideIds: [slide.id], elementIds: useUi.getState().selection.slice(0, 200) }, requestId, ...(attached.length ? { sourceIds: attached.map((a) => a.id) } : {}), ...(undoStack().length ? { recent: clipRecent([...undoStack()].reverse().map((u) => ({ theme: !!u.theme, slideIds: C.undoSlideIds(u), summary: u.summary }))) } : {}), conversation: conversationOf(msgs), canDraw: [...LAYOUT_IDS, 'el:add-table'], ...(confirm ? { confirm } : {}) })
@@ -360,6 +407,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       if (op) handling.current.delete(op.id)
       stopFollow(); setStage(null)
       setPending(false)
+      if (op) { await LAST_SAVE.get(presentationId)?.catch(() => {}); runEnded(presentationId, op.id) } // (ends once its messages are saved: a panel opened meanwhile reloads them)
     }
   }
 
@@ -411,16 +459,16 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
                   <p className="font-semibold">{m.continuation.title}: {m.continuation.done} of {m.continuation.total} {m.continuation.charts + m.continuation.tables > 0 ? '' : 'lines '}added <span className="font-normal text-slate-600">{m.continuation.charts + m.continuation.tables > 0 ? `· ${m.continuation.charts} chart${m.continuation.charts === 1 ? '' : 's'}, ${m.continuation.tables} table${m.continuation.tables === 1 ? '' : 's'} ` : ''}· {m.continuation.remaining} left</span></p>
                   <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden" aria-hidden><div className="h-full bg-primary" style={{ width: `${Math.round((m.continuation.done / Math.max(1, m.continuation.total)) * 100)}%` }} /></div>
                   {m.continuation.finished && <p data-testid="ai-extraction-done" className="font-semibold text-emerald-700">{m.continuation.charts + m.continuation.tables > 0 ? 'All charts and tables have been added successfully.' : 'All of it has been added.'}</p>}
-                  {!m.continuation.finished && i === msgs.length - 1 && !pending && <button data-testid="ai-part-next" className="text-xs font-semibold px-3 py-1.5 rounded-md bg-primary text-white hover:opacity-90" onClick={() => void send(m.continuation!.reply, m.continuation!.confirm as never)}>{m.continuation.label}</button>}
+                  {!m.continuation.finished && i === msgs.length - 1 && !busy && <button data-testid="ai-part-next" className="text-xs font-semibold px-3 py-1.5 rounded-md bg-primary text-white hover:opacity-90" onClick={() => void send(m.continuation!.reply, m.continuation!.confirm as never)}>{m.continuation.label}</button>}
                 </div>
               )}
               {m.upgrade && <button data-testid="ai-upgrade" className="self-start text-xs font-semibold px-3 py-1.5 rounded-md bg-primary text-white" onClick={() => upgrade.show(m.upgrade!)}>See plans</button>}
-              {m.options && m.options.length > 0 && i === msgs.length - 1 && !pending && (
+              {m.options && m.options.length > 0 && i === msgs.length - 1 && !busy && (
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Choose an answer">
                   {m.options.map((o) => <button key={o.label} onClick={() => void send(o.reply, o.confirm)} className="text-xs border border-border rounded-full px-3 py-1 hover:border-primary text-left">{o.label}</button>)}
                 </div>
               )}
-              {m.askAbout && i === msgs.length - 1 && !pending && (
+              {m.askAbout && i === msgs.length - 1 && !busy && (
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Which slide?">
                   <button onClick={() => void send(`${m.askAbout} (slide ${slideNo})`)} className="text-xs border border-primary text-primary rounded-full px-3 py-1 hover:bg-primary hover:text-white">Slide {slideNo} (this one)</button>
                   <button onClick={() => void send(`${m.askAbout} (on every slide)`)} className="text-xs border border-border rounded-full px-3 py-1 hover:border-primary">All slides</button>
@@ -433,13 +481,13 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
               {m.images?.map((p, k) => <ProposalCard key={k} proposal={p} presentationId={presentationId} />)}
               {m.applied.length > 0 && (
                 <div className="flex items-center gap-3 text-xs text-slate-500">
-                  {m.applied.length > (m.images?.length ?? 0) && <button onClick={() => useDoc.getState().undo()} className="text-primary font-semibold underline">Undo</button>}
+                  {m.applied.length > (m.images?.length ?? 0) && liveUndo.has(undoIdOf(m) ?? '') && <button onClick={() => undoAnswer(undoIdOf(m)!)} className="text-primary font-semibold underline">Undo</button>}
                 </div>
               )}
             </div>
           ),
         )}
-        {pending && <Working stage={stage} />}
+        {busy && <Working stage={pending ? stage : null} />}
         <div ref={endRef} />
       </div>
 

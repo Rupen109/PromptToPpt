@@ -52,7 +52,7 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
     const copies = v.ops.filter((o): o is Extract<ElementOp, { op: 'copy_object' }> => o.op === 'copy_object')
     const newCharts = v.ops.filter((o): o is Extract<ElementOp, { op: 'add_chart' }> => o.op === 'add_chart')
     // the WORDS of the objects named: one writing call, before the planning loop (everything else here is worked out by code)
-    const rewrites = v.ops.filter((o): o is { op: 'rewrite_text'; request: string } => o.op === 'rewrite_text') // (its own op: it never reaches the geometry planner)
+    const rewrites = v.ops.filter((o): o is { op: 'rewrite_text'; request: string; text?: string | null } => o.op === 'rewrite_text') // (its own op: it never reaches the geometry planner)
     let rest = v.ops.filter((o) => o.op !== 'add_shape' && o.op !== 'copy_object' && o.op !== 'add_chart' && o.op !== 'rewrite_text')
     // everything a typed value (a cell, a figure) may be traced to: the person's own words, the deck as it is, the sources and pages
     const deckText = JSON.stringify(ctx.state.doc.slides.map((s) => s.elements.map((e) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((x) => x.text).join('')) : e.type === 'table' ? [e.header, e.rows] : e.type === 'chart' ? [e.labels, e.series] : ''))))
@@ -110,8 +110,12 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
       else {
         const request = rewrites.map((x) => x.request).join('; ')
         const lineOf = (e: SlideElement) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((x) => x.text).join('')) : [])
-        ctx.progress?.(texts.length === 1 ? 'Rewriting the text you selected' : `Rewriting ${texts.length} pieces of text`)
-        const out = await ctx.write({
+        // the person TYPED the new words ("change the title to \"Q3 results\""): they are written exactly as given, by code. A writer asked for them shortens or rewords
+        // them (it once wrote "Trust Check" for "Trust check title"), and the check after it could only compare against its own words.
+        const given = rewrites.map((x) => x.text?.trim()).filter((t): t is string => !!t)
+        const exact = given.length ? given[given.length - 1]!.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : null
+        if (!exact) ctx.progress?.(texts.length === 1 ? 'Rewriting the text you selected' : `Rewriting ${texts.length} pieces of text`)
+        const out = exact ? { objects: texts.map((i) => ({ id: i.element.id, lines: exact })) } : await ctx.write({
           card: 'element_text', route: 'quality', schema: rewriteOut, material: ctx.material.length ? ctx.material : undefined,
           rules: REWRITE_RULES,
           input: {
@@ -129,12 +133,13 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
           const nowFigs = figuresOf(lines.join(' '))
           // a figure the PERSON names is a change they asked for ("update the 25 to 21"): when the new text carries every figure of theirs that was not there before, the old figures may go
           const asked = figuresOf(request).filter((f) => !figuresOf(was.join(' ')).includes(f))
-          const edited = asked.length > 0 && asked.every((f) => nowFigs.includes(f))
+          const edited = exact !== null || (asked.length > 0 && asked.every((f) => nowFigs.includes(f))) // (the person's own words replace the old ones, figures and all)
           const lost = edited ? [] : figuresOf(was.join(' ')).filter((f) => !nowFigs.includes(f))
-          const why = !lines.length ? 'it came back empty' : lines.join('\n') === was.join('\n') ? 'it came back with the same words' : lost.length ? `it dropped the figure${lost.length === 1 ? '' : 's'} ${lost.slice(0, 5).join(', ')}` : lines.join(' ').length > Math.max(400, was.join(' ').length * 3) ? 'it came back far longer than the box can hold' : ''
+          if (exact && lines.join('\n') === was.join('\n')) { const d = describeElement(el); already.push(`${d.charAt(0).toUpperCase()}${d.slice(1)} already says that.`); continue }
+          const why = !lines.length ? 'it came back empty' : lines.join('\n') === was.join('\n') ? 'it came back with the same words' : lost.length ? `it dropped the figure${lost.length === 1 ? '' : 's'} ${lost.slice(0, 5).join(', ')}` : !exact && lines.join(' ').length > Math.max(400, was.join(' ').length * 3) ? 'it came back far longer than the box can hold' : ''
           if (why) { refused.push(`I couldn't rewrite ${describeElement(el)} (${why}), so I left it exactly as it was.`); continue }
-          elementChanges.push({ slideId: i.slideId, elementId: el.id, patch: { paragraphs: rebuiltParagraphs(el.paragraphs, lines) }, verb: 'Rewrote the words of {}', desc: describeElement(el) })
-          written++
+          elementChanges.push({ slideId: i.slideId, elementId: el.id, patch: { paragraphs: rebuiltParagraphs(el.paragraphs, lines) }, verb: exact ? 'Changed the words of {}' : 'Rewrote the words of {}', desc: describeElement(el) })
+          if (!exact) written++ // (slides whose words a MODEL wrote)
         }
       }
     }
@@ -440,7 +445,8 @@ const REWRITE_RULES = `Return {"objects":[{"id":"<the object's id>","lines":["<l
 - "lines" are plain text, one per line of the box (input.objects[].lines are the lines it has now). Keep roughly the same number of lines unless the request asks otherwise ("as bullet points" may make more, "one line" fewer). No markdown, no bullet characters: the slide draws the bullets.
 - Keep each line about as long as the box can hold: a title stays a title (a few words), a body line stays a line. input.objects[].role says what the box is.
 - input.slide gives the slide's title and its other text, so your words fit the slide: never repeat the other text, and never write words for the other objects.
-- Never return a line unchanged when the request asks for a change.`
+- Never return a line unchanged when the request asks for a change.
+- When input.request gives the new words themselves (in quotes, or "make it say …"), write exactly those words: same letters and capitals, nothing added, dropped or shortened, even for a title.`
 
 /** the slide's title, for the words rewrite's context */
 const slideTitleOf = (ctx: RunCtx, slideId: string) => ctx.state.slides.find((r) => r.id === slideId)?.title ?? ''
