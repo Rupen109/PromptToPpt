@@ -258,6 +258,10 @@ Found by suite 137: a capability that returns only element changes must name an 
 
 Proof: `polish.test.ts` (4: a messy slide tidied with every word kept; locked, turned and grouped boxes untouched and no clashing move; a designed slide unchanged; a locked slide), scenarios `polish-hand-slide`, `polish-designed-already`, `polish-locked` (461 pass), `assistant.test.ts` "pass F"; suite 137 (2/2, real model).
 
+**F2. Chart axis titles.** A chart (every type but pie and doughnut) can have a title for each axis: `axisTitles: { category, value }` on the chart (the items' axis and the figures' axis), placed by one rule for the screen and the file (`chart-style.ts axisTitlePlaces`: the figures' title turned up the side, the items' title under the bottom axis; sideways bars swap them, as PowerPoint does). Set three ways: the Chart dialog ("Axis titles: Along the bottom / Up the side", one undo step each); Edit with AI (`chart_style` with `xTitle` / `yTitle` as the person sees them: their exact words, `"auto"` = from the chart's own data (its dataset's item column, its one series and unit; refused with "tell me the words" when the data does not say), `""` takes one off; a pie is refused, "already like that" is said); and the PowerPoint file writes PowerPoint's own axis titles (`catAx` / `valAx` `<c:title>`). The chart makes room for each title (the item names move up, nothing leaves the box).
+
+Proof: `chart-render.test.ts` (placement, sideways swap, pie none, inside the box), `chart-data-commands.test.ts` (set, clear, undo, pie), `pptx-area-scatter.test.ts` (PowerPoint's own titles on the right axes), scenarios `chart-axis-titles` (+ sideways, auto, off, pie refused); suite 139 (3/3, real model: asked in words, edited in the dialog, in the file); the exported file opened clean in real PowerPoint.
+
 ### Not proposed (and why)
 
 - **Rewriting the pipeline, a second task engine, a new source registry**: the spec forbids them, and the existing stages are sound; the gaps are in the joints.

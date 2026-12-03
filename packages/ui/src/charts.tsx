@@ -1,4 +1,4 @@
-import { canGoHorizontal, canStack, canThreeD, shadeHex, chartColor, isHighlighted, chartInk, chartPalette, chartShowsFigures, legendPlace, highlightText, linearFitXY, linearTrend, scatterXs, stackLayout, valueScale, type ChartType, type LegendPlace, type Theme } from '@prompttoppt/validation'
+import { axisTitlePlaces, canGoHorizontal, canStack, canThreeD, shadeHex, chartColor, isHighlighted, chartInk, chartPalette, chartShowsFigures, legendPlace, highlightText, linearFitXY, linearTrend, scatterXs, stackLayout, valueScale, type ChartType, type LegendPlace, type Theme } from '@prompttoppt/validation'
 
 type ChartProps = {
   chartType: ChartType; labels: string[]; series: { name: string; values: number[] }[]; unit?: string | undefined; width: number; height: number; theme: Theme
@@ -14,6 +14,8 @@ type ChartProps = {
   highlight?: string[] | undefined
   /** a true 3D column or pie (chart-style.ts canThreeD) */
   threeD?: boolean | undefined
+  /** the axis titles (chart-style.ts axisTitlePlaces: where each one goes) */
+  axisTitles?: { category?: string | undefined; value?: string | undefined } | undefined
 }
 
 /** legend entries laid out in rows that fit `maxWidth` (each entry: a swatch and its text) */
@@ -56,7 +58,7 @@ export function Chart(props: ChartProps) {
   return drawChart({ ...props, ...data })
 }
 
-function drawChart({ chartType, labels, series, unit, width: W, height: H, theme, colors, legend, trendline, dataLabels: figures, stack, horizontal, highlight, threeD: asked3D, backdrop: given }: ChartProps) {
+function drawChart({ chartType, labels, series, unit, width: W, height: H, theme, colors, legend, trendline, dataLabels: figures, stack, horizontal, highlight, threeD: asked3D, backdrop: given, axisTitles }: ChartProps) {
   const dataLabels = chartShowsFigures({ dataLabels: figures, chartType, labels, series })
   const backdrop = given ?? [theme.colors.background]
   const deck = chartPalette(theme.colors, backdrop)
@@ -143,11 +145,16 @@ function drawChart({ chartType, labels, series, unit, width: W, height: H, theme
   const decimals = Math.max(0, Math.min(3, -Math.floor(Math.log10(step) + 1e-9)))
   const axisFmt = (v: number) => (stack === 'percent' && stacked ? `${Math.round(v)}%` : Number(v.toFixed(decimals)).toLocaleString('en-US', { maximumFractionDigits: decimals }))
   const sideways = !!horizontal && canGoHorizontal({ chartType })
+  // axis titles: one turned beside the upright axis, one under the axis along the bottom; each takes its own band of room
+  const titles = axisTitlePlaces({ chartType, horizontal, axisTitles })
+  const titleFont = { ...font, fontSize: 22, fontWeight: 600 }
+  const leftBand = titles.left ? 44 : 0, bottomBand = titles.bottom ? 40 : 0
+  const leftTitle = (cy: number) => titles.left ? <text data-axis-title="left" transform={`translate(28, ${cy}) rotate(-90)`} textAnchor="middle" {...titleFont}>{titles.left}</text> : null
 
   if (sideways) {
     // horizontal bars: the items down the left (first at the top, as a ranking reads; the file does the same), the figures along the bottom; no trend line (PowerPoint cannot draw one over sideways bars)
     const labelW = Math.min(W * 0.35, 24 + Math.max(...labels.map((l) => l.length)) * 13)
-    const pad = { l: labelW + 16 + (dataLabels && !stacked && lo < 0 ? 70 : 0), r: 20 + rightW + (dataLabels && !stacked ? 80 : 0), t: 16, b: 56 + bottomH } // (room for the figures beside the bars at either end)
+    const pad = { l: labelW + 16 + leftBand + (dataLabels && !stacked && lo < 0 ? 70 : 0), r: 20 + rightW + (dataLabels && !stacked ? 80 : 0), t: 16, b: 56 + bottomH + bottomBand } // (room for the figures beside the bars at either end)
     const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b
     const gh = ih / labels.length
     const x = (v: number) => pad.l + ((v - lo) / span) * iw
@@ -161,6 +168,8 @@ function drawChart({ chartType, labels, series, unit, width: W, height: H, theme
           </g>
         ))}
         {labels.map((l, i) => <text key={l + i} x={pad.l - 12} y={pad.t + gh * i + gh / 2 + 8} textAnchor="end" {...font}>{l}</text>)}
+        {leftTitle(pad.t + ih / 2)}
+        {titles.bottom && <text data-axis-title="bottom" x={pad.l + iw / 2} y={pad.t + ih + 74} textAnchor="middle" {...titleFont}>{titles.bottom}</text>}
         {stacked
           ? stacked.seg.map((segs, si) => segs.map((g, i) => {
               const bh = gh * 0.6, y0 = pad.t + gh * i + gh * 0.2, left = x(g.y0), w = x(g.y1) - x(g.y0)
@@ -205,7 +214,7 @@ function drawChart({ chartType, labels, series, unit, width: W, height: H, theme
   // the left margin fits the widest axis figure ("30,000" needs more room than "30")
   const axisW = Math.max(...scale.ticks.map((t) => axisFmt(t).length)) * 14 + 24
   const depth3 = threeD && chartType === 'bar' ? Math.round(Math.min(34, W * 0.025)) : 0 // (3D columns: how far back they go, up and to the right)
-  const pad = { l: Math.max(70, axisW), r: 20 + rightW + depth3, t: 20 + depth3 + (dataLabels ? 22 : 0), b: 60 + bottomH + (dataLabels && lo < 0 && chartType !== 'bar' ? 30 : 0) } // (figures under the lowest points need room above the item names)
+  const pad = { l: Math.max(70, axisW) + leftBand, r: 20 + rightW + depth3, t: 20 + depth3 + (dataLabels ? 22 : 0), b: 60 + bottomH + bottomBand + (dataLabels && lo < 0 && chartType !== 'bar' ? 30 : 0) } // (figures under the lowest points need room above the item names)
   const iw = W - pad.l - pad.r
   const ih = H - pad.t - pad.b
   const y = (v: number) => pad.t + ih - ((v - lo) / span) * ih
@@ -226,8 +235,10 @@ function drawChart({ chartType, labels, series, unit, width: W, height: H, theme
       ))}
       {lo < 0 && <line data-zero="" x1={pad.l} x2={W - pad.r} y1={y(0)} y2={y(0)} stroke={text} strokeOpacity={0.6} strokeWidth={2} />}
       {xs
-        ? xTicks.map((v, i) => <text key={`x${i}`} x={pad.l + ((v - x0) / (x1 - x0)) * iw} y={H - 20 - bottomH} textAnchor="middle" {...font}>{Number(v.toFixed(2))}</text>)
-        : labels.map((l, i) => <text key={l + i} x={pad.l + gw * i + gw / 2} y={H - 20 - bottomH} textAnchor="middle" {...font}>{l}</text>)}
+        ? xTicks.map((v, i) => <text key={`x${i}`} x={pad.l + ((v - x0) / (x1 - x0)) * iw} y={H - 20 - bottomH - bottomBand} textAnchor="middle" {...font}>{Number(v.toFixed(2))}</text>)
+        : labels.map((l, i) => <text key={l + i} x={pad.l + gw * i + gw / 2} y={H - 20 - bottomH - bottomBand} textAnchor="middle" {...font}>{l}</text>)}
+      {leftTitle(pad.t + ih / 2)}
+      {titles.bottom && <text data-axis-title="bottom" x={pad.l + iw / 2} y={H - bottomH - 12} textAnchor="middle" {...titleFont}>{titles.bottom}</text>}
       {stacked
         ? stacked.seg.map((segs, si) => segs.map((g, i) => {
             // one bar per category, the series on top of each other; a figure inside its segment when there is room, in the colour that reads on it (the file does the same: chart-labels.ts)

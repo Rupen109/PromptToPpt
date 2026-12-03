@@ -1,5 +1,5 @@
 import { bestSpot, mix } from '@prompttoppt/theme'
-import { CANVAS, alignCells, canGoHorizontal, canStack, canThreeD, chartTypeProblem, type ChartType, insertColumn, insertRow, mergeCells, removeColumn, removeRow, shapeDef, unmergeCells, type CellArea, type GridParts, type Slide } from '@prompttoppt/validation'
+import { CANVAS, alignCells, canGoHorizontal, hasAxes, canStack, canThreeD, chartTypeProblem, type ChartType, insertColumn, insertRow, mergeCells, removeColumn, removeRow, shapeDef, unmergeCells, type CellArea, type GridParts, type Slide } from '@prompttoppt/validation'
 import { addElement, makeElement, newId, plain, type D, type IdGen } from './commands'
 import { applyBackground } from './background'
 
@@ -281,6 +281,15 @@ export function setChartThreeD(d: D, slideId: string, elId: string, on: boolean)
   c.threeD = true
   delete c.trendline
   delete c.highlight // (a highlighted bar is for flat bars)
+}
+/** One axis title, the person's words (`category`: the items' axis; `value`: the figures' axis); empty takes it off. Only charts with axes (chart-style.ts hasAxes) take one. */
+export function setChartAxisTitle(d: D, slideId: string, elId: string, axis: 'category' | 'value', text: string) {
+  const c = chartOf(d, slideId, elId)
+  if (!c || !hasAxes(c)) return
+  const t = text.trim().slice(0, 60)
+  const next = { ...(c.axisTitles ?? {}) }
+  if (t) next[axis] = t; else delete next[axis]
+  if (Object.keys(next).length) c.axisTitles = next; else delete c.axisTitles
 }
 /** `on` null = automatic. */
 export function setChartDataLabels(d: D, slideId: string, elId: string, on: boolean | null) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, Trash2, X } from '@prompttoppt/ui/icons'
-import { CHART_TYPES, canStack, canThreeD, chartLookOn, chartShowsFigures, chartTypeProblem, type SlideElement, type Theme } from '@prompttoppt/validation'
+import { CHART_TYPES, canGoHorizontal, canStack, canThreeD, hasAxes, chartLookOn, chartShowsFigures, chartTypeProblem, type SlideElement, type Theme } from '@prompttoppt/validation'
 import { Chart } from '@prompttoppt/ui'
 import { slideBase } from '@prompttoppt/theme'
 import { Portal } from '@/components/Portal'
@@ -88,7 +88,7 @@ export function ChartDialog({ slideId, elementId, onClose }: { slideId: string; 
         <figure data-testid="chart-preview" className="shrink-0 overflow-hidden rounded-xl border border-border p-2" style={{ background: deckLook.backdrop[0] ?? '#fff' }}>
           <div style={{ width: previewW, height: Math.round(el.height * previewScale) }}>
             <div style={{ width: el.width, height: el.height, transform: `scale(${previewScale})`, transformOrigin: 'top left' }}>
-              <Chart chartType={el.chartType} labels={el.labels} series={el.series} unit={el.unit} width={el.width} height={el.height} theme={{ ...theme, colors: deckLook.colors as Theme['colors'] }} backdrop={deckLook.backdrop} colors={el.colors} legend={el.legend} trendline={el.trendline} dataLabels={el.dataLabels} stack={el.stack} horizontal={el.horizontal} highlight={el.highlight} threeD={el.threeD} />
+              <Chart chartType={el.chartType} labels={el.labels} series={el.series} unit={el.unit} width={el.width} height={el.height} theme={{ ...theme, colors: deckLook.colors as Theme['colors'] }} backdrop={deckLook.backdrop} colors={el.colors} legend={el.legend} trendline={el.trendline} dataLabels={el.dataLabels} stack={el.stack} horizontal={el.horizontal} highlight={el.highlight} threeD={el.threeD} axisTitles={el.axisTitles} />
             </div>
           </div>
           <figcaption className="sr-only">This chart as the slide draws it</figcaption>
@@ -128,6 +128,18 @@ export function ChartDialog({ slideId, elementId, onClose }: { slideId: string; 
             {!circular && !(el.stack && canStack(el)) && !(el.horizontal && el.chartType === 'bar') && <label className="inline-flex items-center gap-2"><input type="checkbox" aria-label="Trend line" checked={!!el.trendline} onChange={(e) => apply('Chart trend line', (d) => T.setChartTrendline(d, slideId, elementId, e.target.checked))} />Trend line</label>}
             <label className="inline-flex items-center gap-2"><input type="checkbox" aria-label="Show figures" checked={chartShowsFigures(el)} onChange={(e) => apply('Chart figures', (d) => T.setChartDataLabels(d, slideId, elementId, e.target.checked))} />Show the figures</label>
           </div>
+          {/* axis titles, named by where they show (sideways bars swap which axis is along the bottom: chart-style.ts axisTitlePlaces) */}
+          {hasAxes(el) && (() => {
+            const sideways = !!el.horizontal && canGoHorizontal(el)
+            const along: 'category' | 'value' = sideways ? 'value' : 'category', upright: 'category' | 'value' = sideways ? 'category' : 'value'
+            return (
+              <div data-testid="chart-axis-titles" className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-700">
+                <span className="text-slate-600">Axis titles</span>
+                <label className="inline-flex items-center gap-2">Along the bottom <Field label="Bottom axis title" max={60} value={el.axisTitles?.[along] ?? ''} onSave={(v) => apply('Chart axis title', (d) => T.setChartAxisTitle(d, slideId, elementId, along, v))} /></label>
+                <label className="inline-flex items-center gap-2">Up the side <Field label="Side axis title" max={60} value={el.axisTitles?.[upright] ?? ''} onSave={(v) => apply('Chart axis title', (d) => T.setChartAxisTitle(d, slideId, elementId, upright, v))} /></label>
+              </div>
+            )
+          })()}
         </section>
         <div className="flex flex-wrap items-center gap-2 mt-4">
           <label className="text-sm text-slate-600 inline-flex items-center gap-2">Unit <Field narrow max={16} label="Unit" value={el.unit ?? ''} onSave={(v) => apply('Edit chart', (d) => T.setChartUnit(d, slideId, elementId, v))} /></label>

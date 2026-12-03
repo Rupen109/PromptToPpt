@@ -2,7 +2,7 @@ import sharp from 'sharp'
 import { xmlSafeFile } from './xml-safe.ts'
 import PptxGenJS from 'pptxgenjs'
 import { resolveColor, slideBase, slideTheme } from '@prompttoppt/theme'
-import { CANVAS, PICTURE_SHADOWS, patternSvg, pictureRadius, pptRoundAdj, TEXT_SHADOWS, flipOf, pptDash, pptLineMultiple, turnOf, canGoHorizontal, canStack, canThreeD, canHighlight, isHighlighted, chartColor, columnShares, chartLookOn, chartShowsFigures, isRunBold, isRunItalic, deckChartColors, highlightText, cellSpans, alignOf, scatterXs, legendPlace, linearTrend, flattenShape, shapeDef, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
+import { CANVAS, PICTURE_SHADOWS, patternSvg, pictureRadius, pptRoundAdj, TEXT_SHADOWS, flipOf, pptDash, pptLineMultiple, turnOf, canGoHorizontal, canStack, canThreeD, hasAxes, canHighlight, isHighlighted, chartColor, columnShares, chartLookOn, chartShowsFigures, isRunBold, isRunItalic, deckChartColors, highlightText, cellSpans, alignOf, scatterXs, legendPlace, linearTrend, flattenShape, shapeDef, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
 import { gradientPng, imageSize, parseColor } from './png.ts'
 import { roundPictures, type PictureRounding } from './picture-geometry.ts'
 import { inkStackedLabels } from './chart-labels.ts'
@@ -276,6 +276,7 @@ function addChartEl(slide: PptxGenJS.Slide, el: Extract<SlideElement, { type: 'c
     valAxisLabelFontFace: font, valAxisLabelFontSize: 12, valAxisLabelColor: hex6(ink),
     valGridLine: { color: hex6(mixHex(ink, behind, 0.8)), size: 0.5 }, catGridLine: { style: 'none' }, valAxisLineShow: false, catAxisLineColor: hex6(mixHex(ink, behind, 0.8)), // (as on the screen: grid lines, the bottom one the base line, no upright axis line)
     showValue: chartShowsFigures(el), dataLabelFontFace: font, dataLabelFontSize: 12, dataLabelColor: hex6(circular ? k.onPrimary : ink),
+    ...axisTitleOpts(el, font, ink),
     ...(el.chartType === 'bar' ? { barGapWidthPct: 60 } : {}), ...(sideways ? sidewaysOpts : {}), ...(stacked ? stackedOpts : {}), ...(el.unit ? { dataLabelFormatCode: `#,##0.##"${el.unit.replace(/"/g, '')}"` } : {}),
   } as PptxGenJS.IChartOpts
   const trends = el.trendline && !circular && !stacked && !sideways && !(el.chartType === 'scatter' && scatterXs(el.labels)) ? el.series.map((s, i) => ({ name: `${s.name || 'Series'} trend`, labels: el.labels, values: linearTrend(s.values.slice(0, el.labels.length)) ?? s.values, color: colorOf(i) })) : []
@@ -307,6 +308,16 @@ function addChartEl(slide: PptxGenJS.Slide, el: Extract<SlideElement, { type: 'c
   const addMulti = slide.addChart.bind(slide) as unknown as (types: unknown[], opts: PptxGenJS.IChartOpts) => unknown // (the library takes the options as the second argument for a chart of several types; its typings do not say so)
   addMulti([{ type: drawn, data, options: main }, { type: 'line', data: trends.map(({ name, labels, values }) => ({ name, labels, values })), options: trendOpts }], common)
   return null
+}
+/** the axis titles as PowerPoint's own (a category axis is PowerPoint's catAx, so sideways bars and a scatter's x come out where the screen draws them: chart-style.ts axisTitlePlaces) */
+function axisTitleOpts(el: Extract<SlideElement, { type: 'chart' }>, font: string, ink: string): Partial<PptxGenJS.IChartOpts> {
+  if (!hasAxes(el)) return {}
+  const cat = el.axisTitles?.category?.trim(), val = el.axisTitles?.value?.trim()
+  const look = (k: 'cat' | 'val') => ({ [`${k}AxisTitleFontFace`]: font, [`${k}AxisTitleFontSize`]: 12, [`${k}AxisTitleColor`]: hex6(ink) })
+  return {
+    ...(cat ? { showCatAxisTitle: true, catAxisTitle: cat, ...look('cat') } : {}),
+    ...(val ? { showValAxisTitle: true, valAxisTitle: val, ...look('val') } : {}),
+  } as Partial<PptxGenJS.IChartOpts>
 }
 const mixHex = (a: string, b: string, t = 0.5) => { const x = parseColor(a), y = parseColor(b); const h = (n: number) => Math.round(n).toString(16).padStart(2, '0'); return `#${h(x.r + (y.r - x.r) * t)}${h(x.g + (y.g - x.g) * t)}${h(x.b + (y.b - x.b) * t)}` }
 

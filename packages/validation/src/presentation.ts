@@ -416,6 +416,8 @@ export const chartElementSchema = z.object({
   highlight: z.array(z.string().max(60)).max(24).optional(),
   /** a true 3D column or pie (chart-style.ts canThreeD) */
   threeD: z.boolean().optional(),
+  /** the axis titles, the person's words: `category` names the items' axis (along the bottom, or down the left for sideways bars; a scatter's x), `value` the figures' axis. Charts with axes only (chart-style.ts hasAxes) */
+  axisTitles: z.object({ category: z.string().trim().max(60).optional(), value: z.string().trim().max(60).optional() }).optional(),
 })
 
 export const tableElementSchema = z.object({

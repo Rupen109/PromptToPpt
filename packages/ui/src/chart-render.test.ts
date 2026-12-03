@@ -157,4 +157,21 @@ describe('a chart with unusual data still draws (Pass 4 of docs/EDITOR_RELIABILI
     expect(d.filter((n) => n.type === 'rect').every((n) => ['x', 'y', 'width', 'height'].every((k) => n.props[k] === undefined || Number.isFinite(Number(n.props[k]))))).toBe(true)
     expect(paths({ chartType: 'pie', series: [{ name: 'S', values: [5, Number.NaN, 5] }] }).every((p) => !p.includes('NaN'))).toBe(true)
   })
+  it('axis titles (pass F): the figures\' title turned up the side and the items\' title under the bottom axis; sideways bars swap them; a pie has none; the chart keeps inside its box', () => {
+    const at = (o: object, where: string) => tree(o).find((n) => n.type === 'text' && n.props['data-axis-title'] === where)
+    const up = { axisTitles: { category: 'Region', value: 'Sales (USD)' } }
+    expect(String(at(up, 'left')?.props.children)).toBe('Sales (USD)')
+    expect(String(at(up, 'left')?.props['transform'])).toMatch(/rotate\(-90\)/)
+    expect(String(at(up, 'bottom')?.props.children)).toBe('Region')
+    // the item names move up to make room: they stay above the title, and everything stays inside the chart's height
+    const names = tree(up).filter((n) => n.type === 'text' && ['A', 'B', 'C'].includes(String(n.props.children)))
+    expect(Math.max(...names.map((n) => Number(n.props['y'])))).toBeLessThan(Number(at(up, 'bottom')!.props['y']) - 24)
+    expect(Number(at(up, 'bottom')!.props['y'])).toBeLessThanOrEqual(500)
+    const side = { ...up, horizontal: true }
+    expect(String(at(side, 'left')?.props.children)).toBe('Region')
+    expect(String(at(side, 'bottom')?.props.children)).toBe('Sales (USD)')
+    expect(Number(at(side, 'bottom')!.props['y'])).toBeLessThanOrEqual(500)
+    expect(at({ ...up, chartType: 'pie' }, 'left')).toBeUndefined()
+    expect(at({}, 'left')).toBeUndefined(); expect(at({ axisTitles: { value: '  ' } }, 'left')).toBeUndefined()
+  })
 })

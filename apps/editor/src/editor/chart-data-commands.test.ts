@@ -134,4 +134,21 @@ describe('cropping a picture', () => {
     useDoc.getState().load(mk(pic() as never), 1)
     apply((d) => { expect(C.setPictureCrop(d, 's0', 'nope', { x: 0, y: 0, w: 0.5, h: 1 }, 2)).toBe(false); expect(C.setPictureCrop(d, 's0', 'p1', null, 2)).toBe(false) })
   })
+
+  it('axis titles (pass F): set and taken off one at a time, trimmed, each one undo step; a pie takes none; the document stays valid', () => {
+    const at = () => (c() as { axisTitles?: { category?: string; value?: string } }).axisTitles
+    apply((d) => T.setChartAxisTitle(d, 's0', 'c1', 'category', '  Region '))
+    apply((d) => T.setChartAxisTitle(d, 's0', 'c1', 'value', 'Sales (USD)'))
+    expect(at()).toEqual({ category: 'Region', value: 'Sales (USD)' })
+    expect(presentationSchema.safeParse(doc()).success).toBe(true)
+    apply((d) => T.setChartAxisTitle(d, 's0', 'c1', 'category', ''))
+    expect(at()).toEqual({ value: 'Sales (USD)' })
+    useDoc.getState().undo()
+    expect(at()).toEqual({ category: 'Region', value: 'Sales (USD)' })
+    apply((d) => { T.setChartAxisTitle(d, 's0', 'c1', 'category', ''); T.setChartAxisTitle(d, 's0', 'c1', 'value', ' ') })
+    expect(at()).toBeUndefined()
+    useDoc.getState().load(mk(chart({ chartType: 'pie' }) as never), 1)
+    apply((d) => T.setChartAxisTitle(d, 's0', 'c1', 'value', 'Sales'))
+    expect(at()).toBeUndefined()
+  })
 })

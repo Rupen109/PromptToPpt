@@ -64,4 +64,17 @@ describe('PowerPoint export of 3D charts', () => {
     expect(side).toContain('<c:barChart>'); expect(side).not.toContain('bar3DChart')
     expect(dough).toContain('<c:doughnutChart>')
   })
+  it('axis titles (pass F) are PowerPoint\'s own axis titles: the items\' title on the category axis, the figures\' on the value axis (so sideways bars and a scatter\'s x land where the screen draws them); none on a pie', async () => {
+    const [bar, side, pie, none] = await chartsOf([
+      { chartType: 'bar', axisTitles: { category: 'Region', value: 'Sales' } },
+      { chartType: 'bar', horizontal: true, axisTitles: { category: 'Region' } },
+      { chartType: 'pie', axisTitles: { category: 'Region', value: 'Sales' } },
+      { chartType: 'line' },
+    ])
+    expect(bar).toMatch(/<c:catAx>[\s\S]*<c:title>[\s\S]*Region[\s\S]*<\/c:title>[\s\S]*<\/c:catAx>/)
+    expect(bar).toMatch(/<c:valAx>[\s\S]*<c:title>[\s\S]*Sales[\s\S]*<\/c:title>[\s\S]*<\/c:valAx>/)
+    expect(side).toMatch(/<c:catAx>[\s\S]*Region[\s\S]*<\/c:catAx>/); expect(side).not.toMatch(/<c:valAx>[\s\S]*<c:title>[\s\S]*<\/c:valAx>/)
+    expect(pie).not.toContain('Region</a:t>')
+    expect(none).not.toMatch(/<c:(cat|val)Ax>[\s\S]*<c:title>/)
+  })
 })

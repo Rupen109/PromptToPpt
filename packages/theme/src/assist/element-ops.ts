@@ -1,6 +1,6 @@
 import { canHighlight, canThreeD, CANVAS, HIGHLIGHTS, chartTypeProblem, type ChartType, TEXT_OUTLINE_MAX, canFlip, canRotate, normAngle, cellNumber, alignCells, describeArea, insertColumn, insertRow, mergeAt, mergeCells, removeColumn, removeRow, reorderRows, unmergeCells, validMerges, type CellArea, type GridParts, isRunBold, isRunItalic, styleWords, textBaseWeight, expandToGroups, formatCell, type ElementChange, type Presentation, type ShapeKind, type Slide, type SlideElement, type TextElement } from '@prompttoppt/validation'
 import { estimateTextHeight, metricOptsFor } from '../text-metrics'
-import { EFFECTS, canStack, chartColor, chartLookOn, chartShowsFigures, shapeDef } from '@prompttoppt/validation'
+import { EFFECTS, axisTitlePlaces, canGoHorizontal, canStack, chartColor, hasAxes, chartLookOn, chartShowsFigures, shapeDef } from '@prompttoppt/validation'
 
 /**
  * Element-level editing as a CLOSED set of typed operations ("make it bigger", "move it to the right", "text size 32", "make it bold", "delete it"). `planElementChange` turns one operation on
@@ -67,7 +67,7 @@ export type ElementOp =
   | { op: 'match_size'; of?: unknown; dimension?: 'both' | 'width' | 'height' | undefined }
   | { op: 'same_size'; dimension?: 'both' | 'width' | 'height' | undefined }
   /** a chart's look beyond its data: the legend, a trend line, the figures on the marks, one series' (or slice's) colour */
-  | { op: 'chart_style'; legend?: 'none' | 'bottom' | 'right' | 'auto' | undefined; trendline?: boolean | undefined; dataLabels?: boolean | undefined; colors?: 'deck' | undefined; seriesColor?: { series: string | number; color: string } | undefined; stack?: 'stacked' | 'percent' | 'none' | undefined; highlight?: string | undefined; highlightColor?: string | undefined; threeD?: boolean | undefined }
+  | { op: 'chart_style'; legend?: 'none' | 'bottom' | 'right' | 'auto' | undefined; trendline?: boolean | undefined; dataLabels?: boolean | undefined; colors?: 'deck' | undefined; seriesColor?: { series: string | number; color: string } | undefined; stack?: 'stacked' | 'percent' | 'none' | undefined; highlight?: string | undefined; highlightColor?: string | undefined; threeD?: boolean | undefined; /** axis titles as the person sees them: x along the bottom, y up the side; '' takes one off, 'auto' = from the chart's own data */ xTitle?: string | undefined; yTitle?: string | undefined }
   /** a new series or category with the PERSON's figures (the capability checks they are in the message) */
   | { op: 'chart_add'; kind: 'series' | 'category'; name: string; values: number[] }
   /** a table's text size */
@@ -739,6 +739,25 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
           }
         }
       }
+      // AXIS TITLES (chart-style.ts axisTitlePlaces): x is the axis along the bottom and y the upright one, as the person sees them (sideways bars put the items up the side);
+      // "auto" takes the words from the chart's own data (its dataset's item column, its one series and unit), never invented
+      if (o.xTitle !== undefined || o.yTitle !== undefined) {
+        if (!hasAxes(el)) return { ok: false, why: `${desc} is a ${el.chartType} chart, which has no axes to title` }
+        const sideways = !!el.horizontal && canGoHorizontal(el)
+        const next: { category?: string; value?: string } = {}
+        for (const a of ['category', 'value'] as const) { const t = el.axisTitles?.[a]?.trim(); if (t) next[a] = t }
+        for (const k of ['x', 'y'] as const) {
+          const w = k === 'x' ? o.xTitle : o.yTitle
+          if (w === undefined) continue
+          const axis = (k === 'x') !== sideways ? 'category' : 'value'
+          const text = w.trim().toLowerCase() === 'auto' ? autoAxisTitle(el, axis, doc) : w.trim().slice(0, 60)
+          if (text === null) return { ok: false, why: `I can't tell from ${desc} what its ${axis === 'category' ? 'items are' : 'figures measure'}: tell me the words for the ${k} axis title` }
+          if (text) next[axis] = text; else delete next[axis]
+        }
+        patch.axisTitles = Object.keys(next).length ? next : null
+        const shown = axisTitlePlaces({ chartType: el.chartType, horizontal: el.horizontal, axisTitles: next })
+        said.push(patch.axisTitles ? `titled the axes of {} (${[shown.bottom ? `along the bottom "${shown.bottom}"` : '', shown.left ? `up the side "${shown.left}"` : ''].filter(Boolean).join(', ')})` : 'took the axis titles off {}')
+      }
       if (!said.length) return { ok: false, why: 'I was not told what to change on the chart' }
       const verb = said.join(' and ')
       return { ok: true, change: { ...base, patch, verb: verb.charAt(0).toUpperCase() + verb.slice(1) } }
@@ -928,6 +947,8 @@ function pictureLook(doc: Presentation, el: SlideElement, o: Extract<ElementOp, 
 }
 
 /** Whether the element already is as the change asks (nothing to do). */
+/** axis titles compared by what shows (an empty title is none) */
+const axisKey = (a: { category?: string | undefined; value?: string | undefined } | null | undefined) => JSON.stringify([a?.category?.trim() || '', a?.value?.trim() || ''])
 export function alreadyAsked(el: SlideElement, c: ElementChange): boolean {
   if (c.group) return false // (judged on the slide, by groupAlready)
   if (c.remove || c.add || c.addChart || c.addTable || c.copy || c.effect || c.layer) return false
@@ -940,7 +961,7 @@ export function alreadyAsked(el: SlideElement, c: ElementChange): boolean {
   const same = (a: unknown, b: unknown) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase()
   const sh = el.type === 'shape' ? el : null
   const look = (p.fill === undefined || (!!sh && same(sh.fill, p.fill))) && (p.gradient === undefined || (!!sh && !!sh.gradient && same(sh.gradient.from, p.gradient.from) && same(sh.gradient.to, p.gradient.to) && sh.gradient.angle === p.gradient.angle)) && (p.stroke === undefined || (!!sh && same(sh.stroke, p.stroke))) && (p.strokeWidth === undefined || (!!sh && (sh.strokeWidth ?? 0) === p.strokeWidth)) && (p.radius === undefined || (!!sh && sh.radius === p.radius) || (el.type === 'image' && (el.radius ?? -1) === p.radius)) && (p.clip === undefined || (el.type === 'image' && el.clip === p.clip)) && (p.fit === undefined || (el.type === 'image' && el.fit === p.fit)) && (p.opacity === undefined || Math.abs(el.opacity - p.opacity) < 0.01) && pictureLookAlready(el, p)
-  const chartLook = el.type === 'chart' ? ('legend' in p ? (p.legend ?? undefined) === el.legend : true) && (p.trendline === undefined || !!el.trendline === p.trendline) && (p.dataLabels === undefined || chartShowsFigures(el) === p.dataLabels) && ('stack' in p ? (p.stack ?? undefined) === el.stack : true) && ('highlight' in p ? JSON.stringify(p.highlight ?? []) === JSON.stringify(el.highlight ?? []) : true) && ('unit' in p ? (p.unit ?? undefined) === el.unit : true) && (p.threeD === undefined || !!el.threeD === p.threeD) && (p.horizontal === undefined || !!el.horizontal === p.horizontal) && (p.datasetId === undefined || el.datasetId === p.datasetId) && ('colors' in p ? (p.colors === null ? !el.colors : JSON.stringify((el.colors ?? []).map((c) => c.toUpperCase())) === JSON.stringify(p.colors)) : true) : !('legend' in p) && !('stack' in p) && p.trendline === undefined && p.dataLabels === undefined && p.colors === undefined
+  const chartLook = el.type === 'chart' ? ('legend' in p ? (p.legend ?? undefined) === el.legend : true) && (p.trendline === undefined || !!el.trendline === p.trendline) && (p.dataLabels === undefined || chartShowsFigures(el) === p.dataLabels) && ('stack' in p ? (p.stack ?? undefined) === el.stack : true) && ('highlight' in p ? JSON.stringify(p.highlight ?? []) === JSON.stringify(el.highlight ?? []) : true) && ('unit' in p ? (p.unit ?? undefined) === el.unit : true) && (p.threeD === undefined || !!el.threeD === p.threeD) && (p.horizontal === undefined || !!el.horizontal === p.horizontal) && (p.datasetId === undefined || el.datasetId === p.datasetId) && ('axisTitles' in p ? axisKey(p.axisTitles) === axisKey(el.axisTitles) : true) && ('colors' in p ? (p.colors === null ? !el.colors : JSON.stringify((el.colors ?? []).map((c) => c.toUpperCase())) === JSON.stringify(p.colors)) : true) : !('legend' in p) && !('stack' in p) && p.trendline === undefined && p.dataLabels === undefined && p.colors === undefined
   const data = chartLook && (el.type === 'chart' ? (p.chartType === undefined || el.chartType === p.chartType) && (p.labels === undefined || JSON.stringify(el.labels) === JSON.stringify(p.labels)) && (p.series === undefined || JSON.stringify(el.series) === JSON.stringify(p.series)) : p.chartType === undefined && p.labels === undefined && p.series === undefined)
     && (el.type === 'table' ? (p.header === undefined || JSON.stringify(el.header) === JSON.stringify(p.header)) && (p.rows === undefined || JSON.stringify(el.rows) === JSON.stringify(p.rows)) && (['headerFill', 'headerColor', 'rowFill', 'altRowFill', 'textColor', 'borderColor'] as const).every((k) => p[k] === undefined || same(el[k], p[k])) && (p.highlights === undefined || JSON.stringify(el.highlights ?? []) === JSON.stringify(p.highlights)) && (p.merges === undefined || JSON.stringify(validMerges(el)) === JSON.stringify(p.merges ?? [])) && (p.aligns === undefined || JSON.stringify(el.aligns ?? []) === JSON.stringify(p.aligns ?? [])) : p.header === undefined && p.rows === undefined && p.highlights === undefined && p.merges === undefined && p.aligns === undefined && p.headerFill === undefined && p.headerColor === undefined && p.rowFill === undefined && p.altRowFill === undefined && p.textColor === undefined && p.borderColor === undefined)
   const cropped = !c.crop || (c.crop.rect === null ? !(el.type === 'image' && el.crop) : el.type === 'image' && !!el.crop && (['x', 'y', 'w', 'h'] as const).every((k) => Math.abs(el.crop![k] - c.crop!.rect![k]) < 0.005))
@@ -1422,4 +1443,13 @@ export function planDistribute(doc: Presentation, slide: Slide, els: SlideElemen
   }
   void doc
   return { ok: true, changes, notes }
+}
+
+/** an axis title from the chart's own data, or null when the data does not say: the items' axis is its dataset's item column; the figures' axis is its one series (with its unit) */
+function autoAxisTitle(el: Extract<SlideElement, { type: 'chart' }>, axis: 'category' | 'value', doc: Presentation): string | null {
+  const data = el.datasetId ? doc.datasets?.find((x) => x.id === el.datasetId) : undefined
+  if (axis === 'category') return data?.columns.find((c) => c.kind !== 'number')?.name.slice(0, 60) ?? null
+  const one = el.series.length === 1 ? el.series[0]!.name.trim() : ''
+  if (!one || /^(series|value|values)\s*\d*$/i.test(one)) return null
+  return `${one}${el.unit && !one.includes(el.unit) ? ` (${el.unit.trim()})` : ''}`.slice(0, 60)
 }

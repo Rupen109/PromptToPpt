@@ -103,6 +103,19 @@ export function shadeHex(hex: string, f: number): string {
 
 /** bars drawn sideways: a bar chart only (long category names, rankings, many items). ONE rule for the screen, the PowerPoint file, the editor and the assistant. */
 export const canGoHorizontal = (c: { chartType: string }) => c.chartType === 'bar'
+/** charts drawn on two axes (every type but pie and doughnut): only these show axis titles */
+export const hasAxes = (c: { chartType: string }) => c.chartType !== 'pie' && c.chartType !== 'doughnut'
+/**
+ * The axis titles as drawn, in the order the eye meets them: `left` (upright) and `bottom` (along). The category axis is along the bottom, except for sideways bars,
+ * where the items go down the left and the figures along the bottom. Empty titles are not drawn. One rule for the screen and the file.
+ */
+export function axisTitlePlaces(c: { chartType: string; horizontal?: boolean | undefined; axisTitles?: { category?: string | undefined; value?: string | undefined } | undefined }): { left?: string; bottom?: string } {
+  if (!hasAxes(c) || !c.axisTitles) return {}
+  const cat = c.axisTitles.category?.trim() || undefined, val = c.axisTitles.value?.trim() || undefined
+  const sideways = !!c.horizontal && canGoHorizontal(c)
+  const left = sideways ? cat : val, bottom = sideways ? val : cat
+  return { ...(left ? { left } : {}), ...(bottom ? { bottom } : {}) }
+}
 
 /**
  * The value axis of a bar, line, area or scatter chart: round steps (1, 2, 2.5 or 5 × a power of ten) from at or below the lowest figure (or 0) to at or above the highest

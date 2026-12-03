@@ -910,6 +910,7 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
     if (own['highlight'] === null) own['highlight'] = undefined // (no highlighted bar left)
     if (own['unit'] === null) own['unit'] = undefined // (figures without a unit)
     if (own['threeD'] === false) own['threeD'] = undefined // (flat again)
+    if (own['axisTitles'] === null) own['axisTitles'] = undefined // (no axis titles left)
     if (own['stack'] === null) own['stack'] = undefined // (bars side by side again)
     if (own['merges'] === null) own['merges'] = undefined // (a table with no merged cells left)
     if (own['aligns'] === null) own['aligns'] = undefined // (no cell with its own alignment left)
