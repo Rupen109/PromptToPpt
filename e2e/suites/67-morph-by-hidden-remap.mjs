@@ -189,7 +189,7 @@ export default async function () {
       expect(before.effects.length === 2 && !before.manual, `before: ${before.effects.length} effects, manual ${before.manual}`)
       await p.getByRole('button', { name: 'Style' }).click()
       await p.getByRole('tab', { name: 'Layouts' }).click()
-      const alt = p.locator('button[aria-label^="Use "][aria-label$=" design"]').first()
+      const alt = p.locator('button[aria-label^="Use the "][aria-label$=" layout"]').first()
       await alt.waitFor({ timeout: 5000 })
       await alt.click()
       await settleSave()

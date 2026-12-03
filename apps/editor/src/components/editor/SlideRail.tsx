@@ -6,7 +6,7 @@ import type { Slide, Theme } from '@prompttoppt/validation'
 import { api } from '@/lib/api'
 import type { LayoutId, Presentation } from '@prompttoppt/validation'
 import { SlideCanvas } from '@prompttoppt/ui'
-import { PLACEHOLDER_KINDS, PLACEHOLDER_LABEL, type PlaceholderKind } from '@prompttoppt/theme'
+import { PLACEHOLDER_KINDS, PLACEHOLDER_LABEL, designById, layoutLabel, templateLayouts, type PlaceholderKind } from '@prompttoppt/theme'
 import { othersOf, useLive } from '@/editor/live'
 import * as C from '@/editor/commands'
 import { useDoc } from '@/editor/store'
@@ -17,7 +17,6 @@ import { notify } from '@/lib/notify'
 
 /** the designed layouts the PowerPoint set already covers (they would only be listed twice) */
 const PLACEHOLDER_ALREADY = new Set<LayoutId>(['title', 'section-divider', 'comparison'])
-const LAYOUT_LABEL: Partial<Record<LayoutId, string>> = { 'title-body': 'Designed bullets', 'split-image-text': 'Image + text', comparison: 'Comparison', process: 'Process', timeline: 'Timeline', quote: 'Quote', table: 'Table', 'section-divider': 'Section divider', title: 'Title', 'thank-you': 'Thank you', agenda: 'Agenda', team: 'Team', matrix: '2×2 matrix', funnel: 'Funnel', swot: 'SWOT', pricing: 'Pricing', pillars: 'Pillars', quiz: 'Knowledge check', roadmap: 'Roadmap', architecture: 'Architecture', 'case-study': 'Case study', 'big-number': 'Big number' }
 
 /** A small speech bubble with the number of open comment threads on this slide (a red dot when some are unread). */
 function Bubble({ slideId, index }: { slideId: string; index: number }) {
@@ -89,6 +88,12 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
   }, [galleryOpen])
   /** what each PowerPoint layout looks like, with sample words (the slide you get has empty boxes instead); worked out only while the gallery is open */
   const previews = useMemo(() => (galleryOpen ? Object.fromEntries(PLACEHOLDER_KINDS.map((k) => [k, C.previewSlide(k, doc.theme, doc.aspectRatio)])) as Record<PlaceholderKind, Slide> : null), [galleryOpen, doc.theme, doc.aspectRatio])
+  /** the deck template's OWN layouts that a new slide can start from (with placeholder words), drawn in the template; the rest stay in the plain list below */
+  const ownLayouts = useMemo(() => {
+    if (!galleryOpen || changeFor) return []
+    return templateLayouts(doc.theme).filter((l) => C.INSERTABLE_LAYOUTS.includes(l) && !PLACEHOLDER_ALREADY.has(l) && l !== 'thank-you').map((l) => { let n = 0; return { layout: l, preview: C.slideFromLayout(l, doc.theme, doc.aspectRatio, () => `tl${n++}`) } })
+  }, [galleryOpen, changeFor, doc.theme, doc.aspectRatio])
+  const templateName = (doc.theme.templateId ? designById(doc.theme.templateId)?.name : undefined) ?? doc.theme.name
   /** the deck's uploaded design ("Use a file's design"): its layouts with placeholder words, fetched when the menu opens. null = not loaded, 'gone' = the design was deleted (the section is hidden; the deck works as before). */
   const [own, setOwn] = useState<{ theme: Theme; aspect: string; layouts: { index: number; name: string; layoutName: string; slide: Slide }[] } | 'gone' | null>(null)
   useEffect(() => {
@@ -188,8 +193,21 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
                     </div>
                   </div>
                 )}
-                <div className="px-2.5 pt-2 pb-1 text-[11px] font-bold text-slate-500">MORE LAYOUTS</div>
-                {C.INSERTABLE_LAYOUTS.filter((l) => !PLACEHOLDER_ALREADY.has(l)).map((l) => <button key={l} role="menuitem" className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100" onClick={() => { addAfter(here, l); closeGallery() }}>{LAYOUT_LABEL[l] ?? l}</button>)}
+                {ownLayouts.length > 0 && (
+                  <div data-testid="template-own-layouts">
+                    <div className="px-2.5 pt-2 pb-1 text-[11px] font-bold text-slate-500">IN {templateName.toUpperCase()}</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {ownLayouts.map(({ layout, preview }) => (
+                        <button key={layout} role="menuitem" aria-label={`New ${layoutLabel(layout)} slide in the ${templateName} layout`} data-testid={`own-layout-${layout}`} onClick={() => { addAfter(here, layout); closeGallery() }} className="text-left rounded-lg p-1 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-primary">
+                          <span className="block rounded ring-1 ring-border overflow-hidden"><SlideCanvas slide={preview} theme={doc.theme} aspect={doc.aspectRatio} width={120} /></span>
+                          <span className="block text-xs mt-1 text-slate-700">{layoutLabel(layout)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="px-2.5 pt-2 pb-1 text-[11px] font-bold text-slate-500">{ownLayouts.length ? 'OTHER LAYOUTS' : 'MORE LAYOUTS'}</div>
+                {C.INSERTABLE_LAYOUTS.filter((l) => !PLACEHOLDER_ALREADY.has(l) && !ownLayouts.some((o) => o.layout === l)).map((l) => <button key={l} role="menuitem" className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100" onClick={() => { addAfter(here, l); closeGallery() }}>{layoutLabel(l)}</button>)}
               </>
             )}
           </div>

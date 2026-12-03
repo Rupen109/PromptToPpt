@@ -328,7 +328,7 @@ describe('effects survive a slide being drawn again', () => {
     apply('x', (d) => { E.applyEffect(d, 's1', [title.id, body.id], 'fade-in', gen); E.addAnimation(d, 's1', body.id, 'pulse', gen); d.slides[1]!.manual = false })
     return { title, body }
   }
-  const other = () => C.compatibleLayouts(doc().slides[1]!.content as SlideContent).find((l) => l !== doc().slides[1]!.layoutId)!
+  const other = (): 'title-body' | 'split-image-text' => (doc().slides[1]!.layoutId === 'split-image-text' ? 'title-body' : 'split-image-text') // (the same objects in another arrangement)
   it('a re-layout moves each effect to the new object of the same kind and role, in reading order', () => {
     const { title } = setup()
     apply('x', (d) => { C.relayout(d, 's1', other()) })

@@ -9,6 +9,7 @@ import { useEntitlements } from '@/lib/entitlements'
 import { useDoc } from '@/editor/store'
 import { BrandTab } from './BrandTab'
 import { DesignTab } from './DesignTab'
+import { LayoutsTab } from './LayoutsTab'
 
 type Tab = 'templates' | 'designs' | 'colors' | 'fonts' | 'design' | 'brand'
 
@@ -16,8 +17,6 @@ type Tab = 'templates' | 'designs' | 'colors' | 'fonts' | 'design' | 'brand'
 export function StyleDrawer({ doc, slide, onClose }: { doc: Presentation; slide: Slide; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('templates')
   const apply = useDoc((s) => s.apply)
-
-  const alternatives = C.compatibleLayouts(slide.content).filter((l) => l !== slide.layoutId)
 
   return (
     <aside aria-label="Style" className="w-[340px] max-lg:fixed max-lg:z-40 max-lg:inset-x-0 max-lg:bottom-0 max-lg:top-auto max-lg:h-[55vh] max-lg:w-auto max-lg:short:inset-x-auto max-lg:short:right-0 max-lg:short:top-12 max-lg:short:bottom-0 max-lg:short:h-auto max-lg:short:w-[46%] max-lg:short:rounded-none max-lg:short:border-l max-lg:shadow-2xl max-lg:rounded-t-2xl max-lg:border-t max-lg:max-w-full shrink-0 bg-white border-l border-border flex flex-col">
@@ -34,27 +33,7 @@ export function StyleDrawer({ doc, slide, onClose }: { doc: Presentation; slide:
         {tab === 'templates' && <TemplatesTab doc={doc} />}
         {tab === 'brand' && <BrandTab doc={doc} slideId={slide.id} />}
         {tab === 'design' && <DesignTab doc={doc} />}
-        {tab === 'designs' && (
-          alternatives.length === 0 ? (
-            <p className="text-sm text-slate-500">No alternative designs for this slide{slide.manual ? '. Hand-edited slides keep their layout.' : '.'}</p>
-          ) : (
-            <>
-              <div className="text-xs font-semibold text-slate-500">Alternative designs for this slide</div>
-              {alternatives.map((l) => {
-                const converted = C.convertContent(slide.content!, l)
-                if (!converted) return null
-                const preview: Slide = { id: 'preview', locked: false, validation: { status: 'pending', issues: [] }, ...composeSlide(converted, doc.theme, doc.aspectRatio, ((n) => () => `p${n++}`)(0)) }
-                return (
-                  <button key={l} onClick={() => apply('Change design', (d) => C.relayout(d, slide.id, l))} className="block w-full rounded-xl border border-border hover:border-primary p-1.5" aria-label={`Use ${l} design`}>
-                    <SlideCanvas slide={preview} theme={doc.theme} aspect={doc.aspectRatio} width={290} />
-                    <div className="text-sm text-left mt-1.5 px-1 capitalize">{l.replace(/-/g, ' ')}</div>
-                  </button>
-                )
-              })}
-              {slide.manual && <p className="text-xs text-amber-700">Choosing a design replaces your manual edits on this slide (you can undo).</p>}
-            </>
-          )
-        )}
+        {tab === 'designs' && <LayoutsTab doc={doc} slide={slide} />}
         {tab === 'colors' && (
           <>
             <div className="text-xs font-semibold text-slate-500">Deck mode</div>
@@ -143,9 +122,14 @@ function TemplatesTab({ doc }: { doc: Presentation }) {
     return c ? [{ id: c.id, name: c.name, designs: byCat(c.id) }] : []
   })()
 
+  /** after a template change: the slides arranged by hand, which kept their arrangement (and took only the colours and fonts) */
+  const [kept, setKept] = useState<{ ids: string[]; redrawable: string[]; name: string } | null>(null)
   const choose = (d: TemplateDesign) => {
     if (d.premium && !premiumOk) return upgrade.show(`The "${d.name}" template is available on the Pro plan.`)
     apply('Change template', (x) => C.applyDesign(x, d.id))
+    const now = useDoc.getState().doc
+    const hand = now ? now.slides.filter((s) => s.manual && !s.locked && s.layoutId !== 'blank') : []
+    setKept(hand.length ? { ids: hand.map((s) => s.id), redrawable: hand.filter((s) => s.content && C.canRedrawHandSlide(now!, s)).map((s) => s.id), name: d.name } : null)
   }
   const preview = (d: TemplateDesign) => {
     const content = title ?? { layout: 'title' as const, title: doc.title, subtitle: '', speakerNotes: '', sources: [] }
@@ -158,6 +142,15 @@ function TemplatesTab({ doc }: { doc: Presentation }) {
 
   return (
     <>
+      {kept && (
+        <div role="status" data-testid="hand-slides-note" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 space-y-2">
+          <p>{kept.ids.length === 1 ? 'One slide you arranged by hand kept its arrangement' : `${kept.ids.length} slides you arranged by hand kept their arrangement`} and took the colours and fonts of {kept.name}.</p>
+          <div className="flex gap-2">
+            {kept.redrawable.length > 0 && <button type="button" onClick={() => { const ids = kept.redrawable; apply(`Redraw in ${kept.name}`, (x) => void C.redrawHandSlides(x, ids)); setKept(null) }} className="px-2.5 py-1 rounded-lg bg-foreground text-white font-semibold">{kept.redrawable.length === kept.ids.length ? `Redraw ${kept.ids.length === 1 ? 'it' : 'them'} in ${kept.name} too` : `Redraw ${kept.redrawable.length} of them in ${kept.name}`}</button>}
+            <button type="button" onClick={() => setKept(null)} className="px-2.5 py-1 rounded-lg border border-amber-300">Keep my arrangement</button>
+          </div>
+        </div>
+      )}
       <div className="relative">
         <button type="button" aria-haspopup="listbox" aria-expanded={paletteOpen} onClick={() => setPaletteOpen((v) => !v)} className="w-full flex items-center justify-between gap-3 rounded-xl border-2 border-foreground px-3 py-2 text-left">
           <span className="min-w-0"><span className="block text-[11px] font-semibold text-slate-500">Color palette</span><span className="block text-sm font-semibold truncate">{PALETTES.find((p) => isCurrent(p))?.name ?? (currentDesign && doc.theme.colors.primary === currentDesign.theme.colors.primary && doc.theme.colors.accent === currentDesign.theme.colors.accent ? `Original (${currentDesign.name})` : 'Custom')}</span></span>
@@ -199,6 +192,7 @@ function TemplatesTab({ doc }: { doc: Presentation }) {
           {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </label>
+      <p className="text-xs text-slate-500">A template redraws your slides in its own layouts, with your words, figures and pictures. Slides you arranged by hand keep their arrangement. Undo with ⌘Z.</p>
 
       {list.map((g) => (
         <section key={g.id} aria-label={g.name} className="space-y-3">

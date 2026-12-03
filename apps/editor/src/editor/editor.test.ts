@@ -585,7 +585,7 @@ describe('a brand on some slides only', () => {
   })
   it('a hand-edited slide gets the logo without being redrawn; taking the brand off puts the deck\'s look back; a locked slide is left alone', () => {
     const sl = doc().slides[2]!; const el = sl.elements.find((e) => e.type === 'text')! as TextElement
-    apply('hand edit', (d) => C.setText(d, sl.id, el.id, el.paragraphs))
+    apply('hand edit', (d) => C.moveElements(d, sl.id, [el.id], 1, 0)) // (moved by hand: typing words alone keeps a slide designed)
     const texts = JSON.stringify(doc().slides[2]!.elements.filter((e) => e.type === 'text'))
     apply('brand', (d) => void C.applyBrandToSlides(d, [sl.id], brand, { colors: false, fonts: false, logo: true }))
     expect(logosOn(2)).toHaveLength(1)
@@ -628,7 +628,7 @@ describe('brand from a website', () => {
     expect(logos().length).toBeGreaterThan(0)
   })
   it('hand-edited slides get the logo too; changing the brand replaces it (never doubles it); removing the brand removes it everywhere', () => {
-    const edit = (i: number) => { const sl = doc().slides[i]!; const el = sl.elements.find((e) => e.type === 'text')! as TextElement; apply('hand edit', (d) => C.setText(d, sl.id, el.id, el.paragraphs)) }
+    const edit = (i: number) => { const sl = doc().slides[i]!; const el = sl.elements.find((e) => e.type === 'text')! as TextElement; apply('hand edit', (d) => C.moveElements(d, sl.id, [el.id], 1, 0)) } // (moved by hand: typing words alone keeps a slide designed)
     edit(0); edit(1)
     expect(doc().slides[0]!.manual && doc().slides[1]!.manual, 'slides must be hand-edited for this test').toBe(true)
     const brandEls = (i: number) => doc().slides[i]!.elements.filter((e) => e.brand)
@@ -728,7 +728,8 @@ describe('design commands', () => {
   })
 
   it('alternative designs: compatible layouts convert without losing content', () => {
-    expect(C.compatibleLayouts(doc().slides[1]!.content)).toEqual(['title-body', 'split-image-text'])
+    expect(C.compatibleLayouts(doc().slides[1]!.content)[0], 'its own type first').toBe('title-body')
+    expect(C.compatibleLayouts(doc().slides[1]!.content)).toContain('split-image-text')
     apply('relayout', (d) => C.relayout(d, 's1', 'split-image-text'))
     expect(doc().slides[1]!.layoutId).toBe('split-image-text')
     expect(JSON.stringify(doc().slides[1]!.elements)).toContain('Body')

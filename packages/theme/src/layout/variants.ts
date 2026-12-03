@@ -667,7 +667,7 @@ export type VariantLayout = keyof typeof VARIANTS
 /** the composition names a design may ask for, by slide type (for the design catalogue's own check) */
 export const VARIANT_NAMES: Record<string, string[]> = Object.fromEntries(Object.entries(VARIANTS).map(([l, v]) => [l, Object.keys(v)]))
 /** what `style.diagram: 'editorial'` meant before designs could name a composition per slide type */
-const EDITORIAL: Partial<Record<VariantLayout, string>> = { metrics: 'wash', process: 'chevrons', timeline: 'chevrons', agenda: 'split', matrix: 'hub', 'big-number': 'corner' }
+export const EDITORIAL: Partial<Record<VariantLayout, string>> = { metrics: 'wash', process: 'chevrons', timeline: 'chevrons', agenda: 'split', matrix: 'hub', 'big-number': 'corner' }
 
 /** Does the design name its OWN composition for this photo slide (quote, big number) that exists and fits? Then it is drawn instead of the photo composition. */
 export function variantFits(c: Ctx, s: SlideContent): boolean {

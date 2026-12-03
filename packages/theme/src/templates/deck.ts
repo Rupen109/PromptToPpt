@@ -1,6 +1,6 @@
 import { type AspectRatio, type SlideContent } from '@prompttoppt/validation'
-import { composeSlide, type IdGen, type Photo } from '../layout/index'
-import { harmonizeType } from '../layout/harmonize'
+import type { ComposeOptions, IdGen, Photo } from '../layout/index'
+import { composeDesigned } from '../layout/designed'
 import { CATEGORIES } from './categories'
 import { DESIGNS, designById, type TemplateDesign } from './build'
 import { AVAILABLE_PHOTOS } from './photos.generated'
@@ -57,22 +57,22 @@ export function composeDeck(contents: SlideContent[], d: TemplateDesign, aspect:
   const pick1 = (forced: Photo | null | undefined, pool: readonly number[], n: number) => (forced === undefined ? (assetBase ? photo(pool, n) : undefined) : (forced ?? undefined))
   const used = new Set<string>()
   const seen: Record<string, number> = {}
-  let plain = 0
-  return harmonizeType(contents.map((content, idx) => {
-    if (content.layout === 'title-body') return composeSlide(content, d.theme, aspect, idGen, { variant: plain++ })
-    if (!assetBase && !picks) return composeSlide(content, d.theme, aspect, idGen)
+  // the pictures each slide starts with; how the slides are drawn is the deck engine's (layout/designed.ts), the same one a template switch uses
+  const items = contents.map((content, idx): { content: SlideContent; theme: typeof d.theme; opts?: ComposeOptions } => {
+    if (content.layout === 'title-body' || (!assetBase && !picks)) return { content, theme: d.theme }
     // `picks[i]`: a chosen picture for this slide, `null` = deliberately none (a wrong picture is worse than none), `undefined` = use the library
     const forced = picks?.[idx]
     const nth = (seen[content.layout] = (seen[content.layout] ?? -1) + 1)
     switch (content.layout) {
-      case 'title': return composeSlide(content, d.theme, aspect, idGen, { photo: pick1(forced ?? undefined, POOLS.wide, 0) })
-      case 'thank-you': case 'section-divider': return composeSlide(content, d.theme, aspect, idGen, { photo: pick1(forced, POOLS.wide, 1 + nth) })
-      case 'quote': return composeSlide(content, d.theme, aspect, idGen, { photo: pick1(forced, POOLS.tall, nth) })
-      case 'big-number': return composeSlide(content, d.theme, aspect, idGen, nth % 2 === 0 ? { photo: pick1(forced, POOLS.square, nth) } : {})
-      case 'split-image-text': { const ph = pick1(forced, POOLS.standard, nth); return composeSlide(forced ? { ...content, imageUrl: forced.src, ...(forced.attribution ? { imageAttribution: forced.attribution } : {}) } : ph && !content.imageUrl ? { ...content, imageUrl: ph.src } : content, d.theme, aspect, idGen) }
-      default: return composeSlide(content, d.theme, aspect, idGen)
+      case 'title': return { content, theme: d.theme, opts: { photo: pick1(forced ?? undefined, POOLS.wide, 0) } }
+      case 'thank-you': case 'section-divider': return { content, theme: d.theme, opts: { photo: pick1(forced, POOLS.wide, 1 + nth) } }
+      case 'quote': return { content, theme: d.theme, opts: { photo: pick1(forced, POOLS.tall, nth) } }
+      case 'big-number': return { content, theme: d.theme, opts: nth % 2 === 0 ? { photo: pick1(forced, POOLS.square, nth) } : {} }
+      case 'split-image-text': { const ph = pick1(forced, POOLS.standard, nth); return { content: forced ? { ...content, imageUrl: forced.src, ...(forced.attribution ? { imageAttribution: forced.attribution } : {}) } : ph && !content.imageUrl ? { ...content, imageUrl: ph.src } : content, theme: d.theme } }
+      default: return { content, theme: d.theme }
     }
-  }))
+  })
+  return composeDesigned(items, aspect, idGen)
 }
 
 /**

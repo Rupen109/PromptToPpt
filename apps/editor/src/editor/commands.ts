@@ -1,5 +1,5 @@
 import { current, isDraft, type Draft } from 'immer'
-import { IMAGE_BG_LAYOUTS, PHOTO_LAYOUTS, applyBrandToTheme, slideBase, slideTheme, brandLogoElements, commonSlideBackground, composePlaceholderSlide, composeSlide, contrastRatio, effectiveBackground, isDark, mix, readableOn, resolveColor, designById, getTheme, makeColors, recolor } from '@prompttoppt/theme'
+import { IMAGE_BG_LAYOUTS, MAX_WEIGHT, PHOTO_LAYOUTS, applyBrandToTheme, composeDesigned, contentHoldsSlideWords, convertContent as convertWords, layoutChoices, syncTypedWords, slideBase, slideTheme, brandLogoElements, commonSlideBackground, composePlaceholderSlide, composeSlide, contrastRatio, effectiveBackground, isDark, mix, readableOn, resolveColor, designById, getTheme, makeColors, recolor } from '@prompttoppt/theme'
 import type { PlaceholderKind } from '@prompttoppt/theme'
 import { composeTemplateScene, getMorphTemplate, pictureSlots } from '@prompttoppt/theme/morph-templates'
 import { CANVAS, EFFECTS, elementSchema, themeStyleSchema, isRunBold, isRunItalic, type AspectRatio, type ElementChange, type Effect, type LayoutId, type Presentation, type Slide, type SlideContent, type SlideElement, type TextElement, type Theme, type Transition, type TransitionSpec } from '@prompttoppt/validation'
@@ -77,8 +77,12 @@ export function setText(d: D, slideId: string, elId: string, paragraphs: TextEle
   const s = findSlide(d, slideId)
   const e = s && findEl(s, elId)
   if (!s || !e || e.type !== 'text' || e.locked) return
+  // Words typed on a DESIGNED slide go into its content too (exactly, or not at all: packages/theme layout/typed-words.ts), so the slide stays designed and a later
+  // template, theme or layout change draws it again with these words. An edit that cannot be put into the content exactly makes the slide hand-edited, as before.
+  const synced = s.content && !e.decorative ? syncTypedWords(plain(s.content) as SlideContent, plain(e.paragraphs) as TextElement['paragraphs'], paragraphs) : null
   e.paragraphs = paragraphs
-  touch(s)
+  if (synced) s.content = synced as Draft<SlideContent>
+  else touch(s)
 }
 
 type Paragraphs = TextElement['paragraphs']
@@ -586,8 +590,11 @@ export function applyTheme(d: D, themeId: string) {
 
 /** Switch the whole deck between dark and light, keeping its brand colours (primary / accent), fonts, layout and content. */
 export function setThemeMode(d: D, mode: 'light' | 'dark') {
-  const t = d.theme as Theme
-  applyThemeObject(d, { ...t, colors: makeColors({ primary: t.colors.primary, accent: t.colors.accent, mode, bg: 'white' }) })
+  const t = plain(d.theme) as Theme
+  // back in its template's own mode, the deck gets the template's own ground again (a warm paper, a deep navy…) instead of plain white / black
+  const design = t.templateId ? designById(t.templateId) : undefined
+  const ground = design && design.look.mode === mode ? design.look : { bg: 'white' as const }
+  applyThemeObject(d, { ...t, colors: makeColors({ primary: t.colors.primary, accent: t.colors.accent, ...ground, mode }) })
 }
 
 /** Switches the deck to one of the catalogue designs (colours, fonts, style kit, motion); untouched slides are re-composed, hand-edited ones keep their content. */
@@ -619,24 +626,30 @@ export function applyThemeObject(d: D, incoming: Theme, opts: { keepBrand?: bool
   const next: Theme = opts.keepBrand !== false && old.brand && !incoming.brand ? { ...incoming, brand: old.brand } : incoming
   d.theme = next as Draft<Theme>
   const aspect = d.aspectRatio
+  const themeOf = (s: Draft<Slide>) => slideBase(next, s.brand ? { brand: plain(s.brand) as Slide['brand'] } : null) // (a slide with its own brand keeps it)
+  // Every designed slide is drawn again by the deck engine (packages/theme layout/designed.ts): the new design's own layout for each slide type, bullet slides rotating
+  // through their looks, one type size per kind of text across the deck. These are the slides the new template builds from the same words; the pictures they show stay.
+  const designed = d.slides.filter((s) => !s.manual && s.content)
+  const fresh = composeDesigned(designed.map((s) => ({ content: plain(s.content) as SlideContent, theme: themeOf(s), opts: { backgroundImage: photoOf(s), photo: slidePhoto(s), keepPhoto: true } })), aspect)
+  designed.forEach((s, i) => {
+    const f = fresh[i]!
+    const look = ownLookOf(s)
+    swapElements(s, f.elements)
+    s.background = f.background
+    if (!s.transition?.own) s.transition = f.transition as Draft<Slide>['transition'] // a transition a person chose stays
+    // a colour chosen from the old palette (the deck's own background, its primary…) follows the new palette; any other colour stays
+    reapplyOwnLook(d, s, look, (value) => { const k = colorKey(old, value); return k ? next.colors[k] : value })
+  })
+  // A slide arranged by hand keeps its objects where the person put them: it takes the new colours (its background maps to the same colour role, text uses theme tokens) and fonts.
   for (const s of d.slides) {
-    if (!s.manual && s.content) {
-      const look = ownLookOf(s)
-      const fresh = composeSlide(s.content as SlideContent, slideBase(next, s.brand ? { brand: plain(s.brand) as Slide['brand'] } : null), aspect, undefined, { backgroundImage: photoOf(s), photo: slidePhoto(s), keepPhoto: true }) // (a slide with its own brand keeps it)
-      swapElements(s, fresh.elements)
-      s.background = fresh.background
-      if (!s.transition?.own) s.transition = fresh.transition as Draft<Slide>['transition'] // a transition a person chose stays
-      // a colour chosen from the old palette (the deck's own background, its primary…) follows the new palette; any other colour stays
-      reapplyOwnLook(d, s, look, (value) => { const k = colorKey(old, value); return k ? next.colors[k] : value })
-    } else {
-      if (s.background?.type === 'color') {
-        const k = colorKey(old, s.background.value)
-        if (k) s.background = { type: 'color', value: next.colors[k] }
-      }
-      // A hand-edited slide is never redrawn from its content, so its logo is swapped directly: the old one (and plate) out, the new one in.
-      placeLogo(s, slideBase(next, s.brand ? { brand: plain(s.brand) as Slide['brand'] } : null), aspect)
-      pruneEffects(s)
+    if (!s.manual && s.content) continue
+    if (s.background?.type === 'color') {
+      const k = colorKey(old, s.background.value)
+      if (k) s.background = { type: 'color', value: next.colors[k] }
     }
+    // A hand-edited slide is never redrawn from its content, so its logo is swapped directly: the old one (and plate) out, the new one in.
+    placeLogo(s, themeOf(s), aspect)
+    pruneEffects(s)
   }
 }
 
@@ -1180,40 +1193,54 @@ export function revertAssist(d: D, undo: AssistUndo, part: 'all' | 'theme' | 'sl
   if ((part === 'theme' || part === 'all') && undo.theme) applyThemeObject(d, structuredClone(undo.theme))
 }
 
-/** Per-deck typography override (token values stay; only font families change). */
+/**
+ * The deck's fonts. Like every other design change it goes through applyThemeObject, so the designed slides are fitted again in the new letters (a wider font no longer
+ * overflows its box) and a heading weight the new font does not have is brought down to its heaviest real weight (the assistant's font change does the same).
+ */
 export function setFonts(d: D, fonts: { heading: string; body: string }) {
-  d.theme.fonts = fonts
+  const t = plain(d.theme) as Theme
+  if (t.fonts.heading === fonts.heading && t.fonts.body === fonts.body) return
+  const weight = t.style?.headingWeight
+  const style = t.style && weight !== undefined ? { ...t.style, headingWeight: Math.min(weight, MAX_WEIGHT[fonts.heading] ?? 900) } : t.style
+  applyThemeObject(d, { ...t, fonts, ...(style ? { style } : {}) })
 }
 
-/** Layouts whose content converts losslessly (enough) into each other. */
-export function compatibleLayouts(content: SlideContent | undefined): LayoutId[] {
-  if (!content) return []
-  switch (content.layout) {
-    case 'title': case 'section-divider': case 'thank-you': return ['title', 'section-divider', 'thank-you']
-    case 'title-body': case 'split-image-text': return ['title-body', 'split-image-text']
-    case 'process': case 'timeline': return ['process', 'timeline']
-    default: return [content.layout]
-  }
+/** The slide types this slide's words can be shown as without losing any of them (its own first): see packages/theme layout/convert.ts. */
+export function compatibleLayouts(content: SlideContent | undefined, theme?: Theme): LayoutId[] {
+  return layoutChoices(content, theme ?? ({} as Theme)).map((c) => c.layout)
 }
 
+/** The slide's words as another slide type, or null when any word, figure or the person's picture would be lost (packages/theme layout/convert.ts). */
 export function convertContent(c: SlideContent, to: LayoutId): SlideContent | null {
-  if (c.layout === to) return c
-  const base = { speakerNotes: c.speakerNotes, sources: c.sources }
-  if ((c.layout === 'title' || c.layout === 'section-divider' || c.layout === 'thank-you') && (to === 'title' || to === 'section-divider' || to === 'thank-you')) return { ...c, layout: to } as SlideContent
-  if (c.layout === 'title-body' && to === 'split-image-text') return { layout: 'split-image-text', title: c.title, bullets: c.bullets.slice(0, 5), imagePrompt: `Illustration for: ${c.title}`.slice(0, 300), imageAlt: c.title.slice(0, 200), ...base }
-  if (c.layout === 'split-image-text' && to === 'title-body') return { layout: 'title-body', title: c.title, bullets: c.bullets, ...base }
-  if ((c.layout === 'process' && to === 'timeline') || (c.layout === 'timeline' && to === 'process')) return { ...c, layout: to } as SlideContent
-  return null
+  return to === 'blank' ? null : convertWords(c, to)
 }
 
-/** Swap to another design for the same content. Resets manual edits on that slide (the user chose a new design). */
+/**
+ * "Redraw them in the template too": hand-arranged slides the person agrees to have drawn again in the deck's design, from their words (only those whose content still
+ * holds every word they show; locked slides are left). Returns how many were redrawn. One undo step with the caller's apply.
+ */
+export function redrawHandSlides(d: D, slideIds: readonly string[]): number {
+  const ids = slideIds.filter((id) => { const s = findSlide(d, id); return !!s && s.manual && !!s.content && !s.locked && canRedrawHandSlide(d, s) })
+  if (!ids.length) return 0
+  for (const id of ids) findSlide(d, id)!.manual = false
+  applyThemeObject(d, plain(d.theme) as Theme)
+  return ids.length
+}
+
+/** Whether a hand-arranged slide can be drawn again from its content without losing a word it shows (packages/theme contentHoldsSlideWords). */
+export function canRedrawHandSlide(d: D | Presentation, s: Draft<Slide> | Slide): boolean {
+  return contentHoldsSlideWords(plain(s) as Slide, slideBase(plain(d.theme) as Theme, s.brand ? { brand: plain(s.brand) as Slide['brand'] } : null), d.aspectRatio)
+}
+
+/** Shows a slide as another slide type (the Layouts list of the Style panel), drawn in the deck's template. Resets hand edits on that slide (the person chose a new layout); its picture stays. */
 export function relayout(d: D, slideId: string, to: LayoutId) {
   const s = findSlide(d, slideId)
-  if (!s?.content) return
+  if (!s?.content || s.locked) return
+  if (s.manual && !canRedrawHandSlide(d, s)) return // its content holds older words than the slide shows: drawing it again would lose the person's words
   const converted = convertContent(s.content as SlideContent, to)
   if (!converted) return
   const look = ownLookOf(s)
-  const fresh = composeSlide(converted, baseOf(d, s), d.aspectRatio)
+  const fresh = composeSlide(converted, baseOf(d, s), d.aspectRatio, undefined, { backgroundImage: photoOf(s), photo: slidePhoto(s), keepPhoto: true })
   s.layoutId = fresh.layoutId
   s.content = fresh.content
   swapElements(s, fresh.elements)
@@ -1248,7 +1275,7 @@ export function imagePlacements(slide: Slide, selectedImageId?: string | null): 
   const out: { id: ImagePlacement; label: string; hint: string }[] = []
   if (selectedImageId && slide.elements.some((e) => e.id === selectedImageId && e.type === 'image')) out.push({ id: 'replace', label: 'Replace the selected picture', hint: 'Fills the picture frame you selected' })
   out.push({ id: 'background', label: 'Full-slide background', hint: slide.manual || !slide.content || !(IMAGE_BG_LAYOUTS as readonly string[]).includes(slide.layoutId) ? 'Behind everything on the slide; the text colours adjust to stay readable' : 'Dark overlay keeps the text readable' })
-  if (!slide.manual && slide.content && compatibleLayouts(slide.content as SlideContent).includes('split-image-text')) out.push({ id: 'beside', label: 'Picture beside the text', hint: slide.layoutId === 'split-image-text' ? 'Fills this slide’s picture frame' : 'Switches this slide to the picture + text layout' })
+  if (canPlaceBeside(slide)) out.push({ id: 'beside', label: 'Picture beside the text', hint: slide.layoutId === 'split-image-text' ? 'Fills this slide’s picture frame' : 'Switches this slide to the picture + text layout' })
   out.push({ id: 'floating', label: 'Free-floating picture', hint: 'Placed in the middle — move and resize it yourself' })
   return out
 }
@@ -1284,8 +1311,13 @@ export function placePhoto(d: D, slideId: string, placement: 'background' | 'bes
   const s = findSlide(d, slideId)
   if (!s || s.locked) return
   if (placement === 'background') { applyBackground(d, slideId, { kind: 'image', url: img.url }); return }
-  if (placement === 'beside' && !s.manual && s.content && compatibleLayouts(s.content as SlideContent).includes('split-image-text')) return placeImageBeside(d, slideId, img)
+  if (placement === 'beside' && canPlaceBeside(s as Slide)) return placeImageBeside(d, slideId, img)
   insertImageElement(d, slideId, img)
+}
+
+/** A picture can go beside the text on a designed slide of plain points (bullets, or picture and text already) whose words all fit the picture-and-text layout. */
+function canPlaceBeside(slide: Slide): boolean {
+  return !slide.manual && !!slide.content && (slide.content.layout === 'title-body' || slide.content.layout === 'split-image-text') && !!convertContent(slide.content, 'split-image-text')
 }
 
 export function clearImageBackground(d: D, slideId: string) {

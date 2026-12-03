@@ -52,7 +52,7 @@ export default async function () {
   })
   await s.check('style › Layout alternatives: choosing a design changes the slide layout and keeps its text', p, async () => {
     await dr.getByRole('tab', { name: /Layout|Design/i }).first().click(); await thumbs().nth(2).click(); await settle(400)
-    const before = (await doc()).slides[2]; const alt = dr.getByRole('button', { name: /^Use .* design$/ }).first()
+    const before = (await doc()).slides[2]; const alt = dr.getByRole('button', { name: /^Use the .* layout$/ }).first()
     if (await alt.count() === 0) return // slide has no alternatives
     await alt.click(); await settle(700); const after = (await doc()).slides[2]
     expect(after.layoutId !== before.layoutId, 'layout did not change'); expect(Math.abs(textLen(after) - textLen(before)) < textLen(before) * 0.5, 'text lost when changing layout')
