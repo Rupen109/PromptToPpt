@@ -196,9 +196,9 @@ export function HomePage() {
         <div className="max-w-[860px] mx-auto mt-8 sm:mt-14 lg:mt-20">
           {/* the two ways to start, visible at once: AI builds it, or you build it yourself */}
           <div className="flex justify-center mb-6">
-            <div role="group" aria-label="How do you want to start?" className="inline-flex p-1 rounded-full bg-white ring-1 ring-black/10 shadow-sm text-sm font-semibold">
-              <span aria-current="true" className="inline-flex items-center gap-1.5 px-4 h-9 rounded-full bg-primary text-white"><Sparkles aria-hidden size={16} />Create with AI</span>
-              <Link to="/scratch" data-testid="home-scratch-top" className="inline-flex items-center gap-1.5 px-4 h-9 rounded-full text-slate-700 hover:bg-slate-100"><PencilRuler aria-hidden size={16} />Create from scratch</Link>
+            <div role="group" aria-label="How do you want to start?" className="inline-flex p-1 rounded-full bg-white ring-1 ring-black/10 shadow-sm text-[13px] min-[400px]:text-sm font-semibold whitespace-nowrap">
+              <span aria-current="true" className="inline-flex items-center gap-1.5 px-3 min-[400px]:px-4 h-9 pointer-coarse:h-11 rounded-full bg-primary text-white"><Sparkles aria-hidden size={16} />Create with AI</span>
+              <Link to="/scratch" data-testid="home-scratch-top" className="inline-flex items-center gap-1.5 px-3 min-[400px]:px-4 h-9 pointer-coarse:h-11 rounded-full text-slate-700 hover:bg-slate-100"><PencilRuler aria-hidden size={16} />Create from scratch</Link>
             </div>
           </div>
           <h1 className="font-heading font-extrabold text-2xl sm:text-4xl text-center text-foreground tracking-tight">What will you present today?</h1>

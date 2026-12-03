@@ -102,16 +102,16 @@ export function ShareDialog({ deckId, onClose, initialEmail, initialRole = 'edit
         <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Share presentation" className="bg-white rounded-2xl w-full max-w-lg p-5 sm:p-6 shadow-xl outline-none max-h-[90vh] overflow-y-auto">
           <div className="flex items-start justify-between mb-3">
             <h2 className="font-heading font-bold text-xl">Share</h2>
-            <button onClick={onClose} aria-label="Close" className="text-2xl leading-none text-slate-500 hover:text-slate-800"><X aria-hidden size={24} /></button>
+            <button onClick={onClose} aria-label="Close" className="-mr-2 -mt-1 grid h-11 w-11 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800"><X aria-hidden size={24} /></button>
           </div>
           <div role="tablist" className="flex gap-2 mb-4">{tabBtn('people', 'Invite people')}{tabBtn('link', 'View-only link')}</div>
 
           {tab === 'people' && (
             canInvite ? (
               <>
-                <form onSubmit={invite} className="flex gap-2">
-                  <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="friend@email.com" aria-label="Email to invite" maxLength={254} className="flex-1 min-w-0 border border-border rounded-lg px-3 py-2.5 text-sm" />
-                  <select aria-label="What they can do" value={role} onChange={(e) => setRole(e.target.value as 'editor' | 'viewer')} className="border border-border rounded-lg px-2 py-2.5 text-sm bg-white">
+                <form onSubmit={invite} className="flex flex-wrap sm:flex-nowrap gap-2">
+                  <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="friend@email.com" aria-label="Email to invite" maxLength={254} className="basis-full sm:basis-auto flex-1 min-w-0 border border-border rounded-lg px-3 py-2.5 text-sm" />
+                  <select aria-label="What they can do" value={role} onChange={(e) => setRole(e.target.value as 'editor' | 'viewer')} className="flex-1 sm:flex-none min-w-0 border border-border rounded-lg px-2 py-2.5 text-sm bg-white">
                     <option value="editor">Can edit</option>
                     <option value="viewer">Can view and comment</option>
                   </select>

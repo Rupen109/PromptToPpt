@@ -121,7 +121,7 @@ export function CardCarousel({ children, label, from, gridClassName = '', classN
           {items.length <= MAX_DOTS ? (
             <div role="group" aria-label="Choose a card" className="flex items-center">
               {items.map((_, i) => (
-                <button key={i} type="button" aria-label={`Show card ${i + 1} of ${items.length}`} aria-current={i === active ? 'true' : undefined} onClick={() => go(i)} className="grid h-6 place-items-center rounded-full px-[3px] focus-visible:outline-2 focus-visible:outline-primary">
+                <button key={i} type="button" aria-label={`Show card ${i + 1} of ${items.length}`} aria-current={i === active ? 'true' : undefined} onClick={() => go(i)} className="grid h-6 pointer-coarse:h-11 place-items-center rounded-full px-[3px] pointer-coarse:px-1.5 focus-visible:outline-2 focus-visible:outline-primary">
                   <span className={cn('block h-2 rounded-full border border-foreground transition-all duration-300', i === active ? 'w-6 bg-foreground' : 'w-2 bg-white')} />
                 </button>
               ))}
@@ -144,7 +144,7 @@ function ArrowButton({ direction, disabled, onClick }: { direction: 'prev' | 'ne
       aria-label={direction === 'prev' ? 'Previous card' : 'Next card'}
       disabled={disabled}
       onClick={onClick}
-      className="grid h-10 w-10 place-items-center rounded-full border-2 border-foreground bg-white text-foreground shadow-[2px_3px_0_0_#181b25] transition-[transform,box-shadow] motion-safe:active:translate-x-0.5 motion-safe:active:translate-y-[3px] active:shadow-none disabled:opacity-35 disabled:shadow-none disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className="grid h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 place-items-center rounded-full border-2 border-foreground bg-white text-foreground shadow-[2px_3px_0_0_#181b25] transition-[transform,box-shadow] motion-safe:active:translate-x-0.5 motion-safe:active:translate-y-[3px] active:shadow-none disabled:opacity-35 disabled:shadow-none disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
       <Icon aria-hidden size={18} strokeWidth={3} />
     </button>

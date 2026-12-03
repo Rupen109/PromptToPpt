@@ -135,3 +135,14 @@ input, textarea, select { font-family: inherit; font-size: inherit; }
 /* The header's two states (app/layout.tsx sets data-auth before the first paint; components/layout/AuthActions.tsx): only the right one is ever shown, no blank wait */
 html[data-auth='in'] .auth-out { display: none !important; }
 html:not([data-auth='in']) .auth-in { display: none !important; }
+
+/* Small text links in a row (breadcrumbs, the legal pages' own menu): on a touch screen each link's tap area reaches 44px tall,
+ * without moving the text (the padding is taken back by a negative margin). */
+@media (pointer: coarse) {
+  .tap-pad a { padding-block: 0.75rem; margin-block: -0.75rem; }
+}
+
+/* Phones zoom the page in when a text field under 16px gets the keyboard; at phone width every typed field is at least 16px. */
+@media (pointer: coarse) and (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea { font-size: max(16px, 1em) !important; }
+}

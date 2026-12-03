@@ -32,7 +32,7 @@ export function QuickEditsButton({ className, locked }: { className: string; loc
   }, [open])
   return (
     <div ref={box} className="relative">
-      <button type="button" className={className} aria-haspopup="menu" aria-expanded={!!open} onClick={(e) => { if (open) return setOpen(null); const r = e.currentTarget.getBoundingClientRect(); setOpen({ x: r.left + r.width / 2, bottom: window.innerHeight - r.top + 10 }) }}><Zap aria-hidden size={16} /><span className="max-sm:sr-only">Quick edits</span></button>
+      <button type="button" className={className} aria-haspopup="menu" aria-expanded={!!open} onClick={(e) => { if (open) return setOpen(null); const r = e.currentTarget.getBoundingClientRect(); setOpen({ x: r.left + r.width / 2, bottom: window.innerHeight - r.top + 10 }) }}><Zap aria-hidden size={16} /><span className="dock-label dock-label-later">Quick edits</span></button>
       {open && <Portal><div ref={menu} className="fixed z-50" style={{ left: Math.min(Math.max(155, open.x), window.innerWidth - 155), bottom: open.bottom, transform: 'translateX(-50%)' }}><QuickMenu locked={locked} onDone={() => setOpen(null)} /></div></Portal>}
     </div>
   )

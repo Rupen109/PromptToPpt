@@ -15,7 +15,7 @@ export function LanguageSelect({ variant = 'header' }: { variant?: 'header' | 'f
   const translating = useSyncExternalStore(onTranslating, isTranslating, () => false)
   const lang = SITE_LANGUAGES.find((l) => l.code === code) ?? SITE_LANGUAGES[0]
   const label = variant === 'header' ? lang.code.toUpperCase() : lang.label
-  const size = variant === 'chip' ? 'h-9 text-xs' : 'h-10 text-sm'
+  const size = variant === 'chip' ? 'h-9 pointer-coarse:h-11 text-xs' : variant === 'full' ? 'h-11 text-sm' : 'h-10 pointer-coarse:h-11 text-sm'
   return (
     <label translate="no" aria-busy={translating} title={translating ? 'Translating the page…' : 'The language of the website and of your presentations'} className={`relative inline-flex items-center gap-1.5 rounded-xl border-2 border-foreground bg-white ${size} pl-2.5 pr-2 font-heading font-bold text-foreground hover:bg-[#f8f9fc] focus-within:ring-2 focus-within:ring-primary ${variant === 'full' ? 'w-full justify-between' : ''}`}>
       {translating ? <Loader2 aria-hidden size={16} className="shrink-0 animate-spin" /> : <Globe aria-hidden size={16} className="shrink-0" />}

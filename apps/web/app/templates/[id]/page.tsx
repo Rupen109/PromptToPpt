@@ -56,7 +56,7 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
       }} />
       <Header />
       <main className="max-w-[1280px] w-full mx-auto px-5 md:px-10 py-8 md:py-12">
-        <nav aria-label="Breadcrumb" className="text-sm text-slate-600 mb-6"><Link href="/templates" className="text-primary underline underline-offset-2 hover:no-underline">Templates</Link> <span aria-hidden>/</span> <span>{cat.name}</span> <span aria-hidden>/</span> <span className="text-foreground font-semibold">{d.name}</span></nav>
+        <nav aria-label="Breadcrumb" className="tap-pad text-sm text-slate-600 mb-6"><Link href="/templates" className="text-primary underline underline-offset-2 hover:no-underline">Templates</Link> <span aria-hidden>/</span> <span>{cat.name}</span> <span aria-hidden>/</span> <span className="text-foreground font-semibold">{d.name}</span></nav>
         <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_380px] gap-8 lg:gap-12 items-start">
           <TemplatePreview designId={d.id} />
           <aside className="lg:sticky lg:top-28">

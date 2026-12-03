@@ -1,4 +1,4 @@
-import { ChevronDown, CreditCard, Folder, Home, LayoutTemplate, LifeBuoy, LogOut, MonitorPlay, PencilRuler, Plus, RefreshCw, ShieldCheck, Star, Users, X } from '@prompttoppt/ui/icons'
+import { ChevronDown, CreditCard, Folder, Home, LayoutTemplate, LifeBuoy, LogOut, Menu, MonitorPlay, PencilRuler, Plus, RefreshCw, ShieldCheck, Star, Users, X } from '@prompttoppt/ui/icons'
 import { Portal } from '@/components/Portal'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
@@ -13,7 +13,7 @@ import { Logo } from '@prompttoppt/ui/logo'
 import { SigningOut, useSignOut } from '@prompttoppt/ui/sign-out'
 import { ReviewDialog } from '@/components/ReviewDialog'
 
-const item = 'flex items-center gap-3 px-3 py-2.5 rounded-lg text-[15px] hover:bg-black/5'
+const item = 'flex items-center gap-3 px-3 py-2.5 pointer-coarse:min-h-11 rounded-lg text-[15px] hover:bg-black/5'
 const active = 'bg-black/5 font-medium'
 
 /** The sidebar's icons: the shared lucide set at 20px / 1.8 stroke. Decorative: the label next to each one names the item. */
@@ -92,12 +92,13 @@ export function Sidebar() {
   useEffect(() => {
     if (!loaded) void load()
   }, [loaded, load])
+  // the drawer is a modal: Escape closes it, focus goes into it and back to the menu button, and the page behind does not scroll
+  const drawer = useDialog<HTMLElement>(open, () => setOpen(false))
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const html = document.documentElement, prev = html.style.overflow
+    html.style.overflow = 'hidden'
+    return () => { html.style.overflow = prev }
   }, [open])
   const canProjects = ent?.features.projects ?? false
 
@@ -176,8 +177,8 @@ export function Sidebar() {
 
       {/* phone / tablet: a slim top bar + a slide-in drawer with the same menu */}
       <header className="lg:hidden fixed top-0 inset-x-0 z-40 h-14 bg-white border-b border-border flex items-center justify-between px-3">
-        <button type="button" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)} className="w-11 h-11 -ml-1 grid place-items-center rounded-lg hover:bg-black/5">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        <button type="button" aria-label="Open menu" aria-haspopup="dialog" aria-expanded={open} aria-controls="app-menu" onClick={() => setOpen(true)} className="w-11 h-11 -ml-1 grid place-items-center rounded-lg hover:bg-black/5">
+          <Menu aria-hidden size={22} strokeWidth={2} />
         </button>
         <a href={WEB_URL} aria-label="SlidesDone website"><Logo size={26} /></a>
         <div className="w-8 h-8 rounded-md bg-accent text-white grid place-items-center font-bold text-sm" aria-hidden>{user.name.charAt(0).toUpperCase()}</div>
@@ -185,8 +186,8 @@ export function Sidebar() {
       {open && (
         <div className="lg:hidden fixed inset-0 z-50">
           <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <aside role="dialog" aria-modal="true" aria-label="Menu" className="absolute left-0 top-0 bottom-0 w-[290px] max-w-[85vw] bg-white flex flex-col p-3 shadow-xl overflow-y-auto text-slate-800">
-            <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="absolute right-2 top-2 w-10 h-10 grid place-items-center rounded-lg hover:bg-black/5 text-2xl leading-none"><X aria-hidden size={24} /></button>
+          <aside ref={drawer} id="app-menu" tabIndex={-1} role="dialog" aria-modal="true" aria-label="Menu" className="absolute left-0 top-0 bottom-0 w-[290px] max-w-[85vw] bg-white flex flex-col p-3 shadow-xl overflow-y-auto overscroll-contain text-slate-800 outline-none">
+            <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="absolute right-2 top-2 w-11 h-11 grid place-items-center rounded-lg hover:bg-black/5"><X aria-hidden size={22} /></button>
             {body}
           </aside>
         </div>

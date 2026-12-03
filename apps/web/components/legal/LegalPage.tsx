@@ -40,7 +40,7 @@ export function LegalPage({ path, title, intro, children }: { path: string; titl
           <h1 className="font-heading font-extrabold text-4xl md:text-5xl text-foreground">{title}</h1>
           <p className="mt-4 text-lg font-medium text-[#475569]">{intro}</p>
           <p className="mt-2 text-sm font-bold text-[#475569]">Effective: <Owner k="effectiveDate" /></p>
-          <nav aria-label="Legal pages" className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-y-2 border-[#e2e8f0] py-3 text-sm font-heading font-bold">
+          <nav aria-label="Legal pages" className="tap-pad mt-6 flex flex-wrap gap-x-5 gap-y-2 pointer-coarse:gap-y-4 border-y-2 border-[#e2e8f0] py-3 text-sm font-heading font-bold">
             {LEGAL_PAGES.map((p) => (
               <Link key={p.href} href={p.href} aria-current={p.href === path ? 'page' : undefined} className={p.href === path ? 'text-foreground underline underline-offset-4' : 'text-primary hover:underline'}>{p.label}</Link>
             ))}

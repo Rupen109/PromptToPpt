@@ -34,7 +34,7 @@ export function PresentControls(p: {
   const playing = p.settings.autoplay !== null
   return (
     <>
-      <div {...keep} className={`fixed bottom-4 left-4 z-30 ${fade}`} data-testid="present-controls" aria-hidden={!shown}>
+      <div {...keep} className={`fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 z-30 ${fade}`} data-testid="present-controls" aria-hidden={!shown}>
         <div className="relative flex items-center gap-0.5 rounded-xl bg-neutral-800/85 backdrop-blur px-1.5 py-1 text-white shadow-lg">
           <Btn label="Previous slide" onClick={p.onPrev} disabled={p.i === 0 && !p.settings.loop}><ChevronLeft size={18} /></Btn>
           <span className="px-2 text-[13px] tabular-nums text-white/90" aria-live="polite">{p.i + 1} / {p.n}</span>
@@ -46,11 +46,12 @@ export function PresentControls(p: {
           {menu && <Menu {...p} close={() => setMenu(false)} />}
         </div>
       </div>
-      <div {...keep} className={`fixed bottom-4 right-4 z-30 ${fade}`} aria-hidden={!shown}>
+      {/* on a phone held upright both groups do not fit side by side: this one moves to the top corner */}
+      <div {...keep} className={`fixed bottom-4 right-4 max-sm:bottom-auto max-sm:top-[max(1rem,env(safe-area-inset-top))] z-30 ${fade}`} aria-hidden={!shown}>
         <div className="flex items-center gap-0.5 rounded-xl bg-neutral-800/85 backdrop-blur p-1 text-white shadow-lg text-[13px] font-medium">
-          <button type="button" onClick={p.onEditor} className="flex items-center gap-1.5 rounded-lg px-3 py-2 hover:bg-white/10"><SquarePen size={15} aria-hidden />Go to editor</button>
-          {p.canShare && <button type="button" onClick={p.onShare} className="flex items-center gap-1.5 rounded-lg px-3 py-2 hover:bg-white/10"><Share2 size={15} aria-hidden />Share</button>}
-          {p.canShare && <button type="button" onClick={p.onDownload} className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 hover:bg-primary/90"><Download size={15} aria-hidden />Download</button>}
+          <button type="button" onClick={p.onEditor} className="flex items-center gap-1.5 rounded-lg px-3 py-2 pointer-coarse:min-h-11 hover:bg-white/10"><SquarePen size={15} aria-hidden />Go to editor</button>
+          {p.canShare && <button type="button" onClick={p.onShare} className="flex items-center gap-1.5 rounded-lg px-3 py-2 pointer-coarse:min-h-11 hover:bg-white/10"><Share2 size={15} aria-hidden />Share</button>}
+          {p.canShare && <button type="button" onClick={p.onDownload} className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 pointer-coarse:min-h-11 hover:bg-primary-hover"><Download size={15} aria-hidden />Download</button>}
         </div>
       </div>
     </>
@@ -60,7 +61,7 @@ export function PresentControls(p: {
 function Btn({ label, onClick, children, disabled, pressed }: { label: string; onClick: () => void; children: ReactNode; disabled?: boolean; pressed?: boolean }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} aria-pressed={pressed}
-      className={`grid h-9 w-9 place-items-center rounded-lg hover:bg-white/10 disabled:opacity-35 disabled:hover:bg-transparent ${pressed ? 'bg-white/15' : ''}`}>{children}</button>
+      className={`grid h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 place-items-center rounded-lg hover:bg-white/10 disabled:opacity-35 disabled:hover:bg-transparent ${pressed ? 'bg-white/15' : ''}`}>{children}</button>
   )
 }
 

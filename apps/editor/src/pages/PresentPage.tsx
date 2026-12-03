@@ -60,6 +60,7 @@ export function PresentPage() {
   const [morph, setMorph] = useState<{ to: number; dir: 1 | -1; hidden: ReadonlySet<string> } | null>(null)
   const [morphed, setMorphed] = useState(false) // the slide just arrived by a Morph, which was its entrance: it does not fade in again
   const morphHandle = useRef<MorphHandle | null>(null)
+  const swipe = useRef<{ x: number; y: number } | null>(null)
   const go = useCallback((dir: 1 | -1, skipEffects = false) => {
     if (morph) { morphHandle.current?.finish(); return } // a key pressed during a Morph completes it
     const p = playerRef.current
@@ -135,7 +136,16 @@ export function PresentPage() {
   const width = Math.floor(Math.min(size.w, (size.h * W) / H))
 
   return (
-    <div className={`fixed inset-0 bg-black grid place-items-center select-none`} data-testid="present" onClick={(e) => {
+    <div className={`fixed inset-0 bg-black grid place-items-center select-none`} data-testid="present"
+      // a phone or tablet: a sideways swipe moves to the next / previous slide (a tap still works as a click; drawing keeps its strokes)
+      onTouchStart={(e) => { const t = e.touches[0]; swipe.current = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null }}
+      onTouchEnd={(e) => {
+        const from = swipe.current; swipe.current = null; const t = e.changedTouches[0]
+        if (!from || !t || drawing) return
+        const dx = t.clientX - from.x, dy = t.clientY - from.y
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { e.preventDefault(); go(dx < 0 ? 1 : -1) }
+      }}
+      onClick={(e) => {
       // an object that other effects wait for (a trigger) plays them when it is clicked, and the click is used up
       const trig = (e.target as HTMLElement).closest?.('[data-pt-el]')?.getAttribute('data-pt-el')
       if (trig && !morph && playerRef.current?.trigger(trig)) return

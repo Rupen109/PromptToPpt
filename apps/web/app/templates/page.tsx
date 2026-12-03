@@ -20,8 +20,7 @@ export default function TemplatesIndexPage() {
   return (
     <div className="flex flex-col min-h-screen bg-[#f3f4f9]">
       <Header />
-      <main className="max-w-[1280px] w-full mx-auto px-10 py-16">
-        <div className="inline-block bg-secondary text-foreground py-1 px-3 font-heading font-extrabold text-xs rounded-full border border-foreground shadow-[2px_3px_0_0_#181b25] mb-4 uppercase">Animated templates</div>
+      <main className="max-w-[1280px] w-full mx-auto px-5 md:px-10 py-10 md:py-16">
         <h1 className="font-heading font-extrabold text-4xl md:text-5xl text-foreground leading-tight mb-3">Free presentation templates that look finished on slide one</h1>
         <p className="text-slate-600 text-lg max-w-[720px] mb-10">Ten categories, each with its own story already laid out. Pick a design, open it in the editor, and let the AI assistant rewrite it for your topic.</p>
         <TemplateGallery />

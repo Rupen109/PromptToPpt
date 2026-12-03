@@ -18,7 +18,7 @@ import { ShapePreview } from './ShapePreview'
 import { BackgroundEffects } from './BackgroundEffects'
 import { notify } from '@/lib/notify'
 
-const btn = 'h-9 px-2.5 shrink-0 rounded-lg text-sm font-medium hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent flex items-center gap-1.5 whitespace-nowrap'
+const btn = 'h-9 pointer-coarse:h-11 pointer-coarse:min-w-11 justify-center px-2.5 shrink-0 rounded-lg text-sm font-medium hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent flex items-center gap-1.5 whitespace-nowrap'
 
 /** A dropdown that opens under its button, stays inside the screen and closes on outside click or Escape. */
 function Dropdown({ label, icon, testId, width = 288, open, onOpen, onClose, children, onBeforeOpen }: { label: string; icon: ReactNode; testId: string; width?: number; open: boolean; onOpen: () => void; onClose: () => void; children: ReactNode; onBeforeOpen?: () => boolean }) {

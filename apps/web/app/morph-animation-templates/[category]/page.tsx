@@ -50,7 +50,7 @@ export default async function MorphCategoryPage({ params }: { params: Promise<{ 
       <main>
         <section className="bg-gradient-to-b from-[#f8f9fc] to-[#f0f4f8] border-b-2 border-foreground px-5 md:px-10 py-12 md:py-16">
           <div className="max-w-[880px] mx-auto text-center">
-            <nav aria-label="Breadcrumb" className="text-sm font-medium text-[#475569]">
+            <nav aria-label="Breadcrumb" className="tap-pad text-sm font-medium text-[#475569]">
               <Link href="/" className="underline">Home</Link> / <Link href={HUB} className="underline">Morph animation templates</Link> / <span aria-current="page">{c.name}</span>
             </nav>
             <h1 className="mt-4 font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground">{c.title}</h1>

@@ -29,7 +29,7 @@ export function Article({ p }: { p: Full }) {
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(p)).replace(/</g, '\\u003c') }} />
         <div className={`mx-auto ${isGuide && p.headings.length > 1 ? 'max-w-[1060px] lg:grid lg:grid-cols-[1fr_240px] lg:gap-12' : 'max-w-[760px]'}`}>
           <article>
-            <nav aria-label="Breadcrumb" className="mb-6 font-heading font-bold text-xs text-[#64748b]">
+            <nav aria-label="Breadcrumb" className="tap-pad mb-6 font-heading font-bold text-xs text-[#64748b]">
               <Link href={BASE_PATH[p.kind]} className="inline-flex items-center gap-1 hover:text-primary"><ArrowLeft aria-hidden size={14} />{LABEL[p.kind]}</Link>
               {isGuide && p.section && <span> / {p.section}</span>}
             </nav>

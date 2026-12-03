@@ -94,3 +94,21 @@ body {
   .pt-orb::before, .pt-orb::after, .pt-orb > i, .pt-orb > b, .pt-shimmer, .pt-rise, .pt-dots span, .pt-bar::after, .pt-step-now { animation: none !important; }
   .pt-shimmer { color: #475569; background: none; }
 }
+
+/* ── Editor stage: the floating dock under the slide (pages/EditorPage.tsx) ─────────────────────────────
+ * The dock's words show only when the stage has room for them: the stage narrows with the slide rail, an open side panel and the
+ * screen, so the room is measured on the dock's host, which spans the stage (a container query), not on the window. (The host holds only the dock:
+ * a container is a containing block for fixed children, and the dock's menus are drawn in a portal.) Narrower: icons only, names kept for
+ * screen readers (each button still has its accessible name). Quick edits and Comments give up their words first, then Insert, Style and Edit with AI. */
+.dock-host { container-type: inline-size; container-name: stage; }
+@container stage (max-width: 639px) {
+  .dock-label-later { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
+}
+@container stage (max-width: 459px) {
+  .dock-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
+}
+
+/* Phones zoom the page in when a text field under 16px gets the keyboard; on a phone-sized touch screen every typed field is at least 16px. */
+@media (pointer: coarse) and (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']), select, textarea { font-size: max(16px, 1em) !important; }
+}

@@ -33,7 +33,7 @@ export function AccountButton() {
     <div className="relative" ref={box}>
       {busy && <SigningOut />}
       <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title={`Signed in as ${name} (${user.email})`} aria-label={`Account: ${user.email}`} data-testid="editor-account"
-        className="h-9 w-9 rounded-full bg-accent text-white font-bold text-sm grid place-items-center hover:ring-2 hover:ring-primary/30 shrink-0">
+        className="h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 rounded-full bg-accent text-white font-bold text-sm grid place-items-center hover:ring-2 hover:ring-primary/30 shrink-0">
         {name.charAt(0).toUpperCase()}
       </button>
       {open && (

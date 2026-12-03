@@ -22,9 +22,10 @@ const VARIANT = {
   softActive: 'bg-primary text-white',
 } as const
 
+/** heights grow to 44px on touch screens (`pointer-coarse:`), so every button is a comfortable finger target on phones and tablets */
 const SIZE = {
-  xs: 'h-8 max-sm:h-9 px-3 text-[11px] rounded-lg',
-  sm: 'h-9 max-sm:h-10 px-3.5 text-xs rounded-xl',
+  xs: 'h-8 pointer-coarse:h-11 px-3 text-[11px] rounded-lg',
+  sm: 'h-9 pointer-coarse:h-11 px-3.5 text-xs rounded-xl',
   md: 'h-11 px-5 text-xs rounded-xl',
   lg: 'h-14 max-sm:h-12 px-8 max-sm:px-6 text-sm rounded-2xl',
 } as const

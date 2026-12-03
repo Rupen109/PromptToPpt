@@ -87,7 +87,7 @@ export function DesktopAuth() {
   )
 }
 
-/** the same two actions at the bottom of the mobile menu */
+/** the same actions at the bottom of the phone / tablet menu (components/layout/MobileNav.tsx) */
 export function MobileAuth({ onNavigate }: { onNavigate: () => void }) {
   const v = useViewer()
   useAuthState(v)
@@ -95,12 +95,15 @@ export function MobileAuth({ onNavigate }: { onNavigate: () => void }) {
   return (
     <>
       {busy && <SigningOut />}
-      <div className="auth-in flex flex-col gap-3 pt-4">
+      <div className="auth-in flex flex-col gap-3 pt-3">
         <p className="text-sm text-slate-600 truncate" data-testid="signed-in-email-mobile">Signed in as <b className="text-foreground">{v?.email ?? '…'}</b></p>
-        <Link href={EDITOR_URL} onClick={onNavigate} className="text-center py-3 rounded-xl border-2 border-foreground bg-accent text-white font-heading font-bold text-sm">My decks</Link>
-        <button type="button" onClick={() => void signOut()} disabled={busy} className="inline-flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-foreground bg-white font-heading font-bold text-sm text-foreground"><LogOut aria-hidden size={16} />Sign out</button>
+        <Link href={EDITOR_URL} onClick={onNavigate} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-2 border-foreground bg-accent text-white font-heading font-bold text-sm"><LayoutGrid aria-hidden size={16} />My decks</Link>
+        <div className="flex gap-3">
+          <Link href={`${EDITOR_URL}/billing`} onClick={onNavigate} className="flex-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-2 border-foreground bg-white font-heading font-bold text-sm text-foreground"><CreditCard aria-hidden size={16} />Plan & billing</Link>
+          <button type="button" onClick={() => void signOut()} disabled={busy} className="flex-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-2 border-foreground bg-white font-heading font-bold text-sm text-foreground"><LogOut aria-hidden size={16} />Sign out</button>
+        </div>
       </div>
-      <div className="auth-out flex gap-3 pt-4">
+      <div className="auth-out flex gap-3 pt-3">
         <Button href="/login" variant="white" size="md" block onClick={onNavigate} className="flex-1 !normal-case !tracking-normal !text-sm">Log In</Button>
         <Button href="/signup" variant="accent" size="md" block onClick={onNavigate} className="flex-1 !normal-case !tracking-normal !text-sm">Create Free Deck</Button>
       </div>

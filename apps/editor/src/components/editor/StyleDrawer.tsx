@@ -14,6 +14,9 @@ import { LayoutsTab } from './LayoutsTab'
 type Tab = 'templates' | 'designs' | 'colors' | 'fonts' | 'design' | 'brand'
 
 /** Right-hand Style drawer (reference screenshot 2): workspace themes, alternative slide designs, colours, typography. Brand tab = a company's colours, fonts and logo from its website. */
+/** the panel is a wide sheet under the slide on an upright tablet (768-1023px wide, not a landscape phone): picture lists use two columns there */
+const WIDE_SHEET_2COL = '[@media(min-width:768px)_and_(max-width:1023px)_and_(min-height:521px)]:grid-cols-2'
+
 export function StyleDrawer({ doc, slide, onClose }: { doc: Presentation; slide: Slide; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('templates')
   const apply = useDoc((s) => s.apply)
@@ -197,6 +200,8 @@ function TemplatesTab({ doc }: { doc: Presentation }) {
       {list.map((g) => (
         <section key={g.id} aria-label={g.name} className="space-y-3">
           <div className="text-xs font-semibold text-slate-500 pt-1">{g.name === 'For you' ? `For you · ${CATEGORIES.find((c) => c.id === g.id)?.name}` : g.name}</div>
+          {/* a tablet held upright shows this panel as a wide sheet under the slide: two pictures a row there */}
+          <div className={`grid gap-3 ${WIDE_SHEET_2COL}`}>
           {g.designs.map((d) => {
             const locked = d.premium && !premiumOk
             const on = doc.theme.templateId === d.id
@@ -207,11 +212,13 @@ function TemplatesTab({ doc }: { doc: Presentation }) {
               </button>
             )
           })}
+          </div>
         </section>
       ))}
 
       <section aria-label="Classic themes" className="space-y-3">
         <div className="text-xs font-semibold text-slate-500 pt-2">Classic themes</div>
+        <div className={`grid gap-3 ${WIDE_SHEET_2COL}`}>
         {THEMES.map((t: Theme) => {
           const premium = PREMIUM_THEME_IDS.includes(t.id)
           const current = doc.theme.id === t.id
@@ -222,6 +229,7 @@ function TemplatesTab({ doc }: { doc: Presentation }) {
             </button>
           )
         })}
+        </div>
       </section>
     </>
   )

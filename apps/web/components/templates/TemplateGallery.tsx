@@ -60,14 +60,15 @@ function Gallery({ cat0, q0, page0 }: Start) {
   const current = CATEGORIES.find((c) => c.id === cat)
   return (
     <div ref={top} className="scroll-mt-28">
-      <div className="flex flex-wrap gap-2 mb-5" role="tablist" aria-label="Template categories">
+      {/* on a phone the categories are one row that scrolls sideways, not eleven rows above the first template */}
+      <div className="flex flex-wrap gap-2 mb-5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:-mx-5 max-sm:px-5 max-sm:pt-1 max-sm:pb-2 max-sm:snap-x max-sm:scroll-px-5 [scrollbar-width:none]" role="tablist" aria-label="Template categories">
         {[{ id: 'all', name: 'All templates' }, ...CATEGORIES].map((c) => (
-          <Button key={c.id} role="tab" aria-selected={cat === c.id} size="sm" variant={cat === c.id ? 'ink' : 'white'} onClick={() => { setCat(c.id as CategoryId | 'all'); setPage(1) }}>{c.name}</Button>
+          <Button key={c.id} className="shrink-0 snap-start" role="tab" aria-selected={cat === c.id} size="sm" variant={cat === c.id ? 'ink' : 'white'} onClick={() => { setCat(c.id as CategoryId | 'all'); setPage(1) }}>{c.name}</Button>
         ))}
       </div>
       <div className="flex items-center justify-between gap-4 flex-wrap mb-8">
         <p className="text-slate-600 text-sm">{current ? current.blurb : 'Pick a category, or search by name or mood.'}{(cat !== 'all' || q.trim()) && <span className="text-slate-600"> · {shown.length} {shown.length === 1 ? 'template' : 'templates'}</span>}</p>
-        <input value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} placeholder="Search templates…" aria-label="Search templates" className="border-2 border-foreground rounded-xl px-4 py-2 text-sm w-64 bg-white focus:outline-none focus:border-primary" />
+        <input value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} placeholder="Search templates…" aria-label="Search templates" className="border-2 border-foreground rounded-xl px-4 py-2 text-sm w-full sm:w-64 pointer-coarse:min-h-11 bg-white focus:outline-none focus:border-primary" />
       </div>
       {shown.length === 0 ? <p className="py-16 text-center text-slate-500">No templates match “{q}”.</p> : (
         <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">

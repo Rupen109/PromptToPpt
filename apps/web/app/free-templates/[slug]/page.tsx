@@ -51,7 +51,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
       <main>
         <section className="px-5 md:px-10 pt-10 md:pt-14 pb-8">
           <div className="max-w-[1280px] mx-auto">
-            <nav aria-label="Breadcrumb" className="text-sm text-slate-600 mb-5"><Link href="/templates" className="text-primary underline underline-offset-2 hover:no-underline">Templates</Link> <span aria-hidden>/</span> {cat.name}</nav>
+            <nav aria-label="Breadcrumb" className="tap-pad text-sm text-slate-600 mb-5"><Link href="/templates" className="text-primary underline underline-offset-2 hover:no-underline">Templates</Link> <span aria-hidden>/</span> {cat.name}</nav>
             <h1 className="font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground max-w-[860px]">Free {l.keyword}</h1>
             <div className="mt-5 max-w-[760px] flex flex-col gap-3 text-lg leading-7 font-medium text-[#475569]">{l.intro.map((p) => <p key={p}>{p}</p>)}</div>
             <div className="mt-7 flex flex-wrap items-center gap-4">

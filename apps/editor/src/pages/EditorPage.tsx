@@ -1,5 +1,6 @@
 import { AccountButton } from '@/components/AccountButton'
-import { AlertTriangle, Ban, ChevronDown, ChevronRight, Home, Lock, MessageSquare, MoreVertical, Palette, Play, Sparkles, Users } from '@prompttoppt/ui/icons'
+import { AlertTriangle, Ban, ChevronDown, ChevronRight, Home, Lock, MessageSquare, MoreVertical, Palette, Play, Plus, Sparkles, Users } from '@prompttoppt/ui/icons'
+import { PhoneEditNote } from '@/components/editor/PhoneEditNote'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, isGateError } from '@prompttoppt/api-client'
@@ -59,7 +60,7 @@ const BackgroundRemovalDialog = import.meta.env.DEV ? lazy(() => import('@/compo
 
 const TONE = { ok: 'text-green-700', busy: 'text-slate-500', warn: 'text-amber-700', bad: 'text-red-700' } as const
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
-const tb = 'h-10 sm:h-9 px-3 shrink-0 whitespace-nowrap rounded-lg text-sm font-medium hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent flex items-center gap-1.5'
+const tb = 'h-10 sm:h-9 pointer-coarse:h-11 px-3 shrink-0 whitespace-nowrap rounded-lg text-sm font-medium hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent flex items-center gap-1.5'
 
 export function EditorPage() {
   const { id = '' } = useParams()
@@ -419,24 +420,25 @@ export function EditorPage() {
     <div className="h-screen flex flex-col bg-[#eeeeee]">
       <header className="h-14 bg-white border-b border-border flex items-center gap-2 sm:gap-3 px-3 sm:px-4 max-[359px]:gap-1 max-[359px]:px-2 shrink-0">
         <Link to="/" aria-label="Home" className="font-bold text-lg w-8 h-9 pointer-coarse:w-10 pointer-coarse:h-10 grid place-items-center shrink-0"><Home aria-hidden size={20} /></Link>
-        <input aria-label="Presentation title" readOnly={viewer} defaultValue={doc.title} key={doc.title} maxLength={200} onBlur={(e) => e.target.value.trim() !== doc.title && apply('Rename', (d) => C.setTitle(d, e.target.value))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} style={{ width: `${Math.min(Math.max(doc.title.length, 14) + 4, 44)}ch` }} className="font-semibold min-w-[56px] max-w-[45vw] h-9 px-3 rounded-lg bg-slate-100 border border-transparent hover:border-slate-300 focus:bg-white focus:border-primary focus:outline focus:outline-2 focus:outline-primary/30 truncate" />
+        <input aria-label="Presentation title" readOnly={viewer} defaultValue={doc.title} key={doc.title} maxLength={200} onBlur={(e) => e.target.value.trim() !== doc.title && apply('Rename', (d) => C.setTitle(d, e.target.value))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} style={{ width: `${Math.min(Math.max(doc.title.length, 14) + 4, 44)}ch` }} className="font-semibold min-w-[56px] max-w-[45vw] h-9 pointer-coarse:h-11 px-3 rounded-lg bg-slate-100 border border-transparent hover:border-slate-300 focus:bg-white focus:border-primary focus:outline focus:outline-2 focus:outline-primary/30 truncate" />
         <span role="status" aria-live="polite" data-testid="save-status" title={autosave.message ?? undefined} className={`hidden sm:inline text-xs shrink-0 ${TONE[st.tone]}`}>{st.text}</span>
         <div className="ml-auto flex items-center gap-2">
-          <button onClick={() => { if (!canPresent) return upgrade.show(PRESENT_LOCKED); void autosave.saveNow(); navigate(`/present/${id}`) }} className="h-9 px-3 rounded-lg text-sm border border-border hover:bg-slate-50 whitespace-nowrap inline-flex items-center gap-1.5"><Play aria-hidden size={16} /><span className="max-sm:sr-only">Present</span></button>
+          <button onClick={() => { if (!canPresent) return upgrade.show(PRESENT_LOCKED); void autosave.saveNow(); navigate(`/present/${id}`) }} className="h-9 pointer-coarse:h-11 px-3 rounded-lg text-sm border border-border hover:bg-slate-50 whitespace-nowrap inline-flex items-center gap-1.5"><Play aria-hidden size={16} /><span className="max-sm:sr-only">Present</span></button>
           <PeerAvatars />
-          {role === 'owner' && <button onClick={() => setShareOpen(true)} className="h-9 px-3 rounded-lg text-sm font-semibold border border-border hover:bg-slate-50 whitespace-nowrap inline-flex items-center gap-1.5"><Users aria-hidden size={16} /><span className="max-sm:sr-only">Share</span></button>}
+          {role === 'owner' && <button onClick={() => setShareOpen(true)} className="h-9 pointer-coarse:h-11 px-3 rounded-lg text-sm font-semibold border border-border hover:bg-slate-50 whitespace-nowrap inline-flex items-center gap-1.5"><Users aria-hidden size={16} /><span className="max-sm:sr-only">Share</span></button>}
           {viewer && <span data-testid="view-only" title="You were invited to view this presentation: you can look at it, present it and comment. Ask its owner for edit access." className="text-xs rounded-full bg-slate-100 text-slate-700 px-2.5 py-1 font-semibold whitespace-nowrap">View only</span>}
           {role === 'editor' && <span title="You were invited to edit this presentation. The AI uses the owner's credits; only the owner can export or share." className="hidden sm:inline text-xs rounded-full bg-amber-100 text-amber-900 px-2.5 py-1 whitespace-nowrap">Collaborating</span>}
           {role === 'owner' && <div className="relative" data-export-menu>
-            <button onClick={() => setExportMenu(!exportMenu)} aria-haspopup="dialog" aria-expanded={!!exportMenu} disabled={!!exporting} className="h-9 px-4 rounded-lg text-sm font-semibold bg-foreground text-white disabled:opacity-60">{exporting ? 'Exporting…' : 'Export'}</button>
+            <button onClick={() => setExportMenu(!exportMenu)} aria-haspopup="dialog" aria-expanded={!!exportMenu} disabled={!!exporting} className="h-9 pointer-coarse:h-11 px-4 rounded-lg text-sm font-semibold bg-foreground text-white disabled:opacity-60">{exporting ? 'Exporting…' : 'Export'}</button>
             {exportMenu && (
               <ExportMenu key={exportMenu.scope} total={doc.slides.length} current={Math.max(1, doc.slides.findIndex((s) => s.id === slide.id) + 1)} initial={exportMenu.scope} allowed={ent ? ent.features.exportFormats : null}
                 onExport={(f, numbers) => void doExport(f, numbers ? numbers.map((n) => doc.slides[n - 1]!.id) : undefined)} />
             )}
           </div>}
-          <span className="max-[359px]:hidden"><AccountButton /></span>
+          <span className="max-sm:hidden"><AccountButton /></span>
         </div>
       </header>
+      {!viewer && <PhoneEditNote />}
       {writing > 0 && (
         <div role="status" className="px-4 py-2 text-sm bg-primary/10 text-primary font-medium flex items-center gap-2"><Sparkles aria-hidden size={16} className="animate-pulse" />Writing your presentation: {doc.slides.length - writing} of {doc.slides.length} slides ready. Finished slides can be edited now.</div>
       )}
@@ -493,13 +495,16 @@ export function EditorPage() {
               </div>
             </div>
           </div>
-          <div role="toolbar" aria-label="Editor toolbar" data-floating-dock className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 max-w-[calc(100%-1rem)] overflow-x-auto flex items-center gap-0.5 sm:gap-1 bg-white border border-border rounded-2xl shadow-lg px-1.5 sm:px-2 py-1.5 z-20">
-            {!viewer && <button className={tb} aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.top - 330, kind: 'insert' }) }}>＋<span className="max-sm:sr-only"> Insert</span></button>}
-            {!viewer && <button className={`${tb} ${drawer === 'style' ? 'bg-slate-100' : ''}`} aria-pressed={drawer === 'style'} onClick={() => setDrawer('style')}><Palette aria-hidden size={16} /><span className="max-sm:sr-only">Style</span></button>}
-            {!viewer && <button className={`${tb} ${drawer === 'ai' ? 'bg-slate-100' : ''}`} aria-pressed={drawer === 'ai'} onClick={() => setDrawer('ai')}><Sparkles aria-hidden size={16} /><span className="max-sm:sr-only">Edit with AI</span></button>}
+          {/* the dock's host spans the stage, so the dock can tell how much room the stage has (index.css: .dock-host) */}
+          <div className="dock-host pointer-events-none absolute inset-x-0 bottom-3 sm:bottom-4 z-20 flex justify-center">
+          <div role="toolbar" aria-label="Editor toolbar" data-floating-dock className="pointer-events-auto max-w-[calc(100%-1rem)] overflow-x-auto flex items-center gap-0.5 sm:gap-1 bg-white border border-border rounded-2xl shadow-lg px-1.5 sm:px-2 py-1.5">
+            {!viewer && <button className={tb} aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.top - 330, kind: 'insert' }) }}><Plus aria-hidden size={16} /><span className="dock-label">Insert</span></button>}
+            {!viewer && <button className={`${tb} ${drawer === 'style' ? 'bg-slate-100' : ''}`} aria-pressed={drawer === 'style'} onClick={() => setDrawer('style')}><Palette aria-hidden size={16} /><span className="dock-label">Style</span></button>}
+            {!viewer && <button className={`${tb} ${drawer === 'ai' ? 'bg-slate-100' : ''}`} aria-pressed={drawer === 'ai'} onClick={() => setDrawer('ai')}><Sparkles aria-hidden size={16} /><span className="dock-label">Edit with AI</span></button>}
             {!viewer && <QuickEditsButton className={tb} locked={!!slide.locked} />}
-            <button className={`${tb} relative ${drawer === 'comments' ? 'bg-slate-100' : ''}`} aria-pressed={drawer === 'comments'} aria-label={`Comments${openCount(cThreads) ? `, ${openCount(cThreads)} open` : ''}${unreadCount(cThreads, cSeen) ? ', unread' : ''}`} onClick={() => setDrawer('comments')}><MessageSquare aria-hidden size={16} /><span className="max-sm:sr-only">Comments</span>{openCount(cThreads) > 0 && <span data-testid="comments-count" className="ml-1 text-[11px] font-bold bg-primary text-white rounded-full px-1.5">{openCount(cThreads)}</span>}{unreadCount(cThreads, cSeen) > 0 && drawer !== 'comments' && <i data-testid="comments-unread" aria-hidden className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500" />}</button>
+            <button className={`${tb} relative ${drawer === 'comments' ? 'bg-slate-100' : ''}`} aria-pressed={drawer === 'comments'} aria-label={`Comments${openCount(cThreads) ? `, ${openCount(cThreads)} open` : ''}${unreadCount(cThreads, cSeen) ? ', unread' : ''}`} onClick={() => setDrawer('comments')}><MessageSquare aria-hidden size={16} /><span className="dock-label dock-label-later">Comments</span>{openCount(cThreads) > 0 && <span data-testid="comments-count" className="ml-1 text-[11px] font-bold bg-primary text-white rounded-full px-1.5">{openCount(cThreads)}</span>}{unreadCount(cThreads, cSeen) > 0 && drawer !== 'comments' && <i data-testid="comments-unread" aria-hidden className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500" />}</button>
             <button className={tb} aria-label="More" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.top - 300, kind: 'more' }) }}><MoreVertical aria-hidden size={18} /></button>
+          </div>
           </div>
         </main>
         {drawer === 'comments' && <CommentsPanel doc={doc} slideId={slide.id} deckId={id} role={role} onClose={() => setDrawer('comments')} />}
