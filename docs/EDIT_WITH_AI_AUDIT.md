@@ -240,6 +240,24 @@ Decisions, measured:
 
 Proof: `after-edit.test.ts` (each problem, each fix, only-new, no false alarms on every template), `attention.test.ts` (fixes through the store, one undo step, locked objects untouched, fix order), `assistant.test.ts` "pass E" (retry parts), e2e suite **136-ai-attention** (real browser, real AI: a long title typed into a small box on a hand-arranged slide is reported, "Make it fit" fixes it, Undo takes the fix back, the list survives a reload; an edit with no problem shows no list). "Try again" cannot be forced against the real model, so it is proved offline only.
 
+### Pass F as built (2026-12-03): single-slide polish, chart axis titles, conflicting source values
+
+**F1. "Make slide N more professional" on one slide** (the question found in pass B) is now one job with one meaning: **the looks, by code, every word kept; the words offered as the next step.** A new family `polish` ("make slide 3 more professional", "tidy this slide", "this slide looks messy"); the whole deck stays `transform`, a layout the person names stays `layout`, a selected text box's words stay `element`.
+
+| The slide | What polish does |
+|---|---|
+| Arranged by hand or imported | Brings anything partly off the slide back inside the margins; makes words that overflow fit (never under 11 pt) and raises reading text under 11 pt when it fits; lines up left edges that are within a small step of each other (onto the margin when they are near it); gives body text in nearly the same size one size (only when every box still fits); makes a title no bigger than its body clearly bigger (1.25–1.5×, only when it fits); evens out the gaps of three or more boxes stacked in a column (the title keeps its own gap); hard-to-read text gets the readability fix |
+| Laid out by its design | Keeps its layout (spacing, alignment and sizes come from the template and are tested): only real problems are fixed (words that do not fit, hard-to-read text). With nothing to fix the answer says so and suggests another layout |
+| Locked, morph-template, own-template, still being written | Refused with the reason |
+
+Nothing locked, turned, grouped or decorative is moved, and a move that would put two boxes on top of each other is not made. What polish cannot fix for certain (two boxes on top of each other, a squeezed picture, an empty slide) is said, not guessed. The answer lists what was done ("lined up 4 boxes, evened out the gaps between the boxes, gave the body text one size, made the title stand out more. Every word is kept.") and offers **Do the next step: "Rewrite the words of slide N so they read more professionally"** (a priced writing task, only when the person presses it). One Undo puts the slide back exactly.
+
+Where: `packages/theme/src/assist/polish.ts` (the plan, pure), `services/api/src/assistant/capabilities/polish.ts`, `understand.ts` (family + guide), `catalogue.ts` (5 real phrasings, needed: without them the real model read "more professional" as a new layout), `meta.ts`, `registry.ts` (Design chip), `Step.next` → the existing "Do the next step" button.
+
+Found by suite 137: a capability that returns only element changes must name an applied line per slide, or the route answers "I couldn't do that" (the offline scenarios read the editor's verified claims and did not see it); the pipeline test now checks the line.
+
+Proof: `polish.test.ts` (4: a messy slide tidied with every word kept; locked, turned and grouped boxes untouched and no clashing move; a designed slide unchanged; a locked slide), scenarios `polish-hand-slide`, `polish-designed-already`, `polish-locked` (461 pass), `assistant.test.ts` "pass F"; suite 137 (2/2, real model).
+
 ### Not proposed (and why)
 
 - **Rewriting the pipeline, a second task engine, a new source registry**: the spec forbids them, and the existing stages are sound; the gaps are in the joints.

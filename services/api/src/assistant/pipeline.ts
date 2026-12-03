@@ -439,6 +439,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     written += step.written ?? 0
     traced.push(...(step.traced ?? []))
     if (step.continuation) continuation = step.continuation
+    for (const t of step.next ?? []) if (!later.includes(t)) later.push(t)
     if (step.added?.length) { addedByTask.set(x.p.index, step.added); addToVirtual(virtual, step.ops, slideOps.duplicates) }
     else if (referenced.has(x.p.index)) addedByTask.set(x.p.index, []) // it ran and added no slide: a later task meant for "the new slide" is refused (resolveTargets), never moved to the slide on screen
     return null

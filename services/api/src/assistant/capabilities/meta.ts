@@ -29,6 +29,10 @@ export const META: Record<Family, CapabilityMeta> = {
     label: 'change the background of slides (a colour, a gradient, or take the background picture off)', description: 'Sets a slide background and keeps its text readable.', examples: ['make slide 2 navy', 'give the last slide a purple gradient'], scopes: ['slide', 'slides'], ready: true, verifiedBy: ['background', 'gradient', 'clear_pictures'],
     parts: [{ id: 'colour', label: 'a background colour', examples: ['make slide 2 navy'] }, { id: 'gradient', label: 'a gradient background', examples: ['a blue to purple gradient'] }, { id: 'remove-picture', label: 'take the background picture off', examples: ['remove the background picture'] }],
   },
+  polish: {
+    label: 'tidy a slide so it looks more professional (every word kept)', description: 'Lines up boxes that nearly line up, evens out gaps, gives body text one size, makes the title stand out, brings anything off the slide back and makes words fit. A slide laid out by its design keeps its layout: only real problems are fixed. The words are offered as a next step.',
+    examples: ['make this slide look more professional', 'tidy slide 3'], scopes: ['slide', 'slides'], ready: true, verifiedBy: ['element', 'readability'], templates: { 'morph-template': MORPH_LAYOUT, morph: MORPH_LAYOUT, 'own-template': OWN_LAYOUT },
+  },
   readability: { label: 'fix text that is hard to read on its background', description: 'Recolours only the text that does not read.', examples: ['the text on slide 3 is hard to read'], scopes: ['slide', 'slides', 'deck'], ready: true, verifiedBy: ['readability'] },
   picture: {
     label: 'add or remove pictures', description: 'Adds a free photo, proposes a generated picture, takes pictures off a slide, or removes the background of a picture.', examples: ['add a photo of a coffee cup to slide 2', 'remove the pictures from slide 4'], scopes: ['slide', 'slides'], ready: true, verifiedBy: ['photo', 'clear_pictures', 'picture_swap', 'proposal'],

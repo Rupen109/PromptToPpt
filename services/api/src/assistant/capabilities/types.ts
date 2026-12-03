@@ -83,6 +83,8 @@ export interface Step {
   written?: number | undefined
   /** tables this step read BY CODE (their " | " text) and figures it worked out from them: the figure check accepts what is in them, as it accepts the attached sources */
   traced?: string[] | undefined
+  /** a request the person may want next, in their kind of words ("Rewrite the words of slide 3…"): offered as the next step under the answer, never done unasked */
+  next?: string[] | undefined
   /** a long job done in parts (capabilities/extract-all.ts): what was added, what is left, and the button that does the next part */
   continuation?: Continuation | undefined
 }

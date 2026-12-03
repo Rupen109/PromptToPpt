@@ -62,6 +62,13 @@ const pictureOn = (i: number, overlay?: number) => (d: Presentation) => { const 
 const gradientOn = (i: number) => (d: Presentation) => { const s = d.slides[i]!; s.background = { type: 'gradient', value: '#111111', gradient: { from: '#111111', to: '#EEEEEE', angle: 60 } }; s.ownLook = true }
 /** slide i holds a table of figures (a company comparison), placed by hand */
 const dataOn = (i: number) => (d: Presentation) => { const sl = d.slides[i]!; sl.manual = true; sl.elements.push({ type: 'table', id: 'figs', x: 120, y: 300, width: 1200, height: 400, rotation: 0, locked: false, zIndex: 50, opacity: 1, header: ['Company', 'Revenue'], rows: [['Acme', '120'], ['Beta', '95'], ['Gamma', '150']] } as never) }
+/** slide i arranged by hand and a little messy: left edges a few pixels apart, body sizes that nearly match, a title no bigger than its body (what "make it more professional" tidies) */
+const messy = (i: number) => (d: Presentation) => {
+  const sl = d.slides[i]!; sl.manual = true
+  const base = sl.elements.find((e) => e.type === 'text')! as never as Record<string, unknown>
+  const t = (id: string, role: string, words: string, x: number, y: number, fontSize: number) => ({ ...base, id, role, x, y, width: 900, height: 90, fontSize, rotation: 0, locked: false, hidden: false, groupId: undefined, paragraphs: [{ runs: [{ text: words }] }] })
+  sl.elements = [t('mt', 'title', 'Our plan', 104, 80, 34), t('ma', 'body', 'First point about the plan', 118, 260, 30), t('mb', 'body', 'Second point about the plan', 96, 380, 32), t('mc', 'body', 'Third point about the plan', 110, 610, 32)] as never
+}
 /** slide i keeps only its title (room for new objects) */
 const titleOnly = (i: number) => (d: Presentation) => { const sl = d.slides[i]!; sl.manual = true; sl.elements = sl.elements.filter((e) => e.type === 'text' && (e as { role?: string }).role === 'title') }
 /** slide i is full: two pictures side by side under its title (no room for a readable chart) */
@@ -154,6 +161,9 @@ export const SCENARIOS: Scenario[] = [
   { id: 'background-section-out-of-range', family: 'background', cls: 'missing', say: 'make section 5 navy', setup: sections, intent: { tasks: [T('background', [{ by: 'section', n: 5 }], { color: '#1F3A5F' })] }, expect: { outcome: 'nothing', notes: [/There is no section 5 — this deck has 2 sections/] } },
   { id: 'background-copy-locked', family: 'background', cls: 'locked', say: 'give slides 5 and 6 the background of slide 4', setup: both(both(sections, gradientOn(3)), lock(4)), intent: { tasks: [T('background', [{ by: 'range', from: 5, to: 6 }], { from: 4 })] }, expect: { outcome: 'ask', text: [/not on slide 5 \(locked\)/] } }, // (the locked-slide check asks first, as for every slide change)
   { id: 'gradient-success', family: 'background', cls: 'success', say: 'give slide 3 a purple gradient', intent: { tasks: [T('background', [slide(3)], { gradient: ['#4C1D95', '#7C3AED'] })] }, expect: { outcome: 'done', applied: [/gradient background/] } },
+  { id: 'polish-hand-slide', family: 'polish', cls: 'success', say: 'make slide 2 more professional', setup: messy(1), intent: { tasks: [T('polish', [slide(2)])] }, expect: { outcome: 'done', applied: [/Tidied .*slide 2/], notes: [/lined up 4 boxes/, /evened out the gaps/, /body text one size/, /made the title stand out more/, /Every word is kept/], noWriting: true } },
+  { id: 'polish-designed-already', family: 'polish', cls: 'already', say: 'tidy slide 2', intent: { tasks: [T('polish', [slide(2)])] }, expect: { outcome: 'already', notes: [/already follows its design/], noWriting: true } },
+  { id: 'polish-locked', family: 'polish', cls: 'locked', say: 'make slide 2 look more professional', setup: both(messy(1), lock(1)), intent: { tasks: [T('polish', [slide(2)])] }, expect: { outcome: 'nothing', notes: [/slide 2.*locked/i] } },
   { id: 'readability-success', family: 'readability', cls: 'success', say: 'the text on slide 3 is hard to read', setup: (d) => { const s = d.slides[2]!; s.background = { type: 'color', value: '#101010' }; for (const e of s.elements) if (e.type === 'text') (e as { color: string }).color = '#202020' }, intent: { tasks: [T('readability', [slide(3)])] }, expect: { outcome: 'done', applied: [/Made the text on slide 3 readable/] } },
   { id: 'palette-success', family: 'palette', cls: 'success', say: 'change the colours to deep blue and orange', intent: { tasks: [T('palette', [], { primary: '#1E3A8A', accent: '#F97316' })] }, expect: { outcome: 'done', applied: [/Changed the colours/] } },
   { id: 'palette-dark', family: 'palette', cls: 'success', say: 'make the theme dark', intent: { tasks: [T('palette', [], { mode: 'dark' })] }, expect: { outcome: 'done', applied: [/dark mode|colours/i] } },

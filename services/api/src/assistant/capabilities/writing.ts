@@ -357,11 +357,20 @@ export const layout: Capability<z.infer<typeof VALUES.layout>> = {
     const t = layoutTargets(ctx, ids)
     // ONLY slides imported from a file (no layout to change) and no layout named: the request was about how they read ("make slide 2 more professional" can mean words
     // or looks), and the one thing that can be done is offered, never guessed: "Yes" rewrites their words where they are, with the person's own request (nothing charged before)
-    const wordsOnly = t.blocked.filter((b) => b.soft && inPlaceBoxes(slideOf(ctx, b.slideId)!).length).map((b) => b.slideId)
-    if (!t.ok.length && !t.hand.length && !v0.layout && v0.like === undefined && wordsOnly.length && wordsOnly.length === t.blocked.length) {
-      const ns = wordsOnly.map((id) => numberFor(ctx, id)), one = ns.length === 1
+    // ONLY slides with no layout to change (imported from a file, or built by hand) and no layout named: the request was about how they look or read ("make slide 2 more
+    // professional" can mean looks or words), so what CAN be done is offered, never guessed: "Tidy how it looks" (pass F's polish, by code, every word kept) and, where
+    // there are words to change in place, "Change the words" (the person's own request, written in place; nothing charged before)
+    const noLayout = t.blocked.filter((b) => b.soft).map((b) => b.slideId)
+    if (!t.ok.length && !t.hand.length && !v0.layout && v0.like === undefined && noLayout.length && noLayout.length === t.blocked.length) {
+      const wordsOnly = noLayout.filter((id) => inPlaceBoxes(slideOf(ctx, id)!).length)
+      const ns = noLayout.map((id) => numberFor(ctx, id)), one = ns.length === 1
       const which = one ? `Slide ${ns[0]}` : `Slides ${ns.slice(0, -1).join(', ')} and ${ns.at(-1)}`
-      return { ops: [], ask: { text: `${which} came from a file, so ${one ? 'it has' : 'they have'} no layout I can change. I can make ${one ? 'its' : 'their'} words more polished where they are, keeping every box in its place. Nothing was changed yet. Shall I?`, options: [{ label: 'Yes, change the words', reply: 'Yes, change the words where they are', confirm: { kind: 'text_bulk', request: ctx.instruction.slice(0, 400), slideIds: wordsOnly } }, { label: 'No, leave it', reply: 'No, leave it as it is' }] } }
+      const its = one ? 'its' : 'their'
+      return { ops: [], ask: { text: `${which} came from a file or ${one ? 'was' : 'were'} built by hand, so ${one ? 'it has' : 'they have'} no layout I can change. I can tidy how ${one ? 'it looks' : 'they look'} (line up, space and size what is there, every word kept)${wordsOnly.length ? `, or make ${its} words more polished where they are` : ''}. Nothing was changed yet. Which would you like?`, options: [
+        { label: 'Tidy how it looks', reply: 'Tidy how it looks', confirm: { kind: 'proceed', tasks: [{ family: 'polish', targets: ns.map((n) => ({ by: 'number', n })), values: {} }] } },
+        ...(wordsOnly.length ? [{ label: 'Change the words', reply: 'Change the words where they are', confirm: { kind: 'text_bulk' as const, request: ctx.instruction.slice(0, 400), slideIds: wordsOnly } }] : []),
+        { label: 'No, leave it', reply: 'No, leave it as it is' },
+      ] } }
     }
     const notes = [...pre, ...t.notes]
     // slides the person arranged by hand: asked first (nothing done, nothing charged); confirmed, they are re-laid out like the others

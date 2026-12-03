@@ -38,9 +38,9 @@ export default async function () {
     await box(p).waitFor({ timeout: 15000 })
 
     await s.check('an imported slide asked for more professional words: its words change where they are (every box keeps its place and size), saved, and said', p, async () => {
-      // ("make slide 2 more professional" alone can mean words OR looks: that single-slide polish is pass F; read as a layout change, the words are offered, below)
+      // ("make slide 2 more professional" alone means its looks: pass F's polish, suite 137; read as a layout change, the tidy and the words are offered, below)
       await send(p, 'Rewrite the words of slide 2 so they sound more professional')
-      const offer = chat(p).getByRole('button', { name: 'Yes, change the words' })
+      const offer = chat(p).getByRole('button', { name: 'Change the words' })
       if (await offer.count()) {
         expect(JSON.stringify((await api.get(A, `/presentations/${id}`)).data.document.slides[1]) === JSON.stringify(imported), 'it changed the slide before the person agreed')
         await offer.last().click()

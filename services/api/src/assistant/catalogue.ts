@@ -67,6 +67,12 @@ export const CATALOGUE: Entry[] = [
   { say: 'all 4 slides(slide : 7,8,9,10) format is same so update all 4 slides format', read: { tasks: [T('layout', [{ by: 'range', from: 7, to: 10 }], {})] } },
   { say: 'change slide 4 layout to two columns', read: { tasks: [T('layout', [n(4)], { layout: 'comparison' })] } },
   { say: 'make slide 5 look like slide 2', read: { tasks: [T('layout', [n(5)], { like: 2 })] } },
+  // ── polish: one slide made to look more professional / tidier, by code, every word kept (pass F); the words only when they ask for them too
+  { say: 'make slide 3 more professional', read: { tasks: [T('polish', [n(3)])] } },
+  { say: 'tidy up this slide', read: { tasks: [T('polish', [])] } },
+  { say: 'this slide looks messy, clean it up', read: { tasks: [T('polish', [])] } },
+  { say: 'make this slide look better', read: { tasks: [T('polish', [])] } },
+  { say: 'make slide 4 look more professional and improve the wording too', read: { tasks: [T('polish', [n(4)]), T('text', [n(4)], { request: 'improve the wording, more professional' })] }, loose: ['request'] },
   // ── colours, theme, fonts
   { say: 'make theme light', read: { tasks: [T('palette', [], { mode: 'light' })] } },
   { say: 'make theme dark again ..', read: { tasks: [T('palette', [], { mode: 'dark' })] } },

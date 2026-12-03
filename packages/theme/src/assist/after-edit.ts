@@ -80,7 +80,7 @@ export function tableNeed(t: Extract<SlideElement, { type: 'table' }>, fontSize 
 }
 
 /** the largest text size, from `from` down to `floor`, at which the words fit their box; null when none does */
-function fitTextSize(t: TextElement, theme: Theme, slide: Slide, from: number, floor: number): number | null {
+export function fitTextSize(t: TextElement, theme: Theme, slide: Slide, from: number, floor: number): number | null {
   const o = metricOptsFor(t, slideTheme(theme, slide))
   for (let fs = Math.floor(from); fs >= floor; fs--) if (estimateTextHeight(t.paragraphs, fs, t.width, o) <= t.height) return fs
   return null

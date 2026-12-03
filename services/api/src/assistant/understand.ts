@@ -20,7 +20,7 @@ import { sourceBriefBlock } from './context.ts'
  */
 export const FAMILIES = [
   'text', 'layout', 'add_slide', 'remove_slide', 'move_slide', 'duplicate_slide', 'lock_slide',
-  'background', 'readability', 'picture', 'refresh_pictures',
+  'background', 'readability', 'polish', 'picture', 'refresh_pictures',
   'palette', 'template', 'fonts', 'motion', 'transition', 'restructure', 'combine', 'repair', 'footer',
   'undo', 'rewrite_deck', 'enrich', 'transform',
   'element', 'brand', 'workflow', 'brand_kit', 'comment', 'history', 'visual', 'source_text',
@@ -158,6 +158,7 @@ export const VALUES = {
     overlay: z.union([z.enum(['dark', 'light', 'none']), hex]).optional(), overlayPercent: z.number().int().min(5).max(95).optional(), adjust: z.enum(['darker', 'lighter', 'more_vivid', 'subtler']).optional(),
     direction: z.enum(['left_to_right', 'right_to_left', 'top_to_bottom', 'bottom_to_top', 'diagonal']).optional(), angle: z.number().int().min(0).max(359).optional(), fit: z.enum(['fill', 'whole']).optional(), position: z.enum(['top', 'center', 'bottom', 'left', 'right']).optional(), reset: z.boolean().optional() }),
   readability: z.object({}),
+  polish: z.object({}),
   picture: z.object({ source: z.enum(['photo', 'ai']).default('photo'), placement: z.enum(['background', 'beside', 'floating']).default('floating'), subject: z.string().max(120).optional(), remove: z.boolean().optional(), cutout: z.boolean().optional(), /** put one of the person's own uploaded pictures where a picture is: the upload's name, or "latest" */ replace: z.string().max(80).optional() }),
   refresh_pictures: z.object({}),
   palette: z.object({ primary: hex.optional(), accent: hex.optional(), mode: z.enum(['light', 'dark']).optional() }),
@@ -260,6 +261,7 @@ restructure    tidy the DECK (plan confirmed first): {"action":"empty"} deletes 
 transition     how a slide ARRIVES (between slides): values: {"type":"none|fade|slide|zoom|push|wipe|morph","like":"previous" (as the slide before),"direction":"left|right|up|down" (push, wipe),"speed":"fast|normal|slow","seconds":N,"autoAdvanceSeconds":N}. Not motion (things appearing on slides), not object animations.
 background     slides' background ("deck" = the other slides' one). values: {"color":"#RRGGBB"|"deck"|"primary"|"accent"|"brand_primary"|"brand_accent","gradient":["#RRGGBB","#RRGGBB"],"radial":true,"removePicture":true,"blur":"soft|strong|none","pattern":"dots|grid|lines|diagonal|none","from":N (slide N's own background),"overlay":"dark|light|none" (OVER its picture or gradient),"overlayPercent":5-95,"adjust":"darker|lighter|more_vivid|subtler","direction":"left_to_right|right_to_left|top_to_bottom|bottom_to_top|diagonal","fit":"fill|whole","position":"top|center|bottom|left|right","reset":true (the design's own)}. A picture placed ON a slide is element
 readability    text on a slide does not read on what is behind it
+polish         one or a few SLIDES made tidier / more professional / better looking, every word kept ("make slide 3 more professional", "tidy this slide"). values: {}. The words too: add a text task
 picture        add or take off pictures on slides, cut the BACKGROUND out of a picture, or put THEIR OWN UPLOADED picture on a slide ("use my coffee photo"). values: {"source":"photo"|"ai","placement":"background"|"beside"|"floating","subject":"<2-5 English words for the photo>","remove":true,"cutout":true,"replace":"<upload name or latest>"}. source "photo" (free stock) ALWAYS unless they say generate / AI / illustration. "remove":true ONLY when they want the picture itself gone. "cutout":true to KEEP the picture without its background ("remove the background of this image", "only the product"), never "remove"
 refresh_pictures replace every slide's pictures with better matching ones, keeping the words
 palette        the colour SCHEME of the whole deck or light/dark mode; NEVER text colour (that is element). values: {"primary":"#RRGGBB","accent":"#RRGGBB","mode":"light"|"dark"} (only mode for "make it dark"; a mode WITH a colour or topic gives mode AND primary; no direction: a tasteful pair for the topic)
