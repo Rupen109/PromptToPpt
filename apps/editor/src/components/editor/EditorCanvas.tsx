@@ -5,6 +5,7 @@ import * as C from '@/editor/commands'
 import { useDoc } from '@/editor/store'
 import { useUi } from '@/editor/ui'
 import { ElementView, Footer, SlideBackground, backgroundCss } from '@prompttoppt/ui'
+import { useTableFit } from './useTableFit'
 import { pointer } from '@/editor/live'
 import { RotateCw } from '@prompttoppt/ui/icons'
 import { FormatBar } from './FormatBar'
@@ -223,6 +224,9 @@ export function EditorCanvas({ slide, theme, aspect, watermark, requireAdvanced 
   const gesture = useRef<{ kind: 'move' | 'resize' | 'rotate'; sx: number; sy: number; ids: string[]; base: Record<string, C.Box>; handle?: C.Handle; rot?: number; stage?: DOMRect; moved: boolean; blocked: boolean } | null>(null)
 
   const readOnly = useDoc((st) => st.readOnly)
+  /** the drawn slide (canvas units): a table that a change made taller than its box gets a taller box (useTableFit) */
+  const drawn = useRef<HTMLDivElement>(null)
+  useTableFit(slide, drawn, H)
   const locked = slide.locked || !!slide.writing || readOnly // a slide still being written cannot be edited until its text lands; a viewer (read-only copy) cannot edit at all
   const shown = useMemo<SlideElement[]>(
     () => slide.elements.filter((e) => !e.hidden).map((e) => (e.rotation && !canRotate(e) ? { ...e, rotation: 0 } : e)).map((e) => (drag?.ids.includes(e.id) ? { ...e, x: e.x + drag.dx, y: e.y + drag.dy } : resize?.id === e.id ? { ...e, ...resize.box } : turn?.id === e.id ? { ...e, rotation: turn.angle } : groupResize?.boxes[e.id] ? { ...e, ...groupResize.boxes[e.id]! } : e)),
@@ -329,7 +333,7 @@ export function EditorCanvas({ slide, theme, aspect, watermark, requireAdvanced 
           {/* rendered slide: clipped to the slide rectangle */}
           <div style={{ width, height: H * scale, overflow: 'hidden', position: 'relative', background: bg, borderRadius: 4, boxShadow: '0 4px 24px rgba(0,0,0,0.12)' }} onPointerDown={() => { select([]); edit(null) }} onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, on: 'slide' }) }}>
             <SlideBackground slide={slide} scale={scale} W={W} H={H} />
-            <div style={{ width: W, height: H, transform: `scale(${scale})`, transformOrigin: 'top left', position: 'absolute', left: 0, top: 0 }}>
+            <div ref={drawn} style={{ width: W, height: H, transform: `scale(${scale})`, transformOrigin: 'top left', position: 'absolute', left: 0, top: 0 }}>
               {shown.map((el) => (el.id === editingId && el.type === 'text' ? null : <ElementView key={el.id} el={el} theme={theme} slide={slide} />))}
               {/* the deck footer as the slideshow and the file draw it (Style > Design > Footer); not part of the slide, so it cannot be selected */}
               {footerInfo && <div style={{ pointerEvents: 'none' }}><Footer info={footerInfo} theme={theme} slide={slide} W={W} H={H} M={Math.round(W * 0.05)} /></div>}

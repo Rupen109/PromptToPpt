@@ -11,6 +11,7 @@ import { ArrangePanel } from './ArrangePanel'
 import { SpacingPanel } from './SpacingPanel'
 import { TextEffectsPanel } from './TextEffectsPanel'
 import { useToolbarPlace } from './toolbarPlace'
+import { notify } from '@/lib/notify'
 
 /** Theme colour roles offered as swatches. The swatch SHOWS the deck's real colour for that role (a hard-coded swatch lied when the theme changed). */
 const ROLES: { token: 'textPrimary' | 'textSecondary' | 'primary' | 'accent' | 'onPrimary'; label: string }[] = [
@@ -98,7 +99,7 @@ export function FormatBar({ el, around, slideId, scale, stageWidth, stageHeight,
                 if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('web links only')
                 if (requireAdvanced()) { apply('Add link', (d) => C.setLink(d, slideId, el.id, u.toString())); setLinkOpen(false) }
               } catch {
-                alert('Enter a web address, like https://example.com')
+                notify('Enter a web address, like https://example.com', { tone: 'error' })
               }
             }}>
               <input name="link" aria-label="Link address" placeholder="https://… (empty removes)" defaultValue={text.paragraphs[0]?.runs[0]?.link ?? ''} className="border border-border rounded-md px-2 text-sm w-48" />
@@ -232,10 +233,10 @@ export function FormatBar({ el, around, slideId, scale, stageWidth, stageHeight,
                 // the server downloads it and keeps a copy: a slide that points at someone else's address shows nothing under the page's image policy
                 api.importImage(docId, u.toString())
                   .then((r) => { apply('Replace image', (d) => C.updateElement(d, slideId, el.id, { src: r.url } as Partial<SlideElement>)); setUrlOpen(false) })
-                  .catch((err: unknown) => alert(err instanceof Error ? err.message : 'We could not download that picture.'))
+                  .catch((err: unknown) => notify(err instanceof Error ? err.message : 'We could not download that picture.', { tone: 'error' }))
                   .finally(() => setImporting(false))
               } catch {
-                alert('Enter a web address that links straight to a picture, like https://example.com/photo.jpg')
+                notify('Enter a web address that links straight to a picture, like https://example.com/photo.jpg', { tone: 'error' })
               }
             }}>
               <input name="url" aria-label="Image URL" placeholder="https://… (PNG or JPEG)" className="border border-border rounded-md px-2 text-sm w-48" />

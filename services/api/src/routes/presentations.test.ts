@@ -88,15 +88,15 @@ describe('save: optimistic concurrency + versions', () => {
     expect((await save(u.cookie, id, 1, { junk: 'a'.repeat(3.5e6) })).status).toBe(413) // body limit
   })
 
-  it('plan limits hold on save: Starter cannot exceed 20 slides; premium themes need Pro', async () => {
-    const free = await signUp('sv'); const big = await makeDeck(free.id, 21)
-    const d = await get(free.cookie, big.id)
-    const r = await save(free.cookie, big.id, 1, d.document)
+  it('plan limits hold on save: Starter cannot add slides past its limit; premium themes need Pro', async () => {
+    const free = await signUp('sv')
+    const small = await makeDeck(free.id, 3)
+    const doc = (await get(free.cookie, small.id)).document
+    // adding slides past the limit is refused (a deck already over it after a plan change can still be saved: routes/editor-edges.test.ts)
+    const r = await save(free.cookie, small.id, 1, { ...doc, slides: Array.from({ length: 11 }, (_, i) => ({ ...doc.slides[i % 3], id: `extra${i}` })) })
     expect(r.status).toBe(403)
     expect((await json(r)).error.code).toBe('UPGRADE_REQUIRED')
 
-    const small = await makeDeck(free.id, 3)
-    const doc = (await get(free.cookie, small.id)).document
     const forest = await save(free.cookie, small.id, 1, { ...doc, theme: getTheme('forest') })
     expect(forest.status).toBe(403)
     expect((await save(free.cookie, small.id, 1, { ...doc, theme: getTheme('slate') })).status).toBe(200)

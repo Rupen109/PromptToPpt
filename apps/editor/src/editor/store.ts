@@ -23,11 +23,23 @@ interface DocState {
   /** a VIEWER's copy (they may look, present and comment): every change is refused here, whatever part of the editor asks (the server refuses saves too) */
   readOnly: boolean
   setReadOnly: (v: boolean) => void
+  /**
+   * The most slides this deck may have (the OWNER's plan: a collaborator edits under it). A change that would take the deck past it is refused here, whatever part of the
+   * editor asks (new slide, duplicate, paste, a template layout, an assistant answer), and `onSlideCap` says so; the server refuses such a save too. A deck already over
+   * it (the plan changed) keeps every slide and every other change: only adding more is refused.
+   */
+  slideCap: { max: number; onOver: (max: number) => void } | null
+  setSlideCap: (cap: DocState['slideCap']) => void
   load: (doc: Presentation, revision: number) => void
   apply: (label: string, recipe: (d: Draft<Presentation>) => void, opts?: { mergeKey?: string }) => void
   undo: () => void
   redo: () => void
   setRevision: (revision: number) => void
+  /**
+   * Adds what follows from the last change to that same undo step (a table's frame grown to the rows the change gave it): one undo takes back both. Only right
+   * after a change of this copy: never after an undo, a redo or a collaborator's version.
+   */
+  amend: (recipe: (d: Draft<Presentation>) => void) => void
   /** replace the document without touching history (used when adopting a restored/recovered copy) */
   replaceDoc: (doc: Presentation, revision: number) => void
   /** a collaborator's saved version replaced mine and I had nothing unsaved: not a local change (no seq bump → nothing to autosave), history kept */
@@ -51,6 +63,8 @@ export const useDoc = create<DocState>((set, get) => ({
   future: [],
   seq: 0,
   readOnly: false,
+  slideCap: null,
+  setSlideCap: (slideCap) => set({ slideCap }),
   setReadOnly: (readOnly) => set({ readOnly, ...(readOnly ? { past: [], future: [] } : {}) }),
   load: (doc, revision) => set({ doc, revision, past: [], future: [], seq: 0 }),
   replaceDoc: (doc, revision) => set((s) => ({ doc, revision, seq: s.seq + 1 })),
@@ -62,6 +76,8 @@ export const useDoc = create<DocState>((set, get) => ({
     if (!doc || get().readOnly) return
     const next = produce(doc, recipe)
     if (next === doc) return
+    const cap = get().slideCap
+    if (cap && next.slides.length > cap.max && next.slides.length > doc.slides.length) { cap.onOver(cap.max); return }
     const now = Date.now()
     const last = past[past.length - 1]
     let nextPast: Entry[]
@@ -71,6 +87,14 @@ export const useDoc = create<DocState>((set, get) => ({
       nextPast = [...past, { label, before: doc, after: next, mergeKey: opts?.mergeKey, at: now }].slice(-MAX_HISTORY)
     }
     set((s) => ({ doc: next, past: nextPast, future: [], seq: s.seq + 1 }))
+  },
+  amend: (recipe) => {
+    const { doc, past, readOnly } = get()
+    const last = past[past.length - 1]
+    if (!doc || readOnly || !last || last.after !== doc) return
+    const next = produce(doc, recipe)
+    if (next === doc) return
+    set((s) => ({ doc: next, past: [...past.slice(0, -1), { ...last, after: next }], seq: s.seq + 1 }))
   },
   undo: () => {
     if (get().readOnly) return

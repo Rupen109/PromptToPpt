@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { getTheme, slideTheme } from '@prompttoppt/theme'
-import { ElementView, transitionStyle } from './SlideCanvas'
+import { ElementDrawing, transitionStyle } from './SlideCanvas'
 
 /** a slide with its OWN brand (theme slide-theme.ts) is drawn in that brand's fonts and colours; the deck's other slides are not */
 const deck = getTheme('cobalt')
@@ -8,7 +8,7 @@ const brand = { name: 'Acme', primary: '#E4572E', accent: '#17BEBB', headingFont
 type N = { type?: unknown; props: Record<string, unknown> & { children?: unknown } }
 const walk = (n: unknown, out: N[] = []): N[] => { if (n && typeof n === 'object' && 'props' in (n as object)) { out.push(n as N); walk((n as N).props.children, out) } else if (Array.isArray(n)) n.forEach((x) => walk(x, out)); return out }
 const title = { id: 't', type: 'text', role: 'title', x: 100, y: 100, width: 1200, height: 160, zIndex: 1, opacity: 1, rotation: 0, fontSize: 64, color: 'primary', align: 'left', paragraphs: [{ runs: [{ text: 'Hello' }] }] }
-const styleOf = (slide: object) => walk(ElementView({ el: title as never, theme: deck, slide: { id: 's', elements: [], ...slide } as never, play: false })).map((n) => n.props['style'] as Record<string, unknown> | undefined).find((st) => st && 'fontFamily' in st)!
+const styleOf = (slide: object) => walk(ElementDrawing({ el: title as never, theme: deck, slide: { id: 's', elements: [], ...slide } as never, play: false })).map((n) => n.props['style'] as Record<string, unknown> | undefined).find((st) => st && 'fontFamily' in st)!
 
 describe('a brand on one slide', () => {
   it('the slide is drawn in the brand\'s fonts and colours; a slide without one in the deck\'s', () => {

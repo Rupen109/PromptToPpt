@@ -29,8 +29,34 @@ function legendRows(items: string[], maxWidth: number, charW = 13): { x: number;
   return out
 }
 
+/**
+ * A chart's data as it can be drawn: every figure a finite number (an empty cell or a stray "NaN" counts as 0), and null when there is nothing to draw (no items,
+ * no series, no figures, or a pie with no slice above zero). Such a chart shows a plain "nothing to show" frame instead of an empty or broken drawing.
+ */
+export function drawableChart(chartType: ChartType, labels: readonly string[], series: readonly { name: string; values: readonly number[] }[]): { labels: string[]; series: { name: string; values: number[] }[] } | null {
+  const clean = series.map((s) => ({ name: s.name, values: s.values.slice(0, labels.length).map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)) }))
+  if (!labels.length || !clean.length || clean.every((s) => !s.values.length)) return null
+  if ((chartType === 'pie' || chartType === 'doughnut') && !clean[0]!.values.some((v) => v > 0)) return null
+  return { labels: [...labels], series: clean }
+}
+
 /** SVG charts (themed): the colour of each series or slice, the legend, a trend line and the figures on the marks are the person's choices (chart-style.ts), the rest follows the deck. */
-export function Chart({ chartType, labels, series, unit, width: W, height: H, theme, colors, legend, trendline, dataLabels: figures, stack, horizontal, highlight, threeD: asked3D, backdrop: given }: ChartProps) {
+export function Chart(props: ChartProps) {
+  const data = drawableChart(props.chartType, props.labels, props.series)
+  if (!data) {
+    const ink = chartInk(props.theme.colors, props.backdrop ?? [props.theme.colors.background])
+    const circular = props.chartType === 'pie' || props.chartType === 'doughnut'
+    return (
+      <svg width={props.width} height={props.height} data-empty-chart="">
+        <rect x={4} y={4} width={Math.max(0, props.width - 8)} height={Math.max(0, props.height - 8)} rx={16} fill="none" stroke={ink} strokeOpacity={0.35} strokeWidth={3} strokeDasharray="14 10" />
+        <text x={props.width / 2} y={props.height / 2 + 10} textAnchor="middle" fontFamily={props.theme.fonts.body} fontSize={Math.max(16, Math.min(30, props.width / 18))} fill={ink} fillOpacity={0.7}>{circular ? 'No figures above zero to show' : 'No data to show'}</text>
+      </svg>
+    )
+  }
+  return drawChart({ ...props, ...data })
+}
+
+function drawChart({ chartType, labels, series, unit, width: W, height: H, theme, colors, legend, trendline, dataLabels: figures, stack, horizontal, highlight, threeD: asked3D, backdrop: given }: ChartProps) {
   const dataLabels = chartShowsFigures({ dataLabels: figures, chartType, labels, series })
   const backdrop = given ?? [theme.colors.background]
   const deck = chartPalette(theme.colors, backdrop)
@@ -64,12 +90,18 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
       const large = a1 - a0 > Math.PI ? 1 : 0
       const p = (a: number, rad: number) => `${cx + rad * Math.cos(a)} ${cy + dy + rad * tilt * Math.sin(a)}`
       const hole = chartType === 'doughnut' ? r * 0.55 : 0
+      // one slice is the whole circle: an arc that ends where it starts draws nothing, so it is drawn as two halves (and the hole of a doughnut the same way)
+      if (a1 - a0 >= Math.PI * 2 - 1e-9) {
+        const ring = (rad: number) => `M ${p(a0, rad)} A ${rad} ${rad * tilt} 0 1 1 ${p(a0 + Math.PI, rad)} A ${rad} ${rad * tilt} 0 1 1 ${p(a0, rad)} Z`
+        return `${ring(r)}${hole ? ` ${ring(hole)}` : ''}`
+      }
+      if (a1 - a0 <= 0) return ''
       return `M ${p(a0, r)} A ${r} ${r * tilt} 0 ${large} 1 ${p(a1, r)} L ${p(a1, hole)} ${hole ? `A ${hole} ${hole * tilt} 0 ${large} 0 ${p(a0, hole)}` : ''} Z`
     }
     return (
       <svg width={W} height={H}>
         {/* the wall of a 3D pie: each slice's shape drawn again lower and darker, from the bottom up, before the tops */}
-        {threeD && Array.from({ length: depth }, (_, k) => depth - k).flatMap((dy) => values.map((_, i) => <path key={`w${dy}-${i}`} data-wall="" d={slice(i, dy)} fill={shadeHex(color(i), 0.62)} />))}
+        {threeD && Array.from({ length: depth }, (_, k) => depth - k).flatMap((dy) => values.map((_, i) => <path key={`w${dy}-${i}`} data-wall="" d={slice(i, dy)} fillRule="evenodd" fill={shadeHex(color(i), 0.62)} />))}
         {values.map((v, i) => {
           const a0 = bounds[i]!
           const a1 = bounds[i + 1]!
@@ -77,7 +109,7 @@ export function Chart({ chartType, labels, series, unit, width: W, height: H, th
           const mid = (a0 + a1) / 2, lr = hole ? (r + hole) / 2 : r * 0.62
           return (
             <g key={i}>
-              <path d={slice(i)} fill={color(i)} stroke={backdrop[0]} strokeWidth={threeD ? 2 : 4} />
+              <path d={slice(i)} fill={color(i)} fillRule="evenodd" stroke={backdrop[0]} strokeWidth={threeD ? 2 : 4} />
               {dataLabels && v > 0 && a1 - a0 > 0.25 && <text x={cx + lr * Math.cos(mid)} y={cy + lr * tilt * Math.sin(mid) + 8} textAnchor="middle" {...font} fill={theme.colors.onPrimary}>{fmt(v)}</text>}
             </g>
           )

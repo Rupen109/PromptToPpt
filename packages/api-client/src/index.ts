@@ -186,6 +186,8 @@ export interface LoadedPresentation {
   document: Presentation
   /** `editor` = a collaborator on someone else's deck (no export / share / delete; AI is charged to the owner) */
   role?: 'owner' | 'editor' | 'viewer'
+  /** the most slides this deck may have under its owner's plan (absent for a viewer) */
+  maxSlides?: number
 }
 export interface MemberView { id: string; email: string; status: 'pending' | 'active'; /** editor = changes the deck; viewer = looks, presents and comments only */ role: 'editor' | 'viewer'; createdAt: string; expiresAt: string | null }
 export interface InvitePreview { title: string; from: string; status: 'pending' | 'active'; forThisAccount: boolean; presentationId: string | null }

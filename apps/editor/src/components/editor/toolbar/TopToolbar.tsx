@@ -16,6 +16,7 @@ import { MediaLibraryDialog, type PickedGradient, type PickedMedia } from './Med
 import { TemplatePicturesDialog, templateOfDeck } from '../TemplatePicturesDialog'
 import { ShapePreview } from './ShapePreview'
 import { BackgroundEffects } from './BackgroundEffects'
+import { notify } from '@/lib/notify'
 
 const btn = 'h-9 px-2.5 shrink-0 rounded-lg text-sm font-medium hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent flex items-center gap-1.5 whitespace-nowrap'
 
@@ -55,7 +56,7 @@ type Which = null | 'shapes' | 'table' | 'media' | 'chart' | 'background' | 'gri
  */
 const isDarkHex = (h: string) => { const v = h.replace('#', ''); return parseInt(v.slice(0, 2), 16) * 0.299 + parseInt(v.slice(2, 4), 16) * 0.587 + parseInt(v.slice(4, 6), 16) * 0.114 < 140 }
 
-export function TopToolbar({ doc, slide, presentationId, requireAdvanced, onHistory, flash }: { doc: Presentation; slide: Slide; presentationId: string; requireAdvanced: () => boolean; onHistory: () => void; flash: (m: string) => void }) {
+export function TopToolbar({ doc, slide, presentationId, requireAdvanced, onHistory }: { doc: Presentation; slide: Slide; presentationId: string; requireAdvanced: () => boolean; onHistory: () => void }) {
   const apply = useDoc((s) => s.apply)
   const canUndo = useDoc((s) => s.past.length > 0)
   const canRedo = useDoc((s) => s.future.length > 0)
@@ -82,7 +83,7 @@ export function TopToolbar({ doc, slide, presentationId, requireAdvanced, onHist
   const bgNow = slide.background?.type === 'color' ? slide.background.value : slideTheme(doc.theme, slide).colors.background
 
   const guard = () => requireAdvanced()
-  const fail = (e: unknown, fallback: string) => { if (isGateError(e)) upgrade.show(e.message, e.code); else flash(e instanceof ApiError ? e.message : fallback) }
+  const fail = (e: unknown, fallback: string) => { if (isGateError(e)) upgrade.show(e.message, e.code); else notify(e instanceof ApiError ? e.message : fallback, { tone: 'error' }) }
   const placed = (id: string | null) => { if (id) select([id]) }
 
   function addText() {
@@ -223,7 +224,7 @@ export function TopToolbar({ doc, slide, presentationId, requireAdvanced, onHist
                 const here = doc.slides.findIndex((x) => x.id === sid)
                 const sec = sectionSlides(doc.slides, here)
                 const others = (idx: number[]) => idx.map((i) => doc.slides[i]!.id).filter((x) => x !== sid)
-                const use = (label: string, ids: string[]) => { let n = 0; apply(label, (d) => { n = C.copyBackground(d, sid, ids) }); flash(n ? `This background is now on ${n} more slide${n === 1 ? '' : 's'}.` : 'Nothing changed: those slides already have it, or they are locked.'); close() }
+                const use = (label: string, ids: string[]) => { let n = 0; apply(label, (d) => { n = C.copyBackground(d, sid, ids) }); notify(n ? `This background is now on ${n} more slide${n === 1 ? '' : 's'}.` : 'Nothing changed: those slides already have it, or they are locked.'); close() }
                 return <>
                   {doc.slides.some(isSectionStart) && sec.length > 1 && <MenuRow testId="bg-section" icon={<Layers aria-hidden size={16} />} onClick={() => use('Background on section', others(sec))}>Use on this section ({describeSlides(sec.map((i) => i + 1), doc.slides.length)})</MenuRow>}
                   {doc.slides.length > 1 && <MenuRow testId="bg-all" icon={<Copy aria-hidden size={16} />} onClick={() => use('Background on all slides', others(doc.slides.map((_, i) => i)))}>Use on all slides</MenuRow>}

@@ -107,7 +107,7 @@ export function ElementView(props: ElementViewProps) {
   const el = props.el
   return (
     <RenderGuard resetKey={el} fallback={el.hidden ? null : <BrokenElement el={el} />} onError={(e) => console.error(`[slide] object ${el.id} (${el.type}) could not be drawn:`, e.message)}>
-      <ElementViewInner {...props} />
+      <ElementDrawing {...props} />
     </RenderGuard>
   )
 }
@@ -118,7 +118,8 @@ function BrokenElement({ el }: { el: SlideElement }) {
     </div>
   )
 }
-function ElementViewInner({ el: given, theme, slide, play = false, fx }: ElementViewProps) {
+/** The object itself, unguarded (ElementView adds the guard): tests read what it draws. */
+export function ElementDrawing({ el: given, theme, slide, play = false, fx }: ElementViewProps) {
   const el = given.rotation && !canRotate(given) ? { ...given, rotation: 0 } : given // charts and tables are drawn upright, as PowerPoint draws them
   if (el.hidden) return null // an object switched off in the Selection pane is not drawn anywhere (editor, Present mode, the share link, thumbnails, Morph)
   // the theme as THIS slide shows it (its own brand, then its own look: theme/slide-theme.ts) for fonts and the colour table; resolveColor takes the DECK theme + slide itself
@@ -264,8 +265,9 @@ function ElementViewInner({ el: given, theme, slide, play = false, fx }: Element
       const rowBg = (ri: number) => { const f = ri % 2 ? el.altRowFill ?? 'transparent' : el.rowFill ?? colors['surface']; return f === 'none' ? 'transparent' : f }
       const spanAttrs = (sp: { rows: number; columns: number }) => ({ ...(sp.rows > 1 ? { rowSpan: sp.rows } : {}), ...(sp.columns > 1 ? { colSpan: sp.columns } : {}) })
       return wrap(
-        <div {...(el.animation && play ? { 'data-pt-anim': '' } : {})} style={{ ...base, fontFamily: st.fonts.body, fontSize: el.fontSize ?? 30, ...a() }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', color: el.textColor ?? colors['textPrimary'], ...(el.columnWidths ? { tableLayout: 'fixed' as const } : {}) }}>
+        <div data-table={el.id} {...(el.animation && play ? { 'data-pt-anim': '' } : {})} style={{ ...base, fontFamily: st.fonts.body, fontSize: el.fontSize ?? 30, ...a() }}>
+          {/* a long word or address breaks inside its cell instead of pushing the table past its box (the editor grows the box to the rows: EditorCanvas useTableFit) */}
+          <table style={{ width: '100%', borderCollapse: 'collapse', overflowWrap: 'anywhere', color: el.textColor ?? colors['textPrimary'], ...(el.columnWidths ? { tableLayout: 'fixed' as const } : {}) }}>
             {el.columnWidths && <colgroup>{columnShares(el).map((w, i) => <col key={i} style={{ width: `${w * 100}%` }} />)}</colgroup>}
             <thead><tr>{el.header.map((h, i) => { const sp = span(-1, i); if (sp.covered) return null; return <th key={i} {...spanAttrs(sp)} style={{ background: el.headerFill === 'none' ? 'transparent' : el.headerFill ?? colors['primary'], color: el.headerColor ?? colors['onPrimary'], textAlign: alignOf(el, -1, i).h, verticalAlign: alignOf(el, -1, i).v, padding: `${Math.round(16 * tk)}px ${Math.round(20 * tk)}px`, fontFamily: st.fonts.heading, ...border }}>{h || '\u00A0'}</th> })}</tr></thead>
             <tbody>{el.rows.map((r, ri) => <tr key={ri} style={{ background: rowBg(ri) }}>{r.map((c, ci) => { const sp = span(ri, ci); if (sp.covered) return null; const hl = el.highlights?.find((h) => h.row === ri && h.column === ci); return <td key={ci} {...spanAttrs(sp)} style={{ textAlign: alignOf(el, ri, ci).h, verticalAlign: alignOf(el, ri, ci).v, padding: `${Math.round(14 * tk)}px ${Math.round(20 * tk)}px`, ...(sp.rows > 1 ? { background: rowBg(ri) } : {}), ...border, ...(hl ? { background: hl.fill, color: highlightText(hl.fill), fontWeight: 700 } : {}) }}>{c || '\u00A0'}</td> })}</tr>)}</tbody>

@@ -4,6 +4,7 @@ import { moveLayer, setHidden, stackOrder } from './selection-commands'
 import { flipElements, rotateElements } from './rotate'
 import { useDoc } from './store'
 import { useUi } from './ui'
+import { notify } from '@/lib/notify'
 
 /**
  * What can be done to the selected objects, ONE implementation each: the keyboard shortcuts, the right-click menu and the format bar call these, so they always behave the same.
@@ -18,7 +19,16 @@ function current() {
   const st = useDoc.getState()
   const slide = st.doc?.slides.find((s) => s.id === ui.activeSlideId) ?? null
   const els = slide ? slide.elements.filter((x) => ui.selection.includes(x.id)) : []
-  return { ui, st, slide, els, editable: !!slide && !slide.locked && !slide.writing }
+  return {
+    ui, st, slide, els,
+    /** asked for = the person is about to change the slide: when it cannot be changed, they are told why (it used to do nothing, silently). A viewer never gets here with a change. */
+    get editable() {
+      if (st.readOnly) return false
+      const ok = !!slide && !slide.locked && !slide.writing
+      if (!ok && slide) notify(slide.writing ? 'This slide is still being written. It can be changed when its text has arrived.' : 'This slide is locked. Unlock it from the More menu to change it.', { key: 'slide-locked' })
+      return ok
+    },
+  }
 }
 
 export function copySelection(): boolean {

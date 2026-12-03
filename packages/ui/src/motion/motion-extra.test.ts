@@ -3,7 +3,7 @@ import { effectSchema, type Effect } from '@prompttoppt/validation'
 import { buildKeyframes } from './keyframes'
 import { compileTimeline, compileTriggers, playTime } from './timeline'
 import { SlidePlayer } from './player'
-import { ElementView } from '../SlideCanvas'
+import { ElementDrawing } from '../SlideCanvas'
 import { hiddenAtStart } from './player'
 import { pathEnd, pathLength, pathOf, presetPath, samplePath, simplifyStroke } from './paths'
 
@@ -138,7 +138,7 @@ describe('the player: triggers, loops, parts', () => {
 describe('an object switched off (hidden)', () => {
   it('is not drawn, has no effects played, takes no click, and is not listed as hidden-at-start', () => {
     const el = { id: 'e1', type: 'shape', shape: 'rect', fill: 'primary', radius: 0, x: 0, y: 0, width: 10, height: 10, rotation: 0, locked: false, zIndex: 1, opacity: 1, hidden: true }
-    expect(ElementView({ el: el as never, theme: {} as never, slide: {} as never })).toBeNull()
+    expect(ElementDrawing({ el: el as never, theme: {} as never, slide: {} as never })).toBeNull()
     const f = fakeDom()
     const slide = { elements: [{ id: 'e1', type: 'text', hidden: true } as never, { id: 'e2', type: 'text' } as never], effects: [fx('1', { start: 'click' }), fx('2', { elementId: 'e2', start: 'click' })] }
     const p = new SlidePlayer(f.root, slide, { animate: f.animate })

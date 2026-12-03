@@ -7,6 +7,7 @@ import { Portal } from '@/components/Portal'
 import * as T from '@/editor/toolbar-commands'
 import { useDoc } from '@/editor/store'
 import { useDialog } from '@/lib/useDialog'
+import { notify } from '@/lib/notify'
 
 type ChartEl = Extract<SlideElement, { type: 'chart' }>
 
@@ -112,7 +113,7 @@ export function ChartDialog({ slideId, elementId, onClose }: { slideId: string; 
               </select>
             </label>
             <label className="inline-flex items-center gap-2">Type
-              <select aria-label="Chart type" value={el.chartType} onChange={(e) => { let why: string | null = null; apply('Chart type', (d) => { why = T.setChartType(d, slideId, elementId, e.target.value as (typeof CHART_TYPES)[number]) }); if (why) window.alert(`This chart cannot be shown that way: ${why}.`) }} className="border border-border rounded-md px-2 py-1">
+              <select aria-label="Chart type" value={el.chartType} onChange={(e) => { let why: string | null = null; apply('Chart type', (d) => { why = T.setChartType(d, slideId, elementId, e.target.value as (typeof CHART_TYPES)[number]) }); if (why) notify(`This chart cannot be shown that way: ${why}.`, { tone: 'error' }) }} className="border border-border rounded-md px-2 py-1">
                 {CHART_TYPES.map((t) => { const why = chartTypeProblem(el, t); return <option key={t} value={t} disabled={!!why} title={why ?? undefined}>{({ bar: 'Bar', line: 'Line', area: 'Area', scatter: 'Scatter (X, Y)', pie: 'Pie', doughnut: 'Doughnut' } as const)[t]}{why ? ' (not for this data)' : ''}</option> })}
               </select>
             </label>

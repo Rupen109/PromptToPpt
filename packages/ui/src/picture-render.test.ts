@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { clipPolygonCss, colorMatrixValues, pictureColorMatrix, pictureFilterCss, pictureShadowCss, pictureWindow, pictureZoomCss } from '@prompttoppt/validation'
-import { ElementView } from './SlideCanvas'
+import { ElementDrawing } from './SlideCanvas'
 
 const theme = { colors: { primary: '#111', onPrimary: '#fff', surface: '#eee', secondary: '#888', textPrimary: '#000', textSecondary: '#555' }, fonts: { heading: 'H', body: 'B' }, radius: 8 } as never
 const pic = { id: 'e', type: 'image', x: 100, y: 100, width: 600, height: 400, zIndex: 3, opacity: 1, rotation: 0, src: 'https://example.com/a.jpg', alt: 'a', fit: 'cover', clip: 'none' }
 type N = { type?: unknown; props: Record<string, unknown> & { children?: unknown } }
-/** every element of the tree ElementView returns (host elements and the Picture component with its props), outermost first */
+/** every element of the tree ElementDrawing returns (host elements and the Picture component with its props), outermost first */
 const walk = (n: unknown, out: N[] = []): N[] => { if (n && typeof n === 'object' && 'props' in (n as object)) { out.push(n as N); walk((n as N).props.children, out) } else if (Array.isArray(n)) n.forEach((x) => walk(x, out)); return out }
-const nodes = (o: object) => walk(ElementView({ el: { ...pic, ...o } as never, theme, slide: {} as never, play: false }))
+const nodes = (o: object) => walk(ElementDrawing({ el: { ...pic, ...o } as never, theme, slide: {} as never, play: false }))
 const styles = (o: object) => nodes(o).map((n) => n.props['style'] as Record<string, unknown> | undefined).filter(Boolean) as Record<string, unknown>[]
 const lookOf = (o: object) => nodes(o).find((n) => n.props['look'])?.props['look'] as Record<string, unknown>
 

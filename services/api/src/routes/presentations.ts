@@ -25,7 +25,7 @@ import { isPremiumTheme, lookOf } from '../billing/premium-look.ts'
 import { creditPrice, refundCredits, reserveCredits } from '../billing/credits.ts'
 import { operationState, recordsOperation } from '../assistant/operations.ts'
 import { morphAdded } from '../billing/animation-gate.ts'
-import { assertAiEdits, assertMorph, assertAskDeck, assertModelTier, assertPresentationQuota, getEntitlements } from '../billing/entitlements.ts'
+import { assertAiEdits, assertMorph, assertAskDeck, assertModelTier, assertPresentationQuota, getEntitlements, livePlanFor } from '../billing/entitlements.ts'
 import { BillingError, ConflictError, GateError } from '../billing/errors.ts'
 import { db } from '../db/index.ts'
 import { env } from '../env.ts'
@@ -203,7 +203,9 @@ presentations.get('/:id', async (c) => {
   const res = await db.execute<{ doc: string }>(sql`select document::text as doc from presentation_version where presentation_id = ${p.id} and version = ${p.latestVersion}`)
   const doc = res.rows[0]?.doc
   if (!doc) return notFound(c)
-  return c.body(`{"success":true,"data":{"id":${JSON.stringify(p.id)},"title":${JSON.stringify(p.title)},"revision":${p.revision},"version":${p.latestVersion},"document":${doc},"role":${JSON.stringify(access.role)}}}`, 200, { 'Content-Type': 'application/json' })
+  // the most slides the deck may have, under its OWNER's plan (a collaborator edits under it): the editor refuses adding past it before the save would be refused
+  const maxSlides = access.role === 'viewer' ? null : (await livePlanFor(access.ownerId)).plan.maxSlides
+  return c.body(`{"success":true,"data":{"id":${JSON.stringify(p.id)},"title":${JSON.stringify(p.title)},"revision":${p.revision},"version":${p.latestVersion},"document":${doc},"role":${JSON.stringify(access.role)}${maxSlides ? `,"maxSlides":${maxSlides}` : ''}}}`, 200, { 'Content-Type': 'application/json' })
 })
 
 /**
@@ -234,13 +236,18 @@ presentations.put(
     if (doc.id !== id) return c.json({ success: false, error: { code: 'INVALID_DOCUMENT', message: 'Document id does not match' } }, 400)
 
     const ent = await getEntitlements(userId)
-    if (doc.slides.length > ent.limits.maxSlides) throw new GateError('UPGRADE_REQUIRED', `The ${ent.plan.name} plan allows up to ${ent.limits.maxSlides} slides per presentation.`, 403, { feature: 'slides', limit: ent.limits.maxSlides })
 
     const result = await db.transaction(async (tx) => {
       const [p] = await tx.select().from(presentation).where(mine(id, userId)).for('update')
       if (!p) return null
       if (p.revision !== body.baseRevision) throw new ConflictError('This presentation was changed elsewhere.', { currentRevision: p.revision })
       const [latest] = await tx.select().from(presentationVersion).where(and(eq(presentationVersion.presentationId, id), eq(presentationVersion.version, p.latestVersion)))
+
+      // The plan's slide limit is checked when slides are ADDED past it (so a deck that is over it after a plan change keeps every slide and can still be edited,
+      // and slides can be deleted until it fits); the editor checks the same before adding (editor/store.ts slideCap).
+      if (doc.slides.length > ent.limits.maxSlides && doc.slides.length > (latest?.document.slides.length ?? 0)) {
+        throw new GateError('UPGRADE_REQUIRED', `The ${ent.plan.name} plan allows up to ${ent.limits.maxSlides} slides per presentation.`, 403, { feature: 'slides', limit: ent.limits.maxSlides })
+      }
 
       // Premium themes need the plan feature — checked when the LOOK changes (so a later downgrade doesn't lock old decks). The look is judged by its
       // colours/fonts/style, not by the id the client sent: pasting a premium theme under another id must not get around the gate.

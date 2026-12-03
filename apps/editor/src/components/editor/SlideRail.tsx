@@ -13,6 +13,7 @@ import { useDoc } from '@/editor/store'
 import { isUnread, useComments } from '@/editor/comments'
 import { useUi } from '@/editor/ui'
 import { ContextMenu, type MenuItem } from './ContextMenu'
+import { notify } from '@/lib/notify'
 
 /** the designed layouts the PowerPoint set already covers (they would only be listed twice) */
 const PLACEHOLDER_ALREADY = new Set<LayoutId>(['title', 'section-divider', 'comparison'])
@@ -39,6 +40,8 @@ function Here({ slideId }: { slideId: string }) {
 
 export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: boolean }) {
   const apply = useDoc((s) => s.apply)
+  /** a viewer looks, presents and comments: nothing that changes the deck is offered */
+  const readOnly = useDoc((s) => s.readOnly)
   const { activeSlideId, setActiveSlide, toggleNotes, select } = useUi()
   const [menu, setMenu] = useState<{ x: number; y: number; slideId: string } | null>(null)
   const [addOpen, setAddOpen] = useState(false)
@@ -89,6 +92,7 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
   function menuItems(slideId: string): MenuItem[] {
     const i = indexOf(slideId)
     const slide = doc.slides[i]!
+    if (readOnly) return [{ label: 'Speaker notes', onClick: () => { setActiveSlide(slideId); toggleNotes(true) } }]
     return [
       { label: 'Duplicate slide', onClick: () => { let id: string | null = null; apply('Duplicate slide', (d) => { id = C.duplicateSlide(d, slideId) }); if (id) setActiveSlide(id) } },
       { label: 'Add slide below', onClick: () => addAfter(i, 'content') },
@@ -96,18 +100,19 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
       { label: 'Move up', disabled: i === 0, onClick: () => apply('Move slide', (d) => C.moveSlide(d, i, i - 1)) },
       { label: 'Move down', disabled: i === doc.slides.length - 1, onClick: () => apply('Move slide', (d) => C.moveSlide(d, i, i + 1)) },
       { type: 'divider' },
-      { type: 'swatches', label: 'Slide colors', options: Object.entries(doc.theme.colors).filter(([k]) => k !== 'onPrimary').map(([k, v]) => ({ value: v, css: v, title: k })), onPick: (v) => apply('Slide colour', (d) => { applyBackground(d, slideId, { kind: 'color', color: v }) }) },
+      ...(slide.locked ? [] : [{ type: 'swatches' as const, label: 'Slide colors', options: Object.entries(doc.theme.colors).filter(([k]) => k !== 'onPrimary').map(([k, v]) => ({ value: v, css: v, title: k })), onPick: (v: string) => apply('Slide colour', (d) => { applyBackground(d, slideId, { kind: 'color', color: v }) }) }]),
       { label: 'Speaker notes', onClick: () => { setActiveSlide(slideId); toggleNotes(true) } },
       ...(useUi.getState().canExport ? [{ label: 'Download this slide…', onClick: () => { setActiveSlide(slideId); useUi.getState().openExport('current') } }] : []),
       { label: slide.locked ? 'Unlock slide' : 'Lock slide', onClick: () => apply('Lock slide', (d) => C.setSlideLocked(d, slideId, !slide.locked)) },
       { type: 'divider' },
-      { label: 'Delete slide', danger: true, disabled: doc.slides.length <= 1, onClick: () => { apply('Delete slide', (d) => C.deleteSlide(d, slideId)); if (activeSlideId === slideId) setActiveSlide(doc.slides[Math.max(0, i - 1)]?.id ?? null); select([]) } },
+      // a locked slide is never deleted (commands.ts deleteSlide); the menu says so instead of offering it
+      { label: 'Delete slide', danger: true, disabled: doc.slides.length <= 1 || !!slide.locked, ...(slide.locked ? { hint: 'Unlock first' } : {}), onClick: () => { const why = C.cannotDeleteSlide(doc, slideId); if (why) { notify(why, { key: 'slide-locked' }); return } apply('Delete slide', (d) => C.deleteSlide(d, slideId)); if (activeSlideId === slideId) setActiveSlide(doc.slides[Math.max(0, i - 1)]?.id ?? null); select([]) } },
     ]
   }
 
   return (
     <nav aria-label="Slides" className="max-md:order-last md:w-[208px] shrink-0 bg-white border-t md:border-t-0 md:border-r border-border p-2 md:p-3 max-md:flex max-md:gap-2 max-md:overflow-x-auto md:overflow-y-auto md:space-y-2.5 relative">
-      <div className="relative max-md:shrink-0 max-md:w-36">
+      {!readOnly && <div className="relative max-md:shrink-0 max-md:w-36">
         <div className="flex">
           <button onClick={() => { closeGallery(); addAfter(here, 'content') }} className="flex-1 border border-border rounded-l-lg py-2 text-sm font-semibold hover:bg-slate-50">+ New slide</button>
           <button onClick={(e) => { if (galleryOpen) { closeGallery(); return } const r = e.currentTarget.closest('nav')!.getBoundingClientRect(); const wide = window.innerWidth >= 768; setAddAt({ x: wide ? r.right + 8 : r.left + 8, y: wide ? e.currentTarget.getBoundingClientRect().top : r.top }); setAddOpen(true) }} aria-label="Choose a layout" aria-haspopup="menu" aria-expanded={galleryOpen} className="px-2 pointer-coarse:px-3.5 border border-l-0 border-border rounded-r-lg hover:bg-slate-50 grid place-items-center"><ChevronDown aria-hidden size={16} /></button>
@@ -145,12 +150,12 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
             )}
           </div>
         )}
-      </div>
+      </div>}
       {doc.slides.map((s, i) => (
         <div key={s.id} className="relative max-md:shrink-0 max-md:w-32" onDragOver={(e) => { if (dragFrom === null) return; e.preventDefault(); setDropAt(i) }} onDrop={(e) => { e.preventDefault(); if (dragFrom !== null && dragFrom !== i) apply('Reorder slides', (d) => C.moveSlide(d, dragFrom, i)); setDragFrom(null); setDropAt(null) }}>
           {dropAt === i && dragFrom !== null && dragFrom !== i && <div aria-hidden className={`absolute left-0 right-0 h-1 bg-primary rounded z-10 ${dragFrom < i ? '-bottom-1.5' : '-top-1.5'}`} />}
           <button
-            draggable
+            draggable={!readOnly}
             onDragStart={(e) => { setDragFrom(i); e.dataTransfer.effectAllowed = 'move' }}
             onDragEnd={() => { setDragFrom(null); setDropAt(null) }}
             onClick={() => setActiveSlide(s.id)}
@@ -166,7 +171,7 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
             {s.locked && <span aria-label="Locked" className="absolute right-1.5 top-1.5 z-10 text-[11px] inline-flex"><Lock aria-hidden size={12} /></span>}
             <SlideCanvas slide={s} theme={doc.theme} aspect={doc.aspectRatio} width={172} watermark={watermark} footer={{ index: i, total: doc.slides.length, title: doc.title }} />
           </button>
-          <button aria-label={`Slide ${i + 1} options`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setActiveSlide(s.id); setMenu({ x: r.right + 4, y: r.top, slideId: s.id }) }} className="absolute right-1 bottom-1 z-10 w-6 h-6 pointer-coarse:w-9 pointer-coarse:h-9 rounded bg-white/90 border border-border text-xs hover:bg-white grid place-items-center"><MoreHorizontal aria-hidden size={14} /></button>
+          {!readOnly && <button aria-label={`Slide ${i + 1} options`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setActiveSlide(s.id); setMenu({ x: r.right + 4, y: r.top, slideId: s.id }) }} className="absolute right-1 bottom-1 z-10 w-6 h-6 pointer-coarse:w-9 pointer-coarse:h-9 rounded bg-white/90 border border-border text-xs hover:bg-white grid place-items-center"><MoreHorizontal aria-hidden size={14} /></button>}
         </div>
       ))}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.slideId)} onClose={() => setMenu(null)} />}

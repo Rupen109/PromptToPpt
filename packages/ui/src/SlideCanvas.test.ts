@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ElementView } from './SlideCanvas'
+import { ElementDrawing } from './SlideCanvas'
 
 /**
  * Present mode and the share viewer play entrance animations, and an animation's `transform` would erase an element's rotation. So an animated, rotated element
@@ -19,7 +19,7 @@ const ELEMENTS: Record<string, object> = {
   'text': { ...box, type: 'text', role: 'body', fontSize: 30, color: 'textPrimary', align: 'left', paragraphs: [{ runs: [{ text: 'hi' }] }] },
 }
 type Node = { props: { style: Record<string, unknown>; children?: unknown } }
-const render = (el: object, play: boolean) => ElementView({ el: el as never, theme, slide, play }) as unknown as Node
+const render = (el: object, play: boolean) => ElementDrawing({ el: el as never, theme, slide, play }) as unknown as Node
 const inner = (n: Node) => (n.props.children as Node)
 
 describe('a background pattern', () => {
@@ -27,8 +27,8 @@ describe('a background pattern', () => {
     const { SlideBackground } = await import('./SlideCanvas')
     const { patternSvg } = await import('@prompttoppt/validation')
     const pattern = { kind: 'dots', color: '#FFFFFF', opacity: 0.14, size: 40 } as const
-    const out = SlideBackground({ slide: { id: 's', background: { type: 'color', value: '#101828', pattern } } as never, W: 1920, H: 1080 }) as unknown as { props: { style: Record<string, string> } }
-    expect(out.props.style['background']).toContain(encodeURIComponent(patternSvg(pattern, '#101828', 1920, 1080)))
+    const out = SlideBackground({ slide: { id: 's', background: { type: 'color', value: '#101828', pattern } } as never, W: 1920, H: 1080 }) as unknown as { props: { children: { props: { style: Record<string, string> } }[] } }
+    expect(out.props.children[0]!.props.style['background']).toContain(encodeURIComponent(patternSvg(pattern, '#101828', 1920, 1080)))
   })
 })
 
@@ -38,7 +38,7 @@ describe('a background picture is its own layer (cover-fitted, optionally soften
     const slide = { id: 's1', background: { type: 'image', value: 'https://images.example/p.jpg', blur: 8 } } as never
     expect(backgroundCss(slide, { colors: { background: '#101010' } } as never)).toBe('#101010')
     const out = JSON.stringify(SlideBackground({ slide, scale: 0.5 }))
-    expect(out).toContain('center / cover no-repeat url(\\"https://images.example/p.jpg\\")')
+    expect(out).toContain('50% 50% / cover no-repeat url(\\"https://images.example/p.jpg\\")') // (cover, around its focus point: the middle when none is set)
     expect(out).toMatch(/"stdDeviation":4,"edgeMode":"duplicate"/)
     expect(SlideBackground({ slide: { id: 's2', background: { type: 'color', value: '#fff' } } as never })).toBeNull()
   })

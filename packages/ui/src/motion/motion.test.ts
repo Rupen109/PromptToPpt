@@ -3,7 +3,7 @@ import { EFFECTS, effectSchema, type Effect } from '@prompttoppt/validation'
 import { EFFECT_INFO, effectApplies } from './catalog'
 import { buildKeyframes } from './keyframes'
 import { compileTimeline, hiddenAtStart, initiallyHidden, playTime, SlidePlayer } from '.'
-import { ElementView } from '../SlideCanvas'
+import { ElementDrawing } from '../SlideCanvas'
 
 const fx = (id: string, extra: Partial<Effect> = {}): Effect => effectSchema.parse({ id, elementId: 'e1', category: 'entrance', type: 'fade-in', ...extra })
 const ids = (...x: string[]) => new Set(x)
@@ -234,15 +234,15 @@ describe('drawing a slide that is played by effects', () => {
   type Node = { props: { style: Record<string, unknown>; children?: unknown; [k: string]: unknown } }
   it('an element with effects sits in a marked wrapper, hidden when it starts with an entrance, and its own box is at 0,0 inside', () => {
     const slide = { effects: [fx('1')] } as never
-    const w = ElementView({ el: shape as never, theme, slide, fx: { hidden: true } }) as unknown as Node
+    const w = ElementDrawing({ el: shape as never, theme, slide, fx: { hidden: true } }) as unknown as Node
     expect(w.props['data-pt-el']).toBe('e1')
     expect(w.props.style).toMatchObject({ position: 'absolute', left: 100, top: 50, width: 300, height: 200, zIndex: 3, visibility: 'hidden' })
     expect((w.props.children as Node).props.style).toMatchObject({ left: 0, top: 0 })
-    const shown = ElementView({ el: shape as never, theme, slide, fx: { hidden: false } }) as unknown as Node
+    const shown = ElementDrawing({ el: shape as never, theme, slide, fx: { hidden: false } }) as unknown as Node
     expect(shown.props.style['visibility']).toBeUndefined()
   })
   it('an element without effects is drawn exactly as before (no wrapper)', () => {
-    const n = ElementView({ el: shape as never, theme, slide: {} as never }) as unknown as Node
+    const n = ElementDrawing({ el: shape as never, theme, slide: {} as never }) as unknown as Node
     expect(n.props['data-pt-el']).toBeUndefined()
     expect(n.props.style).toMatchObject({ left: 100, top: 50 })
   })

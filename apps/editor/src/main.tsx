@@ -16,6 +16,7 @@ import '@prompttoppt/ui/prose.css'
 import { SlideLoader } from './components/SlideLoader'
 import { AppErrorBoundary, reloadForNewVersion } from '@/components/AppErrorBoundary'
 import { ConnectionBanner } from '@/components/ConnectionBanner'
+import { Notifications } from '@/components/Notifications'
 import { startConnectivity } from '@/lib/connectivity'
 
 // one connection state for the whole app (lib/connectivity.ts): fed by every API answer, probing only while something is wrong
@@ -49,6 +50,7 @@ createRoot(document.getElementById('root')!).render(
     <AppErrorBoundary>
     <BrowserRouter>
       <ConnectionBanner />
+      <Notifications />
       <Routes>
         {/* Public routes live OUTSIDE the login wall (share links later; dev gallery only in dev). */}
         <Route path="/s/:token" element={<Suspense fallback={<SlideLoader fullScreen size="lg" label="Opening the presentation" />}><SharedViewPage /></Suspense>} />

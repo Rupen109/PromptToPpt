@@ -130,3 +130,31 @@ describe('3D charts (chart-style.ts canThreeD)', () => {
     expect(tree({ chartType: 'doughnut', threeD: true }).filter((n) => n.props['data-wall'] !== undefined)).toHaveLength(0)
   })
 })
+
+describe('a chart with unusual data still draws (Pass 4 of docs/EDITOR_RELIABILITY.md)', () => {
+  const paths = (o: object) => tree(o).filter((n) => n.type === 'path').map((n) => String(n.props['d']))
+  it('a pie with one slice is a whole circle (an arc ending where it starts used to draw nothing); a doughnut keeps its hole', () => {
+    const one = paths({ chartType: 'pie', labels: ['Only'], series: [{ name: 'S', values: [42] }] })
+    expect(one).toHaveLength(1)
+    expect(one[0]).toMatch(/^M [\d.]+ [\d.]+ A .* A .* Z$/)
+    expect(one[0]!.match(/ A /g)).toHaveLength(2)
+    const ring = paths({ chartType: 'doughnut', labels: ['Only', 'Zero'], series: [{ name: 'S', values: [42, 0] }] })
+    expect(ring.filter((d) => d).some((d) => (d.match(/ A /g) ?? []).length === 4)).toBe(true) // the outside and the hole
+    expect(tree({ chartType: 'doughnut', labels: ['Only'], series: [{ name: 'S', values: [42] }] }).find((n) => n.type === 'path')!.props['fillRule']).toBe('evenodd')
+  })
+  it('nothing to draw: a plain frame that says so, never an empty or broken drawing', () => {
+    const empty = (o: object) => tree(o).some((n) => 'data-empty-chart' in n.props)
+    expect(empty({ chartType: 'pie', series: [{ name: 'S', values: [0, 0, 0] }] })).toBe(true)
+    expect(texts({ chartType: 'pie', series: [{ name: 'S', values: [0, -2, 0] }] })).toEqual(['No figures above zero to show'])
+    expect(empty({ series: [] })).toBe(true)
+    expect(empty({ labels: [] })).toBe(true)
+    expect(empty({ series: [{ name: 'S', values: [] }] })).toBe(true)
+    expect(texts({ series: [] })).toEqual(['No data to show'])
+    expect(empty({})).toBe(false)
+  })
+  it('a figure that is not a number counts as 0 instead of breaking the drawing', () => {
+    const d = tree({ series: [{ name: 'S', values: [10, Number.NaN, Number.POSITIVE_INFINITY] }] })
+    expect(d.filter((n) => n.type === 'rect').every((n) => ['x', 'y', 'width', 'height'].every((k) => n.props[k] === undefined || Number.isFinite(Number(n.props[k]))))).toBe(true)
+    expect(paths({ chartType: 'pie', series: [{ name: 'S', values: [5, Number.NaN, 5] }] }).every((p) => !p.includes('NaN'))).toBe(true)
+  })
+})

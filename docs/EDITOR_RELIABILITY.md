@@ -31,7 +31,7 @@ Each section below lists, per feature: how it can fail, what handles it today, a
 | 429 Retry-After | The server sends it; the client ignores it | |
 | Session expiry | Noticed only on window focus | A 401 in the middle of work shows "Sign in required" in the save banner only. |
 | Request ids | None | A failure cannot be traced from a user report. |
-| Notifications | 7 mechanisms: `flash()` (a timer bug cuts newer messages short), banner, upgrade modal, chat error, inline errors, `alert()`, `confirm()` | No deduplication and no shared style. |
+| Notifications | 7 mechanisms: `flash()` (a timer bug cuts newer messages short), banner, upgrade modal, chat error, inline errors, `alert()`, `confirm()` | **(Fixed in Pass 4, §2.8)** No deduplication and no shared style. |
 
 ### 1.3 Crash safety — editor
 
@@ -70,11 +70,11 @@ Each section below lists, per feature: how it can fail, what handles it today, a
 
 | Area | Gap |
 |---|---|
-| Viewers | The slide menu, drag, Lock, Delete presentation and Ctrl+S are offered; they do nothing or error silently. |
-| Plan slide cap | Not enforced in the editor; the save then fails with a generic error instead of the upgrade prompt. |
-| Charts | A pie with a single slice draws nothing. Empty series crashes the slide (white screen, see 1.3). |
-| Tables | Long cells overflow the box. |
-| Locks | Delete, move and duplicate ignore a slide's lock. |
+| Viewers | **(Fixed in Pass 4)** The slide menu, drag, Lock, Delete presentation and Ctrl+S are offered; they do nothing or error silently. |
+| Plan slide cap | **(Fixed in Pass 4)** Not enforced in the editor; the save then fails with a generic error instead of the upgrade prompt. Found while fixing it: a deck over the limit after a plan change could not save any edit at all. |
+| Charts | **(Fixed in Pass 4)** A pie with a single slice draws nothing. Empty series crashes the slide (white screen, see 1.3). |
+| Tables | **(Fixed in Pass 4)** Long cells overflow the box. |
+| Locks | **(Fixed in Pass 4, by rule)** Delete, move and duplicate ignore a slide's lock. |
 
 ## 2. Architecture
 
@@ -235,7 +235,30 @@ The home page never deletes a reused source when its chip is removed: it may be 
 
 **Not done (accepted):** a picture stored before its database row fails to write leaves an orphan file (rare, small cost; the storage layer has no delete yet). Upload progress is shown for videos only; documents and pictures are small enough to show "Reading…".
 
-### 2.8 Diagnostics
+### 2.8 Notifications and editor edge cases (built in Pass 4)
+
+**One notification centre** (`apps/editor/src/lib/notify.ts`, drawn once at the app root by `components/Notifications.tsx`). Every message to the person goes through `notify(text, { tone, key, sticky })`:
+
+- each message has its own timer, so a newer one never cuts an older one short (the old toast's bug);
+- the same message again (same key, or the same words) is shown once with a count (×3), and its time starts again;
+- errors stay 9 s instead of 5 s, are red, and are announced at once to screen readers (`role=alert`);
+- work in progress (`sticky`, e.g. "Preparing PDF… slide 3 of 9") stays until its outcome replaces it under the same key; at most three are shown, the oldest news going first.
+
+It replaces the editor's toast, the export pill that was drawn on top of it, and every `alert()`. Not through it, by design: the connection (ConnectionBanner), this deck's save problems (the save bar), questions that need an answer (`confirm()` and dialogs), and errors that belong next to a field (inline).
+
+**Roles.** A viewer is offered nothing that changes the deck: no New slide, no slide options or dragging in the rail, the slide's right-click menu and More menu hold Speaker notes only, and Ctrl+S does nothing (the store refused every change already; now nothing invites one). A collaborator is not offered Duplicate, Remix or Delete presentation, which are the owner's (the server refuses them anyway).
+
+**Locks, as a rule.** A locked slide keeps its content and its existence: it cannot be changed or deleted (`cannotDeleteSlide`, one rule for the menu and the assistant), and the menu shows "Delete slide — Unlock first". Its place in the deck can change, and a copy can be made (the copy is unlocked): the assistant already reorders locked slides and copying changes nothing on the original. Deleting, pasting or duplicating objects on a locked slide (or one still being written) now says why nothing happened, instead of doing nothing silently.
+
+**The plan's slide limit.** `GET /presentations/:id` sends `maxSlides`, the OWNER's limit (a collaborator works under it; a viewer gets none). The document store refuses any change that would take the deck past it, whatever part of the editor asks (New slide, duplicate, paste, a template layout, an assistant answer), and records nothing: the owner gets the upgrade window, a collaborator a message (they cannot change the owner's plan). The server refuses the same at save, but only when slides are ADDED past the limit: a deck over it after a plan change keeps every slide, can still be edited, and can be trimmed. (Before, every save of such a deck was refused.)
+
+**Charts** (`packages/ui/src/charts.tsx` `drawableChart`). A pie or doughnut with one slice is drawn as a whole circle (two half arcs: an arc that ends where it starts draws nothing). A figure that is not a number counts as 0. A chart with nothing to draw (no items, no series, no figures, or a pie with no slice above zero) shows a dashed frame saying "No data to show" or "No figures above zero to show", never an empty or broken drawing.
+
+**Tables.** Long words and addresses break inside their cell, so a table is never wider than its box. Its frame follows its rows, as in PowerPoint: after a change made in this editor leaves a table on the slide taller than its box (longer words, a row added, a bigger size, a narrower table), the box grows to the drawn table in the same undo step (`useTableFit` + `store.amend`), so one undo takes back both. The drawn table is measured rather than estimated, because the browser sizes columns by their words and no estimate matches it. Opening a deck, a collaborator's version, undo and redo never resize anything, and a box is never made smaller. When the table becomes taller than the slide, the person is told.
+
+**Not done (accepted):** a table changed by the assistant on a slide that is not open is fitted only when it is next changed with that slide open (the fit measures the drawn table, which exists only for the open slide). The slide limit is checked against the plan as it was when the deck was opened; a plan change during the session takes effect on the next open (the server checks every save).
+
+### 2.9 Diagnostics
 
 - **Server:** one structured log line per failed request and per AI operation, with request id, operation, duration, category and job id. No document text, keys or emails. Built on the existing console logger; no new service.
 - **Client:** the request id is shown as a short reference in error messages that matter.
@@ -248,7 +271,7 @@ The home page never deletes a reused source when its chip is removed: it may be 
 | 1 (done) | Data safety: error model, timeouts, request ids, connectivity monitor and banner, reliable saving (IndexedDB local copy, honest statuses, retry rules, `saveNow` contract, close prompt, keep-both recovery), error boundaries |
 | 2 (done) | AI operations: journal, ai-assist replay and recovery after refresh, stable ids on retry, client timeouts, orphan-reservation and stuck-picture sweepers, honest messages, answer bound to its deck, no overwriting of hand edits made during a request |
 | 3 (done) | Files: shared size limits on the client, upload retry that keeps the file, dedupe by content hash, stuck video jobs, export retry and messages; plus create/duplicate replay and delete errors |
-| 4 | Editor edge cases: viewer UI, lock rules, slide cap with the upgrade prompt, pie with one slice, table overflow, one notification centre (replacing `flash` and `alert`) |
+| 4 (done) | Editor edge cases: viewer UI, lock rules, slide cap with the upgrade prompt, pie with one slice, table overflow, one notification centre (replacing `flash` and `alert`) |
 | 5 | Tests: network-failure e2e (offline, slow, 429/500 injection, server down, refresh mid-AI), data-integrity tests |
 
 Each pass ships with its tests, and is verified in a real browser with controlled network failures (Playwright offline mode, request abort, delayed responses, injected 429/500/503).
@@ -293,4 +316,22 @@ Each pass ships with its tests, and is verified in a real browser with controlle
   6. Duplicate with the answer lost and a second click makes exactly one copy and opens it;
   7. a refused delete is said and the deck stays open; an allowed delete goes home; no page errors.
 - **Not driven in a browser:** a real video that completes after a resume (the API test covers following a finished job; the browser test used random bytes, refused at the end as not a recording), the picture/recording `IN_PROGRESS` path (API-tested), and the new-deck replay from the Templates and Scratch pages (API-tested).
+
+### Pass 4 verification (2026-12-03)
+
+- **Editor:** `lib/notify.test.ts` (5): own timers (the old toast bug), one message with a count for repeats, errors stay longer, work in progress until its outcome, at most three. `editor/edges.test.ts` (7): a locked slide is never deleted but can be moved and copied; the last slide stays; object actions on a locked slide say why; the slide limit refuses adding (and records nothing) but keeps an over-limit deck editable; a viewer changes nothing and gets no lock messages; `store.amend` joins the undo step and never follows an undo.
+- **UI package:** `chart-render.test.ts` (3 new): the one-slice pie and doughnut, the empty frames, figures that are not numbers.
+- **API:** `routes/editor-edges.test.ts` (2): the limit is sent with the deck; adding past it is refused with `UPGRADE_REQUIRED`; a deck over it after a plan change can still be edited and trimmed; a collaborator gets the owner's limit and a viewer none.
+- **Found while running every package's tests:** 30 tests of `packages/ui` had been failing since Pass 1 and the backgrounds commit (they called the drawing functions directly, and those now return the crash guard, or a background with its overlay layer). Passes 1 to 3 had run only the editor and API suites. The tests now read `ElementDrawing` (the unguarded drawing, exported for this) and the current background layers; all 177 pass. From now on every pass runs `pnpm test` for the whole repository.
+- **Full repository (`pnpm test`):** ai 77, api-client 22, ui 177, editor 880, theme 1359, API 1916 of 1917. The one failure was an older test that saved a deck already over the Starter limit and expected a refusal; under the new rule that save is allowed, so the test now adds slides past the limit (refused). It passes, with the new API tests (17/17 in those two files).
+- **Pass 3's browser checks again,** after moving messages to the notification centre: 12/12.
+- **Real browser, local servers,** 19/19:
+  1. Ctrl+S three times shows one "Version saved." with ×3; no `alert()` anywhere;
+  2. a locked slide offers "Delete slide — Unlock first", and Delete on its objects says why while nothing is deleted;
+  3. at the Pro limit (15), New slide opens the upgrade window, with no 16th slide and no failed save;
+  4. moved to Starter (10) with 15 slides, renaming saves, deleting works, and adding is refused with the limit;
+  5. a viewer sees no New slide, slide options or dragging, the menus hold Speaker notes only, and Ctrl+S does nothing; a collaborator can lock and save versions but is not offered Delete or Duplicate presentation;
+  6. a one-slice pie is a whole circle, and an all-zero pie says so;
+  7. a long cell grows the table box to exactly the drawn table, a long address stays inside the box width, and one undo takes back the words and the size;
+  8. no page errors.
 

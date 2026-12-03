@@ -457,10 +457,21 @@ export function duplicateSlide(d: D, slideId: string, gen: IdGen = newId): strin
   return copy.id
 }
 
-/** A deck always keeps at least one slide. */
+/**
+ * Why this slide cannot be deleted, or null: a deck always keeps at least one slide, and a locked slide is never deleted (unlock it first). Locking keeps a slide's
+ * content and its existence; its place in the deck can still change (moving, and the assistant's reordering), and a copy of it can be made (the copy is unlocked).
+ */
+export function cannotDeleteSlide(d: { slides: readonly { id: string; locked?: boolean | undefined }[] }, slideId: string): string | null {
+  const s = d.slides.find((x) => x.id === slideId)
+  if (!s) return null
+  if (s.locked) return 'This slide is locked. Unlock it first to delete it.'
+  if (d.slides.length <= 1) return 'A presentation keeps at least one slide.'
+  return null
+}
+
 export function deleteSlide(d: D, slideId: string) {
   const i = d.slides.findIndex((s) => s.id === slideId)
-  if (i < 0 || d.slides.length <= 1) return
+  if (i < 0 || cannotDeleteSlide(d, slideId)) return
   d.slides.splice(i, 1)
 }
 
@@ -916,7 +927,7 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
   }))
   ;(r.transitions ?? []).forEach((t, i) => add(`transition:${i}`, (d) => { setTransition(d, t.slideId, t.to) }))
   ;(r.locks ?? []).forEach((l, i) => add(`lock:${i}`, (d) => setSlideLocked(d, l.slideId, l.locked)))
-  ;(r.removals ?? []).forEach((id, i) => add(`removal:${i}`, (d) => { const s = findSlide(d, id); if (s && !s.locked) deleteSlide(d, id) }))
+  ;(r.removals ?? []).forEach((id, i) => add(`removal:${i}`, (d) => { deleteSlide(d, id) })) // (a locked slide is kept: deleteSlide refuses it)
   return steps
 }
 

@@ -48,6 +48,7 @@ import { PRESENT_LOCKED, useEntitlements } from '@/lib/entitlements'
 import { useFlag } from '@/lib/flags'
 import { ExportError, download, exportClient, type ClientFormat } from '@/lib/export'
 import { stableKey, untilAnswered } from '@/lib/stable-key'
+import { dismiss, notify } from '@/lib/notify'
 
 /** one id per "Duplicate presentation" of a deck: a retry after a lost answer gets the copy already made */
 const dupKey = stableKey()
@@ -73,7 +74,6 @@ export function EditorPage() {
   const [load, setLoad] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading')
   /** edits from an earlier session that cannot be merged on their own (an old copy without its starting point): the person chooses */
   const [orphanDraft, setOrphanDraft] = useState<Draft | null>(null)
-  const [toast, setToast] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; kind: 'insert' | 'more' } | null>(null)
   const [remix, setRemix] = useState(false)
   const [versions, setVersions] = useState(false)
@@ -100,12 +100,11 @@ export function EditorPage() {
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown) }
   }, [exportMenu])
 
+  /** the upgrade window (a stable function: the slide limit's callback keeps it) */
+  const showUpgrade = upgrade.show
   /** a copy or a delete of this deck is on its way: a second click waits for it */
   const fileBusy = useRef(false)
-  const flash = useCallback((t: string) => {
-    setToast(t)
-    setTimeout(() => setToast(null), 4000)
-  }, [])
+  const fail = (t: string) => notify(t, { tone: 'error' })
 
   // A re-layout, a design swap or an AI rewrite draws a slide again: animations follow their objects where the new slide has a successor (effect-commands remapEffects); say so when some could not.
   useEffect(() => {
@@ -113,11 +112,11 @@ export function EditorPage() {
     return useDoc.subscribe((st) => {
       if (st.past.length > prev.past.length && st.doc && prev.doc && st.doc !== prev.doc) {
         const n = lostEffects(prev.doc, st.doc)
-        if (n > 0) flash(`${n} animation${n > 1 ? 's' : ''} could not be kept: the slide was redrawn and the object ${n > 1 ? 'they were' : 'it was'} on is gone. Undo (Ctrl+Z) brings ${n > 1 ? 'them' : 'it'} back.`)
+        if (n > 0) notify(`${n} animation${n > 1 ? 's' : ''} could not be kept: the slide was redrawn and the object ${n > 1 ? 'they were' : 'it was'} on is gone. Undo (Ctrl+Z) brings ${n > 1 ? 'them' : 'it'} back.`)
       }
       prev = st
     })
-  }, [flash])
+  }, [])
 
   // ── the owner changed what I may do (edit ↔ view and comment): read my access again. Becoming a viewer drops unsaved changes (the server would refuse them) and says so.
   const accessSeq = useLive((s) => s.accessSeq)
@@ -128,11 +127,11 @@ export function EditorPage() {
       if (off) return
       const nowViewer = p.role === 'viewer'
       setRole(p.role ?? 'owner')
-      if (nowViewer) { useDoc.getState().setReadOnly(true); useDoc.getState().adoptRemote(p.document, p.revision); flash('The owner changed your access: you can now view and comment. Changes you had not saved yet were not kept.') }
-      else { useDoc.getState().setReadOnly(false); flash('The owner gave you edit access: you can now change this presentation.') }
+      if (nowViewer) { useDoc.getState().setReadOnly(true); useDoc.getState().adoptRemote(p.document, p.revision); notify('The owner changed your access: you can now view and comment. Changes you had not saved yet were not kept.') }
+      else { useDoc.getState().setReadOnly(false); notify('The owner gave you edit access: you can now change this presentation.') }
     }).catch(() => {})
     return () => { off = true }
-  }, [accessSeq, id, flash])
+  }, [accessSeq, id])
 
   const autosave = useAutosave(id, (d, r) => useDoc.getState().load(d, r), (e) => upgrade.show(e.message, e.code))
   const { saveRecovered, saveNow } = autosave
@@ -146,7 +145,7 @@ export function EditorPage() {
     if (JSON.stringify(draft.doc) === JSON.stringify(server)) { void clearDraft(id); return }
     if (draft.revision === revision) {
       useDoc.getState().replaceDoc(draft.doc, revision)
-      flash('Recovered unsaved changes from your last session.')
+      notify('Recovered unsaved changes from your last session.')
       return
     }
     if (draft.revision < revision && draft.base) {
@@ -154,24 +153,25 @@ export function EditorPage() {
       if (!r.changed) { void clearDraft(id); return }
       useDoc.getState().replaceDoc(r.doc, revision)
       void saveRecovered()
-      flash(`Recovered your unsaved changes from your last session and added them to the newer version${r.conflicts ? ` (${r.conflicts} slide${r.conflicts > 1 ? 's' : ''} changed on both sides: yours were kept)` : ''}. The version before is kept in Version history.`)
+      notify(`Recovered your unsaved changes from your last session and added them to the newer version${r.conflicts ? ` (${r.conflicts} slide${r.conflicts > 1 ? 's' : ''} changed on both sides: yours were kept)` : ''}. The version before is kept in Version history.`)
       return
     }
     setOrphanDraft(draft)
-  }, [id, flash, saveRecovered])
+  }, [id, saveRecovered])
   async function keepOrphan(keep: boolean) {
     const d = orphanDraft
     setOrphanDraft(null)
     if (!d) return
-    if (!keep) { await clearDraft(id); flash('The older unsaved changes were discarded.'); return }
+    if (!keep) { await clearDraft(id); notify('The older unsaved changes were discarded.'); return }
     useDoc.getState().replaceDoc(d.doc, useDoc.getState().revision)
     await saveRecovered()
-    flash('Your earlier changes are back. The version they replaced is kept in Version history.')
+    notify('Your earlier changes are back. The version they replaced is kept in Version history.')
   }
   /** Ctrl/Cmd+S and "Save version": says saved only when the server confirmed it */
   const saveVersion = useCallback(async () => {
-    flash((await saveNow(true)) ? 'Version saved.' : useSaveState.getState().local === 'written' ? 'Not saved to the server yet: your changes are kept on this device and will sync.' : 'Not saved yet. We will keep trying.')
-  }, [saveNow, flash])
+    const ok = await saveNow(true)
+    notify(ok ? 'Version saved.' : useSaveState.getState().local === 'written' ? 'Not saved to the server yet: your changes are kept on this device and will sync.' : 'Not saved yet. We will keep trying.', { key: 'save-version', tone: ok ? 'success' : 'info' })
+  }, [saveNow])
 
   // ── load (+ recover edits from an earlier session that never reached the server: recoverDraft above)
   useEffect(() => {
@@ -181,6 +181,13 @@ export function EditorPage() {
       setRole(p.role ?? 'owner')
       useUi.setState({ canExport: (p.role ?? 'owner') === 'owner' }) // only the owner exports (the slide menu offers "Download this slide" to the owner only)
       useDoc.getState().load(p.document, p.revision)
+      // the plan's slide limit (the OWNER's plan): adding past it is refused in the editor, with the plan offered to the owner (a collaborator cannot change the owner's plan)
+      useDoc.getState().setSlideCap(p.maxSlides ? {
+        max: p.maxSlides,
+        onOver: (max) => (p.role ?? 'owner') === 'owner'
+          ? showUpgrade(`Your plan allows up to ${max} slides per presentation. Delete slides you don't need, or move to a bigger plan.`, 'UPGRADE_REQUIRED')
+          : notify(`This presentation can have up to ${max} slides (its owner's plan). Delete a slide first to add another.`, { tone: 'error', key: 'slide-cap' }),
+      } : null)
       // a slide that holds its content but was drawn blank (a page left open across an update could not draw its kind, and saved it so) is drawn again from its content
       const blank = p.role === 'viewer' ? [] : p.document.slides.filter((s) => s.content && undrawn(s))
       if (blank.length) useDoc.getState().apply('Redraw slides', (d) => { for (const s of blank) C.replaceContent(d, s.id, s.content as SlideContent, true) })
@@ -204,15 +211,15 @@ export function EditorPage() {
     }).catch((e) => !off && setLoad(e instanceof ApiError && e.status === 404 ? 'missing' : 'error'))
     return () => {
       off = true
-      useDoc.setState({ doc: null, past: [], future: [] })
+      useDoc.setState({ doc: null, past: [], future: [], slideCap: null })
     }
-  }, [id, setActiveSlide, flash, recoverDraft])
+  }, [id, setActiveSlide, recoverDraft, showUpgrade])
 
   // live editing: presence + "someone saved" nudges. Works for the owner too, whenever anyone else is in the deck.
   useLiveSync(id, load === 'ready', autosave.pull)
   // a deck that is still being written: its slides arrive one after another; this follows the job until the last one lands
   const writing = doc ? doc.slides.filter((s) => s.writing).length : 0
-  useDeckBuild(id, load === 'ready' ? writing : 0, autosave.pull, flash)
+  useDeckBuild(id, load === 'ready' ? writing : 0, autosave.pull)
   const liveEnded = useLive((s) => s.ended)
   // comments: read when the deck opens and when the tab regains focus. While the live channel is connected it announces every change instantly,
   // so the once-a-minute fallback read only runs while that channel is down
@@ -225,7 +232,7 @@ export function EditorPage() {
   }, [id, load])
   const cThreads = useComments((s) => s.threads)
   const cSeen = useComments((s) => s.seenAt)
-  useEffect(() => useLive.subscribe((s) => { if (s.notice) { flash(s.notice); useLive.setState({ notice: null }) } }), [flash])
+  useEffect(() => useLive.subscribe((s) => { if (s.notice) { notify(s.notice); useLive.setState({ notice: null }) } }), [])
   // after a collaborator's version is merged in, drop selection / text editing of things that no longer exist
   useEffect(() => {
     const unsub = useDoc.subscribe((s, prev) => {
@@ -258,7 +265,8 @@ export function EditorPage() {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey
       const k = e.key.toLowerCase()
-      if (mod && k === 's') { e.preventDefault(); void saveVersion(); return }
+      // (a viewer's copy has nothing to save: the browser's own "Save page" is kept out of the way and nothing else happens)
+      if (mod && k === 's') { e.preventDefault(); if (!useDoc.getState().readOnly) void saveVersion(); return }
       // the grid on / off (PowerPoint's Shift+F9)
       if (e.shiftKey && e.key === 'F9') { e.preventDefault(); const g = useGrid.getState(); g.set({ show: !g.show }); return }
       // the Animation pane, Selection pane and effect gallery use the arrow and Delete keys themselves; only undo and redo still reach the deck from there
@@ -283,7 +291,7 @@ export function EditorPage() {
       // order: Ctrl+] / Ctrl+[ one step, with Shift all the way (PowerPoint's keys; e.code, so Shift turning ] into } does not matter)
       if (mod && (e.code === 'BracketRight' || e.code === 'BracketLeft') && els.length) { e.preventDefault(); A.layer(e.code === 'BracketRight' ? (e.shiftKey ? 'front' : 'up') : (e.shiftKey ? 'back' : 'down'), requireAdvanced); return }
       // turn: Alt+Left / Alt+Right by 15°, with Shift by 1° (PowerPoint's keys)
-      if (e.altKey && !mod && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && els.length) { e.preventDefault(); const r = A.rotate({ by: (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 15) }, requireAdvanced); if (!r.ok && r.why) flash(r.why); return }
+      if (e.altKey && !mod && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && els.length) { e.preventDefault(); const r = A.rotate({ by: (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 15) }, requireAdvanced); if (!r.ok && r.why) notify(r.why); return }
       if (e.key.startsWith('Arrow') && els.length) {
         e.preventDefault()
         if (!requireAdvanced()) return
@@ -302,7 +310,7 @@ export function EditorPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [load, saveVersion, requireAdvanced, select, edit, setActiveSlide, flash])
+  }, [load, saveVersion, requireAdvanced, select, edit, setActiveSlide])
 
   if (load === 'loading') return <SlideLoader fullScreen size="lg" label="Opening your presentation" />
   if (load !== 'ready' || !doc || !slide) {
@@ -318,17 +326,22 @@ export function EditorPage() {
     { label: 'AI image…', onClick: () => openImageDialog() },
     { label: 'Image (set URL after)', onClick: () => insert('Insert', (d) => T.addImageFrame(d, slide.id)) },
   ]
-  const moreItems: MenuItem[] = [
+  // what each role is offered: a viewer only reads (notes) and looks back (history, read-only); an editor changes the deck; only the owner copies, remixes or deletes it (the server refuses the rest anyway)
+  const moreItems: MenuItem[] = viewer ? [
+    { label: 'Speaker notes', onClick: () => toggleNotes(true) },
+  ] : [
     { label: slide.locked ? 'Unlock slide' : 'Lock slide', onClick: () => apply('Lock slide', (d) => C.setSlideLocked(d, slide.id, !slide.locked)) },
     { label: 'Speaker notes', onClick: () => toggleNotes(true) },
     { type: 'divider' },
     { label: 'Save version', hint: '⌘S', onClick: () => void saveVersion() },
     { label: 'Version history…', onClick: () => setVersions(true) },
-    { type: 'divider' },
-    ...(role === 'owner' ? [{ label: 'Duplicate presentation', onClick: () => void duplicateDeck() },
-    { label: 'Remix this presentation…', onClick: () => setRemix(true) }] as MenuItem[] : []),
-    { type: 'divider' },
-    { label: 'Delete presentation', danger: true, onClick: () => { if (confirm(`Delete "${doc.title}"? This can't be undone.`)) void deleteDeck() } },
+    ...(role === 'owner' ? [
+      { type: 'divider' },
+      { label: 'Duplicate presentation', onClick: () => void duplicateDeck() },
+      { label: 'Remix this presentation…', onClick: () => setRemix(true) },
+      { type: 'divider' },
+      { label: 'Delete presentation', danger: true, onClick: () => { if (confirm(`Delete "${doc.title}"? This can't be undone.`)) void deleteDeck() } },
+    ] as MenuItem[] : []),
   ]
 
   // Present mode belongs to the paid plans, like export (the Starter plan has no export formats)
@@ -336,23 +349,24 @@ export function EditorPage() {
 
   /** `slideIds`: only these slides ("This slide", "1-3, 5", or the slides the assistant prepared); absent = the whole deck */
   async function resolveConflict(how: 'reload' | 'overwrite') {
-    try { flash(await autosave.resolve(how)) } catch (e) { flash(e instanceof ApiError ? e.message : 'Could not reach the server. Nothing was lost: try again.') }
+    try { notify(await autosave.resolve(how)) } catch (e) { fail(e instanceof ApiError ? e.message : 'Could not reach the server. Nothing was lost: try again.') }
   }
 
   /** one copy per click: a second click while it runs does nothing, and a lost answer is asked again with the same id (the server hands back the copy it made) */
   async function duplicateDeck() {
     if (fileBusy.current) return
     fileBusy.current = true
-    flash('Making a copy…')
+    notify('Making a copy…', { key: 'duplicate', sticky: true })
     try {
       await autosave.requireSaved() // the copy has what the person sees
       const r = await untilAnswered(() => api.duplicatePresentation(id, dupKey.for(id)))
       dupKey.done()
       navigate(`/edit/${r.id}`)
-      flash('Copy created.')
+      notify('Copy created.', { key: 'duplicate', tone: 'success' })
     } catch (e) {
+      dismiss('duplicate')
       if (isGateError(e)) upgrade.show(e.message, e.code)
-      else flash(e instanceof ApiError || e instanceof NotSavedError ? e.message : 'Could not copy the presentation. Please try again.')
+      else fail(e instanceof ApiError || e instanceof NotSavedError ? e.message : 'Could not copy the presentation. Please try again.')
     } finally { fileBusy.current = false }
   }
   /** said when it fails (it used to fail silently); deleting twice is harmless: a deck already deleted is gone either way */
@@ -364,7 +378,7 @@ export function EditorPage() {
       navigate('/')
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) navigate('/') // already deleted (in another tab, or the first try did it)
-      else flash(e instanceof ApiError ? `The presentation was not deleted: ${e.message}` : 'The presentation was not deleted. Please try again.')
+      else fail(e instanceof ApiError ? `The presentation was not deleted: ${e.message}` : 'The presentation was not deleted. Please try again.')
     } finally { fileBusy.current = false }
   }
 
@@ -372,25 +386,29 @@ export function EditorPage() {
     setExportMenu(false)
     const d0 = useDoc.getState().doc
     // the slides chosen must still be there (the assistant's button may be pressed after slides were deleted): never a silently smaller file
-    if (slideIds && d0 && slideIds.some((sid) => !d0.slides.some((s) => s.id === sid))) { flash('One of those slides is no longer in the presentation. Choose the slides again.'); return }
+    if (slideIds && d0 && slideIds.some((sid) => !d0.slides.some((s) => s.id === sid))) { fail('One of those slides is no longer in the presentation. Choose the slides again.'); return }
     const part = slideIds && d0 && slideIds.length < d0.slides.length ? ` (${describeSlides(slideIds.map((sid) => d0.slides.findIndex((s) => s.id === sid) + 1), d0.slides.length)})` : ''
-    setExporting(`Preparing ${format.toUpperCase()}${part}…`)
+    // the export button says "Exporting…" while it runs; how far it got is a message that stays until it is done
+    const progress = (t: string) => { setExporting(t); notify(t, { key: 'export', sticky: true }) }
+    progress(`Preparing ${format.toUpperCase()}${part}…`)
     try {
       await autosave.requireSaved() // export what the person sees, never an older copy
       // the SERVER decides whether the plan allows it (and builds the PPTX); no answer (a dropped connection) is asked again for a short while: an export charges nothing
-      const r = await untilAnswered(() => api.requestExport(id, format, slideIds), () => setExporting(`Preparing ${format.toUpperCase()}${part}… waiting for the connection`), 30_000)
+      const r = await untilAnswered(() => api.requestExport(id, format, slideIds), () => progress(`Preparing ${format.toUpperCase()}${part}… waiting for the connection`), 30_000)
       if (r.mode === 'file') download(r.blob, r.filename)
       else {
         const d = useDoc.getState().doc
         if (!d) throw new Error('no document')
-        await exportClient(d, r.format as ClientFormat, (done, total) => setExporting(`Preparing ${format.toUpperCase()}${part}… slide ${done} of ${total}`), (outcome) => void api.reportExport(r.eventId, outcome), slideIds)
+        await exportClient(d, r.format as ClientFormat, (done, total) => progress(`Preparing ${format.toUpperCase()}${part}… slide ${done} of ${total}`), (outcome) => void api.reportExport(r.eventId, outcome), slideIds)
       }
-      flash(`${format.toUpperCase()}${part} downloaded.`)
+      notify(`${format.toUpperCase()}${part} downloaded.`, { key: 'export', tone: 'success' })
     } catch (e) {
+      dismiss('export')
+      const failed = (t: string) => notify(t, { key: 'export', tone: 'error' })
       if (isGateError(e)) upgrade.show(e.message, e.code)
-      else if (e instanceof NotSavedError || e instanceof ExportError || (e instanceof ApiError && (e.code === 'SLIDES_GONE' || e.code === 'EXPORT_FAILED' && e.status < 500 || e.category === 'network' || e.category === 'limit'))) flash(e.message)
-      else if (e instanceof ApiError) flash(`The ${format.toUpperCase()} could not be made on our side. Please try again${e.requestId ? ` (reference ${e.requestId.slice(0, 8)})` : ''}.`)
-      else flash(`The ${format.toUpperCase()} could not be made in this browser. Please try again; if it keeps failing, try fewer slides at once.`)
+      else if (e instanceof NotSavedError || e instanceof ExportError || (e instanceof ApiError && (e.code === 'SLIDES_GONE' || e.code === 'EXPORT_FAILED' && e.status < 500 || e.category === 'network' || e.category === 'limit'))) failed(e.message)
+      else if (e instanceof ApiError) failed(`The ${format.toUpperCase()} could not be made on our side. Please try again${e.requestId ? ` (reference ${e.requestId.slice(0, 8)})` : ''}.`)
+      else failed(`The ${format.toUpperCase()} could not be made in this browser. Please try again; if it keeps failing, try fewer slides at once.`)
     } finally {
       setExporting(null)
     }
@@ -422,7 +440,7 @@ export function EditorPage() {
       {writing > 0 && (
         <div role="status" className="px-4 py-2 text-sm bg-primary/10 text-primary font-medium flex items-center gap-2"><Sparkles aria-hidden size={16} className="animate-pulse" />Writing your presentation: {doc.slides.length - writing} of {doc.slides.length} slides ready. Finished slides can be edited now.</div>
       )}
-      {!viewer && <TopToolbar doc={doc} slide={slide} presentationId={id} requireAdvanced={requireAdvanced} onHistory={() => setVersions(true)} flash={flash} />}
+      {!viewer && <TopToolbar doc={doc} slide={slide} presentationId={id} requireAdvanced={requireAdvanced} onHistory={() => setVersions(true)} />}
       {!viewer && ribbon === 'animations' && <AnimationsRibbon doc={doc} slide={slide} />}
       {!viewer && ribbon === 'transitions' && <TransitionsRibbon doc={doc} slide={slide} />}
 
@@ -514,7 +532,7 @@ export function EditorPage() {
             setRewrite(null); setSearchParams({}, { replace: true })
             // which slides kept their own picture (no DIFFERENT match was found) is said, never left for the person to discover
             const keptText = kept.length ? ` ${kept.length === 1 ? `Slide ${kept[0]}` : `Slides ${kept.slice(0, -1).join(', ')} and ${kept.at(-1)}`} kept ${kept.length === 1 ? 'its' : 'their'} own picture: no different match was found.` : ''
-            flash(rewrite?.picturesOnly ? `New pictures are in.${keptText} The previous version is saved in Version history.` : 'Your presentation is ready. The previous version is saved in Version history.')
+            notify(rewrite?.picturesOnly ? `New pictures are in.${keptText} The previous version is saved in Version history.` : 'Your presentation is ready. The previous version is saved in Version history.')
           }}
         />
       )}
@@ -530,8 +548,6 @@ export function EditorPage() {
       {remix && <RemixDialog presentationId={id} title={doc.title} slideCount={doc.slides.length} aspect={doc.aspectRatio} handEdited={doc.slides.filter((x) => x.manual).length} beforeStart={() => autosave.requireSaved()} onClose={() => setRemix(false)} />}
       {menu && <ContextMenu x={menu.x} y={Math.max(8, menu.y)} items={menu.kind === 'insert' ? insertItems : moreItems} onClose={() => setMenu(null)} />}
       {versions && <VersionsDialog id={id} revision={revision} onClose={() => setVersions(false)} onRestored={(d, r) => { useDoc.getState().load(d, r); setActiveSlide(d.slides[0]!.id) }} />}
-      {exporting && <div role="status" className="fixed bottom-6 left-6 bg-foreground text-white px-4 py-2 rounded-lg text-sm shadow-lg z-50">{exporting}</div>}
-      {toast && <div role="status" className="fixed bottom-6 left-6 bg-foreground text-white px-4 py-2 rounded-lg text-sm shadow-lg z-50">{toast}</div>}
     </div>
   )
 }
