@@ -148,7 +148,8 @@ export default async function () {
   await s.check('templates: category tabs + search + empty state', p, async () => {
     await p.goto(EDITOR + '/templates', { waitUntil: 'networkidle' })
     const count = () => p.locator('ul > li button[aria-label*="—"]').count()
-    const all = await count(); expect(all === 167, `expected 167 templates, got ${all}`)
+    // the whole catalogue (it grows with every round): one card per name in the page's own header count
+    const all = await count(); const said = Number((await p.locator('body').innerText()).match(/(\d{3,})\s+templates/i)?.[1] ?? 0); expect(all >= 200 && (!said || said === all), `expected the whole catalogue (200+${said ? `, the page says ${said}` : ''}), got ${all}`)
     await p.getByRole('tab', { name: 'Education' }).click(); await settle(400)
     { const edu = await count(); expect(edu === 21, `category filter wrong: Education shows ${edu}`) }
     await p.getByLabel('Search templates').fill('qqqq'); await settle(300)

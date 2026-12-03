@@ -4,7 +4,7 @@ import { ApiError, isGateError, type MemberView, type ShareExpiry, type ShareLin
 import { Portal } from '@/components/Portal'
 import { AnalyticsDialog } from './AnalyticsDialog'
 import { api } from '@/lib/api'
-import { useEntitlements } from '@/lib/entitlements'
+import { PRESENT_LOCKED, useEntitlements } from '@/lib/entitlements'
 import { useDialog } from '@/lib/useDialog'
 import { SlideLoader } from '../SlideLoader'
 
@@ -63,7 +63,8 @@ export function ShareDialog({ deckId, onClose, initialEmail, initialRole = 'edit
   }
   async function makeLink() {
     setBusy(true); setError(null)
-    try { setLinkInfo(await api.createShareLink(deckId)) } catch (err) { setError(msg(err, 'Could not create the link.')) } finally { setBusy(false) }
+    // a plan without share links (Starter) gets the upgrade prompt, like every other locked feature, not an error line
+    try { setLinkInfo(await api.createShareLink(deckId)) } catch (err) { if (isGateError(err) && err.code === 'UPGRADE_REQUIRED') { onClose(); upgrade.show(PRESENT_LOCKED, err.code) } else setError(msg(err, 'Could not create the link.')) } finally { setBusy(false) }
   }
   async function stopLink() {
     setBusy(true); setError(null)

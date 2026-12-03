@@ -48,7 +48,7 @@ export default async function () {
       expect(title, 'no title box on the timeline slide')
       await p.locator(`[data-testid="stage"] [data-element="${title.id}"]`).dblclick()
       await p.getByLabel('Edit text').waitFor({ timeout: 4000 })
-      await p.keyboard.press('Meta+a'); await p.keyboard.press('Control+a'); await p.keyboard.type(TYPED); await p.keyboard.press('Escape'); await settle(p, 300)
+      await p.keyboard.press('ControlOrMeta+a'); await p.keyboard.type(TYPED); await p.keyboard.press('Escape'); await settle(p, 300)
       await p.mouse.click(5, 500); await saved(p)
       const after = (await docNow()).slides[TL]
       expect(after.content.title === TYPED, `content title: ${after.content.title}`)

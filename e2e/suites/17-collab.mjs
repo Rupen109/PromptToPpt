@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { API, EDITOR, WEB, expect, launch, suite, uniqueEmail } from '../lib.mjs'
 import { ACCOUNT, STATE } from './02-auth.mjs'
 import { DECKS } from './03-create.mjs'
+import { person } from '../kits-lib.mjs'
 
 /** Share links and collaboration through the real UI, with two browsers (owner, invited friend) and one anonymous visitor. */
 export default async function () {
@@ -79,7 +80,9 @@ export default async function () {
     await op.keyboard.press('Escape')
   })
 
-  const friendEmail = uniqueEmail('friend')
+  // the friend is a real second account with a confirmed email (the server asks for one), signed in in its own browser
+  const F = await person(b, 'friend')
+  const friendEmail = F.email, fp = F.p
   await s.check('owner invites a friend by email (Pro): the invitation shows as pending', op, async () => {
     await op.getByRole('button', { name: /Share/ }).click()
     await op.getByLabel('Email to invite').fill(friendEmail)
@@ -89,12 +92,8 @@ export default async function () {
     await op.keyboard.press('Escape')
   })
 
-  const fctx = await b.newContext({ viewport: { width: 1400, height: 900 } })
-  const fp = await fctx.newPage()
   fp.on('dialog', (d) => void d.accept())
   await s.check('friend signs up with that email, opens the invitation, accepts, and lands in the owner\'s deck as a collaborator', fp, async () => {
-    const su = await fctx.request.post(`${API}/api/auth/sign-up/email`, { headers: { Origin: WEB, 'Content-Type': 'application/json' }, data: { email: friendEmail, password: 'Passw0rd!qa-test', name: 'Friend' } })
-    expect(su.ok(), `sign-up ${su.status()}`)
     const token = run(`scripts/qa-invite-token.ts ${friendEmail}`)
     await fp.goto(`${EDITOR}/invite/${token}`, { waitUntil: 'networkidle' })
     await fp.getByRole('button', { name: /Accept and open/ }).click()
@@ -123,9 +122,7 @@ export default async function () {
   await s.check('the deck appears under "Shared with me" for the friend; a stranger account cannot open it', fp, async () => {
     await fp.goto(`${EDITOR}/shared`, { waitUntil: 'networkidle' })
     await fp.getByRole('link', { name: /Co-edited/ }).first().waitFor({ timeout: 8000 })
-    const sctx = await b.newContext()
-    await sctx.request.post(`${API}/api/auth/sign-up/email`, { headers: { Origin: WEB, 'Content-Type': 'application/json' }, data: { email: uniqueEmail('stranger'), password: 'Passw0rd!qa-test', name: 'Stranger' } })
-    const sp = await sctx.newPage()
+    const S = await person(b, 'stranger'); const sp = S.p, sctx = S.ctx
     await sp.goto(`${EDITOR}/edit/${id}`, { waitUntil: 'networkidle' })
     await sp.getByText(/not found|Could not load/i).waitFor({ timeout: 8000 })
     await sctx.close()

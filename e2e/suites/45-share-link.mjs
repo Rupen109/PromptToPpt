@@ -17,7 +17,7 @@ const TOKEN = /\/s\/([A-Za-z0-9_-]{32})$/
 
 export default async function () {
   const s = suite('45-share-link')
-  qa('qa-grant-plan', email(), 'starter')
+  qa('qa-grant-plan', email(), 'pro') // (the deck is made on Pro: Starter's five-deck limit must not decide this suite)
   const b = await launch()
   const ownerCtx = await b.newContext({ viewport: { width: 1500, height: 950 }, storageState: STATE })
   const o = await ownerCtx.newPage()
@@ -39,8 +39,22 @@ export default async function () {
   const pub = async (token, headers = {}) => { const r = await anonCtx.request.get(`http://localhost:4000/api/v1/public/share/${token}`, { headers }); return { status: r.status(), headers: r.headers(), json: await r.json().catch(() => null) } }
 
   const deck = await newDeck()
+  qa('qa-grant-plan', email(), 'starter')
   await open(deck)
   let token = ''
+
+  await s.check('Starter: making a link is refused by the SERVER (403 UPGRADE_REQUIRED) and the dialog shows the upgrade prompt; no link exists', o, async () => {
+    const r = await call(o, 'POST', `/presentations/${deck}/share`)
+    expect(r.status === 403 && r.json.error.code === 'UPGRADE_REQUIRED', `status ${r.status} ${r.json?.error?.code}`)
+    await shareDialog(); await linkTab()
+    await o.getByRole('button', { name: 'Create view-only link' }).click()
+    await o.getByText('Present mode and share links are available on Pro, Gold and Premium.').waitFor({ timeout: 8000 })
+    expect(await o.getByRole('dialog', { name: 'Share presentation' }).count() === 0, 'the Share dialog stayed open behind the upgrade prompt')
+    expect((await call(o, 'GET', `/presentations/${deck}/share`)).json.data.url === null, 'a link was made on Starter')
+    await o.keyboard.press('Escape')
+    qa('qa-grant-plan', email(), 'pro')
+    await open(deck)
+  })
 
   await s.check('owner: Share → View-only link → Create gives a /s/<token> address; Copy confirms; the link is the only thing created', o, async () => {
     await shareDialog(); await linkTab()
@@ -151,8 +165,11 @@ export default async function () {
     await v.setViewportSize({ width: 1280, height: 800 })
   })
 
-  await s.check('watermark follows the OWNER\'s plan: Starter links carry it, Pro links do not', v, async () => {
-    expect((await pub(token)).json.data.watermark === true, 'Starter link without watermark')
+  await s.check('watermark follows the OWNER\'s plan: a Pro link has none; after the owner drops to Starter the link they made carries it', v, async () => {
+    expect((await pub(token)).json.data.watermark === false, 'Pro link has the watermark')
+    qa('qa-grant-plan', email(), 'starter')
+    const low = await pub(token)
+    expect(low.status === 200 ? low.json.data.watermark === true : [403, 404].includes(low.status), `after the downgrade: ${low.status} watermark ${low.json?.data?.watermark}`)
     qa('qa-grant-plan', email(), 'pro')
     expect((await pub(token)).json.data.watermark === false, 'Pro link still has the watermark')
   })

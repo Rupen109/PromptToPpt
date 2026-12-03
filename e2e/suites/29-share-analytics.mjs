@@ -236,9 +236,10 @@ export default async function () {
       await o.keyboard.press('Escape'); await o.keyboard.press('Escape')
     })
 
-    await s.check('A3 a Starter owner sees the total number of views and an upgrade prompt, never the detail (the API does not send it)', o, async () => {
-      const St = await person(b, 'shrs'); const sp = St.p
+    await s.check('A3 an owner who made a link on Pro and is now on Starter (Starter cannot make links) sees the total number of views and an upgrade prompt, never the detail (the API does not send it)', o, async () => {
+      const St = await person(b, 'shrs', 'pro'); const sp = St.p
       const id = await newDeck(St, 'Starter deck'); const link = await api.post(St, `/presentations/${id}/share`); const token = link.data.url.split('/s/')[1]
+      plan(St.email, 'starter')
       const v = await visit(token); await sleep(1000); await leave(v)
       await until(async () => (await api.get(St, `/presentations/${id}/analytics`)).data.totalViews === 1, 10000, 'one view')
       const raw = (await api.get(St, `/presentations/${id}/analytics`)).data; expect(raw.detail === false && !('totals' in raw) && !('recent' in raw), `Starter got ${JSON.stringify(Object.keys(raw))}`)
