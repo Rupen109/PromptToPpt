@@ -20,7 +20,7 @@ const Cross = () => <span className="w-5 h-5 rounded-full grid place-items-cente
 
 const CARD: Record<'starter' | 'pro' | 'gold' | 'premium', { label: string; tone: CardTone; labelColor: string; desc: string }> = {
   starter: { label: 'Free explorer', tone: 'cream', labelColor: 'text-[#475569]', desc: 'Try the AI presentation engine with 100 free credits.' },
-  pro: { label: 'For founders & teams', tone: 'peach', labelColor: 'text-[#b02f00]', desc: 'Export, no watermark and AI edits — for anyone who presents often.' },
+  pro: { label: 'For founders & teams', tone: 'peach', labelColor: 'text-[#b02f00]', desc: 'Export, no watermark and AI pictures — for anyone who presents often.' },
   gold: { label: 'Power users & firms', tone: 'lavender', labelColor: 'text-primary', desc: 'High-quality generation, brand control and every export format.' },
   premium: { label: 'Studios & heavy users', tone: 'cream', labelColor: 'text-[#475569]', desc: 'Our best AI models, with no slide limit beyond your credits.' },
 }

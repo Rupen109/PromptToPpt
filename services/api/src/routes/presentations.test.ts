@@ -159,12 +159,13 @@ describe('GET /presentations/:id?since', () => {
 describe('AI edit', () => {
   const body = (slideId: string, extra: object = {}) => ({ slideId, command: 'shorten', requestId: `r-${rid()}-${rid()}`, ...extra })
 
-  it('Starter has no AI edits (server gate, nothing charged); the editor itself stays open', async () => {
+  it('Starter (free) has AI edits on its own credits (owner 2026-12-03): charged its price, from its 150', async () => {
     const u = await signUp('ai'); const { id, doc } = await makeDeck(u.id)
     const r = await api(u.cookie, 'POST', `/presentations/${id}/ai-edit`, body(doc.slides[1]!.id))
-    expect(r.status).toBe(403)
-    expect((await json(r)).error).toMatchObject({ code: 'UPGRADE_REQUIRED', details: { feature: 'aiEdits' } })
-    expect(await balance(u.id)).toBe(150)
+    expect(r.status).toBe(200)
+    const charged = (await json(r)).data.creditsCharged
+    expect(charged).toBeGreaterThan(0)
+    expect(await balance(u.id)).toBe(150 - charged)
   })
 
   it('Pro is stopped, not charged, when out of credits', async () => {

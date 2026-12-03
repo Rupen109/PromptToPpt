@@ -24,8 +24,8 @@ describe('plan catalogue (matches the owner\'s spec, docs/PLANS_AND_FEATURES_V5.
     const res = await json(await app_get('/plans'))
     const [starter, pro, gold, premium] = res.data.plans
     expect(res.data.plans.map((p: any) => p.id)).toEqual(['starter', 'pro', 'gold', 'premium'])
-    // Starter: free, 5 decks of 10 slides, watermark, no export, no AI edits, no live preview (no present / share), no model choice
-    expect(starter).toMatchObject({ monthlyCredits: 150, maxSlides: 10, maxPresentationsPerMonth: 5, maxImagesPerPresentation: 0, maxImagesPerMonth: 0, features: { watermark: true, exportFormats: [], aiEdits: false, advancedEditor: true, advancedSharing: false, livePreview: false, modelChoice: false, modelTiers: ['starter'], fixedModels: ['gemini-3.6-flash', 'gemini-3.1-flash-lite'] } })
+    // Starter: free, 5 decks of 10 slides, watermark, no export, AI edits on its credits (2026-12-03), no live preview (no present / share), no model choice
+    expect(starter).toMatchObject({ monthlyCredits: 150, maxSlides: 10, maxPresentationsPerMonth: 5, maxImagesPerPresentation: 0, maxImagesPerMonth: 0, features: { watermark: true, exportFormats: [], aiEdits: true, advancedEditor: true, advancedSharing: false, livePreview: false, modelChoice: false, modelTiers: ['starter'], fixedModels: ['gemini-3.6-flash', 'gemini-3.1-flash-lite'] } })
     expect(pro).toMatchObject({ monthlyCredits: 1150, maxSlides: 15, maxPresentationsPerMonth: 15, features: { watermark: false, aiEdits: true, advancedEditor: true, premiumTemplates: true, advancedSharing: true, livePreview: true, exportFormats: ['pdf', 'pptx', 'jpg'], modelChoice: false, modelTiers: ['starter'], fixedModels: ['gemini-3.6-flash', 'gemini-3.8-flash'], support: 'whatsapp' } })
     expect(gold).toMatchObject({ monthlyCredits: 2000, maxSlides: 25, maxPresentationsPerMonth: 50, features: { exportFormats: ['pptx', 'pdf', 'png', 'jpg', 'html'], livePreview: true, modelChoice: false, modelTiers: ['starter'], brandKit: true, knowledgeBase: true, speed: 'ultra', fixedModels: ['gemini-3.6-flash', 'gemini-3.8-flash'] } })
     expect(premium).toMatchObject({ monthlyCredits: 3700, maxSlides: 60, maxPresentationsPerMonth: 50, features: { exportFormats: ['pptx', 'pdf', 'png', 'jpg', 'html'], livePreview: true, modelChoice: true, modelTiers: ['starter', 'premium', 'frontier'], aiEdits: true } })
@@ -119,8 +119,8 @@ describe('entitlements & gates', () => {
     }
     expect(await gate(() => assertModelTier(pr!, 'premium'))).toBeNull()
     expect(await gate(() => assertModelTier(pr!, 'frontier'))).toBeNull()
-    expect((await gate(() => assertAiEdits(f!)))?.code).toBe('UPGRADE_REQUIRED') // Starter has no AI edits
-    expect(await gate(() => assertAiEdits(p!))).toBeNull()
+    for (const e of [f!, p!, g!, pr!]) expect(await gate(() => assertAiEdits(e))).toBeNull() // every plan, Starter too (2026-12-03)
+    expect((await gate(() => assertAiEdits({ ...f!, features: { ...f!.features, aiEdits: false } })))?.code).toBe('UPGRADE_REQUIRED') // the gate itself still holds for a plan without it
     expect((await gate(() => assertLivePreview(f!)))?.code).toBe('UPGRADE_REQUIRED') // Starter cannot present or share
     for (const e of [p!, g!, pr!]) expect(await gate(() => assertLivePreview(e))).toBeNull()
     expect((await gate(() => assertExport(p!, 'png')))?.code).toBe('UPGRADE_REQUIRED')

@@ -173,15 +173,14 @@ describe('POST /presentations/:id/ai-assist (v1 fallback)', () => {
     expect(await balance(u.id)).toBe(before - 8)
   })
 
-  it('Starter has no AI assistant at all (403, nothing charged); Pro has it, with every template (the premium-template gate itself is checked in compileAssist below)', async () => {
+  it('Starter has the AI assistant on its free credits (owner 2026-12-03); Pro has it, with every template (the premium-template gate itself is checked in compileAssist below)', async () => {
     const free = await signUp('as')
     const { id: freeDeck } = await makeDeck(free.id)
     await api(free.cookie, 'GET', '/me/entitlements')
     const before = await balance(free.id)
-    const denied = await ask(free.cookie, freeDeck, 'animate every slide')
-    expect(denied.status).toBe(403)
-    expect((await json(denied)).error.code).toBe('UPGRADE_REQUIRED')
-    expect(await balance(free.id)).toBe(before)
+    const used = await ask(free.cookie, freeDeck, 'animate every slide')
+    expect(used.status).toBe(200)
+    expect(await balance(free.id)).toBeLessThan(before) // charged from the 150 free credits
     const u = await signUp('as'); await setPlan(u.id, 'pro')
     const { id } = await makeDeck(u.id)
     const ok = await json(await ask(u.cookie, id, 'use a premium template'))

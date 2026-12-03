@@ -23,14 +23,15 @@ const PAID_MODELS = ['gemini-3.6-flash', 'gemini-3.8-flash']
  * Plan catalogue v5 (2026-11-03): the owner's spec, docs/PLANS_AND_FEATURES_V5.md. Inserted only if missing: owner edits survive restarts, and an existing database gets
  * these values from migration 0037 (seeds never overwrite).
  *  · Starter is free and not shown on the pricing page: it can build a deck and watch it being written, and build or edit one in the editor, but cannot present or share it
- *    ("live preview"), has no AI edits, and cannot export (asking shows the upgrade prompt); the watermark stays.
+ *    ("live preview"), and cannot export (asking shows the upgrade prompt); the watermark stays. It has Edit with AI on its 150 credits (owner 2026-12-03,
+ *    migration 0065): free users try it, then buy a plan for more.
  *  · Pro, Gold and Premium are paid. Pro and Gold write with fixed Gemini models and are never asked which model; Premium writes with Gemini 3.6 Flash unless the person
  *    picks another Gemini model (Gemini 3.1 Pro: the "Pro AI models"). Customers get Gemini models only (owner 2026-11-24; migration 0048).
  *  · Google Slides export and Clone Slide (image → editable slide, counted per month) are decided but deferred: not in the data until they exist.
  *  · `maxSlides` for Premium is the system's per-deck ceiling (60): credits are what really limit it.
  */
 export const PLAN_SEED = [
-  { id: 'starter', name: 'Starter', sortOrder: 0, monthlyCredits: 150, maxSlides: 10, maxPresentationsPerMonth: 5, maxImagesPerPresentation: 0, maxImagesPerMonth: 0, features: { ...base, fixedModels: STARTER_MODELS } },
+  { id: 'starter', name: 'Starter', sortOrder: 0, monthlyCredits: 150, maxSlides: 10, maxPresentationsPerMonth: 5, maxImagesPerPresentation: 0, maxImagesPerMonth: 0, features: { ...base, aiEdits: true, fixedModels: STARTER_MODELS } },
   {
     id: 'pro', name: 'Pro', sortOrder: 1, monthlyCredits: 1150, maxSlides: 15, maxPresentationsPerMonth: 15, maxImagesPerPresentation: 10, maxImagesPerMonth: 60,
     features: { ...base, watermark: false, exportFormats: ['pdf', 'pptx', 'jpg'], aiEdits: true, premiumTemplates: true, advancedSharing: true, support: 'whatsapp', speed: 'fast', projects: true, askDeck: true, webData: 'wikipedia', livePreview: true, fixedModels: PAID_MODELS, templateFromFile: true },

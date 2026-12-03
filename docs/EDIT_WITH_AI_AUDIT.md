@@ -163,8 +163,14 @@ Verification: whole-repo `pnpm test` (ai 77, ui 177, api-client 22, theme 1359, 
 - **Streaming the model's text**: answers are typed data checked before anything is applied; streaming half an answer would show changes that may be refused. Real stage progress (Pass 3) gives the feedback without that risk.
 - **Choosing a cheaper or dearer model by guessing difficulty**: decided only after Pass 0 shows where time and money go.
 
-## 5. Decisions for the owner (business, not technical)
+## 5. Decisions for the owner (answered 2026-12-03)
 
-1. **Small object edits on lower plans.** Every object change by AI (move, resize, crop, chart style, table cell) needs the `advancedEditor` plan feature. Is that intended for Pro and below?
-2. **Icons.** Refused today (stickers were removed). Should Edit with AI add icons from a built-in icon set (line icons, theme coloured)? It would need an icon element and PPTX export.
-3. **Reference design from a picture or PDF page** ("make this slide look like this image"): a vision call per request (about one write call's cost). Worth building now, or after launch?
+1. **Edit with AI on lower plans.** `advancedEditor` was already on for every plan. The owner then gave **Starter (free) Edit with AI** too (2026-12-03, migration 0065), on its 150 monthly credits, so free users try it and then buy a plan. A free user cannot cost more than before (the credits cap it). Pictures, export, present and share stay paid. Proof: suite 133-starter-ai, `billing.test.ts`, route tests.
+2. **Icons: yes, professional 3D icons.** Two kinds, both added by the AI and from Insert in the editor:
+   - **3D icons** from [3dicons](https://3dicons.co) (CC0: free for commercial use, may be shipped inside the product; about 120 subjects in 4 styles and 3 angles). They are rendered pictures (transparent PNG), not vectors; stored in our own storage, never hotlinked; export to PowerPoint as pictures.
+   - **Line icons** (lucide, ISC licence, already used in our UI): true vectors in the deck's colours, for subjects the 3D set does not have.
+   - Not IconScout: its licence forbids redistributing icons inside tools or templates without a custom agreement.
+   - Plans: every plan, Starter included (it now has Edit with AI). It costs us nothing per use (no image generation); the icon is picked by code from the slide's words.
+3. **Reference design from a picture or PDF page: yes, Gold and Premium.** One vision call per request, about the cost of one write call, so it is charged as an AI edit plus the usual per-slide price. A new plan feature `referenceDesign` (on for Gold and Premium); Pro sees the upgrade. Same line as Brand Kit and Morph, and it keeps Pro's 50% margin safe.
+
+These become passes **G (icons)** and **H (reference design)**, after F.

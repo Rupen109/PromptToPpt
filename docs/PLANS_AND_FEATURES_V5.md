@@ -32,7 +32,7 @@ Supersedes `docs/PRICING_PLANS_V4.md`.
 | Clone Slide (image → editable PPT) | no | **10** / month | **20** / month | (decide, proposal 40) |
 | Support / speed | standard | fast | ultra | ultra |
 
-Starter in plain words (technical note, never shown to customers): a person can **make a deck and watch it being written**, can **open the editor and build or edit one from scratch**, but **cannot preview or present it**, and **export asks them to upgrade**. The watermark stays on everything.
+Starter in plain words (technical note, never shown to customers): a person can **make a deck and watch it being written**, can **open the editor and build or edit one from scratch**, but **cannot preview or present it**, and **export asks them to upgrade**. Since 2026-12-03 it can also **use Edit with AI** on its 150 credits. The watermark stays on everything.
 
 ## 2. Premium models, checked against OpenRouter today (451 models listed)
 
@@ -64,6 +64,7 @@ Also: `z-ai/glm-5.3-flash` is $0.03 / $0.09 live, our catalogue still says $0.15
 | **Google Slides export** | does not exist | a real integration needs Google sign-in with Drive access (consent screen and Google's app verification take weeks); the simple route is "download the PPTX and open it in Google Slides" | **large or small, see question 2** |
 | Live preview (present mode) | open to everyone | gate present mode and share view by plan (Starter: no) | small |
 | AI edits per plan | on for every plan on credits | Starter off (the owner's list gives it to Pro and above) | small |
+| AI edits for Starter (owner, 2026-12-03) | off | **on again**, on its 150 credits, so free users try Edit with AI before buying (migration 0065). Pictures, export, present and share stay paid | small |
 | Clone Slide (image → editable PPT), 10 / 20 a month | the closest is image-to-deck (reads text from a picture to build a deck); no monthly count | a monthly count per plan; **a true clone** (recreate layout, colours and shapes as editable elements) is a new feature | counts small, true clone **large** (question 3) |
 | Assistant "14+ languages" | the picker has 43 | copy only | none |
 | Credits and their prices | per tier (2 / 5 / 12 credits a slide) | re-priced per model (section 5) because the person no longer picks a tier | medium |

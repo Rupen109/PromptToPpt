@@ -16,7 +16,7 @@ const GROUPS = ['Writing', 'Design', 'Pictures'] as const
 /**
  * The toolbar's "Quick edits": one-click AI actions on the slide on screen. Each shows what it costs on this person's plan (one AI edit; a split writes two
  * slides). Clicking one opens the AI panel, which sends it (the chat shows the request, the answer, the undo and the credits). The server runs a fixed task
- * for each, so nothing is guessed from words. Starter has no AI edits: it is offered the upgrade instead.
+ * for each, so nothing is guessed from words. A plan without AI edits is offered the upgrade instead (every plan has them since 2026-12-03, Starter on its free credits).
  */
 export function QuickEditsButton({ className, locked }: { className: string; locked: boolean }) {
   // where the menu opens: above the button, centred on it (drawn in a portal: the toolbar scrolls sideways and would cut it off)
@@ -55,7 +55,7 @@ function QuickMenu({ locked, onDone }: { locked: boolean; onDone: () => void }) 
   const shown = QUICK_EDITS
   const run = (id: QuickEditId) => {
     onDone()
-    if (!ent?.features.aiEdits) { upgrade.show('Quick edits use AI, which is part of the Pro plan and above.'); return }
+    if (!ent?.features.aiEdits) { upgrade.show('Quick edits use AI, which is not part of your plan.'); return }
     useUi.setState((s) => ({ drawer: 'ai', quickEdit: { id, n: (s.quickEdit?.n ?? 0) + 1 + Math.random() } }))
   }
   const cost = (slides: number) => (price ? price.edit + (slides - 1) * price.slide : null)

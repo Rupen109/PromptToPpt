@@ -87,14 +87,13 @@ describe('POST /ai-assist (v2): understand → resolve → do → check', () => 
     expect(await balance(u.id)).toBe(start)
   })
 
-  it('Starter has no AI assistant (403, nothing charged); Pro applies premium templates; unsupported parts are said plainly', async () => {
+  it('Starter has the AI assistant on its free credits (owner 2026-12-03); Pro applies premium templates; unsupported parts are said plainly', async () => {
     const free = await signUp('v2i0')
     const { id: freeDeck } = await makeDeck(free.id, 4)
     await api(free.cookie, 'GET', '/me/entitlements')
-    const denied = await ask(free.cookie, freeDeck, 'animate every slide')
-    expect(denied.status).toBe(403)
-    expect(denied.body.error.code).toBe('UPGRADE_REQUIRED')
-    expect(await balance(free.id)).toBe(150)
+    const used = await ask(free.cookie, freeDeck, 'animate every slide')
+    expect(used.status).toBe(200)
+    expect(await balance(free.id)).toBeLessThan(150) // charged from the free credits
     const { u, id } = await setup('v2i')
     const t = await ask(u.cookie, id, 'use a premium template')
     expect(t.body.data.theme).not.toBeNull()
@@ -195,11 +194,11 @@ describe('quick edits (the editor\'s one-click menu): a fixed task on the slide 
       expect(t.targets).toEqual([{ by: 'current' }])
     }
   })
-  it('an unknown quick edit is refused before anything runs or is charged; Starter is sent to the upgrade', async () => {
+  it('an unknown quick edit is refused before anything runs or is charged; Starter may use quick edits on its free credits', async () => {
     const { u, id, doc, start } = await setup('quick3')
     expect((await ask(u.cookie, id, 'Do it', { quick: 'make_it_pop', scope: 'slide', slideId: doc.slides[0]!.id })).status).toBe(400)
     expect(await balance(u.id)).toBe(start)
     const free = await signUp('quick3s'); const deck = await makeDeck(free.id, 3)
-    expect((await ask(free.cookie, deck.id, 'Make shorter', { quick: 'shorten', scope: 'slide', slideId: deck.doc.slides[0]!.id })).status).toBe(403)
+    expect((await ask(free.cookie, deck.id, 'Make shorter', { quick: 'shorten', scope: 'slide', slideId: deck.doc.slides[0]!.id })).status).toBe(200)
   })
 })

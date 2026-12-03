@@ -367,7 +367,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     if (!historyLoaded) return
     const t = instruction.trim()
     if (!t || pending || useAiRuns.getState().running[presentationId]) return
-    if (!ent?.features.aiEdits) return upgrade.show('AI edits are available on the Pro plan.')
+    if (!ent?.features.aiEdits) return upgrade.show('AI edits are not part of your plan.')
     const userMsg: Msg = { role: 'user', text: attached.length ? `${t}\nAttached: ${attached.map((a) => a.title).join(', ')}` : t }
     setMsgs((m) => [...m, userMsg])
     setText('')
