@@ -9,6 +9,7 @@ resource "aws_route53_record" "mx" {
 # The apex TXT record set. Route 53 keeps every TXT value of one name in ONE record set, so all apex TXT values live here.
 #   SPF: who may send as @slidesdone.app (ImprovMX forwarding, Gmail "send as", Brevo for the app's own mail).
 #   google-site-verification: proves ownership of the domain to Google Search Console (domain property). Removing it un-verifies the site.
+#   brevo-code: proves ownership to Brevo (the app's own mail is sent through it). It was added by hand in Route 53; without it here, an apply would remove it.
 resource "aws_route53_record" "spf" {
   zone_id = aws_route53_zone.main.zone_id
   name    = var.domain
@@ -17,6 +18,7 @@ resource "aws_route53_record" "spf" {
   records = [
     "v=spf1 include:spf.improvmx.com include:_spf.google.com include:spf.brevo.com ~all",
     "google-site-verification=_6OcL66spK7Ip3tVENon2PVhFV9m46FOkEV-17sBpCU",
+    "brevo-code:a26629704ac66cb0479baf0cb31672ce",
   ]
 }
 resource "aws_route53_record" "dmarc" {
