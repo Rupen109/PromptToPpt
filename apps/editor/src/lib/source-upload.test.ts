@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { UPLOAD_MAX_BYTES, uploadKindOf, uploadTooBig } from '@prompttoppt/validation/source-limits'
-import { uploadRoute } from './source-upload'
+import { ApiError } from '@prompttoppt/api-client'
+import { uploadPicture, uploadRoute } from './source-upload'
 
 /** The browser checks every upload against the server's own limits before sending it (packages/validation/src/source-limits.ts). */
 const file = (name: string, bytes: number) => ({ name, size: bytes }) as File
@@ -32,5 +33,14 @@ describe('upload limits are the server limits', () => {
     expect(uploadRoute(file('a.mp3', UPLOAD_MAX_BYTES.audio + 1))).toBe('video')
     expect(uploadRoute(file('a.mov', MB))).toBe('video')
     expect(uploadRoute(file('a.docx', MB))).toBe('file')
+  })
+})
+
+describe('a picture over the limit is refused before it is sent, with words a person can act on', () => {
+  it('a 9 MB PNG: the same TOO_LARGE error the server gives, so the toolbar and Media library show its words (not "Could not add that picture")', async () => {
+    const e = await uploadPicture('deck', file('large.png', 9 * MB)).catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(ApiError)
+    expect((e as ApiError).code).toBe('TOO_LARGE')
+    expect((e as ApiError).message).toMatch(/larger than 8 MB/)
   })
 })

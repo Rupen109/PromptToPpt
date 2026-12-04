@@ -1,4 +1,4 @@
-import type { SourceSummary } from '@prompttoppt/api-client'
+import { ApiError, type SourceSummary } from '@prompttoppt/api-client'
 import { UPLOAD_MAX_BYTES, uploadKindOf, uploadTooBig } from '@prompttoppt/validation/source-limits'
 import { api } from './api'
 import { untilAnswered } from './stable-key'
@@ -57,7 +57,8 @@ export async function uploadSource(f: File, opts: { onNote?: (note: string) => v
  * per picture, so a retry after a lost answer is the same picture, not a second one).
  */
 export async function uploadPicture(deckId: string, f: File) {
+  // refused before sending, as the same error the server gives for a picture over its limit (413 TOO_LARGE): every screen shows a refusal's own words for both
   const problem = uploadTooBig(f.name, f.size, 'picture')
-  if (problem) throw new Error(problem)
+  if (problem) throw new ApiError(413, 'TOO_LARGE', problem)
   return untilAnswered(() => api.uploadImage(deckId, f))
 }
