@@ -127,6 +127,19 @@ describe('writing and publishing', () => {
     expect((await json(await pub(`/posts/guide/${second.slug}`))).data.prev.id).toBe(first.id)
   })
 
+  it('previous / next walk the same order the guides page shows: a whole section, then the next one (not the order numbers across sections)', async () => {
+    const a = await admin(); const one = `One ${rid()}`, two = `Two ${rid()}`
+    const mk = async (section: string, sortOrder: number) => { const g = (await json(await adm(a.cookie, 'POST', '', { kind: 'guide', title: `G ${rid()}`, summary: 's', body: 'x'.repeat(40), section, sortOrder }))).data; await adm(a.cookie, 'POST', `/${g.id}/publish`, {}); return g }
+    // section One holds 91 001 and 91 003; section Two's 91 002 falls between them by number
+    const a1 = await mk(one, 91_001), b2 = await mk(two, 91_002), a3 = await mk(one, 91_003)
+    const groups = (await json(await pub('/guides'))).data as { name: string; items: { id: string }[] }[]
+    const shown = groups.flatMap((g) => g.items.map((i) => i.id)).filter((id) => [a1.id, b2.id, a3.id].includes(id))
+    expect(shown).toEqual([a1.id, a3.id, b2.id])
+    expect((await json(await pub(`/posts/guide/${a1.slug}`))).data.next.id).toBe(a3.id)
+    expect((await json(await pub(`/posts/guide/${a3.slug}`))).data.next.id).toBe(b2.id)
+    expect((await json(await pub(`/posts/guide/${b2.slug}`))).data.prev.id).toBe(a3.id)
+  })
+
   it('delete removes it; unknown ids and types are 404; search and filters work in the dashboard', async () => {
     const a = await admin(); const word = `zebra${rid()}`
     const p = (await json(await adm(a.cookie, 'POST', '', { kind: 'blog', title: `About ${word}` }))).data

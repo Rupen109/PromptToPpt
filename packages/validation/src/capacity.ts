@@ -54,22 +54,47 @@ export function pointLists(c: SlideContent): PointList[] {
 
 /** keys whose words are not the slide's visible words */
 const NOT_WORDS = new Set(['layout', 'speakerNotes', 'sources', 'imagePrompt', 'imageAlt', 'imageUrl', 'imageAttribution', 'scene', 'chartType', 'sourceId', 'locator'])
-/** the visible words of a slide's content (not its notes, its picture search or its citations) */
-export function contentWords(c: SlideContent): number {
-  let n = 0
+/** the visible strings of a slide's content (not its notes, its picture search or its citations) */
+function visibleStrings(c: SlideContent): string[] {
+  const out: string[] = []
   const walk = (v: unknown, key = '') => {
     if (NOT_WORDS.has(key)) return
-    if (typeof v === 'string') n += v.split(/\s+/).filter(Boolean).length
+    if (typeof v === 'string') out.push(v)
     else if (Array.isArray(v)) v.forEach((x) => walk(x, key))
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, k)
   }
   walk(c)
-  return n
+  return out
 }
+/** the visible words of a slide's content */
+export const contentWords = (c: SlideContent): number => textLength(visibleStrings(c)).words
 
-/** how much a "longer" / "shorter" request must change the visible words, at least */
+/** how much a "longer" / "shorter" request must change the visible text, at least */
 export const LONGER_BY = 1.15
 export const SHORTER_BY = 0.9
+
+/** how long some visible text is: its words, and its letters without spaces (the room it takes on the slide) */
+export type TextLength = { words: number; chars: number }
+export function textLength(strings: readonly string[]): TextLength {
+  let words = 0, chars = 0
+  for (const s of strings) { const w = s.split(/\s+/).filter(Boolean); words += w.length; chars += w.join('').length }
+  return { words, chars }
+}
+/** the bounds a length goal sets from the text before: BOTH words and letters, so fewer but longer words are not "shorter" (a person sees the room the text takes) */
+export function lengthBounds(before: TextLength, length: 'longer' | 'shorter'): { words: { atLeast?: number; atMost?: number }; chars: { atLeast?: number; atMost?: number } } {
+  return length === 'longer'
+    ? { words: { atLeast: Math.ceil(before.words * LONGER_BY) }, chars: { atLeast: Math.ceil(before.chars * LONGER_BY) } }
+    : { words: { atMost: Math.floor(before.words * SHORTER_BY) }, chars: { atMost: Math.floor(before.chars * SHORTER_BY) } }
+}
+/** what the text after does not do of a length goal, in words for the writer's retry and for the person; null when it is met */
+export function lengthProblem(before: TextLength, after: TextLength, length: 'longer' | 'shorter'): string | null {
+  const b = lengthBounds(before, length)
+  if (length === 'longer' && (after.words < b.words.atLeast! || after.chars < b.chars.atLeast!)) return `it has ${after.words} words (${after.chars} letters); it needs at least ${b.words.atLeast} words and ${b.chars.atLeast} letters (more detail, not just other words)`
+  if (length === 'shorter' && (after.words > b.words.atMost! || after.chars > b.chars.atMost!)) return `it has ${after.words} words (${after.chars} letters); it needs at most ${b.words.atMost} words and ${b.chars.atMost} letters (fewer and shorter words)`
+  return null
+}
+/** the length of a slide content's visible text */
+export const contentLength = (c: SlideContent): TextLength => textLength(visibleStrings(c))
 
 /** the count each point list must end with, or null when the goal says nothing about points */
 export function wantedCounts(before: SlideContent, g: TextGoal): { path: string; want: number; max: number; min: number }[] | null {
@@ -100,10 +125,6 @@ export function textGoalProblem(before: SlideContent, after: SlideContent, g: Te
     const wrong = w.filter((x) => now.get(x.path) !== x.want)
     if (wrong.length) return `it has ${wrong.map((x) => `${now.get(x.path) ?? 0} points${w.length > 1 ? ` in ${x.path.replace(/\[(\d+)\]/, (_, i) => ` ${Number(i) + 1}`)}` : ''}`).join(' and ')}; it needs exactly ${[...new Set(wrong.map((x) => x.want))].join(' and ')}`
   }
-  if (g.length) {
-    const b = contentWords(before), a = contentWords(after)
-    if (g.length === 'longer' && a < Math.ceil(b * LONGER_BY)) return `it has ${a} words; it needs at least ${Math.ceil(b * LONGER_BY)} (more detail, not just other words)`
-    if (g.length === 'shorter' && a > Math.floor(b * SHORTER_BY)) return `it has ${a} words; it needs at most ${Math.floor(b * SHORTER_BY)}`
-  }
+  if (g.length) return lengthProblem(contentLength(before), contentLength(after), g.length)
   return null
 }

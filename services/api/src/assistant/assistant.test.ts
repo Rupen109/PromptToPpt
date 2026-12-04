@@ -655,7 +655,7 @@ describe('W0 slice 1: "done" means the REQUEST is met (real chats: "5 points tot
     const longer = { ...same, bullets: ['First idea here, with the detail of what happened and why it mattered', 'Second idea here, with an example from the period', 'Third idea here, and what it led to later'] }
     const { out } = await run(textTask({ length: 'longer' }, 2), (_c, input, problems) => { seen.push(input); return { slides: [{ slideId: 's2', content: problems ? longer : same }] } })
     expect(seen[0].slides[0].goal.words.atLeast).toBeGreaterThan(10)
-    expect(seen[1].problems[0]).toMatch(/it needs at least \d+ \(more detail/)
+    expect(seen[1].problems[0]).toMatch(/it needs at least \d+ words and \d+ letters \(more detail/)
     expect(editOf(done(out), 's2').bullets[0]).toMatch(/what happened/)
   })
   it('"add 2 more in both side" on a comparison: each side ends with exactly +2', async () => {
@@ -1050,7 +1050,7 @@ describe('pass B: the words of a slide arranged by hand or imported change WHERE
     const r = done(out)
     expect(asks).toBe(2)
     expect(r.slideOps.elementChanges).toEqual([])
-    expect(r.refused.join(' ')).toMatch(/Slide 3: I couldn't do that \(it must be shorter: at most \d+ words in all/)
+    expect(r.refused.join(' ')).toMatch(/Slide 3: I couldn't do that \(it has \d+ words \(\d+ letters\); it needs at most \d+ words and \d+ letters/)
   })
 
   it('"add 2 points" goes to the box that holds the points, which must come back with exactly that many', async () => {

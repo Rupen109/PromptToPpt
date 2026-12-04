@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { slideTitle } from '@prompttoppt/theme'
-import { LAYOUT_IDS, LONGER_BY, SHORTER_BY, contentWords, pointLists, slideContentSchema, textGoalFit, textGoalProblem, wantedCounts, type SlideContent, type TextGoal } from '@prompttoppt/validation'
+import { LAYOUT_IDS, contentLength, lengthBounds, pointLists, slideContentSchema, textGoalFit, textGoalProblem, wantedCounts, type SlideContent, type TextGoal } from '@prompttoppt/validation'
 import { LAYOUT_MAX_POINTS } from '../../ai/ai-assist.ts'
 import { LAYOUT_SHAPES } from '../../ai/prompts.ts'
 import { figuresNotInSources, figuresOf } from '../../generation/policy.ts'
@@ -140,10 +140,11 @@ export const slideInput = (ctx: RunCtx, id: string, goal?: TextGoal) => {
 /** the goal of one slide as numbers the writer can count against */
 function goalInput(c: SlideContent, g: TextGoal) {
   const counts = wantedCounts(c, g)
-  const words = contentWords(c)
+  const b = g.length ? lengthBounds(contentLength(c), g.length) : null
   return {
     ...(counts ? { points: Object.fromEntries(counts.map((x) => [x.path, x.want])) } : {}),
-    ...(g.length === 'longer' ? { words: { atLeast: Math.ceil(words * LONGER_BY) }, ...(roomy(c).length ? { mayAddPoints: Object.fromEntries(pointLists(c).filter((l) => l.count < l.max).map((l) => [l.path, l.max])) } : {}) } : g.length === 'shorter' ? { words: { atMost: Math.floor(words * SHORTER_BY) } } : {}),
+    ...(b ? { words: b.words, letters: b.chars } : {}),
+    ...(g.length === 'longer' && roomy(c).length ? { mayAddPoints: Object.fromEntries(pointLists(c).filter((l) => l.count < l.max).map((l) => [l.path, l.max])) } : {}),
   }
 }
 /** point lists that still have room for another item */
@@ -205,7 +206,7 @@ const couldNotFit = (ctx: RunCtx, failed: Map<string, string>) => [...failed.ent
 const TEXT_RULES = `Return {"slides":[{"slideId":"<id>","content":{...}}]}: one entry for every slide in input.slides, with that slide's new content.
 - Do what input.request asks, visibly: never return a slide unchanged.
 - Keep each slide's layout and JSON shape: the same fields. Lists keep their number of items, EXCEPT when input.slides[].goal.points is given: then each list named there ends with EXACTLY that many items (add or remove items, each item complete in the same shape as the others). Count before you answer.
-- input.slides[].goal.words, when given, is how many visible words the slide must have (atLeast or atMost): more words means more real detail, never padding or repetition. goal.mayAddPoints names lists that may also take NEW items (up to the number given per list), when more detail fits better as new points.
+- input.slides[].goal.words and goal.letters, when given, are how many visible words and letters (spaces not counted) the slide must have (atLeast or atMost); both count, so shorter means fewer AND shorter words: more words means more real detail, never padding or repetition. goal.mayAddPoints names lists that may also take NEW items (up to the number given per list), when more detail fits better as new points.
 - Respect input.slides[].limits: no point list may have more items than limits.maxPointsPerList.
 - Adding content without a source: write useful points about the slide's own topic from general knowledge, in the slide's voice, with qualitative wording instead of figures.
 - Keep "sources" as they were, unless you use a <source> block: then cite it as {"sourceId":"<id>","locator":"<page or section>"}.

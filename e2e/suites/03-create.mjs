@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { EDITOR, RESULTS, WEB, choicesReady, expect, launch, startBuild, suite } from '../lib.mjs'
 import { ACCOUNT, STATE } from './02-auth.mjs'
+import { person } from '../kits-lib.mjs'
 
 export const DECKS = join(RESULTS, 'decks.json')
 
@@ -151,7 +152,7 @@ export default async function () {
     // the whole catalogue (it grows with every round): one card per name in the page's own header count
     const all = await count(); const said = Number((await p.locator('body').innerText()).match(/(\d{3,})\s+templates/i)?.[1] ?? 0); expect(all >= 200 && (!said || said === all), `expected the whole catalogue (200+${said ? `, the page says ${said}` : ''}), got ${all}`)
     await p.getByRole('tab', { name: 'Education' }).click(); await settle(400)
-    { const edu = await count(); expect(edu === 21, `category filter wrong: Education shows ${edu}`) }
+    { const edu = await count(); expect(edu >= 10 && edu < all, `category filter wrong: Education shows ${edu} of ${all}`) } // (the number grows as templates are added)
     await p.getByLabel('Search templates').fill('qqqq'); await settle(300)
     expect(/No templates match/.test(await p.locator('main').innerText()), 'empty state missing')
   })
@@ -181,17 +182,21 @@ export default async function () {
   })
 
   await s.check('create: a prompt with no length lists the lengths; there is no model step on a plan without model choice; choosing a length starts the build (progress screen); Cancel stops it and keeps nothing', p, async () => {
-    await p.goto(EDITOR + '/', { waitUntil: 'networkidle' })
-    await p.getByLabel('Presentation prompt').fill('Quarterly marketing review for a small team')
-    await p.getByRole('button', { name: 'Create Presentation' }).click(); await p.waitForURL(/\/create/)
-    const len = p.getByRole('radio', { name: /\d+ slides/ }).first(); await len.waitFor({ timeout: 90000 })
-    expect(await p.getByRole('radiogroup', { name: 'AI model' }).count() === 0, 'a model step is shown on a plan without model choice')
-    await len.click()
-    // the build screen (components/BuildProgress.tsx): a list of steps with a live status line (the old progress bar is gone, suite 57)
-    await p.getByRole('list', { name: 'Steps' }).waitFor({ timeout: 10000 })
-    expect(/\/create/.test(p.url()), 'the editor opened before the deck was written')
-    await p.getByRole('button', { name: 'Cancel' }).click()
-    await p.getByText(/cancelled/i).waitFor({ timeout: 15000 })
+    // a fresh Starter account: the shared one may have used this month's presentations in earlier runs (it then gets the plan screen, rightly)
+    const C = await person(b, 'cancel', 'starter'); const q = C.p
+    try {
+      await q.goto(EDITOR + '/', { waitUntil: 'networkidle' })
+      await q.getByLabel('Presentation prompt').fill('Quarterly marketing review for a small team')
+      await q.getByRole('button', { name: 'Create Presentation' }).click(); await q.waitForURL(/\/create/)
+      const len = q.getByRole('radio', { name: /\d+ slides/ }).first(); await len.waitFor({ timeout: 90000 })
+      expect(await q.getByRole('radiogroup', { name: 'AI model' }).count() === 0, 'a model step is shown on a plan without model choice')
+      await len.click()
+      // the build screen (components/BuildProgress.tsx): a list of steps with a live status line (the old progress bar is gone, suite 57)
+      await q.getByRole('list', { name: 'Steps' }).waitFor({ timeout: 10000 })
+      expect(/\/create/.test(q.url()), 'the editor opened before the deck was written')
+      await q.getByRole('button', { name: 'Cancel' }).click()
+      await q.getByText(/cancelled/i).waitFor({ timeout: 15000 })
+    } finally { await C.ctx.close() }
   })
   await s.check('AI: generation cancel + back button on the create screen are wired', p, async () => {
     await p.goto(EDITOR + '/', { waitUntil: 'networkidle' })

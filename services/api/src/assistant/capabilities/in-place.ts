@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { describeElement } from '@prompttoppt/theme'
-import { LONGER_BY, SHORTER_BY, type TextGoal } from '@prompttoppt/validation'
+import { lengthBounds, lengthProblem, textLength, type TextGoal } from '@prompttoppt/validation'
 import type { ElementChange, Slide, SlideElement, TextElement } from '@prompttoppt/validation'
 import { figuresOf } from '../../generation/policy.ts'
 import { numberOf } from '../state.ts'
@@ -21,7 +21,6 @@ export type InPlaceItem = { slideId: string; element: SlideElement }
 export type InPlaceResult = { elementChanges: ElementChange[]; refused: string[]; already: string[]; /** slides whose words a MODEL wrote */ written: number }
 
 export const linesOf = (e: SlideElement): string[] => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((x) => x.text).join('')) : [])
-const wordsIn = (lines: string[]) => lines.join(' ').split(/\s+/).filter(Boolean).length
 
 /** the text boxes of a slide whose words may change in place: visible, not locked, not a decoration, with words on them */
 export function inPlaceBoxes(s: Slide): InPlaceItem[] {
@@ -42,7 +41,7 @@ export const REWRITE_RULES = `Return {"objects":[{"id":"<the object's id>","line
 - "lines" are plain text, one per line of the box (input.objects[].lines are the lines it has now). Keep roughly the same number of lines unless the request asks otherwise ("as bullet points" may make more, "one line" fewer). When input.objects[].wantLines is given, return EXACTLY that many lines for that object, each a complete point in the style of the others. No markdown, no bullet characters: the slide draws the bullets.
 - Keep each line about as long as the box can hold: a title stays a title (a few words), a body line stays a line. input.objects[].role says what the box is.
 - input.slide gives the slide's title and its other text, so your words fit the slide: never repeat the other text, and never write words for the other objects.
-- input.words, when given, is how many words ALL the objects together must have (atLeast or atMost): more words means more real detail, never padding.
+- input.words and input.letters, when given, are how many words and letters (spaces not counted) ALL the objects together must have (atLeast or atMost); both count: shorter means fewer AND shorter words, more words means more real detail, never padding.
 - Never return a line unchanged when the request asks for a change.
 - When input.request gives the new words themselves (in quotes, or "make it say …"), write exactly those words: same letters and capitals, nothing added, dropped or shortened, even for a title.
 - input.problems, when present, lists what was wrong with your previous answer: fix exactly that.`
@@ -86,13 +85,13 @@ export async function rewriteInPlace(ctx: RunCtx, items: InPlaceItem[], request:
   const goal = opts.goal ?? {}
   const n = numberOf(ctx.state, texts[0]!.slideId) || undefined
   const before = texts.flatMap((i) => linesOf(i.element))
-  const wordsBefore = wordsIn(before)
+  const lengthBefore = textLength(before)
   // a points goal is about ONE box (the list): how many lines it must end with
   const box = goal.addPoints || goal.totalPoints ? pointsBox(texts) : undefined
   // its points are separate boxes the person placed (or there is no list): more or fewer points means placing boxes, which is a new layout, not a words change
   if ((goal.addPoints || goal.totalPoints) && !box) { const where = n ? `slide ${n}` : 'that slide'; out.refused.push(`${cap(where)} was arranged by hand and its points are not one list, so I can't ${goal.addPoints ? 'add points' : 'change how many points it has'} without re-arranging it. Nothing was changed. Say "give ${where} a new layout" and I will (that replaces your placement; Undo brings it back).`); return out }
   const wantLines = box ? (goal.totalPoints ?? linesOf(box.element).length + (goal.addPoints ?? 0)) : undefined
-  const words = goal.length === 'longer' ? { atLeast: Math.ceil(wordsBefore * LONGER_BY) } : goal.length === 'shorter' ? { atMost: Math.floor(wordsBefore * SHORTER_BY) } : undefined
+  const bounds = goal.length ? lengthBounds(lengthBefore, goal.length) : undefined
   const ask = (problems: string[]) => ctx.write({
     card: 'element_text', route: 'quality', schema: rewriteOut, material: ctx.material.length && (opts.useSources ?? true) ? ctx.material : undefined,
     rules: REWRITE_RULES,
@@ -100,15 +99,15 @@ export async function rewriteInPlace(ctx: RunCtx, items: InPlaceItem[], request:
       request,
       objects: texts.map((i) => ({ id: i.element.id, what: describeElement(i.element), slide: numberOf(ctx.state, i.slideId) || undefined, role: i.element.type === 'text' ? i.element.role : undefined, lines: linesOf(i.element), isList: i.element.type === 'text' && !!i.element.paragraphs[0]?.list, mustKeepFigures: figuresOf(linesOf(i.element).join(' ')), ...(box?.element.id === i.element.id ? { wantLines } : {}) })),
       slide: { title: slideTitleOf(ctx, texts[0]!.slideId), otherText: otherTextOf(ctx, texts[0]!.slideId, texts.map((i) => i.element.id)) },
-      ...(words ? { words } : {}),
+      ...(bounds ? { words: bounds.words, letters: bounds.chars } : {}),
       ...(problems.length ? { problems } : {}),
     },
   })
   // the slide's goal, over all its boxes (only a slide-level request has one)
   const goalProblem = (byId: Map<string, string[]>): string | null => {
     const now = texts.flatMap((i) => byId.get(i.element.id) ?? linesOf(i.element))
-    if (words?.atMost !== undefined && wordsIn(now) > words.atMost) return `it must be shorter: at most ${words.atMost} words in all (it has ${wordsIn(now)})`
-    if (words?.atLeast !== undefined && wordsIn(now) < words.atLeast) return `it must be longer: at least ${words.atLeast} words in all (it has ${wordsIn(now)})`
+    const long = goal.length ? lengthProblem(lengthBefore, textLength(now), goal.length) : null
+    if (long) return long
     if (box && wantLines !== undefined && (byId.get(box.element.id) ?? []).length !== wantLines) return `the list must have exactly ${wantLines} points (it has ${(byId.get(box.element.id) ?? []).length})`
     return null
   }
@@ -134,7 +133,7 @@ export async function rewriteInPlace(ctx: RunCtx, items: InPlaceItem[], request:
     const edited = exact !== null || (asked.length > 0 && asked.every((f) => nowFigs.includes(f)))
     const lost = edited ? [] : figuresOf(was.join(' ')).filter((f) => !nowFigs.includes(f))
     if (exact && lines.join('\n') === was.join('\n')) { out.already.push(`${cap(describeElement(el))} already says that.`); continue }
-    const why = !lines.length ? 'it came back empty' : lines.join('\n') === was.join('\n') ? 'it came back with the same words' : lost.length ? `it dropped the figure${lost.length === 1 ? '' : 's'} ${lost.slice(0, 5).join(', ')}` : !exact && !words && !wantLines && lines.join(' ').length > Math.max(400, was.join(' ').length * 3) ? 'it came back far longer than the box can hold' : ''
+    const why = !lines.length ? 'it came back empty' : lines.join('\n') === was.join('\n') ? 'it came back with the same words' : lost.length ? `it dropped the figure${lost.length === 1 ? '' : 's'} ${lost.slice(0, 5).join(', ')}` : !exact && !bounds && !wantLines && lines.join(' ').length > Math.max(400, was.join(' ').length * 3) ? 'it came back far longer than the box can hold' : ''
     if (why) { out.refused.push(`I couldn't rewrite ${describeElement(el)} (${why}), so I left it exactly as it was.`); continue }
     out.elementChanges.push({ slideId: i.slideId, elementId: el.id, patch: { paragraphs: rebuiltParagraphs(el.paragraphs, lines) }, verb: exact ? 'Changed the words of {}' : 'Rewrote the words of {}', desc: describeElement(el) })
     slides.add(i.slideId)

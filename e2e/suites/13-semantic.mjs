@@ -20,7 +20,9 @@ export default async function () {
   const deck = await newDeck('pitch-seed-round')
   const saved = () => p.waitForFunction(() => [...document.querySelectorAll('[role=status]')].some((e) => /^Saved$/.test(e.textContent.trim())), null, { timeout: 20000 })
   const doc = async () => { await saved(); return p.evaluate(async (id) => (await (await fetch(`http://localhost:4000/api/v1/presentations/${id}`, { credentials: 'include' })).json()).data.document, deck) }
-  const textLen = (sl) => JSON.stringify(sl.content ?? sl.elements.map((e) => e.paragraphs)).length
+  /** the words the person sees on the slide (a slide arranged by hand has its words changed in its own boxes, so its stored content is not what shows) */
+  const shown = (sl) => sl.elements.filter((e) => e.type === 'text').flatMap((e) => e.paragraphs.map((q) => q.runs.map((r) => r.text).join(''))).join('\n')
+  const textLen = (sl) => shown(sl).length
   const thumbs = () => p.locator('nav[aria-label="Slides"] [data-testid^="thumb-"]')
   const open = async () => { await p.goto(`${EDITOR}/edit/${deck}`, { waitUntil: 'networkidle' }); await p.locator('[data-testid="stage"]').waitFor(); await settle(800) }
   const panel = () => p.getByRole('complementary', { name: 'AI assistant' })
@@ -67,7 +69,8 @@ export default async function () {
     const b0 = await first()
     await p.getByLabel('Larger text').click(); await p.getByLabel('Larger text').click(); await settle(500); const b1 = await first(); expect(b1.fontSize === b0.fontSize + 4, `font ${b0.fontSize} → ${b1.fontSize}`)
     await p.getByLabel('Align center').click(); await settle(500); expect((await first()).align === 'center', 'align not saved')
-    await p.getByLabel('Bold').click(); await settle(500); expect((await first()).paragraphs[0].runs[0].bold === true, 'bold not saved')
+    const wasBold = (await p.getByLabel('Bold').getAttribute('aria-pressed')) === 'true' // as drawn: a title bold by its role shows Bold on, and the click takes it off
+    await p.getByLabel('Bold').click(); await settle(500); expect((await first()).paragraphs[0].runs[0].bold === !wasBold, `bold not saved (was ${wasBold}, now ${(await first()).paragraphs[0].runs[0].bold})`)
     await p.getByLabel('Colour Red').click(); await settle(500); expect(String((await first()).color).toUpperCase() === '#DC2626', `colour ${(await first()).color}`)
   })
 
@@ -84,9 +87,9 @@ export default async function () {
     a = await doc(); expect(a.slides.length === n && !a.slides.some((x) => x.id === idDel), 'wrong slide deleted')
   })
   await s.check('slides › a new layout slide (Comparison) arrives with empty boxes that say what goes in them (PowerPoint style); an older designed layout still arrives with sample words', p, async () => {
-    const n0 = (await doc()).slides.length
+    const had = new Set((await doc()).slides.map((x) => x.id)) // (a new slide goes after the current one, wherever that is)
     await p.getByRole('button', { name: 'Choose a layout' }).click(); await p.getByRole('menuitem', { name: 'Comparison' }).click(); await settle(800)
-    let d = await doc(); const made = d.slides.find((x, i) => i >= n0 - 1 && x.elements.some((e) => e.type === 'text' && e.hint) && x.elements.filter((e) => e.type === 'text' && e.hint).length >= 5)
+    let d = await doc(); const made = d.slides.find((x) => !had.has(x.id) && x.elements.some((e) => e.type === 'text' && e.hint) && x.elements.filter((e) => e.type === 'text' && e.hint).length >= 5)
     expect(!!made, 'no comparison slide with prompted boxes'); expect(made.elements.filter((e) => e.type === 'text').every((e) => e.paragraphs.every((q) => q.runs.every((r) => r.text === ''))), 'the prompted boxes are not empty')
     await p.getByRole('button', { name: 'Choose a layout' }).click(); await p.getByRole('menuitem', { name: 'Process' }).click(); await settle(800)
     d = await doc(); const proc = d.slides.find((x) => x.layoutId === 'process' && x.content); expect(!!proc && textLen(proc) > 20, 'the designed Process layout lost its sample words')
@@ -127,11 +130,11 @@ export default async function () {
     const before = await doc()
     await p.getByRole('button', { name: 'Quick edits' }).click(); await p.getByRole('menu', { name: 'Quick edits for this slide' }).waitFor({ timeout: 5000 })
     await p.getByRole('menuitem', { name: 'Expand text' }).click()
-    await p.waitForFunction(() => /I updated slide|Something went wrong|failed/i.test(document.querySelector('[role=log]')?.textContent ?? ''), null, { timeout: 90000 }); await settle(800)
+    await p.getByText('Working on it').waitFor({ state: 'visible', timeout: 10000 }); await p.getByText('Working on it').waitFor({ state: 'detached', timeout: 180000 }); await settle(800)
     const after = await doc(); expect(textLen(after.slides[4]) > textLen(before.slides[4]), `Expand did not add text (${textLen(before.slides[4])} → ${textLen(after.slides[4])})`)
   })
   await s.check('AI › "translate this slide to Spanish" really produces Spanish', p, async () => {
-    await ask('Translate this slide to Spanish'); const sl = (await doc()).slides[4]; const txt = JSON.stringify(sl.content).toLowerCase()
+    await ask('Translate this slide to Spanish'); const sl = (await doc()).slides[4]; const txt = shown(sl).toLowerCase().replace(/\s+/g, ' ')
     expect(/ de | la | el | los | para | que | con /.test(txt), `no Spanish detected: ${txt.slice(0, 160)}`)
   })
   await s.check('AI › locked slide is refused honestly and stays untouched', p, async () => {
@@ -144,7 +147,8 @@ export default async function () {
   await s.check('present mode shows the CURRENT content of the slide (not a stale copy)', p, async () => {
     const t = (await doc()).slides[0].content.title
     await p.getByRole('button', { name: /Present/ }).click(); await p.getByTestId('present').waitFor(); await settle(800)
-    expect((await p.getByTestId('present').innerText()).includes(t.slice(0, 20)), 'present view does not show slide 1 text'); await p.keyboard.press('Escape'); await p.waitForURL(/\/edit\//)
+    const seen = (await p.getByTestId('present').innerText()).toLowerCase(); await p.keyboard.press('Escape') // (lower case: a template may show titles in capitals)
+    expect(seen.replace(/\s+/g, ' ').includes(t.slice(0, 20).toLowerCase()), 'present view does not show slide 1 text'); await p.waitForURL(/\/edit\//)
   })
   await s.check('everything above persisted: reload shows the same slide count and the same AI-edited text', p, async () => {
     const d = await doc(); await open(); const d2 = await doc(); expect(JSON.stringify(d2.slides.map((x) => x.content)) === JSON.stringify(d.slides.map((x) => x.content)), 'content differs after reload')

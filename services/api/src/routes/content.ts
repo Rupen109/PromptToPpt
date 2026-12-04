@@ -32,12 +32,17 @@ content.get('/news/trending', async (c) => {
   return c.json({ success: true, data: rows.map((r) => publicCard(r as PostRow)) })
 })
 
-/** guides grouped by section; sections are ordered by their lowest order number */
-content.get('/guides', async (c) => {
+/** the live guides in reading order: grouped by section, sections ordered by their lowest order number, guides by order then title.
+ *  The /guides page shows this order and a guide's previous/next links walk it, so the two always agree. */
+async function guideSections(): Promise<[string, PostRow[]][]> {
   const rows = (await db.select().from(post).where(live('guide')).orderBy(asc(post.sortOrder), asc(post.title))) as PostRow[]
   const sections = new Map<string, PostRow[]>()
   for (const r of rows) { const k = r.section?.trim() || 'Guides'; sections.set(k, [...(sections.get(k) ?? []), r]) }
-  return c.json({ success: true, data: [...sections].map(([name, items]) => ({ name, items: items.map(publicCard) })) })
+  return [...sections]
+}
+
+content.get('/guides', async (c) => {
+  return c.json({ success: true, data: (await guideSections()).map(([name, items]) => ({ name, items: items.map(publicCard) })) })
 })
 
 content.get('/tags', zValidator('query', z.object({ kind: kindQ })), async (c) => {
@@ -59,7 +64,7 @@ content.get('/posts/:kind/:slug', async (c) => {
   let related: PostRow[] = []
   let prev: PostRow | undefined, next: PostRow | undefined
   if (kind.data === 'guide') {
-    const all = (await db.select().from(post).where(live('guide')).orderBy(asc(post.sortOrder), asc(post.title))) as PostRow[]
+    const all = (await guideSections()).flatMap(([, items]) => items)
     const i = all.findIndex((g) => g.id === row.id)
     prev = all[i - 1]; next = all[i + 1]
   } else {
