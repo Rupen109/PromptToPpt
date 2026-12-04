@@ -3,6 +3,7 @@ import { configuredProviders } from '../ai/gateway.ts'
 import { razorpayEnabled, razorpayTestMode } from '../billing/razorpay.ts'
 import { db } from '../db/index.ts'
 import { env } from '../env.ts'
+import { mailProvider } from '../lib/mailer.ts'
 import { num, rangeOf, rangeSchema } from './range.ts'
 
 /** Columns are `timestamp` (no tz) written as UTC by drizzle; bind range ends as UTC literals so the server's/driver's local zone never shifts the window. */
@@ -88,7 +89,7 @@ export function integrations() {
     ai: { active: env.AI_PROVIDER, configured: configuredProviders.size > 0, configuredProviders: [...configuredProviders].sort(), mock: env.AI_PROVIDER === 'mock', imagesEnabled: env.IMAGES_ENABLED },
     imageStorage: { driver: env.ASSET_STORAGE, configured: s3 ? !!env.ASSET_BUCKET && !!env.ASSET_REGION : true },
     payments: { provider: 'razorpay', configured: razorpayEnabled(), mode: razorpayEnabled() ? (razorpayTestMode() ? 'test' : 'live') : null, internationalEnabled: env.RAZORPAY_INTERNATIONAL, webhookConfigured: !!env.RAZORPAY_WEBHOOK_SECRET },
-    email: { provider: null as string | null, configured: false, note: 'No transactional email provider is integrated yet.' },
+    email: { provider: mailProvider(), configured: mailProvider() !== null, sender: env.EMAIL_FROM ?? null },
     googleSignIn: { configured: !!env.GOOGLE_CLIENT_ID && !!env.GOOGLE_CLIENT_SECRET },
     microsoftSignIn: { configured: !!env.MICROSOFT_CLIENT_ID && !!env.MICROSOFT_CLIENT_SECRET },
     environment: env.APP_ENV,

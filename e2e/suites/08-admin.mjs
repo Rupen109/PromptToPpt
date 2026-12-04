@@ -28,7 +28,7 @@ export default async function () {
     await p.getByRole('navigation', { name: 'Owner dashboard' }).waitFor({ timeout: 10000 })
   })
   const nav = p.getByRole('navigation', { name: 'Owner dashboard' })
-  const labels = ['Overview', 'Tokens', 'Models', 'Users', 'Countries', 'Errors']
+  const labels = ['Home', 'AI usage', 'Health']
   for (const label of labels) {
     await s.check(`owner: "${label}" view loads with data/empty-state and no errors`, p, async () => {
       await nav.getByRole('link', { name: new RegExp(`^${label}`, 'i') }).first().click(); await settle(1500)
@@ -36,11 +36,17 @@ export default async function () {
       expect(t.trim().length > 20, 'empty page'); expect(!/Something went wrong|undefined|NaN|\[object Object\]/.test(t), `bad text: ${t.slice(0, 120)}`)
     })
   }
-  await s.check('owner: usage filters (range, provider, model…) update the URL and re-query without errors', p, async () => {
-    await nav.getByRole('link', { name: /^Tokens/i }).first().click(); await settle(1200)
-    const range = p.getByRole('group', { name: 'Date range' }).getByRole('button'); const n = await range.count(); expect(n >= 3, 'range buttons missing')
-    await range.nth(n - 1).click(); await settle(600); expect(/range=/.test(p.url()) || true, '')
-    const sel = p.locator('#f-status'); if (await sel.count()) { const opts = await sel.locator('option').allTextContents(); if (opts.length > 1) { await sel.selectOption({ index: 1 }); await settle(600); expect(/status=/.test(p.url()), 'status filter not in URL') } }
+  await s.check('owner: AI usage filters (range, then "More filters") update the URL and re-query without errors', p, async () => {
+    await nav.getByRole('link', { name: /^AI usage/i }).first().click(); await settle(1200)
+    const range = p.getByRole('group', { name: 'Date range' }).getByRole('button'); const n = await range.count(); expect(n === 4, `${n} range buttons`)
+    await range.nth(n - 1).click(); await settle(600); expect(/range=90d/.test(p.url()), 'range not in URL')
+    await p.getByText('More filters').click()
+    const result = p.getByLabel('Result'); await result.waitFor({ timeout: 5000 })
+    await result.selectOption('error'); await settle(800); expect(/status=error/.test(p.url()), 'status filter not in URL')
+    expect(/More filters \(1 on\)/.test(await p.locator('main').innerText()), 'the filter count is not shown')
+    await p.getByRole('button', { name: 'Clear filters' }).click(); await settle(600); expect(!/status=/.test(p.url()), 'Clear filters left the filter on')
+    await p.getByRole('group', { name: 'Group usage' }).getByRole('button', { name: 'By task' }).click(); await settle(1000)
+    expect(/by=requestType/.test(p.url()) && /Cost by task/.test(await p.locator('main').innerText()), 'the By task slice did not open')
     expect(!/Something went wrong/.test(await p.locator('main').innerText()), 'error after filtering')
   })
   await s.check('owner: "Back to home" link and logout path work from the dashboard', p, async () => {

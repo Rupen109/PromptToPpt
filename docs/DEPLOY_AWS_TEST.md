@@ -72,5 +72,5 @@ requested (so plans can renew over UPI); international payments enabled.
 (`services/api/src/lib/geo.ts`, fetched at image build by `scripts/fetch-geoip.mjs`; CC BY 4.0, credited on the pricing page). India → ₹ (UPI, cards,
 net banking); elsewhere → $ (international cards).
 
-**Owner-granted plans:** Owner dashboard → Granted plans (Pro / Gold / Premium for 1, 3, 6 or 12 months, by e-mail). See `services/api/src/billing/grants.ts`.
+**Owner-granted plans:** Owner dashboard → Plans & subscriptions → Granted plans (Pro / Gold / Premium for 1, 3, 6 or 12 months, by e-mail). See `services/api/src/billing/grants.ts`.
 

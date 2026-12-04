@@ -81,23 +81,30 @@ describe('audit log', () => {
     expect((await list(`actor=${actor.id}&action=flag.`)).actions.length).toBe(4)
   })
 
-  it('collapses its own audit reads unless asked', async () => {
+  it('hides dashboard page views unless asked, but keeps dashboard changes', async () => {
     const admin = await adminUser()
     await api(admin.cookie, 'GET', '/admin/audit?limit=1')
-    await api(admin.cookie, 'GET', '/admin/audit?limit=1')
+    await api(admin.cookie, 'GET', '/admin/flags')
+    await setFlag(admin.cookie, 'exports')
+    await api(admin.cookie, 'DELETE', '/admin/flags/exports')
     // (the admin middleware's rows use the DB clock, which on a non-UTC dev DB reads as the future: widen `to`)
     const later = new Date(Date.now() + 2 * 864e5).toISOString()
-    const poll = async (q: string) => {
+    const poll = async (q: string, done: (rows: any[]) => boolean) => {
       for (let i = 0; i < 20; i++) {
-        const d = (await json(await api(admin.cookie, 'GET', `/admin/audit?actor=${admin.id}&to=${later}&${q}`))).data
-        if (d.rows.some((r: any) => r.action.startsWith('admin.audit')) || i === 19) return d
+        const d = (await json(await api(admin.cookie, 'GET', `/admin/audit?actor=${admin.id}&to=${later}&limit=100&${q}`))).data
+        if (done(d.rows) || i === 19) return d.rows as any[]
         await new Promise((r) => setTimeout(r, 100))
       }
+      return []
     }
-    const shown = await poll('includeSelf=true')
-    expect(shown.rows.some((r: any) => r.action.startsWith('admin.audit'))).toBe(true)
-    const hidden = (await json(await api(admin.cookie, 'GET', `/admin/audit?actor=${admin.id}&to=${later}`))).data
-    expect(hidden.rows.some((r: any) => r.action.startsWith('admin.audit'))).toBe(false)
+    const isView = (r: any) => r.action.startsWith('admin.') && (r.meta.method ?? 'GET') === 'GET'
+    const shown = await poll('views=true', (rows) => rows.some((r) => r.action === 'admin.flags') && rows.some((r) => r.action.startsWith('admin.audit')))
+    expect(shown.some((r) => r.action.startsWith('admin.audit'))).toBe(true)
+    expect(shown.some((r) => r.action === 'admin.flags' && r.meta.method === 'GET')).toBe(true)
+    const hidden = await poll('', (rows) => rows.some((r) => r.meta.method === 'DELETE'))
+    expect(hidden.some(isView)).toBe(false)
+    expect(hidden.some((r) => r.action === 'admin.flags/exports' && r.meta.method === 'PUT')).toBe(true)
+    expect(hidden.some((r) => r.action === 'admin.flags/exports' && r.meta.method === 'DELETE')).toBe(true)
   })
 
   it('CSV export escapes formula injection and quotes', async () => {

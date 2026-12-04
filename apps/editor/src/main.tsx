@@ -38,12 +38,12 @@ const SharedViewPage = lazy(() => import('@/pages/SharedViewPage').then((m) => (
 
 // Owner dashboard is its own chunk: regular users never download it (the API enforces admin-only regardless).
 const AdminLayout = lazy(() => import('@/pages/admin/AdminLayout'))
-const adminView = (name: 'Overview' | 'Tokens' | 'Models' | 'Users' | 'Countries' | 'Errors') => lazy(() => import('@/pages/admin/UsageViews').then((m) => ({ default: m[name] })))
-const views = { Overview: adminView('Overview'), Tokens: adminView('Tokens'), Models: adminView('Models'), Users: adminView('Users'), Countries: adminView('Countries'), Errors: adminView('Errors') }
-
 const PostEdit = lazy(() => import('@/pages/admin/sections/PostEdit'))
 const section = (name: string) => lazy(() => import(`@/pages/admin/sections/${name}.tsx`))
-const sections = { sales: section('Sales'), subscriptions: section('Subscriptions'), images: section('Images'), morph: section('Morph'), margin: section('Margin'), presentations: section('Presentations'), exports: section('Exports'), prompts: section('Prompts'), performance: section('Performance'), providers: section('Providers'), 'ai-sources': section('AiSources'), audit: section('Audit'), flags: section('Flags'), cloud: section('Cloud'), reviews: section('Reviews'), posts: section('Posts'), support: section('Support'), grants: section('Grants') }
+const Today = section('Today')
+const sections = { sales: section('Sales'), subscriptions: section('PlansPage'), margin: section('CostPage'), support: section('Support'), reviews: section('Reviews'), presentations: section('PresentationsPage'), prompts: section('Prompts'), images: section('Images'), exports: section('Exports'), posts: section('Posts'), 'ai-usage': section('AiUsage'), health: section('Health'), 'ai-sources': section('AiSources'), flags: section('Flags'), audit: section('Audit') }
+/** pages that were merged into another (2026-12-04): old bookmarks land on the right tab */
+const MOVED: Record<string, string> = { tokens: 'ai-usage?by=requestType', models: 'ai-usage', users: 'ai-usage?by=user', countries: 'ai-usage', errors: 'health', performance: 'health', providers: 'health?tab=services', grants: 'subscriptions?tab=grants', cloud: 'margin?tab=google', morph: 'presentations?tab=morph' }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -75,12 +75,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/invite/:token" element={<InvitePage />} />
           <Route path="/present/:id" element={<PresentPage />} />
           <Route path="/admin" element={<Suspense fallback={<SlideLoader fullScreen size="lg" label="Loading" />}><AdminLayout /></Suspense>}>
-            <Route index element={<Suspense fallback={null}><views.Overview /></Suspense>} />
-            <Route path="tokens" element={<Suspense fallback={null}><views.Tokens /></Suspense>} />
-            <Route path="models" element={<Suspense fallback={null}><views.Models /></Suspense>} />
-            <Route path="users" element={<Suspense fallback={null}><views.Users /></Suspense>} />
-            <Route path="countries" element={<Suspense fallback={null}><views.Countries /></Suspense>} />
-            <Route path="errors" element={<Suspense fallback={null}><views.Errors /></Suspense>} />
+            <Route index element={<Suspense fallback={null}><Today /></Suspense>} />
+            {Object.entries(MOVED).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={`/admin/${to}`} replace />} />)}
             <Route path="posts/:id" element={<Suspense fallback={null}><PostEdit /></Suspense>} />
             {Object.entries(sections).map(([path, View]) => <Route key={path} path={path} element={<Suspense fallback={null}><View /></Suspense>} />)}
           </Route>

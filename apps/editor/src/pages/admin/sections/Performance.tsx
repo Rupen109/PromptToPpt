@@ -73,7 +73,7 @@ export default function Performance() {
   const err = ov.error ?? ts.error ?? gen.error ?? q.error
 
   return (
-    <SectionPage title="Performance" subtitle="AI latency, errors, generation speed and queue health." error={err} loading={ov.loading && !o}>
+    <SectionPage title="Speed & errors" subtitle="Is the AI answering, how fast, and what fails: latency, error codes, generation time and the job queue." error={err} loading={ov.loading && !o}>
       {o && v && r && (
         <>
           <Panel title="Health verdict" right={<Badge tone={v.tone}>{v.label}</Badge>}>

@@ -24,7 +24,7 @@ export default function Flags() {
   const maintenance = flags?.find((f) => f.key === 'maintenance_mode')
 
   return (
-    <SectionPage title="Flags" subtitle="Switch features on or off without a deploy. Changes apply within seconds and are written to the audit log." noRange error={error} loading={!flags && !error}>
+    <SectionPage title="Feature flags" subtitle="Switch features on or off without a deploy. Changes apply within seconds and are written to the audit log." noRange error={error} loading={!flags && !error}>
       {maintenance?.enabled && (
         <div role="alert" className="mb-5 rounded-lg border border-amber-400 bg-amber-50 text-amber-900 px-4 py-3 text-sm font-semibold">
           Maintenance mode is ON{maintenance.rolloutPercent < 100 || maintenance.plans.length ? ' (partial)' : ''}: new AI generation and AI assistant/edit requests are being refused.

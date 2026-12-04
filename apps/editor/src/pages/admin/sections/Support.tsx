@@ -2,6 +2,7 @@ import { Check, Mail, RotateCcw, Trash2 } from '@prompttoppt/ui/icons'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { API_URL } from '@/lib/env'
+import { useAttention } from '../attention'
 import { SectionPage, dateTime } from '../ui'
 
 interface Row { id: string; email: string; message: string; files: { index: number; name: string; mime: string; bytes: number }[]; signedIn: boolean; status: 'new' | 'resolved'; createdAt: string }
@@ -20,7 +21,7 @@ export default function Support() {
     setError(null)
     try {
       if (what === 'delete') { if (!confirm('Delete this message for good?')) return; await api.admin.send('DELETE', `/support/${id}`) } else await api.admin.send('PATCH', `/support/${id}`, { status: what })
-      load()
+      load(); useAttention.getState().refresh()
     } catch (e) { setError((e as Error).message) }
   }
   return (

@@ -1,6 +1,7 @@
 import { Star } from '@prompttoppt/ui/icons'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/api'
+import { useAttention } from '../attention'
 import { SectionPage, dateTime } from '../ui'
 
 interface Row { id: string; rating: number; body: string; displayName: string; role: string | null; status: 'pending' | 'approved' | 'rejected'; email: string; createdAt: string; updatedAt: string }
@@ -15,7 +16,7 @@ export default function Reviews() {
   useEffect(() => { load() }, [load])
   async function act(id: string, status: Row['status'] | 'delete') {
     setError(null)
-    try { if (status === 'delete') { if (!confirm('Delete this review for good?')) return; await api.admin.send('DELETE', `/reviews/${id}`) } else await api.admin.send('PATCH', `/reviews/${id}`, { status }); load() }
+    try { if (status === 'delete') { if (!confirm('Delete this review for good?')) return; await api.admin.send('DELETE', `/reviews/${id}`) } else await api.admin.send('PATCH', `/reviews/${id}`, { status }); load(); useAttention.getState().refresh() }
     catch (e) { setError((e as Error).message) }
   }
   return (

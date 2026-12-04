@@ -3,12 +3,15 @@ import { readFileSync } from 'node:fs'
 import { API, EDITOR, expect, launch, suite } from '../lib.mjs'
 import { ACCOUNT, STATE } from './02-auth.mjs'
 
+// the menu after the 2026-12-04 reorganisation: [link label, address, what the page must say]
 const SECTIONS = [
-  ['Sales & revenue', '/admin/sales', /Sales|revenue/i], ['Subscriptions', '/admin/subscriptions', /Subscriptions/i], ['Cost & margin', '/admin/margin', /margin/i],
-  ['Presentations', '/admin/presentations', /Presentations/i], ['Prompts / use cases', '/admin/prompts', /Prompts|use case/i], ['Images', '/admin/images', /Images/i],
-  ['Exports', '/admin/exports', /Exports/i], ['Providers', '/admin/providers', /Providers/i], ['AI sources', '/admin/ai-sources', /AI sources/i], ['Performance', '/admin/performance', /Performance|latency/i],
-  ['Google Cloud', '/admin/cloud', /Google Cloud/i], ['Feature flags', '/admin/flags', /flag/i], ['Audit logs', '/admin/audit', /Audit/i],
+  ['Home', '/admin', /Needs your attention/i], ['Sales & payments', '/admin/sales', /Sales & payments/i], ['Plans & subscriptions', '/admin/subscriptions', /Subscriptions/i], ['Cost & margin', '/admin/margin', /margin/i],
+  ['Support', '/admin/support', /Support/i], ['Reviews', '/admin/reviews', /Reviews/i],
+  ['Presentations', '/admin/presentations', /Decks created/i], ['Prompts', '/admin/prompts', /Prompts|use case/i], ['Images', '/admin/images', /Images/i], ['Exports', '/admin/exports', /Exports/i], ['Blog, news & guides', '/admin/posts', /Blog/i],
+  ['AI usage', '/admin/ai-usage', /AI usage/i], ['Health', '/admin/health', /Health verdict/i], ['AI sources', '/admin/ai-sources', /AI sources/i], ['Feature flags', '/admin/flags', /flag/i], ['Audit log', '/admin/audit', /Audit/i],
 ]
+/** old addresses → where they land now (bookmarks keep working) */
+const MOVED = [['/admin/tokens', '/admin/ai-usage?by=requestType'], ['/admin/models', '/admin/ai-usage'], ['/admin/users', '/admin/ai-usage?by=user'], ['/admin/countries', '/admin/ai-usage'], ['/admin/errors', '/admin/health'], ['/admin/performance', '/admin/health'], ['/admin/providers', '/admin/health?tab=services'], ['/admin/grants', '/admin/subscriptions?tab=grants'], ['/admin/cloud', '/admin/margin?tab=google'], ['/admin/morph', '/admin/presentations?tab=morph']]
 
 export default async function () {
   const s = suite('10-admin-sections')
@@ -24,15 +27,17 @@ export default async function () {
   const main = () => p.locator('main').innerText()
   await p.goto(EDITOR + '/admin', { waitUntil: 'networkidle' })
 
-  await s.check('sidebar lists all 19 sections in 5 groups and no "COMING" placeholders', p, async () => {
+  await s.check('the menu is Home + 15 sections in 4 groups (Money, Customers, Product, System), in that order', p, async () => {
     const nav = p.getByRole('navigation', { name: 'Owner dashboard' }); await nav.waitFor({ timeout: 10000 })
-    const links = await nav.getByRole('link').count(); expect(links === 19, `${links} links`)
-    expect(!/COMING/.test(await nav.innerText()), 'placeholders still listed')
+    const names = (await nav.getByRole('link').allInnerTexts()).map((t) => t.replace(/\s*\d+\s*waiting$|\s*\d+$/, '').trim())
+    expect(names.join('|') === SECTIONS.map(([l]) => l).join('|'), `menu: ${names.join('|')}`)
+    const groups = (await nav.innerText()).match(/^(MONEY|CUSTOMERS|PRODUCT|SYSTEM)$/gm) ?? []
+    expect(groups.join(',') === 'MONEY,CUSTOMERS,PRODUCT,SYSTEM', `groups: ${groups.join(',')}`)
   })
 
   for (const [label, path, re] of SECTIONS) {
     await s.check(`${label}: loads real data (no errors, no NaN/undefined/Infinity), has a heading, tables have headers`, p, async () => {
-      await p.getByRole('navigation', { name: 'Owner dashboard' }).getByRole('link', { name: label, exact: true }).click(); await p.waitForURL(new RegExp(path + '$'), { timeout: 8000 }); await settle(1800)
+      await p.getByRole('navigation', { name: 'Owner dashboard' }).getByRole('link', { name: new RegExp(`^${label.replace(/[&]/g, '.')}`) }).click(); await p.waitForURL(new RegExp(`${path}(\\?.*)?$`), { timeout: 8000 }); await settle(1800)
       const t = await main(); expect(t.length > 80, `thin page: ${t.slice(0, 60)}`)
       expect(re.test(t), 'wrong page content')
       expect(!/NaN|undefined|Infinity|\[object Object\]|Something went wrong|Failed to load/.test(t), `bad text: ${(/NaN|undefined|Infinity|\[object Object\]|Something went wrong|Failed to load/.exec(t) ?? [''])[0]} … ${t.slice(0, 100)}`)
@@ -40,6 +45,42 @@ export default async function () {
     })
   }
 
+  await s.check('every old address lands on its new page and tab', p, async () => {
+    for (const [from, to] of MOVED) {
+      await p.goto(EDITOR + from, { waitUntil: 'networkidle' }); await settle(500)
+      expect(p.url().endsWith(to), `${from} → ${p.url()} (expected ${to})`)
+    }
+  })
+  await s.check('merged pages show their parts as tabs, and the open tab survives a reload', p, async () => {
+    for (const [path, tabs] of [['/admin/subscriptions', ['Subscriptions', 'Granted plans']], ['/admin/margin', ['Margin', 'Google bill check']], ['/admin/presentations', ['Decks', 'Morph matches']], ['/admin/health', ['Speed & errors', 'Providers & services']]]) {
+      await p.goto(EDITOR + path, { waitUntil: 'networkidle' }); await settle(1000)
+      const list = p.getByRole('tablist').first()
+      expect((await list.getByRole('tab').allInnerTexts()).join('|') === tabs.join('|'), `${path} tabs: ${(await list.getByRole('tab').allInnerTexts()).join('|')}`)
+      await list.getByRole('tab', { name: tabs[1] }).click(); await settle(1200)
+      await p.reload({ waitUntil: 'networkidle' }); await settle(1200)
+      expect(await p.getByRole('tablist').first().getByRole('tab', { name: tabs[1] }).getAttribute('aria-selected') === 'true', `${path}: second tab lost on reload`)
+      const t = await main(); expect(!/NaN|undefined|Infinity|Something went wrong|Failed to load/.test(t), `${path} second tab: bad text`)
+    }
+  })
+  await s.check('Home: every card links to its detail page, and the support count matches the Support page', p, async () => {
+    await p.goto(EDITOR + '/admin', { waitUntil: 'networkidle' }); await settle(2000)
+    const card = p.locator('main a', { hasText: 'New support messages' })
+    const n = Number((await card.innerText()).match(/\n(\d+)\n/)?.[1] ?? NaN)
+    await card.click(); await p.waitForURL(/\/admin\/support$/, { timeout: 8000 }); await settle(1200)
+    const tab = await p.getByRole('tab', { name: /^new/i }).innerText()
+    expect(Number(tab.replace(/\D/g, '')) === n, `Home says ${n}, Support says ${tab}`)
+  })
+  await s.check('the ₹ / $ switch shows only on pages with AI cost', p, async () => {
+    for (const [path, shown] of [['/admin', true], ['/admin/margin', true], ['/admin/ai-usage', true], ['/admin/support', false], ['/admin/flags', false], ['/admin/posts', false], ['/admin/sales', false]]) {
+      await p.goto(EDITOR + path, { waitUntil: 'networkidle' }); await settle(600)
+      expect((await p.getByRole('group', { name: 'Display currency' }).count() > 0) === shown, `${path}: switch ${shown ? 'missing' : 'shown'}`)
+    }
+  })
+  await s.check('Health → Providers & services names the real e-mail provider (not "none")', p, async () => {
+    await p.goto(EDITOR + '/admin/health?tab=services', { waitUntil: 'networkidle' }); await settle(1800)
+    const t = await main(); expect(!/No transactional email provider/i.test(t), 'still says no e-mail provider')
+    expect(/E-mail \(sign-up, password reset, receipts\)\s*\n?\s*(Brevo|Resend|Not configured)/i.test(t), 'e-mail line missing')
+  })
   await s.check('costs show in INR (₹) by default; the toggle switches to USD and the choice survives a reload', p, async () => {
     await p.goto(EDITOR + '/admin/margin', { waitUntil: 'networkidle' }); await settle(1800)
     let t = await main(); expect(/₹/.test(t) && !/\$\d/.test(t), `expected ₹ amounts only: ${(t.match(/[₹$][\d,.]+/g) ?? []).slice(0, 5).join(' ')}`)
@@ -51,11 +92,16 @@ export default async function () {
   await s.check('Google Cloud: add two readings → burn vs ledger comparison appears; readings can be removed', p, async () => {
     await p.goto(EDITOR + '/admin/cloud', { waitUntil: 'networkidle' }); await settle(1500)
     const add = async (amount, minsAgo) => { const d = new Date(Date.now() - minsAgo * 60000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); await p.getByLabel('Credit remaining (₹)').fill(String(amount)); await p.getByLabel('Read at').fill(d.toISOString().slice(0, 16)); await p.getByRole('button', { name: 'Save reading' }).click(); await settle(1200) }
+    // the dev database may hold the owner's own readings: count them, and prove the two added here come and go
+    const readings = () => p.getByRole('button', { name: /Remove reading/ }).count()
+    const before = await readings()
     await add(50000, 120); await add(49900.5, 5)
+    expect(await readings() === before + 2, `expected ${before + 2} readings, see ${await readings()}`)
     expect(/Google burned/.test(await main()) && /₹99\.50/.test(await main()), 'burn of ₹99.50 not shown')
     expect(/Coverage/.test(await main()) && !/NaN|Infinity/.test(await main()), 'coverage missing or invalid')
     for (let i = 0; i < 2; i++) { await p.getByRole('button', { name: /Remove reading/ }).first().click(); await settle(900) }
-    expect(/No readings yet/.test(await main()), 'readings not removed')
+    expect(await readings() === before, `readings not removed: ${await readings()} left, ${before} before`)
+    if (before === 0) expect(/No readings yet/.test(await main()), 'the empty list says nothing')
     expect(/Not connected yet/.test(await main()), 'connector setup steps missing')
   })
   await s.check('date-range buttons refetch (Today / 7 / 30 / 90 days) on a section without errors', p, async () => {
@@ -68,6 +114,8 @@ export default async function () {
     if (await search.count()) { await search.fill('qa'); await settle(900); expect(!/Something went wrong/.test(await main()), 'search errored') }
   })
   await s.check('exports page reflects a real export (export a deck, it appears in Recent exports)', p, async () => {
+    // exporting is a paid feature: the account from 02-auth is new (free), so it gets Pro first
+    execSync(`pnpm --filter @prompttoppt/api exec tsx --env-file-if-exists=.env scripts/qa-grant-plan.ts ${email} pro`, { cwd: root, stdio: 'pipe' })
     await p.goto(EDITOR + '/', { waitUntil: 'networkidle' })
     const id = await p.evaluate(async () => (await (await fetch('http://localhost:4000/api/v1/presentations', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ templateId: 'pitch-launchpad' }) })).json()).data.id)
     const ok = await p.evaluate(async (id) => (await fetch('http://localhost:4000/api/v1/exports', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ presentationId: id, format: 'pptx' }) })).status, id)
@@ -113,6 +161,10 @@ export default async function () {
     expect(await p.getByRole('button', { name: /CSV/i }).count() >= 1, 'no CSV button')
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.getByRole('button', { name: /CSV/i }).first().click()])
     expect(/\.csv$/.test(dl.suggestedFilename()), dl.suggestedFilename())
+    const actions = await p.getByLabel('Action').locator('option').allInnerTexts()
+    expect(!actions.some((o) => /^admin\.(usage|sales|margin)/.test(o)), `page views listed by default: ${actions.filter((o) => o.startsWith('admin.')).slice(0, 3).join(', ')}`)
+    await p.getByLabel('Show dashboard page views').check(); await settle(1500)
+    expect((await p.getByLabel('Action').locator('option').allInnerTexts()).some((o) => o.startsWith('admin.')), 'page views do not appear when asked for')
   })
   await s.check('non-admin gets 403 from every new admin API', p, async () => {
     role('user'); await p.goto(EDITOR + '/', { waitUntil: 'networkidle' })

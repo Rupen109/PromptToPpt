@@ -9,7 +9,7 @@ A mailbox is one account whichever way it arrives (`canonicalEmail` in the creat
 | Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `NEXT_PUBLIC_GOOGLE_AUTH` | `<API_URL>/api/auth/callback/google` |
 | Microsoft | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, optional `MICROSOFT_TENANT_ID` (default `common`) | `NEXT_PUBLIC_MICROSOFT_AUTH` | `<API_URL>/api/auth/callback/microsoft` |
 
-Half-set keys stop the API at start-up with a clear message. Owner dashboard → Control → Providers shows which are configured.
+Half-set keys stop the API at start-up with a clear message. Owner dashboard → System → Health → Providers & services shows which are configured.
 
 ## Microsoft — steps (free, about 10 minutes)
 1. portal.azure.com → **Microsoft Entra ID → App registrations → New registration**. Name: SlidesDone.

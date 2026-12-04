@@ -11,8 +11,8 @@ export const auditFilters = rangeSchema.extend({
   action: z.string().trim().max(120).optional(),
   q: z.string().trim().max(200).optional(),
   ip: z.string().trim().max(64).optional(),
-  /** the admin middleware audits every admin GET, including these views; hidden unless asked for */
-  includeSelf: bool.default(false),
+  /** the admin middleware audits every dashboard request; its page views (GETs) are hidden unless asked for, so real actions stay readable */
+  views: bool.default(false),
 })
 export const auditListQuery = auditFilters.extend({
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -20,7 +20,8 @@ export const auditListQuery = auditFilters.extend({
 })
 export type AuditFilters = z.infer<typeof auditFilters>
 
-const SELF_PREFIX = 'admin.audit'
+/** rows the admin middleware writes; a row with no recorded method predates it recording one, and those were page views */
+const VIEW_PREFIX = 'admin.'
 export const MAX_CSV_ROWS = 10_000
 const likeEscape = (s: string) => s.replace(/[\\%_]/g, (m) => `\\${m}`)
 
@@ -31,7 +32,7 @@ function where(f: AuditFilters, opts: { skipAction?: boolean } = {}): SQL | unde
   if (f.action && !opts.skipAction) w.push(or(eq(auditLog.action, f.action), sql`${auditLog.action} like ${`${likeEscape(f.action)}%`}`))
   if (f.q) w.push(sql`${auditLog.meta}::text ilike ${`%${likeEscape(f.q)}%`}`)
   if (f.ip) w.push(eq(auditLog.ip, f.ip))
-  if (!f.includeSelf) w.push(notLike(auditLog.action, `${SELF_PREFIX}%`))
+  if (!f.views) w.push(or(notLike(auditLog.action, `${VIEW_PREFIX}%`), sql`coalesce(${auditLog.meta}->>'method', 'GET') <> 'GET'`))
   return and(...w)
 }
 

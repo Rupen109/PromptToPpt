@@ -46,9 +46,13 @@ export const sendMail: Mailer = async (m) => {
   return deliverMail(m)
 }
 
+/** Which provider `deliverMail` hands mail to (Brevo first, then Resend); null = mail is only kept locally. The owner dashboard reads this too. */
+export const mailProvider = (): 'brevo' | 'resend' | null => (!env.EMAIL_FROM ? null : env.BREVO_API_KEY ? 'brevo' : env.RESEND_API_KEY ? 'resend' : null)
+
 /** The real hand-over to Brevo or Resend (tests call this directly with a stubbed network). */
 export const deliverMail: Mailer = async (m) => {
-  if (env.BREVO_API_KEY && env.EMAIL_FROM) {
+  const provider = mailProvider()
+  if (provider === 'brevo' && env.BREVO_API_KEY && env.EMAIL_FROM) {
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -58,7 +62,7 @@ export const deliverMail: Mailer = async (m) => {
     if (!res.ok) throw new Error(`mail provider answered ${res.status}`)
     return
   }
-  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
+  if (provider !== 'resend' || !env.RESEND_API_KEY || !env.EMAIL_FROM) {
     if (isProd) throw new Error('mailer not configured')
     return keep(m)
   }

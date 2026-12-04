@@ -16,7 +16,7 @@ interface Integrations {
   ai: { active: string; configured: boolean; configuredProviders: string[]; mock: boolean; imagesEnabled: boolean }
   imageStorage: { driver: string; configured: boolean }
   payments: { provider: string; configured: boolean; mode: 'test' | 'live' | null; internationalEnabled: boolean; webhookConfigured: boolean }
-  email: { provider: string | null; configured: boolean; note: string }
+  email: { provider: string | null; configured: boolean; sender: string | null }
   googleSignIn: { configured: boolean }
   microsoftSignIn: { configured: boolean }
   environment: string
@@ -50,8 +50,8 @@ function ProviderCard({ c, staleDays, tolerance }: { c: Card; staleDays: number;
         { header: 'Model', cell: (m) => m.model }, { header: 'Calls', cell: (m) => int(m.calls), align: 'right' }, { header: 'Failed', cell: (m) => int(m.failed), align: 'right' }, { header: 'Cost', cell: (m) => usd(m.costUsd), align: 'right' },
       ]} />
       {c.catalog.length > 0 && (
-        <>
-          <h3 className="text-sm font-semibold mt-4 mb-1">Catalogue and pricing freshness</h3>
+        <details className="mt-4">
+          <summary className="cursor-pointer text-sm font-semibold">Catalogue and pricing freshness ({int(c.catalog.length)} models{c.stalePricingModels > 0 ? `, ${int(c.stalePricingModels)} stale` : ''})</summary>
           <DataTable rows={c.catalog} rowKey={(m) => m.id} columns={[
             { header: 'Model', cell: (m) => m.displayName, className: 'max-w-[240px] truncate' },
             { header: 'Kind', cell: (m) => m.kind },
@@ -60,7 +60,7 @@ function ProviderCard({ c, staleDays, tolerance }: { c: Card; staleDays: number;
             { header: 'Pricing snapshot', cell: (m) => (m.snapshotAgeDays === null ? <Badge tone="amber">No snapshot</Badge> : <>{int(m.snapshotAgeDays)} days old {m.pricingStale && <Badge tone="amber">Older than {staleDays} days</Badge>}</>) },
             { header: 'Verified on', cell: (m) => m.pricingVerifiedOn },
           ]} />
-        </>
+        </details>
       )}
     </Panel>
   )
@@ -70,9 +70,9 @@ export default function Providers() {
   const { data, error, loading } = useSection<Data>('/providers/overview')
   const i = data?.integrations
   return (
-    <SectionPage title="Providers" subtitle="AI provider health, spend reconciliation and integration status." error={error} loading={loading && !data}>
+    <SectionPage title="Providers & services" subtitle="Which outside services are set up, and how each AI provider is answering. Keys and secrets never reach this page." error={error} loading={loading && !data}>
       {i && (
-        <Panel title="Integrations status" note="Yes or no only. Keys and secrets are never sent to the browser.">
+        <Panel title="Services">
           <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <div><dt className="text-xs font-semibold text-slate-600">AI provider (AI_PROVIDER)</dt><dd><code>{i.ai.active}</code> <YesNo yes={i.ai.configured} yesText="Configured" noText="Not configured" />{i.ai.mock && <> <Badge tone="amber">Mock</Badge></>}</dd></div>
             <div><dt className="text-xs font-semibold text-slate-600">Picture generation</dt><dd><YesNo yes={i.ai.imagesEnabled} yesText="Enabled" noText="Switched off" /></dd></div>
@@ -80,7 +80,7 @@ export default function Providers() {
             <div><dt className="text-xs font-semibold text-slate-600">Payments ({i.payments.provider})</dt><dd><YesNo yes={i.payments.configured} yesText="Configured" noText="Not configured" />{i.payments.mode && <> <Badge tone={i.payments.mode === 'live' ? 'blue' : 'amber'}>{i.payments.mode === 'live' ? 'Live mode' : 'Test mode'}</Badge></>}</dd></div>
             <div><dt className="text-xs font-semibold text-slate-600">International payments</dt><dd><YesNo yes={i.payments.internationalEnabled} yesText="Enabled" noText="Not enabled" /></dd></div>
             <div><dt className="text-xs font-semibold text-slate-600">Payment webhook secret</dt><dd><YesNo yes={i.payments.webhookConfigured} yesText="Configured" noText="Not configured" /></dd></div>
-            <div><dt className="text-xs font-semibold text-slate-600">Email provider</dt><dd><YesNo yes={i.email.configured} yesText="Configured" noText="None" /> <span className="text-xs text-slate-600">{i.email.configured ? '' : i.email.note}</span></dd></div>
+            <div><dt className="text-xs font-semibold text-slate-600">E-mail (sign-up, password reset, receipts)</dt><dd>{i.email.provider && <><code className="capitalize">{i.email.provider}</code> </>}<YesNo yes={i.email.configured} yesText="Configured" noText="Not configured" />{i.email.sender && <span className="block text-xs text-slate-600 break-all">from {i.email.sender}</span>}</dd></div>
             <div><dt className="text-xs font-semibold text-slate-600">Google sign-in</dt><dd><YesNo yes={i.googleSignIn.configured} yesText="Configured" noText="Not configured" /></dd></div>
             <div><dt className="text-xs font-semibold text-slate-600">Microsoft sign-in</dt><dd><YesNo yes={i.microsoftSignIn.configured} yesText="Configured" noText="Not configured" /></dd></div>
             <div><dt className="text-xs font-semibold text-slate-600">Environment</dt><dd><code>{i.environment}</code></dd></div>

@@ -189,7 +189,7 @@ Review it before every release; add a date and initials when an item is ticked o
 
 - ☐ Alerts: AI circuit breaker tripped · AI provider billing/auth error · 429 rate on `/api/auth/*` > 5% · spikes in `auth_attempt` · one user > $3/day AI cost · `billing.access_revoked` · Unsplash rate limit hit · 5xx rate · queue backlog.
 - ☐ Uptime checks for web, editor, API `/health`; error tracking (e.g. Sentry); log retention.
-- ☐ Owner dashboard reviewed daily in week 1: Cloud (reconciliation + cost per action), Margin (profit per plan), free-tools cost.
+- ☐ Owner dashboard reviewed daily in week 1: Home (support, reviews, failed payments, AI health), Cost & margin → Margin (profit per plan) and → Google bill check (reconciliation + cost per action), free-tools cost.
 - ☐ Runbooks: AI provider outage, Unsplash outage/403, payment webhook failures, database failover.
 
 ## 11. Launch day

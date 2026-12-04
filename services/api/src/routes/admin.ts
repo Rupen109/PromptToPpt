@@ -38,7 +38,7 @@ admin.use('*', requireAuth, async (c, next) => {
   await next()
   // Audit: who looked at what (spec §18). Failures to audit must not break the response.
   const { pathname, search } = new URL(c.req.url)
-  db.insert(auditLog).values({ id: nanoid(), actorUserId: user.id, action: `admin.${pathname.split('/admin/')[1] ?? ''}`, meta: { query: search }, ip: ipOf(c.req.raw.headers) }).catch((e) => console.error('[audit]', e))
+  db.insert(auditLog).values({ id: nanoid(), actorUserId: user.id, action: `admin.${pathname.split('/admin/')[1] ?? ''}`, meta: { method: c.req.method, query: search }, ip: ipOf(c.req.raw.headers) }).catch((e) => console.error('[audit]', e))
 })
 // dashboards fire several requests per page; per-owner (not per-IP) so one busy view can't lock the owner out
 admin.use('*', rateLimit({ windowMs: 60_000, max: 600, key: (c) => `admin:${(c.get('session') as { user: { id: string } }).user.id}` }))

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
 import { api } from '@/lib/api'
 import { compact } from '@/lib/format'
 import { useAsync, useFilters } from './useUsage'
@@ -26,12 +27,16 @@ export const Panel = ({ title, children, right, note }: { title: string; childre
 export const ErrorBox = ({ message }: { message: string }) => <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-3 mb-4">{message}</p>
 export const EmptyNote = ({ children = 'Nothing to show in this range.' }: { children?: ReactNode }) => <p className="py-8 text-center text-sm text-slate-600">{children}</p>
 
+/** Set by TabbedPage: a section shown as one tab of a page, so its own title becomes a sub-heading under the page's. */
+const InTab = createContext(false)
+
 /** Page frame: title, subtitle, date-range buttons, loading + error handling. */
 export function SectionPage({ title, subtitle, error, loading, noRange, actions, children }: { title: string; subtitle: string; error?: string | null; loading?: boolean; noRange?: boolean; actions?: ReactNode; children: ReactNode }) {
+  const inTab = useContext(InTab)
   return (
     <>
       <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div><h1 className="font-heading font-bold text-2xl">{title}</h1><p className="text-slate-600 text-sm mb-5">{subtitle}</p></div>
+        <div>{inTab ? <h2 className="sr-only">{title}</h2> : <h1 className="font-heading font-bold text-2xl">{title}</h1>}<p className="text-slate-600 text-sm mb-5">{subtitle}</p></div>
         {actions}
       </div>
       {!noRange && <RangeBar />}
@@ -111,3 +116,28 @@ export const Badge = ({ children, tone = 'slate' }: { children: ReactNode; tone?
 
 export const money = (minor: number, currency: string) => new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency, maximumFractionDigits: minor % 100 === 0 ? 0 : 2 }).format(minor / 100)
 export const dateTime = (s: string | Date) => new Date(s).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+export interface Tab { id: string; label: string; view: ComponentType }
+
+/**
+ * One page made of several sections, one tab each (Plans & subscriptions, Cost & margin…). The open tab lives in the URL (`?tab=`), so a reload or a link
+ * from Home lands on it; the first tab needs no parameter. Each section keeps its own data and controls.
+ */
+export function TabbedPage({ title, tabs }: { title: string; tabs: Tab[] }) {
+  const [params, setParams] = useSearchParams()
+  const active = tabs.find((t) => t.id === params.get('tab')) ?? tabs[0]!
+  const View = active.view
+  const open = (id: string) => setParams((p) => { const n = new URLSearchParams(p); if (id === tabs[0]!.id) n.delete('tab'); else n.set('tab', id); return n })
+  return (
+    <>
+      <h1 className="font-heading font-bold text-2xl mb-3">{title}</h1>
+      <div role="tablist" aria-label={title} className="flex gap-1 border-b border-border mb-5 overflow-x-auto">
+        {tabs.map((t) => (
+          <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={t.id === active.id} aria-controls="tab-panel" onClick={() => open(t.id)}
+            className={`px-4 py-2 -mb-px text-sm font-semibold whitespace-nowrap border-b-2 ${t.id === active.id ? 'border-foreground text-foreground' : 'border-transparent text-slate-600 hover:text-foreground'}`}>{t.label}</button>
+        ))}
+      </div>
+      <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${active.id}`}><InTab.Provider value={true}><View key={active.id} /></InTab.Provider></div>
+    </>
+  )
+}

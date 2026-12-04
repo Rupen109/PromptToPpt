@@ -8,6 +8,7 @@ import { env } from '../env.ts'
 import { api, json, origin, rid, signUp } from '../test-utils.ts'
 import { classifyPrompt, topPhrases } from './prompts.ts'
 import { verdictOf } from './performance.ts'
+import { mailProvider } from '../lib/mailer.ts'
 import { reconcile } from './providers.ts'
 
 async function adminUser() {
@@ -223,6 +224,10 @@ describe('providers', () => {
     expect(d.integrations.payments).toHaveProperty('configured')
     expect(d.integrations.imageStorage.driver).toBe(env.ASSET_STORAGE)
     expect(d.integrations.ai.active).toBe(env.AI_PROVIDER)
+    // the e-mail line is the mailer's own choice of provider, not a fixed "none"
+    expect(d.integrations.email).toMatchObject({ provider: mailProvider(), configured: mailProvider() !== null })
+    const secretsOfMail = [env.BREVO_API_KEY, env.RESEND_API_KEY].filter((s): s is string => !!s)
+    for (const s of secretsOfMail) expect(raw).not.toContain(s)
     const secrets = [env.AUTH_SECRET, env.OPENROUTER_API_KEY, env.GEMINI_API_KEY, ...env.GEMINI_KEYS.map((k) => k.key), ...env.AI_SOURCE_KEYS.free.map((k) => k.key), env.AI_SOURCE_KEYS.paid, env.RAZORPAY_KEY_ID, env.RAZORPAY_KEY_SECRET, env.RAZORPAY_WEBHOOK_SECRET, env.GOOGLE_CLIENT_SECRET, env.ASSET_BUCKET].filter((s): s is string => !!s)
     for (const s of secrets) expect(raw).not.toContain(s)
   })

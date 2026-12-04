@@ -140,7 +140,7 @@ function TopCustomersPanel() {
 export default function Sales() {
   const summary = useSection<Summary>('/sales/summary')
   return (
-    <SectionPage title="Sales & revenue" subtitle="Money that actually moved, from captured payments. Each currency is reported on its own; refunds are never counted as revenue." error={summary.error} loading={summary.loading && !summary.data}>
+    <SectionPage title="Sales & payments" subtitle="Money that actually moved, from captured payments. Each currency is reported on its own; refunds are never counted as revenue." error={summary.error} loading={summary.loading && !summary.data}>
       {summary.data && <SummaryPanels s={summary.data} />}
       <SeriesPanel />
       <BreakdownPanel />

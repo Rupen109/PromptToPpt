@@ -28,7 +28,7 @@
 | `[budget] AI spend circuit breaker TRIPPED` | API log | any occurrence (page the owner) |
 | 429 rate on `/api/auth/*` | ALB / WAF metrics | > 5% for 10 min (credential stuffing / sign-up flood) |
 | `auth_attempt` rows by kind (`signup`, `signin_fail`) | DB | spikes vs. the 7-day baseline |
-| Owner dashboard → AI cost per user / per hour | admin app | one user > $3/day |
+| Owner dashboard → AI usage → By person (Today / 7 days) | admin app | one user > $3/day |
 | `billing.access_revoked` audit rows | `audit_log` | any (a refund or chargeback happened) |
 | Unsplash 403/429 | API log | repeated (apply for Production access) |
 

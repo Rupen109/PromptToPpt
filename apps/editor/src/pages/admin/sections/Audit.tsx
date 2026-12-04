@@ -5,20 +5,20 @@ import { useFilters } from '../useUsage'
 
 interface AuditRow { id: string; createdAt: string; actorUserId: string; actorEmail: string | null; action: string; meta: Record<string, unknown>; ip: string | null }
 interface AuditData { rows: AuditRow[]; total: number; limit: number; offset: number; actions: { action: string; n: number }[] }
-interface Applied { actor: string; action: string; q: string; ip: string; includeSelf: boolean }
+interface Applied { actor: string; action: string; q: string; ip: string; views: boolean }
 
 const PAGE = 50
 const input = 'border border-border rounded-lg px-3 py-1.5 text-sm bg-white'
 
 export default function Audit() {
   const { filters } = useFilters()
-  const [draft, setDraft] = useState<Applied>({ actor: '', action: '', q: '', ip: '', includeSelf: false })
+  const [draft, setDraft] = useState<Applied>({ actor: '', action: '', q: '', ip: '', views: false })
   const [applied, setApplied] = useState<Applied>(draft)
   const [offset, setOffset] = useState(0)
   const [open, setOpen] = useState<string | null>(null)
   const [csvError, setCsvError] = useState<string | null>(null)
 
-  const query = { actor: applied.actor || undefined, action: applied.action || undefined, q: applied.q || undefined, ip: applied.ip || undefined, includeSelf: applied.includeSelf ? 'true' : undefined }
+  const query = { actor: applied.actor || undefined, action: applied.action || undefined, q: applied.q || undefined, ip: applied.ip || undefined, views: applied.views ? 'true' : undefined }
   const { data, error, loading } = useSection<AuditData>('/audit', { ...query, limit: PAGE, offset })
 
   const apply = (e?: FormEvent, next: Applied = draft) => {
@@ -49,7 +49,7 @@ export default function Audit() {
   const total = data?.total ?? 0
   return (
     <SectionPage
-      title="Audit" subtitle="Who did what: admin page views, flag changes, plan changes and deletions. Newest first."
+      title="Audit log" subtitle="Who changed what: plans, payments, flags, posts, sharing and deletions. Newest first. Page views in this dashboard are hidden unless you ask for them."
       error={error} loading={loading && !data}
       actions={<button onClick={downloadCsv} className="px-3 py-1.5 text-sm rounded-lg border border-border bg-white hover:bg-slate-50">Download CSV</button>}
     >
@@ -65,7 +65,7 @@ export default function Audit() {
         </label>
         <label className="text-xs font-semibold text-slate-600 grid gap-1">Search details<input value={draft.q} onChange={(e) => setDraft({ ...draft, q: e.target.value })} maxLength={200} className={input} placeholder="text in details" /></label>
         <label className="text-xs font-semibold text-slate-600 grid gap-1">IP<input value={draft.ip} onChange={(e) => setDraft({ ...draft, ip: e.target.value })} maxLength={64} className={`${input} w-36`} /></label>
-        <label className="text-sm flex items-center gap-2 pb-1.5"><input type="checkbox" checked={draft.includeSelf} onChange={(e) => { const n = { ...draft, includeSelf: e.target.checked }; setDraft(n); apply(undefined, n) }} />Show my own audit reads</label>
+        <label className="text-sm flex items-center gap-2 pb-1.5"><input type="checkbox" checked={draft.views} onChange={(e) => { const n = { ...draft, views: e.target.checked }; setDraft(n); apply(undefined, n) }} />Show dashboard page views</label>
         <button type="submit" className="px-3 py-1.5 text-sm rounded-lg bg-foreground text-white">Apply</button>
       </form>
 
