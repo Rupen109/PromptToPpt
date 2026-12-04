@@ -1,3 +1,4 @@
+import { DESIGNS } from '@prompttoppt/theme'
 import { env } from '../env.ts'
 
 /**
@@ -157,9 +158,12 @@ export function passwordChanged(o: { name: string }): Rendered {
   }
 }
 
+/** the number of templates, rounded down to fifty ("more than 200"): from the catalogue itself, so the e-mail never falls behind it */
+const templatesAbout = () => Math.max(50, Math.floor((DESIGNS.length - 1) / 50) * 50)
+
 export function welcome(o: { name: string }): Rendered {
   const hi = first(o.name)
-  const steps = ['Describe your topic, or upload a document, a link or a recording.', 'Pick a look from more than 130 templates.', 'Polish it in the editor, then share a link or download it.']
+  const steps = ['Describe your topic, or upload a document, a link or a recording.', `Pick a look from more than ${templatesAbout()} templates.`, 'Polish it in the editor, then share a link or download it.']
   return {
     subject: 'Welcome to SlidesDone',
     text: `Hi ${hi},\n\nYour account is ready. Three steps to your first presentation:\n\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\nStart here: ${app()}\n\nQuestions? ${site()}/support${sign}`,
