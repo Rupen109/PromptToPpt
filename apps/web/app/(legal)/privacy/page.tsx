@@ -12,7 +12,7 @@ export const metadata: Metadata = withShare({
 })
 
 const PROCESSORS: { who: string; what: string; data: string }[] = [
-  { who: 'Amazon Web Services (AWS), Mumbai region', what: 'Hosting, database, file storage, content delivery and backups', data: 'Everything described in section 2, stored on our servers' },
+  { who: 'Amazon Web Services (AWS), Sydney region (Australia)', what: 'Hosting, database, file storage and backups', data: 'Everything described in section 2, stored on our servers' },
   { who: 'Google (Gemini AI models, through the Gemini API)', what: 'Our AI provider: writing slides, reading pictures and media, AI edits, web research and AI pictures', data: 'Your prompt, the text of your sources, slide text you ask the AI to edit, pictures or audio you ask it to read, your assistant chat' },
   { who: 'Google (Gemini, through our own translation service)', what: 'Translating the website when you pick a language other than English', data: 'Only the website’s own words (headings, buttons, sentences), after you pick a language; each sentence is translated once and kept for every visitor. Never your e-mail, account, files or what a free tool shows of them: those are marked not to be translated' },
   { who: 'OpenRouter (a backup route to the same Google Gemini models)', what: 'Only when Google’s service is unavailable or at its limits: the same AI work is sent through OpenRouter to the same Gemini models, so your request still completes', data: 'The same content as above, for those requests only' },
@@ -104,7 +104,7 @@ export default function Page() {
       </ul>
 
       <h2 id="where">9. Where data is processed</h2>
-      <p>Our servers are in India (AWS Mumbai). Our AI, e-mail, payment and analytics providers may process data in other countries, including outside India and the European Economic Area. By using the service you understand your data may be transferred there, and we choose providers that commit to protecting it.</p>
+      <p>Our servers are in Australia (AWS Sydney), so your data is stored outside India. Our AI, e-mail, payment and analytics providers may also process data in other countries, including outside India and the European Economic Area. By using the service you understand your data may be transferred there, and we choose providers that commit to protecting it.</p>
 
       <h2 id="security">10. Security</h2>
       <p>We protect data with encrypted connections, hashed passwords, private storage, access checks on every request, limits against abuse and regular backups. No system is perfectly secure; if a breach affects you we will tell you and the authorities as the law requires.</p>

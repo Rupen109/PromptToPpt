@@ -23,7 +23,7 @@ export const LEGAL = {
   /** city whose courts have jurisdiction, e.g. "Mumbai, Maharashtra" */
   governingLawCity: 'Ahmedabad, Gujarat',
   /** date these texts take effect, YYYY-MM-DD */
-  effectiveDate: '2026-11-27',
+  effectiveDate: '2026-12-05',
   /** write the date (YYYY-MM-DD) you confirmed the refund rules below are the ones you want to offer */
   refundPolicyConfirmed: '2026-11-27',
   /** write the date you checked that the production AI keys are paid-tier / data-not-used-for-training terms with every AI provider in use */
