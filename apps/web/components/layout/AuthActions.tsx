@@ -52,15 +52,17 @@ function AccountMenu({ email }: { email: string | null }) {
   return (
     <div ref={box} className="relative hidden sm:block">
       {busy && <SigningOut />}
-      <button type="button" data-testid="account-menu" aria-haspopup="menu" aria-expanded={open} aria-label={email ? `Account menu, signed in as ${email}` : 'Account menu'} title={email ?? undefined} onClick={() => setOpen((o) => !o)} className="inline-flex items-center gap-1.5 h-11 pl-1.5 pr-2.5 rounded-full !border-2 !border-solid !border-foreground !bg-white hover:!bg-[#f8f9fc] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-        <span aria-hidden className="w-8 h-8 rounded-full bg-foreground text-white grid place-items-center text-sm font-extrabold uppercase">{email ? email[0] : ''}</span>
+      <button type="button" data-testid="account-menu" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="inline-flex items-center gap-1.5 h-11 pl-1.5 pr-2.5 rounded-full !border-2 !border-solid !border-foreground !bg-white hover:!bg-[#f8f9fc] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        {/* the e-mail is the person's data: translate="no" keeps it out of the website translator (lib/site-translate.ts) and out of browser translators */}
+        <span className="sr-only">Account menu{email ? ', signed in as ' : ''}</span>{email && <span className="sr-only" translate="no">{email}</span>}
+        <span aria-hidden translate="no" title={email ?? undefined} className="w-8 h-8 rounded-full bg-foreground text-white grid place-items-center text-sm font-extrabold uppercase">{email ? email[0] : ''}</span>
         <ChevronDown aria-hidden size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
         <div role="menu" aria-label="Account" className="absolute right-0 top-full mt-2 w-64 rounded-2xl border-2 border-foreground bg-white p-2 shadow-[4px_5px_0_0_#181b25]">
           <div className="px-3 py-2 border-b border-[#e2e8f0] mb-1">
             <p className="font-heading font-bold text-[11px] uppercase tracking-wide text-[#64748b]">Signed in as</p>
-            <p data-testid="signed-in-email" className="font-heading font-extrabold text-sm text-foreground break-all">{email ?? '…'}</p>
+            <p data-testid="signed-in-email" translate="no" className="font-heading font-extrabold text-sm text-foreground break-all">{email ?? '…'}</p>
           </div>
           <Link role="menuitem" href={EDITOR_URL} onClick={() => setOpen(false)} className={item}><LayoutGrid aria-hidden size={16} />My decks</Link>
           <Link role="menuitem" href={`${EDITOR_URL}/billing`} onClick={() => setOpen(false)} className={item}><CreditCard aria-hidden size={16} />Plan & billing</Link>
@@ -96,7 +98,7 @@ export function MobileAuth({ onNavigate }: { onNavigate: () => void }) {
     <>
       {busy && <SigningOut />}
       <div className="auth-in flex flex-col gap-3 pt-3">
-        <p className="text-sm text-slate-600 truncate" data-testid="signed-in-email-mobile">Signed in as <b className="text-foreground">{v?.email ?? '…'}</b></p>
+        <p className="text-sm text-slate-600 truncate" data-testid="signed-in-email-mobile">Signed in as <b translate="no" className="text-foreground">{v?.email ?? '…'}</b></p>
         <Link href={EDITOR_URL} onClick={onNavigate} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-2 border-foreground bg-accent text-white font-heading font-bold text-sm"><LayoutGrid aria-hidden size={16} />My decks</Link>
         <div className="flex gap-3">
           <Link href={`${EDITOR_URL}/billing`} onClick={onNavigate} className="flex-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-2 border-foreground bg-white font-heading font-bold text-sm text-foreground"><CreditCard aria-hidden size={16} />Plan & billing</Link>

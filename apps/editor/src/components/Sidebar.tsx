@@ -3,11 +3,10 @@ import { Portal } from '@/components/Portal'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { ApiError, isGateError } from '@prompttoppt/api-client'
-import { api } from '@/lib/api'
 import { useEntitlements } from '@/lib/entitlements'
 import { useProjects } from '@/lib/projects'
 import { WEB_URL } from '@/lib/env'
-import { useUser } from '@/lib/session'
+import { endSession, useUser } from '@/lib/session'
 import { useDialog } from '@/lib/useDialog'
 import { Logo } from '@prompttoppt/ui/logo'
 import { SigningOut, useSignOut } from '@prompttoppt/ui/sign-out'
@@ -72,7 +71,6 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** ends the session, then reloads (the app shows the signed-out screen); "Signing out…" covers the page meanwhile */
-const endSession = () => api.auth.signOut()
 const reload = () => window.location.reload()
 
 export function Sidebar() {

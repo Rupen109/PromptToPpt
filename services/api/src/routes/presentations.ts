@@ -731,9 +731,6 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
   assertModelTier(ent, tier)
   // "Part 2" of a long extraction (capabilities/extract-all.ts): one part at a time per deck. A second click while a part is being added would read the same "what is left" and add the same slides twice
   const extracting = input.confirm?.kind === 'proceed' && input.confirm.tasks.some((t) => (t.values as { all?: boolean } | undefined)?.all === true)
-  if (extracting) {
-    if (!(await acquireExtraction(id))) return c.json({ success: true, data: { ...empty, model: picked.id, reply: 'The next part is still being added. It will appear in a moment; then you can continue.', notes: [] } })
-  }
   // the deck's sources and the files attached to this message, loaded ONCE: their links, their text (the writers' material) and their tables
   const deckIds = (doc.sources ?? []).map((x) => x.id)
   const [sources, unit, perSlide] = await Promise.all([loadSources(userId, [...new Set([...deckIds, ...input.sourceIds])]), creditPrice('ai_edit', tier), creditPrice('ai_write_slide', tier)]) // (perSlide: each slide written after the first, docs/MARGIN_POLICY.md)
@@ -776,6 +773,11 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     if (why === 'deadline') { await refundCredits(userId, 'ai_assist', input.requestId); if (extra) await refundCredits(userId, 'ai_assist', moreRef); await dropPages() } else paid = await refundAll()
     await refundCredits(userId, 'ai_assist', `${input.requestId}:enrich`).catch(() => {})
     return c.json({ success: true, data: { ...empty, model: picked.id, reply: stoppedText(why, !!paid.charged), stopped: why, steps: steps(), ...(paid.charged ? { creditsCharged: paid.creditsCharged, notes: [paid.charged] } : {}) } })
+  }
+  // the part's lock is taken here, right before the work whose `finally` gives it back: a failure before this line (too few credits, a source that cannot be loaded) never leaves the deck locked
+  if (extracting && !(await acquireExtraction(id))) {
+    await refundCredits(userId, 'ai_assist', input.requestId)
+    return c.json({ success: true, data: { ...empty, model: picked.id, reply: 'The next part is still being added. It will appear in a moment; then you can continue.', notes: [] } })
   }
   try {
     const added = sources.filter((x) => !deckIds.includes(x.id)).map((x) => ({ id: x.id, type: (['pdf', 'url', 'text'].includes(x.type) ? x.type : 'text') as 'pdf' | 'url' | 'text', title: x.title.slice(0, 300), ...(x.url ? { url: x.url } : {}) }))

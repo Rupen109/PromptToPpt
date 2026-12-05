@@ -34,6 +34,13 @@ export async function recordOp(op: AiOp): Promise<boolean> {
   try { await tx(d, 'readwrite', (s) => s.put(op), 'ai-ops'); return true } catch { return false }
 }
 
+/** sign-out: the typed requests and deck copies of this device are dropped (a shared computer keeps nothing of them); lib/session.tsx endSession */
+export async function forgetAllOps(): Promise<void> {
+  const d = await deviceDb()
+  if (!d) return
+  try { await tx(d, 'readwrite', (s) => s.clear(), 'ai-ops') } catch { /* ignore */ }
+}
+
 export async function forgetOp(id: string): Promise<void> {
   const d = await deviceDb()
   if (!d) return

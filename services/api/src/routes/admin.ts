@@ -22,6 +22,7 @@ import { reviewsRoutes } from '../admin/routes/reviews.ts'
 import { postsRoutes } from '../admin/routes/posts.ts'
 import { supportRoutes } from '../admin/routes/support.ts'
 import { grantsRoutes } from '../admin/routes/grants.ts'
+import { translationsRoutes } from '../admin/routes/translations.ts'
 import { env } from '../env.ts'
 import { cloudRoutes } from '../admin/routes/billing-sync.ts'
 import { db } from '../db/index.ts'
@@ -73,6 +74,7 @@ admin.route('/ai-sources', aiSourcesRoutes)
 admin.route('/audit', auditRoutes)
 admin.route('/flags', flagsRoutes)
 admin.route('/cloud', cloudRoutes)
+admin.route('/translations', translationsRoutes)
 
 /** Display settings for the owner UI: provider costs are stored in USD; the dashboard shows INR by default using this rate. */
 /** claimed versus verified, per kind of change the assistant promised (settlement records of the last N days) */

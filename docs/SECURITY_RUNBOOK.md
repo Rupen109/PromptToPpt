@@ -38,6 +38,8 @@
 3. **Credential stuffing** — the per-email lockout already applies; add a WAF rate rule; force password reset for affected accounts (sessions are revoked on reset).
 4. **Leaked key** — rotate (`AUTH_SECRET` signs out everyone), then review `audit_log` and the AI usage ledger for the exposure window.
 5. **SSRF / suspicious fetches** — search logs for `BlockedUrlError`; the guard blocks, so this is reconnaissance: rate-limit the account.
+6. **Wrong or unwanted website translation** — the website's translations are shared by every visitor in a language. Owner dashboard → System → Health → Website translations → Clear that language (audited as `translations.clear`); the next visitor's pages are translated afresh. Each sentence is translated in a call of its own, translations that add a web or e-mail address are refused, and text with an e-mail address is never sent (routes/i18n.ts).
+7. **Page reader (renderer) compromise** — it runs Chromium on pages users name, so it is built to hold nothing worth stealing: no `.env` (only `SERVICE_ROLE=renderer` and `RENDER_TOKEN`), its own `render` network (no postgres), and the `slidesdone-render-firewall` unit drops its traffic to the instance credentials (169.254.169.254). If in doubt: `docker compose stop renderer` (link reading falls back to "could not be read"), rotate `RENDER_TOKEN` (delete `/opt/slidesdone/render.token` and redeploy).
 
 ## 5. Pre-launch checklist
 - [ ] `pnpm test && node e2e/run.mjs` green, including `15-security`

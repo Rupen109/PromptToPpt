@@ -6,7 +6,7 @@ const PROD = process.env['NODE_ENV'] === 'production'
 const emptyToUndefined = (v: unknown) => (v === '' ? undefined : v)
 const optional = <T extends z.ZodType>(s: T) => z.preprocess(emptyToUndefined, s.optional())
 
-const schema = z
+const shape = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().default(4000),
@@ -200,6 +200,7 @@ const schema = z
     /** label stored on every ledger row: development | staging | production */
     APP_ENV: z.enum(['development', 'staging', 'production']).default('development'),
   })
+const schema = shape
   .refine((e) => !!e.GOOGLE_CLIENT_ID === !!e.GOOGLE_CLIENT_SECRET, {
     message: 'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together',
   })
@@ -233,7 +234,12 @@ const schema = z
     message: 'production requires https URLs and COOKIE_DOMAIN',
   })
 
-const parsed = schema.safeParse(process.env)
+/**
+ * SERVICE_ROLE=renderer: the page reader's container (sources/render-server.ts) runs a browser on pages anyone can name, so it is given ONLY its own settings (RENDER_*),
+ * never the app's secrets (infra/compose/docker-compose.yml). It reads no database, keys or mail settings, so the app's required settings and production checks do not apply to it.
+ */
+const RENDERER = process.env['SERVICE_ROLE'] === 'renderer'
+const parsed = (RENDERER ? shape.partial().safeParse(process.env) : schema.safeParse(process.env)) as ReturnType<typeof schema.safeParse>
 if (!parsed.success) {
   console.error('Invalid environment configuration:\n' + z.prettifyError(parsed.error))
   process.exit(1)

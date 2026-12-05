@@ -48,18 +48,27 @@ services:
       RENDER_URL: http://renderer:4200
     depends_on:
       postgres: { condition: service_healthy }
+    networks: [default, render]
     mem_limit: 1280m
 
   # The PAGE READER: a headless Chromium that reads pages which draw their charts with script, and photographs charts that hide their data
   # (services/api/src/sources/render-server.ts). Its own container and memory limit: a heavy or hostile page can at worst restart THIS container,
   # never the API. Not published on any port; the API reaches it on the private network with the shared token (RENDER_TOKEN in .env).
   # One page at a time, three waiting, then "busy". Every request the page makes goes through the same safe fetcher as the API (no private addresses).
+  # It runs a browser on pages anyone can name, so it is treated as if it could be broken into:
+  #  - NO app secrets: not the .env, only its own settings (SERVICE_ROLE=renderer, env.ts) and the token the API calls it with;
+  #  - its OWN network (render): it cannot reach postgres or the web app, only the API's door and the internet;
+  #  - the server's AWS credentials (169.254.169.254) are blocked for that network by the firewall (server-deploy.sh, the slidesdone-render-firewall unit).
   renderer:
     image: ${API_IMAGE}
     command: ["node", "dist/render-server.js"]
     restart: unless-stopped
-    env_file: .env
+    networks: [render]
     environment:
+      SERVICE_ROLE: renderer
+      NODE_ENV: production
+      APP_ENV: production
+      RENDER_TOKEN: ${RENDER_TOKEN}
       NODE_OPTIONS: --max-old-space-size=256
       RENDER_BROWSER_PATH: /usr/bin/chromium
       # Chromium's own sandbox needs privileges a container does not give: the container is the sandbox (no capabilities, no new privileges, read-only files, few processes)
@@ -102,6 +111,14 @@ services:
     environment:
       NODE_OPTIONS: --max-old-space-size=200
     mem_limit: 256m
+
+networks:
+  default:
+  # the page reader's network; the fixed range is what the firewall rule in server-deploy.sh blocks from the instance credentials (keep the two in step)
+  render:
+    ipam:
+      config:
+        - subnet: 10.231.0.0/24
 
 volumes:
   pgdata:

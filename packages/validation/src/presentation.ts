@@ -66,7 +66,12 @@ export const LAYOUT_IDS = [
  * each assistant request, and the newer object changes it applies ('el:add-table'); the server never sends a slide or a change the page cannot draw (a page left open across an
  * update would draw it blank and save it so).
  */
-export const LAYOUTS_BEFORE_DATA_SLIDES: readonly string[] = LAYOUT_IDS.filter((l) => l !== 'data')
+export const LAYOUTS_BEFORE_DATA_SLIDES: readonly string[] = [
+  // FROZEN: the slide types of the last editor that did not send `canDraw` (live until 2026-12-05). Never derive it from LAYOUT_IDS: a type added later (funnel, swot, pricing,
+  // pillars, quiz, data…) must not be sent to a page that cannot draw it.
+  'title', 'title-body', 'split-image-text', 'quote', 'timeline', 'process', 'comparison', 'metrics', 'chart', 'table', 'roadmap', 'architecture', 'case-study',
+  'section-divider', 'thank-you', 'agenda', 'team', 'matrix', 'big-number', 'morph', 'morph-template', 'blank',
+] satisfies readonly (typeof LAYOUT_IDS)[number][]
 export const layoutIdSchema = z.enum(LAYOUT_IDS)
 export type LayoutId = z.infer<typeof layoutIdSchema>
 

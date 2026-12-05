@@ -2,12 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { CreditCard, LayoutGrid, LifeBuoy, LogOut } from '@prompttoppt/ui/icons'
 import { SigningOut, useSignOut } from '@prompttoppt/ui/sign-out'
-import { api } from '@/lib/api'
 import { useEntitlements } from '@/lib/entitlements'
 import { WEB_URL } from '@/lib/env'
-import { useUser } from '@/lib/session'
+import { endSession, useUser } from '@/lib/session'
 
-const endSession = () => api.auth.signOut()
 const reload = () => window.location.reload()
 
 /**

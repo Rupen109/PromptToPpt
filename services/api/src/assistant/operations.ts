@@ -77,7 +77,7 @@ export async function operationState(actorId: string, deckId: string, requestId:
 }
 
 /** the credit references one assist request may have reserved (routes/presentations.ts assistV2) */
-const assistRefs = (rid: string) => [rid, `${rid}:pages`, `${rid}:more`, `${rid}:enrich`]
+const assistRefs = (rid: string) => [rid, `${rid}:pages`, `${rid}:more`, `${rid}:more-ran`, `${rid}:enrich`] // (:more-ran = the re-priced extra after a failed task)
 
 /**
  * Requests the server lost (still `running` long after any could take): finished as INTERRUPTED and their credits given back. A request whose answer

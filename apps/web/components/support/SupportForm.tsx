@@ -66,7 +66,7 @@ export function SupportForm() {
       <div role="status" className="rounded-3xl border-2 border-foreground bg-[#f0fdf4] p-8 shadow-[4px_5px_0_0_#181b25]">
         <span aria-hidden className="grid h-12 w-12 place-items-center rounded-full border-2 border-foreground bg-highlight"><Check size={24} strokeWidth={3} /></span>
         <h2 className="mt-4 font-heading font-extrabold text-2xl text-foreground">Thanks, we got your message</h2>
-        <p className="mt-2 text-base font-medium text-[#475569]">We will reply to <b className="text-foreground">{email}</b> within 24–48 hours. Your reference is <span className="font-mono">{sent}</span>.</p>
+        <p className="mt-2 text-base font-medium text-[#475569]">We will reply to <b translate="no" className="text-foreground">{email}</b> within 24–48 hours. Your reference is <span className="font-mono">{sent}</span>.</p>
         <button type="button" onClick={() => { setSent(null); setMessage(''); setFiles([]) }} className="mt-5 font-heading font-bold text-sm text-primary underline">Send another message</button>
       </div>
     )

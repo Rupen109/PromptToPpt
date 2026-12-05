@@ -58,12 +58,11 @@ export function tx<T>(d: IDBDatabase, mode: IDBTransactionMode, run: (s: IDBObje
 
 /** localStorage: the fallback, and the last-chance write while the page is closing (synchronous) */
 export function putDraftSync(d: Draft): boolean {
-  try {
-    localStorage.setItem(legacyKey(d.id), JSON.stringify({ doc: d.doc, revision: d.revision, savedAt: d.savedAt }))
-    return true
-  } catch {
-    return false
+  // with its starting point (`base`) when it fits, so a server that moved on can still be merged with; without it when the space is short (the edits matter most)
+  for (const copy of [{ doc: d.doc, revision: d.revision, savedAt: d.savedAt, ...(d.base ? { base: d.base } : {}) }, { doc: d.doc, revision: d.revision, savedAt: d.savedAt }]) {
+    try { localStorage.setItem(legacyKey(d.id), JSON.stringify(copy)); return true } catch { /* quota: try the smaller copy */ }
   }
+  return false
 }
 
 /** Stores the draft. true = it is on this device now. */
@@ -87,9 +86,10 @@ export async function getDraft(id: string): Promise<Draft | null> {
   let fromLs: Draft | null = null
   try {
     const raw = localStorage.getItem(legacyKey(id))
-    if (raw) { const b = JSON.parse(raw) as { doc: Presentation; revision: number; savedAt?: number }; fromLs = { id, doc: b.doc, revision: b.revision, savedAt: b.savedAt ?? 0 } }
+    if (raw) { const b = JSON.parse(raw) as { doc: Presentation; revision: number; savedAt?: number; base?: Presentation | null }; fromLs = { id, doc: b.doc, revision: b.revision, savedAt: b.savedAt ?? 0, ...(b.base ? { base: b.base } : {}) } }
   } catch { fromLs = null }
-  if (fromDb && fromLs) return fromLs.savedAt > fromDb.savedAt ? fromLs : fromDb
+  // the page-closing copy is newer; when it had no room for its starting point, the device copy of the SAME revision has it (both started from that server version)
+  if (fromDb && fromLs) return fromLs.savedAt > fromDb.savedAt ? { ...fromLs, base: fromLs.base ?? (fromDb.revision === fromLs.revision ? fromDb.base : undefined) } : fromDb
   return fromDb ?? fromLs
 }
 

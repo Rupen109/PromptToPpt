@@ -20,6 +20,21 @@ COMPOSE="docker compose --env-file .env --env-file images.env"
 # device" in the middle of a pull). Nothing running is touched; any older version can still be pulled from ECR, which keeps the last five.
 docker image prune -af >/dev/null 2>&1 || true
 $COMPOSE pull
+# The page reader's network (10.231.0.0/24, docker-compose.yml) may never reach the instance's AWS credentials: a firewall rule, kept by a unit that runs after
+# Docker on every boot (Docker rebuilds its chains on start). The API keeps its access (it stores pictures in S3 with those credentials).
+cat > /etc/systemd/system/slidesdone-render-firewall.service <<'UNIT'
+[Unit]
+Description=Block the SlidesDone page reader from the instance credentials
+After=docker.service
+Requires=docker.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'iptables -C DOCKER-USER -s 10.231.0.0/24 -d 169.254.169.254 -j DROP 2>/dev/null || iptables -I DOCKER-USER -s 10.231.0.0/24 -d 169.254.169.254 -j DROP'
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload && systemctl enable slidesdone-render-firewall.service && systemctl restart slidesdone-render-firewall.service
 $COMPOSE up -d postgres
 $COMPOSE run --rm api node dist/migrate.js
 $COMPOSE up -d --remove-orphans

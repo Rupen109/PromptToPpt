@@ -131,3 +131,12 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     </SessionContext>
   )
 }
+
+/**
+ * Signing out (the account menu and the sidebar): the AI requests this device kept for recovery (the typed words and a copy of the deck) are dropped first, then the
+ * session ends. Saved-on-this-device drafts are NOT dropped: they are work the server does not have yet, and they are only ever offered back to the same account.
+ */
+export const endSession = async () => {
+  await import('@/editor/ai-journal').then((m) => m.forgetAllOps()).catch(() => {})
+  return api.auth.signOut()
+}

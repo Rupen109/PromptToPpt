@@ -11,6 +11,8 @@ import { API_URL } from './env'
  *  - What is on screen goes first (one small request), the rest of the page follows; a page that changes (menus, a new page of the site) is translated as it appears.
  *  - English is the page as written: switching back puts every text back in place, instantly (no reload).
  * Nothing but the visible words is sent (never a form's values, cookies or the account).
+ * Only the site's own copy: places that show the person's data (the account menu, the free tools' files and results) are marked translate="no" and skipped, and a text
+ * holding an e-mail address is never sent.
  */
 const MAX_CHARS = 1500
 const CHUNK = { strings: 60, chars: 6000 } // (a request's translation is about as long as its text: kept small so the answer comes back fast, several run side by side)
@@ -50,7 +52,9 @@ type Slot = { kind: 'text'; node: Text; src: string } | { kind: 'attr'; el: Elem
 const done = new Map<Text, { src: string; out: string }>()
 const doneAttr = new Map<Element, Map<string, { src: string; out: string }>>()
 
-const worthTranslating = (s: string) => s.length > 1 && s.length <= MAX_CHARS && /\p{L}/u.test(s)
+/** an e-mail address is someone's data, never the site's copy: never sent (the server refuses it too, routes/i18n.ts) */
+const PERSONAL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/u
+const worthTranslating = (s: string) => s.length > 1 && s.length <= MAX_CHARS && /\p{L}/u.test(s) && !PERSONAL.test(s)
 const inSkipped = (el: Element | null) => !!el?.closest(SKIP) || !!el?.closest('#google_translate_element')
 
 /** every piece of visible text (and the words of placeholders, titles, alt texts) under `root` that is not translated yet, with the English it started as */

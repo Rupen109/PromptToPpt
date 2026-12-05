@@ -24,7 +24,9 @@ export function ToolShell({ path, title, intro, children, steps, guide, faqs, re
             <h1 className="mt-3 font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground">{title}</h1>
             <p className="mt-4 text-lg leading-7 font-medium text-[#475569] max-w-[680px] mx-auto">{intro}</p>
           </div>
-          <div className={`${wide ? 'max-w-[1240px]' : 'max-w-[880px]'} mx-auto mt-10`}>{children}</div>
+          {/* the tool works on the visitor's own file and text (names, pages, results): translate="no" keeps all of it out of the website translator (lib/site-translate.ts)
+              and browser translators, so it never leaves the browser that way. Everything around the tool (steps, guide, FAQ) is still translated. */}
+          <div translate="no" className={`${wide ? 'max-w-[1240px]' : 'max-w-[880px]'} mx-auto mt-10`}>{children}</div>
         </section>
 
         <section className="px-5 md:px-10 py-14 md:py-20">

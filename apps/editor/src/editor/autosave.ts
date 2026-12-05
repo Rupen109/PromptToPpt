@@ -285,7 +285,7 @@ export function useAutosave(id: string, onAdopt: (doc: Presentation, revision: n
       if (!anyUnsaved()) return
       // the page is going: the asynchronous copy may not finish, so the last edits are also written synchronously, then the person is asked
       const { doc, revision } = useDoc.getState()
-      if (doc) putDraftSync({ id, doc, revision, savedAt: Date.now() })
+      if (doc) putDraftSync({ id, doc, revision, base: synced.current, savedAt: Date.now() })
       flush()
       e.preventDefault()
     }
