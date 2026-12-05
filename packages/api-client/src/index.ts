@@ -623,7 +623,7 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     setPersona: (persona: Persona) => request<{ persona: Persona }>('/api/v1/me/persona', { method: 'PUT', body: JSON.stringify({ persona }) }),
 
     /** Public free tools (no login; rate- and spend-limited server-side). */
-    freeOutline: (b: { topic: string; kind?: string; audience?: string; slides?: number }) =>
+    freeOutline: (b: { topic: string; kind?: string; audience?: string; slides?: number; language?: string }) =>
       request<FreeOutline>('/api/v1/free-tools/outline', { method: 'POST', body: JSON.stringify(b) }),
     /** Support page: a message (with up to 3 screenshots) for the owner; no sign-in needed. `website` is a hidden field real people leave empty. */
     sendSupport: (b: { email: string; message: string; files: File[]; website?: string }) => {
@@ -650,12 +650,13 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
       return request<FreeTranscript>('/api/v1/free-tools/media', { method: 'POST', body })
     },
     /** Free tool: a video / Reel script becomes a slide outline (and is kept for an hour for the editor hand-off). */
-    freeScript: (b: { script: string; kind?: 'reel' | 'youtube' | 'talk' | 'podcast' }) =>
+    freeScript: (b: { script: string; kind?: 'reel' | 'youtube' | 'talk' | 'podcast'; language?: string }) =>
       request<FreeOutline & { attachmentId: string }>('/api/v1/free-tools/script', { method: 'POST', body: JSON.stringify(b) }),
-    freePdf: (file: File, mode: string) => {
+    freePdf: (file: File, mode: string, language?: string) => {
       const body = new FormData()
       body.set('file', file)
       body.set('mode', mode)
+      if (language) body.set('language', language)
       return request<FreePdfResult>('/api/v1/free-tools/pdf', { method: 'POST', body })
     },
     /** Landing page → stores the prompt server-side; returns an opaque id to put in the redirect URL. */

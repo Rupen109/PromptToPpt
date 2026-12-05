@@ -32,12 +32,12 @@ export function CompressPdfTool() {
     } catch (e) { setError(plain(e, 'Could not read that PDF.')) }
   }
 
-  async function compress() {
+  async function compress(lv: CompressLevel = level) {
     if (!file) return
     setBusy(true); setError(null); setProgress(null)
     try {
       const { compressPdf, browserCodec, pdfBlob } = await import('@/lib/pdf-tools')
-      const r = await compressPdf(file.bytes, level, browserCodec(), (done, total) => setProgress({ done, total }))
+      const r = await compressPdf(file.bytes, lv, browserCodec(), (done, total) => setProgress({ done, total }))
       setDone({ blob: pdfBlob(r.bytes), before: r.before, after: r.after, changed: r.changed })
     } catch (e) { setError(plain(e, 'Something went wrong while compressing. Try again.')) } finally { setBusy(false) }
   }
@@ -50,11 +50,15 @@ export function CompressPdfTool() {
       <Choice name="How much to compress" value={level} options={LEVEL_OPTIONS} onChange={(l) => { setLevel(l); setDone(null) }} />
       {done && file ? (
         done.after < done.before
-          ? <Ready title={`${saved}% smaller`} detail={`${mb(done.before)} → ${mb(done.after)}${done.changed ? ` · ${done.changed} ${done.changed === 1 ? 'photo' : 'photos'} made smaller` : ''}`} blob={done.blob} name={file.name.replace(/\.pdf$/i, '') + '-compressed.pdf'} onAgain={() => { setFile(null); setDone(null) }} againLabel="Compress another PDF" />
+          ? <Ready title={saved >= 1 ? `${saved}% smaller` : 'Slightly smaller'} detail={`${mb(done.before)} → ${mb(done.after)}${done.changed ? ` · ${done.changed} ${done.changed === 1 ? 'photo' : 'photos'} made smaller` : ''}`} blob={done.blob} name={file.name.replace(/\.pdf$/i, '') + '-compressed.pdf'} onAgain={() => { setFile(null); setDone(null) }} againLabel="Compress another PDF" />
           : (
             <div className="mt-6" role="status">
               <p className="font-heading font-extrabold text-lg text-foreground">This PDF is already compact</p>
               <p className="mt-1 text-sm font-medium text-[#64748b]">It has no photos large enough to make smaller{level !== 'strong' ? '. Try Strong for the smallest file.' : ', so your original is as small as it gets without losing quality.'}</p>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                {level !== 'strong' && <Button variant="accent" size="lg" arrow disabled={busy} onClick={() => { setLevel('strong'); setDone(null); void compress('strong') }}>{busy ? 'Compressing…' : 'Try Strong'}</Button>}
+                <Button variant="white" size="lg" onClick={() => { setFile(null); setDone(null) }}>Compress another PDF</Button>
+              </div>
             </div>
           )
       ) : (

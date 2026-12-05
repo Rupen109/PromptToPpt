@@ -10,6 +10,7 @@ import { reencodePng } from './images'
 import { HIGHLIGHT_OPACITY, type AlphaMask, type Anno, type Geom, type PageState, type PathAnno, type ShapeAnno, type TextAnno } from './model'
 import { baselineAt, fontKey, hasRtl, lineStyles, needsShaping, stretches, textLines, textToPng } from './text'
 import { fontBytes, fontDef, styleOf } from './fonts'
+import { extraStrokes } from './tools'
 import { applyForm, type FormValues } from './forms'
 
 export class ExportError extends Error { name = 'ExportError' }
@@ -138,6 +139,7 @@ class Painter {
       page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: a.width, color, lineCap: this.lib.LineCapStyle.Round })
     }
     for (let i = 1; i < pts.length; i++) seg(pts[i - 1]!, pts[i]!)
+    for (const l of extraStrokes(a.variant)) for (let i = 1; i < l.length; i++) seg([a.x + l[i - 1]![0] * a.w, a.y + l[i - 1]![1] * a.h], [a.x + l[i]![0] * a.w, a.y + l[i]![1] * a.h])
     if (a.variant === 'arrow' && pts.length >= 2) {
       const p = pts[0]!, q = pts[pts.length - 1]!
       const ang = Math.atan2(q[1] - p[1], q[0] - p[0]), len = Math.max(8, a.width * 4)

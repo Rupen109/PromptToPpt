@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowUpRight, Circle, Download, Eraser, FolderOpen, Highlighter, ImagePlus, Minus, PanelLeft, Pencil, PenLine, Redo2, Square, TextCursorInput, Maximize2, Minimize2, Type, Undo2, ZoomIn, ZoomOut, MoveHorizontal } from '@prompttoppt/ui/icons'
+import { ArrowUpRight, CalendarDays, Check, Circle, Download, Eraser, FolderOpen, Highlighter, ImagePlus, Minus, PanelLeft, Pencil, PenLine, Redo2, Square, TextCursorInput, Maximize2, Minimize2, Type, Undo2, X, ZoomIn, ZoomOut, MoveHorizontal } from '@prompttoppt/ui/icons'
 import { Button } from '@/components/ui/Button'
 import type { Tool } from '@/lib/pdf-editor/tools'
 
@@ -15,6 +15,10 @@ const TOOLS: { tool: Tool; label: string; icon: ReactNode }[] = [
   { tool: 'ellipse', label: 'Ellipse', icon: <Circle aria-hidden size={18} /> },
   { tool: 'line', label: 'Line', icon: <Minus aria-hidden size={18} /> },
   { tool: 'arrow', label: 'Arrow', icon: <ArrowUpRight aria-hidden size={18} /> },
+  // filling in a form that has no fields: one click a box
+  { tool: 'check', label: 'Tick', icon: <Check aria-hidden size={18} /> },
+  { tool: 'cross', label: 'Cross', icon: <X aria-hidden size={18} /> },
+  { tool: 'date', label: 'Date', icon: <CalendarDays aria-hidden size={18} /> },
 ]
 
 function Btn({ label, onClick, disabled, pressed, children, text }: { label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: ReactNode; text?: string }) {

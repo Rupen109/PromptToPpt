@@ -28,7 +28,7 @@ export interface TextAnno extends Base { kind: 'text'; /** clockwise turn in deg
 export interface WhiteoutAnno extends Base { kind: 'whiteout'; /** clockwise turn in degrees about the box's top-left corner (a cover for turned text) */ rot?: number; color: string; patch?: { url: string; bytes: Uint8Array } }
 export interface HighlightAnno extends Base { kind: 'highlight'; color: string }
 /** pen, line and arrow share one shape: points are 0..1 inside the box, so moving and resizing is the same for all */
-export interface PathAnno extends Base { kind: 'path'; variant: 'pen' | 'line' | 'arrow'; points: [number, number][]; color: string; width: number }
+export interface PathAnno extends Base { kind: 'path'; variant: 'pen' | 'line' | 'arrow' | 'check' | 'cross'; points: [number, number][]; color: string; width: number }
 export interface ShapeAnno extends Base { kind: 'shape'; shape: 'rect' | 'ellipse'; stroke: string; width: number; fill: string | null }
 /**
  * `src` + `fit`: set when the picture was replaced: `src` is the picture the visitor chose (as it came), and url/bytes are that picture cut or

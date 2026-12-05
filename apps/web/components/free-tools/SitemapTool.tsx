@@ -86,8 +86,11 @@ export function SitemapTool() {
           </p>
           {(out.stats.truncated || out.stats.slow) && (
             <p role="note" className="mt-3 rounded-xl border-2 border-foreground bg-[#fffbe6] px-4 py-3 text-sm font-medium text-foreground">
-              {out.stats.slow ? 'The site was slow, so we stopped early. ' : `We stopped at ${maxPages} pages. `}
-              Your site has more pages than this list. Choose a higher limit and generate again.
+              {out.stats.slow
+                ? 'Your site answered slowly, so we stopped early and some pages may be missing. Try again in a few minutes, when the site is less busy.'
+                : maxPages < LIMITS[LIMITS.length - 1]!
+                  ? `We stopped at ${maxPages} pages. Your site has more pages than this list. Choose a higher limit and generate again.`
+                  : `Your site has more than ${maxPages} pages, the most this free tool lists. These are the ones closest to your home page, which search engines value most.`}
             </p>
           )}
           <div className="mt-5 flex flex-wrap gap-3">

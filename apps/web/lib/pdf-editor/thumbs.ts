@@ -4,6 +4,7 @@
  * (the extra turn is applied by the rail with CSS, like for any thumbnail). Browser only.
  */
 import { HIGHLIGHT_OPACITY, type Anno, type PageState, pageSize } from './model'
+import { extraStrokes } from './tools'
 import { baselineAt, cssFont, hasRtl, lineStyles, stretches, textLines } from './text'
 
 export const THUMB_W = 224
@@ -28,6 +29,7 @@ function drawAnno(c: CanvasRenderingContext2D, a: Anno, k: number, imgs: Map<str
       c.strokeStyle = a.color; c.lineWidth = Math.max(0.5, a.width * k); c.lineCap = 'round'; c.lineJoin = 'round'
       const pts = a.points.map(([nx, ny]) => [(a.x + nx * a.w) * k, (a.y + ny * a.h) * k] as const)
       c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); if (pts.length === 1) c.lineTo(pts[0]![0] + 0.01, pts[0]![1]); c.stroke()
+      for (const l of extraStrokes(a.variant)) { c.beginPath(); l.forEach(([nx, ny], i) => { const x = (a.x + nx * a.w) * k, y = (a.y + ny * a.h) * k; if (i) c.lineTo(x, y); else c.moveTo(x, y) }); c.stroke() }
       if (a.variant === 'arrow' && pts.length >= 2) {
         const p = pts[0]!, q = pts.at(-1)!, ang = Math.atan2(q[1] - p[1], q[0] - p[0]), len = Math.max(8, a.width * 4) * k
         c.beginPath(); for (const s of [-1, 1]) { c.moveTo(q[0], q[1]); c.lineTo(q[0] - len * Math.cos(ang + s * 0.5), q[1] - len * Math.sin(ang + s * 0.5)) } c.stroke()

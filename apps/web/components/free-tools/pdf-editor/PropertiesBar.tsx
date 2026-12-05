@@ -5,7 +5,7 @@ import { Bold, ImageIcon, Italic, Trash2 } from '@prompttoppt/ui/icons'
 import type { Anno, Family } from '@/lib/pdf-editor/model'
 import { FONT_DEFS } from '@/lib/pdf-editor/fonts'
 import { BOLD, ITALIC, charStyles } from '@/lib/pdf-editor/text'
-import { HIGHLIGHT_COLORS, type Defaults, type Tool } from '@/lib/pdf-editor/tools'
+import { HIGHLIGHT_COLORS, isMark, type Defaults, type Tool } from '@/lib/pdf-editor/tools'
 
 const field = 'h-8 rounded-lg border-2 border-foreground bg-white px-2 text-xs font-bold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary'
 function Label({ text, children }: { text: string; children: ReactNode }) {
@@ -43,7 +43,7 @@ export interface PropsBarProps {
 
 /** Style controls for the selected item, or for the tool that is active when nothing is selected. */
 export function PropertiesBar({ tool, selected, defaults, onStyle, onDelete, lineByLine, onLineByLine, pickBox, onPickBox, onReplace, onFit, selection }: PropsBarProps) {
-  const kind = selected ? selected.kind : tool === 'text' || tool === 'editText' ? 'text' : tool === 'draw' ? 'path' : tool === 'rect' || tool === 'ellipse' || tool === 'line' || tool === 'arrow' ? 'shape' : tool === 'highlight' ? 'highlight' : tool === 'whiteout' ? 'whiteout' : null
+  const kind = selected ? selected.kind : tool === 'text' || tool === 'editText' || tool === 'date' ? 'text' : tool === 'draw' || isMark(tool) ? 'path' : tool === 'rect' || tool === 'ellipse' || tool === 'line' || tool === 'arrow' ? 'shape' : tool === 'highlight' ? 'highlight' : tool === 'whiteout' ? 'whiteout' : null
   let body: ReactNode = <span className="text-xs font-medium text-[#64748b]">Pick a tool, or click an item on the page to change how it looks.</span>
   if (kind === 'text') {
     const t: { fam: Family; size: number; bold: boolean; italic: boolean; color: string; wrap?: number } = selected?.kind === 'text' ? selected : { ...defaults.text }
@@ -74,7 +74,7 @@ export function PropertiesBar({ tool, selected, defaults, onStyle, onDelete, lin
       )}
     </>)
   } else if (kind === 'path') {
-    const s = selected?.kind === 'path' ? selected : defaults.pen
+    const s = selected?.kind === 'path' ? selected : isMark(tool) ? defaults.mark : defaults.pen
     body = (<><Color label="Colour" value={s.color} onChange={(v) => onStyle({ color: v })} /><Num label="Width" value={s.width} min={0.5} max={40} step={0.5} onChange={(v) => onStyle({ width: v })} /></>)
   } else if (kind === 'shape') {
     const s = selected?.kind === 'shape' ? { stroke: selected.stroke, width: selected.width, fill: selected.fill } : selected?.kind === 'path' ? { stroke: selected.color, width: selected.width, fill: null } : defaults.shape

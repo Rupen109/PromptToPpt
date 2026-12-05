@@ -23,7 +23,7 @@ export default function Page() {
       faqs={[
         { q: 'Which languages work?', a: 'Most widely spoken languages, including English, Hindi and many others. The transcript is written in the language that is spoken and is not translated.' },
         { q: 'How long can the recording be?', a: 'Free visitors can use files up to 4 MB, about four minutes of ordinary audio. Signed-in customers can use files up to 12 MB. A video file is larger than its audio, so exporting just the audio (MP3 or M4A) lets you fit much more.' },
-        { q: 'Is it free?', a: 'Yes, you can try a few recordings a day without an account. Signing up gives 100 free credits; a recording costs 6 credits for each 4 MB.' },
+        { q: 'Is it free?', a: 'Yes, you can try a few recordings a day without an account. Signing up free gives you the free plan’s monthly credits; a recording costs 6 credits for each 4 MB.' },
         { q: 'What happens to my recording?', a: 'It is sent to our AI provider to be transcribed and is not stored by us. The text is kept for one hour so the editor can use it, and removed if you do not continue. We do not train models on it.' },
         { q: 'Can I use a video from YouTube or Instagram?', a: 'This tool is for recordings you made or have the right to use. We do not download videos from other websites.' },
       ]}

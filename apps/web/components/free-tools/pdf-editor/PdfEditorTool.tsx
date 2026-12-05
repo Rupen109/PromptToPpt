@@ -15,7 +15,7 @@ import { groupRuns, isMixedWeight, joinSameLine, runCovered } from '@/lib/pdf-ed
 import { BASELINE, charStyles, hasRtl, retext, rightEdge, toggleRange } from '@/lib/pdf-editor/text'
 import { ensureFont } from '@/lib/pdf-editor/fonts'
 import { readFields, type FieldValue, type FormField } from '@/lib/pdf-editor/forms'
-import { DEFAULTS, TOOL_HINT, type Defaults, type Tool } from '@/lib/pdf-editor/tools'
+import { DEFAULTS, TOOL_HINT, isMark, type Defaults, type Tool } from '@/lib/pdf-editor/tools'
 import { OCR_DOWNLOAD_MB, OCR_LANGUAGES, defaultOcrLanguage, languageOf } from '@/lib/pdf-editor/ocr-info'
 import type { Pic } from '@/lib/pdf-editor/pictures'
 import type { SessionMeta } from '@/lib/pdf-editor/autosave'
@@ -374,7 +374,7 @@ export function PdfEditorTool() {
   const goPage = (id: string) => { if (editing && page) finishEditing(editing, page.id); setPageId(id); setSel(null) }
   const pickTool = (t: Tool) => { if (editing && page) finishEditing(editing, page.id); setTool(t); setSel(null) }
 
-  function onCreate(annos: Anno[], key: string | null) {
+  function onCreate(annos: Anno[], key: string | null, edit = true) {
     if (!page) return
     change((d) => addAnno(d, page.id, annos), key)
     const last = annos.at(-1)!
@@ -383,7 +383,9 @@ export function PdfEditorTool() {
       void ensureFont(last.fam, last.bold, last.italic).then(() => setH((cur) => { const a = cur && findAnno(cur.present, pid, id); return cur && a?.kind === 'text' ? { ...cur, present: replaceAnno(cur.present, pid, id, retext(a, {})) } : cur }))
     }
     if (last.kind === 'path' && last.variant === 'pen') { setStatus('Line drawn.'); return }
+    if (last.kind === 'path' && (last.variant === 'check' || last.variant === 'cross')) { setSel(last.id); setStatus(last.variant === 'check' ? 'Tick added.' : 'Cross added.'); return } // the tool stays: the next box is one click away
     setSel(last.id)
+    if (last.kind === 'text' && !edit) { setTool('editText'); setStatus('Date added. Click it to change it.'); return }
     if (last.kind === 'text') { setEditing(last.id); setTool('editText') }
     setStatus(`Added ${last.kind === 'path' ? last.variant : last.kind === 'shape' ? last.shape : last.kind}.`)
   }
@@ -470,8 +472,8 @@ export function PdfEditorTool() {
 
   /** style changes: the selected item (if any) and the starting style of that kind of item. Bold / italic with words selected inside the text being typed in change those words only. */
   async function onStyle(patch: Record<string, unknown>) {
-    const kind = selected?.kind ?? (tool === 'text' || tool === 'editText' ? 'text' : tool === 'draw' ? 'path' : tool === 'highlight' ? 'highlight' : tool === 'whiteout' ? 'whiteout' : 'shape')
-    const variant = selected?.kind === 'path' ? selected.variant : tool === 'draw' ? 'pen' : 'line'
+    const kind = selected?.kind ?? (tool === 'text' || tool === 'editText' || tool === 'date' ? 'text' : tool === 'draw' || isMark(tool) ? 'path' : tool === 'highlight' ? 'highlight' : tool === 'whiteout' ? 'whiteout' : 'shape')
+    const variant = selected?.kind === 'path' ? selected.variant : tool === 'draw' ? 'pen' : isMark(tool) ? tool : 'line'
     if (selected?.kind === 'text' && page) {
       const range = editing === selected.id && selRange?.id === selected.id && selRange.end > selRange.start ? selRange : null
       const which = 'bold' in patch ? 'bold' : 'italic' in patch ? 'italic' : null
@@ -490,6 +492,7 @@ export function PdfEditorTool() {
       if (kind === 'highlight') return { ...d, highlight: { ...d.highlight, ...patch } }
       if (kind === 'whiteout') return { ...d, whiteout: { ...d.whiteout, ...patch } }
       if (kind === 'path' && variant === 'pen') return { ...d, pen: { ...d.pen, ...patch } }
+      if (kind === 'path' && (variant === 'check' || variant === 'cross')) return { ...d, mark: { ...d.mark, ...patch } }
       const p = patch as { color?: string; stroke?: string; width?: number; fill?: string | null }
       return { ...d, shape: { stroke: p.color ?? p.stroke ?? d.shape.stroke, width: p.width ?? d.shape.width, fill: 'fill' in p ? p.fill ?? null : d.shape.fill } }
     })

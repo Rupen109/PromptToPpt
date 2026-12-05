@@ -8,7 +8,10 @@ import { API_URL } from './env'
  *  - OUR service, no third-party script: the page's text goes to our API (routes/i18n.ts), which answers from a table of earlier translations and asks the model only for sentences nobody
  *    has needed yet. After the first visitor in a language a page is a database read.
  *  - The answers are kept in this browser (localStorage), so a visitor who comes back, or switches back and forth, sees the page translated at once, with no request at all.
- *  - What is on screen goes first (one small request), the rest of the page follows; a page that changes (menus, a new page of the site) is translated as it appears.
+ *  - What is on screen goes first: its top 10 sentences (header, heading) in a request of their own, the rest of the screen in a second one beside it, each written the
+ *    moment it answers (a sentence nobody has asked for yet takes the model about a second and a half, so the first words appear then, not after the slowest of the screen);
+ *    the rest of the page follows. Only one request more than one per chunk: the API allows 90 a minute per visitor. A page that changes (menus, a new page of the site)
+ *    is translated as it appears.
  *  - English is the page as written: switching back puts every text back in place, instantly (no reload).
  * Nothing but the visible words is sent (never a form's values, cookies or the account).
  * Only the site's own copy: places that show the person's data (the account menu, the free tools' files and results) are marked translate="no" and skipped, and a text
@@ -16,6 +19,8 @@ import { API_URL } from './env'
  */
 const MAX_CHARS = 1500
 const CHUNK = { strings: 60, chars: 6000 } // (a request's translation is about as long as its text: kept small so the answer comes back fast, several run side by side)
+/** the first on-screen request is this small, so it comes back (and is written) while the rest of the screen is still being translated */
+const FIRST_CHUNK = 10
 const STORE = 'slidesdone:i18n:'
 const SKIP = 'script,style,noscript,textarea,code,pre,svg,[translate="no"],.notranslate,[contenteditable="true"]'
 const ATTRS = ['placeholder', 'title', 'alt', 'aria-label'] as const
@@ -116,11 +121,11 @@ async function fetchChunk(lang: string, strings: string[]): Promise<boolean> {
 }
 
 /** the strings in requests of bounded size */
-function chunks(strings: string[]): string[][] {
+function chunks(strings: string[], first: number = CHUNK.strings): string[][] {
   const out: string[][] = []
   let cur: string[] = [], chars = 0
   for (const s of strings) {
-    if (cur.length && (cur.length >= CHUNK.strings || chars + s.length > CHUNK.chars)) { out.push(cur); cur = []; chars = 0 }
+    if (cur.length && (cur.length >= (out.length ? CHUNK.strings : first) || chars + s.length > CHUNK.chars)) { out.push(cur); cur = []; chars = 0 }
     cur.push(s); chars += s.length
   }
   if (cur.length) out.push(cur)
@@ -155,14 +160,20 @@ async function translateTree(root: ParentNode, lang: string): Promise<void> {
   const seen = missing.filter((s) => { const t = top(s); return t > -50 && t < innerHeight * 1.2 })
   const unseen = missing.filter((s) => !seen.includes(s))
   const wanted = (list: Slot[]) => [...new Set(list.map((s) => s.src.trim()))].filter((s) => !cache.has(s))
-  const run = async (list: Slot[]) => {
-    const ask = wanted(list)
-    const ok = (await Promise.all(chunks(ask).map((c) => fetchChunk(lang, c)))).every(Boolean)
+  const run = async (list: Slot[], first: number) => {
+    // each request's sentences are written as soon as it answers (not when the slowest one does)
+    const bySrc = new Map<string, Slot[]>()
+    for (const s of list) { const k = s.src.trim(); bySrc.set(k, [...(bySrc.get(k) ?? []), s]) }
+    const ok = (await Promise.all(chunks(wanted(list), first).map(async (c) => {
+      const answered = await fetchChunk(lang, c)
+      if (active === lang) for (const k of c) for (const s of bySrc.get(k) ?? []) write(s, lang)
+      return answered
+    }))).every(Boolean)
     if (!ok) failedAt = Date.now()
-    if (active === lang) for (const s of list) write(s, lang)
+    if (active === lang) for (const s of list) write(s, lang) // (also the slots whose sentence was already asked for by another slot)
   }
   setBusy(1)
-  try { await run(seen); await run(unseen) } finally { setBusy(-1) }
+  try { await run(seen, FIRST_CHUNK); await run(unseen, CHUNK.strings) } finally { setBusy(-1) }
   if (incomplete && retries < 2 && active === lang) { incomplete = false; retries++; setTimeout(() => void pass(), 3500 * retries) }
 }
 

@@ -35,6 +35,7 @@ export default async function () {
       const before = balance()
       await P.p.getByRole('button', { name: /Add files or links/ }).click()
       const dlg = P.p.getByRole('dialog', { name: 'Add sources' }); await dlg.waitFor()
+      await dlg.getByText('More about file types and credits').click() // (the prices sit in this fold since the files pass)
       expect(/3 credits per minute/.test(await dlg.innerText()), 'dialog does not state the video price')
       await dlg.getByLabel('File').setInputFiles(join(dir, 'lecture.mp4'))
       await dlg.getByRole('button', { name: 'Add source' }).click()

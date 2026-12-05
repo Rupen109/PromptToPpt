@@ -26,6 +26,11 @@ export const SITE_LANGUAGES = [
 ] as const
 const OFFERED = new Set<string>(SITE_LANGUAGES.map((l) => l.code))
 
+/** the language the visitor actually picked in the header, or null when they never picked one (the free tools then write in the language of what was given) */
+export function chosenDeckLanguage(): string | null {
+  try { const v = localStorage.getItem(KEY); return v && OFFERED.has(v) && deckLanguage(v) ? v : null } catch { return null }
+}
+
 export function getDeckLanguage(): string {
   try {
     const v = localStorage.getItem(KEY)

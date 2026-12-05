@@ -92,6 +92,7 @@ export function PdfToJpgTool() {
           <div className="mt-4 flex flex-wrap gap-3">
             {pages.length > 1 && <Button variant="lime" size="lg" disabled={zipping} onClick={() => void downloadZip()}>{zipping ? 'Making zip…' : 'Download all (.zip)'}</Button>}
             {pages.length === 1 && <Button variant="lime" size="lg" onClick={() => save(pages[0]!.url, jpgName(file, pages[0]!.page, total))}>Download JPG</Button>}
+            <Button variant="white" size="lg" onClick={() => { pick(undefined); setPagesText(''); input.current?.click() }}>Convert another PDF</Button>
           </div>
           <ul className="mt-6 grid gap-4 grid-cols-2 md:grid-cols-4">
             {pages.map((p) => (

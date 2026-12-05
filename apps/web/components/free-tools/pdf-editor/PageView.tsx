@@ -10,7 +10,7 @@ import { turnedBounds } from '@/lib/pdf-editor/geometry'
 import { modelCover } from '@/lib/pdf-editor/cover'
 import { coveredBy, lineAt, runCovered } from '@/lib/pdf-editor/blocks'
 import { BASELINE, retext, rightEdge } from '@/lib/pdf-editor/text'
-import { boxFrom, dragItem, pathFrom, type Defaults, type Tool } from '@/lib/pdf-editor/tools'
+import { boxFrom, dragItem, isMark, markAt, pathFrom, todayText, type Defaults, type Tool } from '@/lib/pdf-editor/tools'
 import { markerIn, markerStrip } from '@/lib/pdf-editor/bullets'
 import type { FieldValue, FormField, FormValues } from '@/lib/pdf-editor/forms'
 import { AnnoView } from './AnnoView'
@@ -52,7 +52,8 @@ export interface PageViewProps {
   /** the page could not be drawn (the browser ran out of memory, a damaged page): the editor says so instead of showing a blank page */
   onRenderError?: () => void
   /** new items; `key` joins later typing into the same undo step */
-  onCreate: (annos: Anno[], key: string | null) => void
+  /** `edit` false: a new text item is placed ready-made (the date), not opened for typing */
+  onCreate: (annos: Anno[], key: string | null, edit?: boolean) => void
   onPatch: (id: string, patch: Partial<Anno>, key: string) => void
   onText: (id: string, text: string) => void
   onEditBlur: (id: string) => void
@@ -116,6 +117,14 @@ export function PageView(p: PageViewProps) {
       p.onSelect(null); p.onEditing(null)
       // a plain click on a text line is handled by that line's own button; only a DRAG (below) turns into a box. The pointer is captured once it really drags, so a click still reaches the button.
       gesture.current = { type: 'region', start: pt, pointer: e.pointerId, active: false }
+      return
+    }
+    if (isMark(tool)) { p.onCreate([markAt(tool, pt, base.w, base.h, p.style.mark)], null); return }
+    if (tool === 'date') {
+      const s = p.style.text
+      const t = retext({ id: uid(), kind: 'text', x: 0, y: 0, w: 0, h: 0, text: todayText(), ...s }, {})
+      const x0 = Math.min(Math.max(pt[0], 0), Math.max(base.w - t.w, 0))
+      p.onCreate([{ ...t, x: x0, y: Math.min(Math.max(pt[1] - BASELINE[s.fam] * s.size, 0), base.h - t.h) }], null, false)
       return
     }
     if (tool === 'text') {

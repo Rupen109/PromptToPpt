@@ -166,7 +166,10 @@ export default async function () {
       expect(Date.now() - t3 < 2000, `a returning visitor waited ${Date.now() - t3} ms`)
       await pg.waitForTimeout(1500)
       // (only text that did not exist in the first visit may be asked: the sliders' dot labels appear once their section mounts; the page itself comes from this browser)
-      expect(asks.length - after <= 1 && asked.length - askedBefore <= 30, `a returning visitor asked the server again (${asks.length - after} request(s), ${asked.length - askedBefore} sentences)`)
+      // (the top 10 on-screen sentences go in a request of their own, site-translate.ts FIRST_CHUNK: up to 30 new sentences are at most 2 requests)
+      const late = asked.slice(askedBefore)
+      console.log(`      returning visitor asked: ${late.length} sentences in ${asks.length - after} request(s), e.g. ${JSON.stringify(late.slice(0, 4))}`)
+      expect(asks.length - after <= 2 && late.length <= 30, `a returning visitor asked the server again (${asks.length - after} request(s), ${late.length} sentences: ${JSON.stringify(late.slice(0, 6))})`)
       await pg.context().close()
     })
   } finally { await b.close() }

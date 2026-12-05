@@ -1,13 +1,17 @@
 /** Tool names, the style each tool starts with, and building new items from a drag. Pure. */
 import { MIN_SIZE, uid, type Anno, type Family, type Box, type PathAnno, type ShapeAnno } from './model'
 
-export type Tool = 'editText' | 'text' | 'whiteout' | 'highlight' | 'draw' | 'rect' | 'ellipse' | 'line' | 'arrow'
+export type Tool = 'editText' | 'text' | 'whiteout' | 'highlight' | 'draw' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'check' | 'cross' | 'date'
+/** the form-filling marks: one click places a tick or a cross (a path the size of a form's box) */
+export type MarkTool = 'check' | 'cross'
+export const isMark = (t: Tool): t is MarkTool => t === 'check' || t === 'cross'
 export interface Defaults {
   text: { fam: Family; size: number; bold: boolean; italic: boolean; color: string }
   pen: { color: string; width: number }
   shape: { stroke: string; width: number; fill: string | null }
   highlight: { color: string }
   whiteout: { color: string }
+  mark: { color: string; width: number }
 }
 export const DEFAULTS: Defaults = {
   text: { fam: 'sans', size: 14, bold: false, italic: false, color: '#000000' },
@@ -15,6 +19,7 @@ export const DEFAULTS: Defaults = {
   shape: { stroke: '#dc2626', width: 2, fill: null },
   highlight: { color: '#ffeb3b' },
   whiteout: { color: '#ffffff' },
+  mark: { color: '#000000', width: 1.5 },
 }
 export const HIGHLIGHT_COLORS = ['#ffeb3b', '#a3e635', '#f9a8d4', '#7dd3fc', '#fdba74']
 
@@ -28,7 +33,24 @@ export const TOOL_HINT: Record<Tool, string> = {
   ellipse: 'Drag to draw an ellipse.',
   line: 'Drag to draw a line.',
   arrow: 'Drag to draw an arrow. It points where you let go.',
+  check: 'Click each box that should get a tick. Drag a corner to make it bigger.',
+  cross: 'Click each box that should get a cross. Drag a corner to make it bigger.',
+  date: 'Click where today\'s date should go. Click it again to change it.',
 }
+
+/** a mark's strokes inside its own box (0..1): the first is the item's points, the others are drawn with it (a cross has two strokes) */
+export const MARK_POINTS: Record<MarkTool, [number, number][]> = { check: [[0, 0.55], [0.36, 0.95], [1, 0.05]], cross: [[0, 0], [1, 1]] }
+/** strokes drawn besides the points (screen, thumbnails and the saved file all use this) */
+export const extraStrokes = (variant: PathAnno['variant']): [number, number][][] => (variant === 'cross' ? [[[1, 0], [0, 1]]] : [])
+export const MARK_SIZE = 12
+/** a tick or a cross centred where the visitor clicked (kept on the page) */
+export function markAt(tool: MarkTool, pt: [number, number], pw: number, ph: number, style: { color: string; width: number }, id = uid()): PathAnno {
+  const s = MARK_SIZE
+  const x = Math.min(Math.max(pt[0] - s / 2, 0), Math.max(pw - s, 0)), y = Math.min(Math.max(pt[1] - s / 2, 0), Math.max(ph - s, 0))
+  return { id, kind: 'path', variant: tool, x, y, w: s, h: s, points: MARK_POINTS[tool].map((p) => [...p] as [number, number]), color: style.color, width: style.width }
+}
+/** today's date as the visitor's own browser writes dates */
+export const todayText = (d = new Date()) => d.toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' })
 
 export const boxFrom = (a: [number, number], b: [number, number], pw: number, ph: number): Box => {
   const cl = (v: number, m: number) => Math.min(Math.max(v, 0), m)

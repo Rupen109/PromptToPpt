@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from 'react'
 import { HIGHLIGHT_OPACITY, type Anno, type PathAnno } from '@/lib/pdf-editor/model'
+import { extraStrokes } from '@/lib/pdf-editor/tools'
 import { CSS_FAMILY, LINE_HEIGHT, hasRtl, hasSpans, isLaidOut, lineStyles, stretches, textLines } from '@/lib/pdf-editor/text'
 
 /** the arrow head as two short lines at the last point, in the box's own units (the same maths the file export uses) */
@@ -86,6 +87,7 @@ export function AnnoView({ a, zoom, hit, editing, onText, onBlur, onSelection }:
           <g fill="none" stroke={a.color} strokeWidth={a.width} strokeLinecap="round" strokeLinejoin="round">
             <polyline points={pts.length === 1 ? `${d} ${pts[0]![0] + 0.01},${pts[0]![1]}` : d} />
             {a.variant === 'arrow' && arrowHead(pts, a.width).map((l, i) => <polyline key={i} points={l.map((p) => p.join(',')).join(' ')} />)}
+            {extraStrokes(a.variant).map((l, i) => <polyline key={`x${i}`} points={l.map(([nx, ny]) => `${nx * a.w},${ny * a.h}`).join(' ')} />)}
           </g>
           <polyline points={d} fill="none" stroke="transparent" strokeWidth={thick} strokeLinecap="round" style={{ pointerEvents: hit ? 'stroke' : 'none' }} />
         </svg>

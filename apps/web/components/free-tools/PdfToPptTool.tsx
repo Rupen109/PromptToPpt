@@ -7,7 +7,7 @@ import { api } from '@/lib/api'
 import { openInEditor, toolError } from '@/lib/free-tools'
 import { PPT_MAX_BYTES, PPT_MAX_PAGES, PdfConvertError } from '@/lib/pdf-limits'
 import { OCR_LANGUAGES, defaultOcrLanguage } from '@/lib/pdf-editor/ocr-info'
-import { SOURCE_MAX_BYTES } from '@prompttoppt/validation'
+import { SOURCE_MAX_BYTES } from '@prompttoppt/validation/source-limits' // (the limits alone, not every schema)
 
 const MODES: { ocr: boolean; label: string; hint: string }[] = [
   { ocr: false, label: 'No OCR', hint: 'Convert PDFs with selectable text into editable PowerPoint files.' },

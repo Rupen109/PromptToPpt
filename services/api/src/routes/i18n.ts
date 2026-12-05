@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { deckLanguage } from '@prompttoppt/validation/languages'
 import { aiConfigured, gateway } from '../ai/gateway.ts'
 import { db } from '../db/index.ts'
+import { env } from '../env.ts'
 import { uiTranslation } from '../db/schema.ts'
 import { freeToolsOverBudget } from '../free-tools/limits.ts'
 import { zValidator } from '../lib/validate.ts'
@@ -53,7 +54,11 @@ export function addsAddress(src: string, out: string): boolean {
 /** someone's data (an e-mail address) rather than the site's copy: never translated or kept */
 export const isPersonal = (s: string) => EMAIL.test(s)
 
-const PARALLEL = 10
+/**
+ * model calls side by side for one request. The visitor waits for the slowest wave (about 1.5 s a call), so on the paid key a whole on-screen chunk is one wave; the free keys
+ * (local and QA) have small per-minute limits, so they go a few at a time.
+ */
+const PARALLEL = env.AI_KEY_TIER === 'paid' ? 30 : 8
 /** the model's translation of ONE sentence, or null when the service is not available */
 async function translateOne(language: string, source: string): Promise<string | null> {
   try {

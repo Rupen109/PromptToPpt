@@ -10,6 +10,7 @@ import { BusyError, parseUpload } from '../sources/parse-pool.ts'
 import { busyAnswer, uploadGate } from '../middleware/upload-gate.ts'
 import type { AppEnv } from '../middleware/session.ts'
 import { fileErrorMessage } from './sources.ts'
+import { isScannedPdfError } from '../sources/extract.ts'
 import { dailyAttachLimit, storeAttachment } from './drafts.ts'
 import { fromTranscript } from '../sources/transcript.ts'
 import { fromText } from '../sources/extract.ts'
@@ -17,6 +18,10 @@ import { FREE_MEDIA_MAX_BYTES, MediaError, inspectMedia, mediaReadOutput, mediaR
 import { clientIp, rateLimit } from '../middleware/rate-limit.ts'
 import { SITEMAP_MAX_PAGES, SitemapError, crawlSite } from '../free-tools/sitemap.ts'
 import { env } from '../env.ts'
+import { deckLanguage } from '@prompttoppt/validation/languages'
+
+/** the language the visitor picked in the site header: the outline is written in it (absent = the language of what they gave) */
+const language = z.string().trim().max(12).refine((l) => !!deckLanguage(l), 'That language is not offered').optional()
 
 /** Public, no login. Mounted at /api/v1/free-tools. Every AI route sits behind the burst limit + cost guard in free-tools/limits.ts. */
 export const freeTools = new Hono<AppEnv>()
@@ -33,6 +38,7 @@ freeTools.post(
     kind: z.enum(OUTLINE_KINDS).default('general'),
     audience: z.string().trim().max(100).optional(),
     slides: z.number().int().min(5).max(12).default(8),
+    language,
   })),
   async (c) => {
     if (!aiConfigured) return unavailable(c)
@@ -58,6 +64,7 @@ freeTools.post(
     const form = await c.req.parseBody()
     const file = form['file']
     const mode = z.enum(PDF_MODES).catch('presentation').parse(form['mode'])
+    const lang = language.catch(undefined).parse(typeof form['language'] === 'string' ? form['language'] : undefined)
     if (!(file instanceof File)) return fail(c, 400, 'NO_FILE', 'Attach a PDF as "file"')
     if (file.size > FREE_PDF_MAX_BYTES) return fail(c, 413, 'TOO_LARGE', 'PDF is larger than 5 MB. Try a smaller file, or sign up to use files up to 10 MB.')
     let ex
@@ -65,10 +72,15 @@ freeTools.post(
       const parsed = await parseUpload(new Uint8Array(await file.arrayBuffer()), file.name)
       if (parsed.kind !== 'pdf') return fail(c, 422, 'PARSE_FAILED', 'That file is not a PDF')
       ex = parsed.extracted
-    } catch (e) { if (e instanceof BusyError) return busyAnswer(c); return fail(c, 422, 'PARSE_FAILED', fileErrorMessage(e)) }
+    } catch (e) {
+      if (e instanceof BusyError) return busyAnswer(c)
+      // a visitor has no credits: the signed-in way of reading pages as pictures is not theirs; the free OCR in PDF to PPT is
+      if (isScannedPdfError(e)) return fail(c, 422, 'SCANNED_PDF', 'This PDF is a scan (its pages are pictures, with no text to read). Use our free PDF to PPT converter with OCR to get its words, or sign up free to have its pages read as pictures.')
+      return fail(c, 422, 'PARSE_FAILED', fileErrorMessage(e))
+    }
     const text = ex.parts.map((p) => p.text).join('\n\n').slice(0, PDF_TEXT_CHARS)
     try {
-      const out = await gateway.run({ route: 'fast', requestType: 'free_pdf', ...pdfPrompt({ mode, filename: ex.title, text }), schema: pdfOutput, ctx: {}, maxOutputTokens: 2600, thinkingBudget: 0 })
+      const out = await gateway.run({ route: 'fast', requestType: 'free_pdf', ...pdfPrompt({ mode, filename: ex.title, text, language: lang }), schema: pdfOutput, ctx: {}, maxOutputTokens: 2600, thinkingBudget: 0 })
       // Keep the parsed document for an hour so "Create the full presentation" can hand it to the editor without a second upload.
       const attachment = await storeAttachment('pdf', ex)
       return c.json({ success: true, data: { ...out, mode, pages: ex.parts.length, attachmentId: attachment.id, truncated: ex.parts.reduce((n, p) => n + p.text.length, 0) > PDF_TEXT_CHARS } })
@@ -110,7 +122,7 @@ const mediaToday = (ip: string) => {
 }
 /** refuses a visitor who has used today's recordings; it does not count (a file refused before any AI runs costs nothing and must not use one up) */
 const mediaVisitorCap = (c: any, next: () => Promise<void>) => {
-  if (mediaToday(clientIp(c)).n >= env.FREE_MEDIA_IP_DAY) return c.json({ success: false, error: { code: 'DAILY_LIMIT', message: "You've used today's free recordings. Sign up free to keep going (100 credits included), or come back tomorrow." } }, 429)
+  if (mediaToday(clientIp(c)).n >= env.FREE_MEDIA_IP_DAY) return c.json({ success: false, error: { code: 'DAILY_LIMIT', message: "You've used today's free recordings. Sign up free to keep going (free monthly credits included), or come back tomorrow." } }, 429)
   return next()
 }
 /** one of today's recordings is used: called once the file is known to be a real recording, right BEFORE the model call (so a failing model call cannot be retried for free forever) */
@@ -159,12 +171,12 @@ freeTools.post(
   '/script',
   freeToolBurst, dailyAttachLimit, freeToolGuard,
   bodyLimit({ maxSize: 40 * 1024, onError: (c) => fail(c, 413, 'TOO_LARGE', `That script is too long. Paste up to ${SCRIPT_MAX_CHARS.toLocaleString('en-US')} characters.`) }),
-  zValidator('json', z.object({ script: z.string().trim().min(40, 'Paste your script first (at least a couple of sentences)').max(SCRIPT_MAX_CHARS), kind: z.enum(SCRIPT_KINDS).default('reel') })),
+  zValidator('json', z.object({ script: z.string().trim().min(40, 'Paste your script first (at least a couple of sentences)').max(SCRIPT_MAX_CHARS), kind: z.enum(SCRIPT_KINDS).default('reel'), language })),
   async (c) => {
     if (!aiConfigured) return unavailable(c)
     const i = c.req.valid('json')
     try {
-      const out = await gateway.run({ route: 'fast', requestType: 'free_script', ...scriptPrompt({ kind: i.kind, text: i.script }), schema: outlineOutput, ctx: {}, maxOutputTokens: 2200, thinkingBudget: 0 })
+      const out = await gateway.run({ route: 'fast', requestType: 'free_script', ...scriptPrompt({ kind: i.kind, text: i.script, language: i.language }), schema: outlineOutput, ctx: {}, maxOutputTokens: 2200, thinkingBudget: 0 })
       const stored = await storeAttachment('text', fromText(out.title, i.script))
       return c.json({ success: true, data: { ...out, attachmentId: stored.id } })
     } catch (e) {

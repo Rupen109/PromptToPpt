@@ -25,6 +25,31 @@ existing anonymous **draft** hand-off, so the visitor never starts over.
 | — | **Not building:** an Instagram Reels / video downloader (breaks Instagram's rules and copies other people's videos) and automatic YouTube caption fetching from a link (YouTube does not allow programs to read captions) | declined | — |
 | 3 | "Convert PDF to editable PowerPoint" (literal, option 1 of the brief) | planned — needs page rendering; separate from the AI path | CPU only |
 
+## Free tools pass (2026-12-05)
+
+Every tool was run end to end in a real browser (real API, real model, the existing suites plus `e2e/suites/141-free-tools-pass.mjs`). Found and fixed:
+- **One outline result for the three AI outline tools** (`components/free-tools/OutlineResult.tsx`: outline generator, script to slides, PDF to presentation). The outline can be
+  edited before it becomes a deck (title, each slide's title and points, order, delete, add up to 14), copied (says "Copied"), downloaded as .txt, asked again ("Try again"),
+  and the deck is made from the outline AS EDITED. Before, the three tools each had their own copy of the result, only two could copy (without feedback), none could edit.
+- **Outline language**: the outline is written in the language the visitor picked in the site header (`chosenDeckLanguage()`; the deck already followed it). Never picked:
+  the language of what was given. API: optional `language` on `/outline`, `/script`, `/pdf`, checked against the language list.
+- **Scanned PDF on PDF to presentation**: the answer said pages "can be read as pictures (a few credits per page)", which a visitor cannot do. Now `SCANNED_PDF`: use the free
+  PDF to PPT converter with OCR, or sign up.
+- **Credits**: the video tool and its daily-limit message promised "100 credits" on sign-up (the free plan gives 150, and the number is plan data). The pages now say the free
+  plan's monthly credits, and the signed-in file limit comes from `UPLOAD_MAX_BYTES`.
+- **Result states**: Compress "already compact" had no way on (now Choose Strong / Compress another PDF; "0% smaller" no longer shows), PDF to JPG has Convert another PDF,
+  the sitemap's "stopped early" note no longer tells a slow site to raise the limit, nor a site already at the top limit to choose a higher one.
+- **PDF editor: Tick, Cross and Date** (filling in forms that have no form fields): one click places a tick or a cross the size of a form box (a path item: resize, colour,
+  width, move, undo like any other; the cross's second stroke is `extraStrokes()` in `lib/pdf-editor/tools.ts`, drawn the same on screen, in thumbnails and in the file);
+  Date writes today's date as the visitor's browser writes dates, as real text.
+- Two suites were out of date, not the product: suite 19's template hub count (the header's Templates menu links every collection too) and suite 39's price check (the
+  prices moved into the "More about file types and credits" fold).
+
+Website translation speed (same day): the first visitor of a language waited for the whole on-screen chunk (live: 28 new sentences = 5.3 s, cached = 0.45 s). Now the
+top 10 on-screen sentences (header, heading) go in a request of their own beside the rest of the screen, each written as it answers (one request more per page than
+before: an earlier try with every 10 sentences in its own request ran into the API's 90 requests a minute per visitor), and the API translates 30 sentences at once on
+the paid key (8 on the free keys). Locally (free keys) the first words now show after about 2 s. The live numbers are measured after deploy.
+
 ## How a visitor is carried into the product
 
 `result → POST /api/v1/drafts {prompt, attachmentIds} → editor /start?draft=<id>` (the draft is single use and claimed after sign-up/login).

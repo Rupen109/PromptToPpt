@@ -159,7 +159,9 @@ export default async function () {
   })
   await s.check('templates hub links to every collection', p, async () => {
     await p.goto(`${WEB}/templates`, { waitUntil: 'networkidle' })
-    expect(await p.locator('a[href^="/free-templates/"]').count() === SLUGS.length, 'missing collection links')
+    // (inside the page itself: the header's Templates menu links to every collection too)
+    const links = await p.locator('main a[href^="/free-templates/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')))
+    expect(SLUGS.every((slug) => links.includes(`/free-templates/${slug}`)), 'missing collection links')
   })
 
   await b.close()
