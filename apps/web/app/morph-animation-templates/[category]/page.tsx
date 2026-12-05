@@ -30,11 +30,8 @@ export default async function MorphCategoryPage({ params }: { params: Promise<{ 
   if (!c) notFound()
   const path = `${HUB}/${c.slug}`
   const templates = MORPH_TEMPLATES.filter((t) => t.category === c.id)
-  const faqs = [
-    ...c.faqs,
-    ...templates.filter((t) => t.audience).map((t) => ({ q: `What topics suit the ${t.name} Morph template?`, a: t.audience! })),
-    ...MORPH_FAQS.filter((f) => /plans include|choose which|PowerPoint|fast computer/i.test(f.q)),
-  ]
+  // (five at most: the family's own two and three every family shares; what each template suits is on its card)
+  const faqs = [...c.faqs, ...MORPH_FAQS.filter((f) => /plans include|choose which|PowerPoint/i.test(f.q))]
   const ld = [
     breadcrumbLd([['Home', '/'], ['Morph animation templates', HUB], [c.name, path]]),
     {

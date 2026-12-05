@@ -42,7 +42,7 @@ export default function HomePage() {
         <WorkflowSection />
         <TemplatesSection />
         <PricingSection />
-        <FaqSection />
+        <FaqSection more />
         <ReviewsSection />
       </main>
       <Footer />

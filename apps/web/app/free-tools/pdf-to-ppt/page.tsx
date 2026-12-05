@@ -55,8 +55,7 @@ export default function Page() {
         },
       ]}
       faqs={[
-        { q: 'Is this PDF to PPT converter really free?', a: 'Yes. Converting a PDF to PowerPoint is free, with no sign-up, no watermark and no daily limit. Only the optional AI redesign needs a free account.' },
-        { q: 'Do I need to sign up or install anything?', a: 'No. Open the page, choose your PDF and download the .pptx. It works in any modern browser on Windows, Mac, Linux and ChromeOS.' },
+        { q: 'Is this PDF to PPT converter really free?', a: 'Yes. Converting a PDF to PowerPoint is free, with no sign-up, no watermark, no daily limit and nothing to install: it works in any modern browser on Windows, Mac, Linux and ChromeOS. Only the optional AI redesign needs a free account.' },
         { q: 'Is my PDF uploaded anywhere?', a: 'No. The conversion happens in your browser. The file only leaves your device if you choose "Redesign it with AI", which uploads it so the AI can read it.' },
         { q: 'Will the PowerPoint be editable?', a: 'Yes. The text of every page becomes text boxes you can edit in PowerPoint, Google Slides or Keynote, on a background that keeps the page\'s photos, shapes and colours.' },
         { q: 'Why does my converted file look different from the PDF?', a: 'PDFs describe where each letter sits on a page, not paragraphs and layouts, so any converter has to rebuild lines as text boxes, in fonts your computer has. For a clean, designed result, use the AI redesign instead.' },

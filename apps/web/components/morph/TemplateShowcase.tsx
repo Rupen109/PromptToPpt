@@ -18,7 +18,8 @@ export function TemplateShowcase({ templates, headingLevel = 3 }: { templates: r
               <p className="mt-1 font-semibold text-primary">{tpl.tagline}</p>
               <p className="mt-3 text-[#475569] leading-6">{tpl.description}</p>
               <h4 className="mt-5 font-heading font-extrabold text-sm uppercase tracking-wide text-foreground">Best for</h4>
-              <ul className="mt-2 flex flex-wrap gap-2">{tpl.topics.slice(0, 10).map((t) => <li key={t} className="rounded-full border-2 border-foreground bg-white px-3 py-1 text-sm font-semibold capitalize">{t}</li>)}</ul>
+              {tpl.audience && <p className="mt-2 text-sm text-[#475569] leading-6">{tpl.audience}</p>}
+              <ul className="mt-3 flex flex-wrap gap-2">{tpl.topics.slice(0, 10).map((t) => <li key={t} className="rounded-full border-2 border-foreground bg-white px-3 py-1 text-sm font-semibold capitalize">{t}</li>)}</ul>
               <h4 className="mt-5 font-heading font-extrabold text-sm uppercase tracking-wide text-foreground">{tpl.scenes.length} scenes</h4>
               <p className="mt-2 text-sm text-[#475569] leading-6">{[...new Set(tpl.scenes.map((s) => s.title))].join(' · ')}</p>
               <a href={`${EDITOR_URL}/?morphTemplate=${encodeURIComponent(tpl.id)}`} data-testid="use-template" className="mt-6 inline-flex items-center gap-2 bg-primary text-white font-heading font-extrabold px-6 py-3 rounded-xl border-2 border-foreground shadow-[3px_3px_0_0_#0f172a]">Use this template<span className="sr-only"> ({tpl.name})</span></a>

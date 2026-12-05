@@ -43,6 +43,17 @@ export const GENERAL_FAQS: readonly Faq[] = [
   },
 ]
 
+/**
+ * The five a visitor asks before trying it: what it is, how, the price, PowerPoint, their data. Shown on the home page and the AI PPT maker page (each page keeps
+ * at most five questions); the FAQ page and /llms.txt keep every question.
+ */
+const ESSENTIAL = ['What is SlidesDone?', 'How do I make a presentation with AI?', 'Is SlidesDone free?', 'Are the exported presentations really 100% editable in PowerPoint?', 'Is my sensitive financial model or confidential pitch IP safe?']
+export const ESSENTIAL_FAQS: readonly Faq[] = ESSENTIAL.map((q) => {
+  const f = GENERAL_FAQS.find((x) => x.q === q)
+  if (!f) throw new Error(`lib/faq.ts: the essential question "${q}" is not in GENERAL_FAQS`)
+  return f
+})
+
 /** Questions about cost, shown on the pricing page. */
 export const PRICING_FAQS: readonly Faq[] = [
   {

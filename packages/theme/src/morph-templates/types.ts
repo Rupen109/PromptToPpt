@@ -87,7 +87,7 @@ export interface MorphTemplate {
   id: string
   /** the family it is shown with on the website and chosen from by topic */
   category?: MorphCategory
-  /** one sentence on who it is for (the website's FAQ answer for "what topics suit it") */
+  /** one sentence on who it is for (shown under "Best for" on the template's website card) */
   audience?: string
   /** sample words per scene for the website's live preview (an authored template carries its own) */
   demo?: DemoScene[]

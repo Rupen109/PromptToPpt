@@ -20,7 +20,7 @@ export default function PricingPage() {
       <Header />
       <main>
         <PricingSection heading="h1" />
-        <FaqSection faqs={PRICING_FAQS} />
+        <FaqSection faqs={PRICING_FAQS} more />
       </main>
       <Footer />
     </div>

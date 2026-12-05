@@ -3,7 +3,9 @@
 import { useState } from 'react'
 import { Card } from '@/components/ui/Card'
 import { JsonLd } from '@/components/seo/JsonLd'
-import { GENERAL_FAQS } from '@/lib/faq'
+import Link from 'next/link'
+import { ArrowRight } from '@prompttoppt/ui/icons'
+import { ESSENTIAL_FAQS } from '@/lib/faq'
 import { faqLd, type Faq } from '@/lib/seo'
 import { Section, SectionHeader } from './ui'
 
@@ -11,8 +13,11 @@ const Chevron = ({ open }: { open: boolean }) => (
   <svg width="14" height="9" viewBox="0 0 14 9" fill="none" aria-hidden className={`shrink-0 transition-transform duration-300 ${open ? 'rotate-180' : ''}`}><path d="M1 1.5 7 7.5 13 1.5" stroke="#181b25" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
 )
 
-/** Answers describe what the product does today (see lib/faq.ts). The same list is emitted as FAQPage structured data. */
-export default function FaqSection({ faqs = GENERAL_FAQS, heading = 'h2' }: { faqs?: readonly Faq[]; heading?: 'h1' | 'h2' } = {}) {
+/**
+ * Answers describe what the product does today (see lib/faq.ts). The same list is emitted as FAQPage structured data. A page shows at most five questions;
+ * `more` adds the way to every question (the FAQ page).
+ */
+export default function FaqSection({ faqs = ESSENTIAL_FAQS, heading = 'h2', more = false }: { faqs?: readonly Faq[]; heading?: 'h1' | 'h2'; more?: boolean } = {}) {
   const [open, setOpen] = useState<number | null>(null)
   return (
     <Section id="faq" bg="bg-[#f3f4f9]" className="!border-b-0">
@@ -35,6 +40,11 @@ export default function FaqSection({ faqs = GENERAL_FAQS, heading = 'h2' }: { fa
             </Card>
           ))}
         </div>
+        {more && (
+          <p className="mt-8 text-center">
+            <Link href="/faq" className="inline-flex items-center gap-1.5 font-heading font-extrabold text-base text-foreground underline underline-offset-4 hover:text-primary">See all questions<ArrowRight aria-hidden size={16} /></Link>
+          </p>
+        )}
       </div>
     </Section>
   )

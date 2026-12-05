@@ -6,7 +6,6 @@ import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { JsonLd } from '@/components/seo/JsonLd'
 import FaqSection from '@/components/sections/FaqSection'
-import { GENERAL_FAQS } from '@/lib/faq'
 import { SITE_NAME, breadcrumbLd, withShare } from '@/lib/seo'
 import { SITE_URL } from '@/lib/env'
 
@@ -83,7 +82,7 @@ export default function AIPPTMakerPage() {
           </div>
         </section>
 
-        <FaqSection faqs={GENERAL_FAQS.slice(0, 6)} />
+        <FaqSection more />
       </main>
       <Footer />
     </div>
