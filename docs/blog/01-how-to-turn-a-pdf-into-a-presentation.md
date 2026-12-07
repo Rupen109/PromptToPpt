@@ -1,6 +1,6 @@
 # Article 1: How to Turn a PDF into a Presentation
 
-Status: written 2026-12-07, **not published**. Visuals still to produce: V1 and V8 (custom graphics), V3, V4, V9 (new captures of our own tools); V5, V6, V7 already exist as real screenshots and only need cropping and annotation (section "Visual asset plan"). Before publishing, search the body for `[[VISUAL` and make sure none are left.
+Status: written 2026-12-07, **not published**. Visuals: seven of eight are made, in `docs/blog/media/01-pdf-to-presentation/` (made by `e2e/make-blog-media.mjs`; real captures of our tools and screens, plus two graphics we drew; none AI-generated). **V4 (a PDF page beside the PowerPoint slide it became) is still to capture**: PowerPoint cannot save a slide as a picture by script, so it needs a manual screen capture of the real converted file. Before publishing: upload the pictures in the dashboard, replace each `[[VISUAL` placeholder in the body with the picture and its caption (below), and search for any `[[VISUAL` left.
 
 ---
 
@@ -48,6 +48,18 @@ Character counts are checked: seoTitle 47 (60 with the site suffix, limit 60), s
 | V7 | **Here's what I understood** card | Method 2, route B, step 4 | Shows the check before slides are made | 1 = About, For, Goal, 2 = "I won't invent numbers…" line | "SlidesDone summarising what it understood about the request before building the deck" | Real screenshot (`create-understood.jpg` exists; note it shows a coffee-shop prompt, not a PDF: use it only for the card, and say so in the caption) |
 | V8 | Two prompts side by side: vague and specific, with the missing pieces highlighted | "Tell the AI what the talk is for" | Makes the advice concrete | Highlights: audience, length, decision, what to leave out | "A vague prompt on the left and a specific prompt on the right with audience, length and exclusions marked" | Custom graphic |
 | V9 | The free PDF to Presentation result: summary and slide outline | Method 2, route A, step 3 | Shows what the free route returns | Brace around the outline | "The free PDF to Presentation tool showing a summary and a slide-by-slide outline" | Real screenshot, **to capture** |
+
+**Made 2026-12-07 (file in `docs/blog/media/01-pdf-to-presentation/`)**
+
+| ID | File | Caption to use | Notes |
+|---|---|---|---|
+| V1 + cover | `pdf-to-presentation-two-paths.png` | "One PDF, two ways to get slides." | Drawn by us, 2400 x 1260. Also the cover (1200 x 630 displayed). |
+| V3 | `pdf-to-ppt-no-ocr-or-ocr.png` | "The free converter: 1 your file, 2 the No OCR or OCR choice. The sample PDF is one we wrote." | Real capture. The tool shows "0.0 MB" for a very small file: that is the product's own display, left as is. |
+| V5 | `add-sources-upload-file.png` | "In the Add sources window, 1 pick Upload file, 2 choose your PDF." | Real screen (guide capture), cropped above the "15 MB" line. Low resolution (the guide capture is 1x): re-record at 2x for a sharper picture. |
+| V6 | `prompt-box-with-pdf-attached.png` | "1 The attached file appears under your prompt. (Here a Word file; a PDF looks the same.)" | Real screen from the guide capture, so the file shown is a Word file: the caption says so. |
+| V7 | `here-is-what-i-understood.png` | "1 What it understood about the topic, audience and goal. 2 It will not invent numbers. (An example from a prompt, not from a PDF.)" | Real screen from the guide capture. |
+| V8 | `prompt-vague-and-specific.png` | "The same PDF, a vague prompt and a specific one." | Drawn by us. The specific prompt is the article's first example. |
+| V9 | `pdf-to-presentation-outline-result.png` | "The free PDF to Presentation tool returns a slide outline you can edit, copy or download. (Sample report we wrote.)" | Real run of the real tool on our sample report (6 slides; every figure in it is in the sample file). |
 
 All image files need descriptive names, for example `pdf-to-presentation-two-paths.png`, 1600 px wide at most, compressed, with the captions in the Markdown. No image is AI-generated.
 
