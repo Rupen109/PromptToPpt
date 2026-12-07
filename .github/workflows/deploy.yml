@@ -52,6 +52,8 @@ jobs:
       # Google sign-in needs https://api.slidesdone.app/api/auth/callback/google in the Google Cloud OAuth client's redirect URIs
       NEXT_PUBLIC_GOOGLE_AUTH: 'true'
       NEXT_PUBLIC_MICROSOFT_AUTH: 'false'
+      # Cloudflare Turnstile site key (public): a repository variable named TURNSTILE_SITE_KEY; empty = no bot check on the forms
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
     steps:
       # full history: the website's page dates (sitemap, structured data) come from git (apps/web/scripts/gen-page-dates.mjs)
       - uses: actions/checkout@v4
