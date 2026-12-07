@@ -29,7 +29,7 @@ export function ContentPage({ eyebrow, title, intro, children, wide = false }: {
 /** pictures come from our own API (already sized by the author), so the plain tag is right here */
 function Pic({ src, alt, className }: { src: string; alt: string; className: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt} loading="lazy" className={className} />
+  return <img src={src} alt={alt} width={640} height={360} loading="lazy" decoding="async" className={className} />
 }
 
 export function Unavailable({ what }: { what: string }) {
@@ -116,12 +116,13 @@ export function Related({ items, title = 'Keep reading' }: { items: Card[]; titl
 }
 
 /** the owner's call to action at the end of an article */
-export function TryCta() {
+/** `source`: the article's slug: the sign-up link carries it (`?from=blog-<slug>`) so we can tell which article brought the person; only blog articles are tagged */
+export function TryCta({ source }: { source?: string }) {
   return (
     <aside className="mt-14 rounded-3xl border-2 border-foreground bg-[#fffbe6] p-6 md:p-8 shadow-[4px_5px_0_0_#181b25] text-center">
       <p className="font-heading font-extrabold text-2xl text-foreground">Make your next presentation in minutes</p>
       <p className="mt-2 text-sm font-medium text-[#475569]">Describe it, or upload a PDF, picture or recording. SlidesDone builds a designed, editable deck.</p>
-      <Link href="/signup" className="mt-5 inline-flex items-center gap-2 rounded-2xl border-2 border-foreground bg-accent px-6 py-3 font-heading font-extrabold text-sm uppercase tracking-wide text-white shadow-[3px_4px_0_0_#181b25]">Start free<ArrowRight aria-hidden size={16} /></Link>
+      <Link href={source ? `/signup?from=${encodeURIComponent(`blog-${source}`)}` : '/signup'} className="mt-5 inline-flex items-center gap-2 rounded-2xl border-2 border-foreground bg-accent px-6 py-3 font-heading font-extrabold text-sm uppercase tracking-wide text-white shadow-[3px_4px_0_0_#181b25]">Start free<ArrowRight aria-hidden size={16} /></Link>
     </aside>
   )
 }

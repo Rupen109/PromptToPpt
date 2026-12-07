@@ -3,7 +3,7 @@ import type { MetadataRoute } from 'next'
 
 import { DESIGNS } from '@prompttoppt/theme'
 import { SITE_URL } from '@/lib/env'
-import { BASE_PATH, type Kind, fetchContent } from '@/lib/content'
+import { BASE_PATH, MIN_BLOG_POSTS_LISTED, type Kind, fetchContent } from '@/lib/content'
 import { LANDINGS } from '@/lib/template-landing'
 import { FREE_TOOLS } from '@/lib/free-tool-list'
 import { pageDate } from '@/lib/page-dates'
@@ -34,7 +34,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // a list page changed when its newest article did (no article yet: no date)
   const newest = (kind: Kind) => { const ds = posts.ok ? posts.data.filter((p) => p.kind === kind).map((p) => +new Date(p.updatedAt)) : []; return ds.length ? { lastModified: new Date(Math.max(...ds)) } : {} }
   const content = [
-    ...([['/blog', 'blog'], ['/trending', 'news'], ['/guides', 'guide']] as const).map(([p, k]) => ({ url: `${BASE_URL}${p}`, priority: 0.8, changeFrequency: 'daily' as const, ...newest(k) })),
+    // the blog's list page is listed once it has enough articles (see MIN_BLOG_POSTS_LISTED); an empty one is noindex
+    ...([['/blog', 'blog'], ['/trending', 'news'], ['/guides', 'guide']] as const)
+      .filter(([, k]) => k !== 'blog' || (posts.ok && posts.data.filter((p) => p.kind === 'blog').length >= MIN_BLOG_POSTS_LISTED))
+      .map(([p, k]) => ({ url: `${BASE_URL}${p}`, priority: 0.8, changeFrequency: 'daily' as const, ...newest(k) })),
     ...(posts.ok ? posts.data.map((p) => ({ url: `${BASE_URL}${BASE_PATH[p.kind]}/${p.slug}`, priority: p.kind === 'news' ? 0.5 : 0.7, changeFrequency: 'weekly' as const, lastModified: new Date(p.updatedAt) })) : []),
   ]
 

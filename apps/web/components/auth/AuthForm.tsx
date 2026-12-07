@@ -31,7 +31,8 @@ const providers: { id: Provider; Mark: () => React.JSX.Element }[] = [
   ...(MICROSOFT_AUTH ? [{ id: 'microsoft' as const, Mark: MicrosoftMark }] : []),
 ]
 
-export function AuthForm({ mode, next, defaultEmail, failed }: { mode: Mode; next?: string; defaultEmail?: string; failed?: Provider }) {
+/** `source`: the blog article a sign-up came from (`/signup?from=blog-<slug>`); sent once with the sign-up (by password, or carried through Google / Microsoft sign-in), never on log-in */
+export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: Mode; next?: string; defaultEmail?: string; failed?: Provider; source?: string }) {
   const [error, setError] = useState<string | null>(failed ? failedText(failed) : null)
   const [socialBusy, setSocialBusy] = useState<Provider | null>(null)
   const [busy, setBusy] = useState(false)
@@ -56,7 +57,7 @@ export function AuthForm({ mode, next, defaultEmail, failed }: { mode: Mode; nex
     const { data, error } =
       mode === 'login'
         ? await api.auth.signIn.email({ email, password, ...(fetchOptions ? { fetchOptions } : {}) })
-        : await api.auth.signUp.email({ email, password, name: String(form.get('name')), callbackURL: verifyCallback(next), ...(fetchOptions ? { fetchOptions } : {}) })
+        : await api.auth.signUp.email({ email, password, name: String(form.get('name')), callbackURL: verifyCallback(next), ...(source ? { signupSource: source } : {}), ...(fetchOptions ? { fetchOptions } : {}) })
     if (error) {
       setError(error.status === 429 ? error.message || 'Too many attempts. Please wait a while and try again.' : (error.message ?? 'Something went wrong. Please try again.'))
       setBusy(false)
@@ -76,7 +77,7 @@ export function AuthForm({ mode, next, defaultEmail, failed }: { mode: Mode; nex
     setSocialBusy(provider)
     try {
       // on success the browser is sent to the provider; if the answer is an error the person stays here and is told
-      const { error } = await api.auth.signIn.social({ provider, callbackURL: destination, errorCallbackURL: `${SITE_URL}/${mode}${next ? `?next=${encodeURIComponent(next)}&` : '?'}error=${provider}` })
+      const { error } = await api.auth.signIn.social({ provider, callbackURL: destination, ...(mode === 'signup' && source ? { additionalData: { signupSource: source } } : {}), errorCallbackURL: `${SITE_URL}/${mode}${next ? `?next=${encodeURIComponent(next)}&` : '?'}error=${provider}` })
       if (error) { setError(error.message || failedText(provider)); setSocialBusy(null) }
     } catch {
       setError(UNREACHABLE) // the request never got an answer (service down or offline)

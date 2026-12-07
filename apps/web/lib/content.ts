@@ -10,6 +10,9 @@ export interface Full extends Card { body: string; seoTitle: string | null; seoD
 export interface Listing { items: Card[]; total: number; page: number; pages: number }
 export interface GuideGroup { name: string; items: Card[] }
 
+/** The blog's list page stays out of search results (and the sitemap) until it has at least this many articles: a page that says "coming soon" is a thin page. Each article is indexed from the day it is published. */
+export const MIN_BLOG_POSTS_LISTED = 3
+
 export const BASE_PATH: Record<Kind, string> = { blog: '/blog', news: '/trending', guide: '/guides' }
 export const hrefOf = (c: Pick<Card, 'kind' | 'slug'>) => `${BASE_PATH[c.kind]}/${c.slug}`
 /** pictures uploaded in the dashboard live on the API */

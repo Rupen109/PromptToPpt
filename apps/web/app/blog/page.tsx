@@ -2,13 +2,19 @@ import type { Metadata } from 'next'
 import { postListLd, withShare } from '@/lib/seo'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { ContentPage, Empty, Pager, PostCard, TagBar, Unavailable } from '@/components/content/parts'
-import { getTags, listPosts } from '@/lib/content'
+import { MIN_BLOG_POSTS_LISTED, getTags, listPosts } from '@/lib/content'
 
-export const metadata: Metadata = withShare({
-  title: 'Blog — AI Presentations, Design and Storytelling',
-  description: 'Practical articles on making better presentations with AI: structure, design, storytelling and the tools that save time.',
-  alternates: { canonical: '/blog' },
-})
+/** noindex (but links still followed) until the blog has enough articles to be worth listing; articles themselves are always indexable */
+export async function generateMetadata(): Promise<Metadata> {
+  const all = await listPosts('blog', { pageSize: 1 })
+  const thin = !all.ok || all.data.total < MIN_BLOG_POSTS_LISTED
+  return withShare({
+    title: 'Blog — AI Presentations, Design and Storytelling',
+    description: 'Practical articles on making better presentations with AI: structure, design, storytelling and the tools that save time.',
+    alternates: { canonical: '/blog' },
+    ...(thin ? { robots: { index: false, follow: true } } : {}),
+  })
+}
 
 export const revalidate = 60
 

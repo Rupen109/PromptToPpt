@@ -1,5 +1,5 @@
 import { betterAuth } from 'better-auth'
-import { APIError, createAuthMiddleware } from 'better-auth/api'
+import { APIError, createAuthMiddleware, getOAuthState } from 'better-auth/api'
 import { haveIBeenPwned } from 'better-auth/plugins'
 import { eq } from 'drizzle-orm'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
@@ -10,6 +10,7 @@ import { applyPendingGrant, hasPendingGrant } from './billing/grants.ts'
 import { visitorCountry } from './lib/country.ts'
 import * as mail from './lib/email-templates.ts'
 import { sendMail } from './lib/mailer.ts'
+import { signupSource } from './lib/signup-source.ts'
 import { canonicalEmail, signupAllowed } from './security/email.ts'
 
 /**
@@ -100,6 +101,8 @@ export const auth = betterAuth({
   },
   databaseHooks: {
     user: {
+      // the source is set once, at sign-up: updating the profile can never rewrite it (it is a client-settable field only so the sign-up body can carry it)
+      update: { before: async () => ({ data: { signupSource: undefined } }) },
       create: {
         // Record the signup country from our edge header (analytics + pricing display). Null if unknown.
         before: async (user, ctx) => {
@@ -111,7 +114,9 @@ export const auth = betterAuth({
           const emailCanonical = canonicalEmail(user.email)
           const [existing] = await db.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.emailCanonical, emailCanonical)).limit(1)
           if (existing) throw new APIError('UNPROCESSABLE_ENTITY', { message: 'User already exists. Use another email.' })
-          return { data: { ...user, country, emailCanonical } }
+          // where they came from (a blog call-to-action's ?from=): by password it arrives in the sign-up body, by Google / Microsoft it rode along in the sign-in state; only our own tag shape is kept
+          const fromState = ((await getOAuthState().catch(() => null)) as { signupSource?: unknown } | null)?.signupSource
+          return { data: { ...user, country, emailCanonical, signupSource: signupSource((user as { signupSource?: unknown }).signupSource ?? fromState) } }
         },
         // Google / Microsoft sign-ups arrive already verified (no confirmation mail, so no "afterEmailVerification"): welcome them here
         after: async (user) => {
@@ -127,6 +132,7 @@ export const auth = betterAuth({
       // input:false → clients can never set their own role at signup/update
       role: { type: 'string', defaultValue: 'user', input: false },
       country: { type: 'string', required: false, input: false },
+      signupSource: { type: 'string', required: false, input: true },
       emailCanonical: { type: 'string', required: false, input: false },
     },
   },

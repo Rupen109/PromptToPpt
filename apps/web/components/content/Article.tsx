@@ -4,17 +4,33 @@ import { Markdown } from '@prompttoppt/ui/markdown'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { API_URL } from '@/lib/env'
+import { ORG_ID, OG_IMAGE } from '@/lib/seo'
 import { BASE_PATH, type Full, absImage, dateLabel, hrefOf, imageSrc, siteUrl } from '@/lib/content'
 import { CopyLink } from './ShareLinks'
 import { Related, TryCta } from './parts'
 
 const LABEL = { blog: 'Blog', news: 'Trending', guide: 'Guides' } as const
 
-/** JSON-LD for search engines: the article itself and its breadcrumb */
+const TEAM = 'SlidesDone team'
+const wordsIn = (md: string) => (md.match(/\S+/g) ?? []).length
+
+/** JSON-LD for search engines: the article itself (a named author is a Person, the house byline is the organisation; the publisher is the one organisation of the site graph) and its breadcrumb */
 function jsonLd(p: Full) {
   const url = siteUrl(hrefOf(p))
+  const cover = absImage(p.coverUrl)
+  const named = p.authorName.trim() !== TEAM
   return [
-    { '@context': 'https://schema.org', '@type': p.kind === 'news' ? 'NewsArticle' : 'Article', headline: p.title, description: p.seoDescription || p.summary, image: absImage(p.coverUrl) ? [absImage(p.coverUrl)] : undefined, datePublished: p.publishedAt, dateModified: p.updatedAt, author: { '@type': 'Organization', name: p.authorName }, publisher: { '@type': 'Organization', name: 'SlidesDone' }, mainEntityOfPage: url },
+    {
+      '@context': 'https://schema.org', '@type': p.kind === 'news' ? 'NewsArticle' : 'Article', '@id': `${url}#article`,
+      headline: p.title, description: p.seoDescription || p.summary,
+      // a cover when there is one, else the site's share picture (a result with no image is weaker)
+      image: [cover ?? siteUrl(OG_IMAGE.url)],
+      datePublished: p.publishedAt, dateModified: p.updatedAt, inLanguage: 'en', wordCount: wordsIn(p.body),
+      ...(p.tags.length ? { keywords: p.tags.join(', ') } : {}),
+      author: named ? { '@type': 'Person', name: p.authorName, url: siteUrl('/about') } : { '@type': 'Organization', '@id': ORG_ID, name: 'SlidesDone', url: siteUrl('/') },
+      publisher: { '@type': 'Organization', '@id': ORG_ID, name: 'SlidesDone', url: siteUrl('/'), logo: { '@type': 'ImageObject', url: siteUrl('/android-chrome-512x512.png'), width: 512, height: 512 } },
+      mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+    },
     { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl('/') }, { '@type': 'ListItem', position: 2, name: LABEL[p.kind], item: siteUrl(BASE_PATH[p.kind]) }, { '@type': 'ListItem', position: 3, name: p.title, item: url }] },
   ]
 }
@@ -22,12 +38,14 @@ function jsonLd(p: Full) {
 export function Article({ p }: { p: Full }) {
   const img = imageSrc(p.coverUrl)
   const isGuide = p.kind === 'guide'
+  // a contents list helps on a long article: guides and blog posts with enough sections
+  const toc = (isGuide && p.headings.length > 1) || (p.kind === 'blog' && p.headings.length > 3)
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <Header />
       <main className="px-5 md:px-10 py-10 md:py-14">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(p)).replace(/</g, '\\u003c') }} />
-        <div className={`mx-auto ${isGuide && p.headings.length > 1 ? 'max-w-[1060px] lg:grid lg:grid-cols-[1fr_240px] lg:gap-12' : 'max-w-[760px]'}`}>
+        <div className={`mx-auto ${toc ? 'max-w-[1060px] lg:grid lg:grid-cols-[1fr_240px] lg:gap-12' : 'max-w-[760px]'}`}>
           <article>
             <nav aria-label="Breadcrumb" className="tap-pad mb-6 font-heading font-bold text-xs text-[#64748b]">
               <Link href={BASE_PATH[p.kind]} className="inline-flex items-center gap-1 hover:text-primary"><ArrowLeft aria-hidden size={14} />{LABEL[p.kind]}</Link>
@@ -42,7 +60,7 @@ export function Article({ p }: { p: Full }) {
             </p>
             {p.tags.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">{p.tags.map((t) => <li key={t} className="list-none"><Link href={`${BASE_PATH[p.kind]}?tag=${encodeURIComponent(t)}`} className="rounded-full bg-[#f1f5f9] px-3 py-1 font-heading font-bold text-xs text-[#475569] hover:bg-[#e2e8f0]">{t}</Link></li>)}</ul>}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {img && <img src={img} alt={p.coverAlt ?? ''} className="mt-8 w-full rounded-3xl border-2 border-foreground shadow-[4px_5px_0_0_#181b25] bg-[#f1f5f9]" />}
+            {img && <img src={img} alt={p.coverAlt ?? ''} width={1600} height={900} fetchPriority="high" decoding="async" className="mt-8 w-full aspect-[16/9] object-cover rounded-3xl border-2 border-foreground shadow-[4px_5px_0_0_#181b25] bg-[#f1f5f9]" />}
             {p.kind === 'news' && p.sourceUrl && (
               <p className="mt-6"><a href={p.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-2 rounded-xl border-2 border-foreground bg-white px-4 py-2 font-heading font-bold text-sm text-foreground hover:bg-[#f8f9fc]">Read the original{p.sourceName ? ` on ${p.sourceName}` : ''}<ExternalLink aria-hidden size={14} /></a></p>
             )}
@@ -55,10 +73,10 @@ export function Article({ p }: { p: Full }) {
                 {p.next ? <Link href={hrefOf(p.next)} className="rounded-2xl border-2 border-foreground bg-white p-4 text-right hover:bg-[#f8f9fc]"><span className="flex items-center justify-end gap-1 font-heading font-bold text-xs text-[#64748b]">Next<ArrowRight aria-hidden size={12} /></span><span className="mt-1 block font-heading font-extrabold text-foreground">{p.next.title}</span></Link> : <span />}
               </nav>
             )}
-            <TryCta />
+            <TryCta {...(p.kind === 'blog' ? { source: p.slug } : {})} />
             {!isGuide && <Related items={p.related} title={p.kind === 'news' ? 'More news' : 'Keep reading'} />}
           </article>
-          {isGuide && p.headings.length > 1 && (
+          {toc && (
             <aside className="hidden lg:block">
               <nav aria-label="On this page" className="sticky top-28 rounded-2xl border-2 border-foreground bg-white p-4">
                 <p className="font-heading font-extrabold text-xs uppercase tracking-wide text-foreground">On this page</p>

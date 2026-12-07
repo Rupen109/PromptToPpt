@@ -16,6 +16,8 @@ export const user = pgTable('user', {
   role: text('role').notNull().default('user'),
   /** ISO-3166 alpha-2 from our edge's trusted header at signup; used for pricing + owner analytics, never for authorisation */
   country: text('country'),
+  /** Where the visitor came from when they made the account: `blog-<article slug>` from a blog call-to-action's `?from=` (validated by signupSource(), never free text). Null = not from a tagged link. Owner analytics only. */
+  signupSource: text('signup_source'),
   /** "Which of these best describes you?" (packages/validation persona.ts), chosen by the person on their first visit; null = not asked yet */
   persona: text('persona'),
   personaAt: timestamp('persona_at'),
