@@ -18,6 +18,7 @@ import type { SlideKind } from './capabilities/types.ts'
 import { emptySlideOps, type Capability, type Continuation, type Preflight, type RunCtx, type SlideOps, type Step, type Unmet } from './capabilities/types.ts'
 import { blockedText } from './capabilities/preflight.ts'
 import { writePrompt, type WriteRequest } from './planner.ts'
+import { CONFLICT_RULES, checkedConflicts, conflictQuestion, withConflicts, type Conflict } from './conflicts.ts'
 import { needsObjects, resolveElements, resolveTargets, type Question } from './resolve.ts'
 import { buildState, numberOf, type DeckState } from './state.ts'
 import { readingPrompt, type Reading } from './reading.ts'
@@ -324,10 +325,23 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   const newId = deps.newId ?? (() => randomUUID().replace(/-/g, '').slice(0, 12))
   const virtual: Presentation = structuredClone(input.doc)
   const addedByTask = new Map<number, string[]>()
-  const ctxFor = (): RunCtx => ({
+  // SOURCES THAT DISAGREE (conflicts.ts): a prose writer given two or more sources also reports the facts they give different values for; code checks each report
+  // (written in the source it names, really different, from two sources, not already settled by the person's message), and a checked one becomes a question before anything is applied
+  const PROSE = new Set(['text', 'element_text', 'slide_notes', 'add_slide', 'transform_text', 'transform_add'])
+  const chosen = [...said.matchAll(/\(where the sources disagree on [^()]*\)/g)].map((m) => m[0].slice(1, -1)) // the person's own choice, from the question's answer (our words, not theirs)
+  const writeWith = (found: Conflict[] | undefined) => async <T,>(req: WriteRequest<T>): Promise<T> => {
+    const sources = new Set((req.material ?? []).map((m) => m.id))
+    if (!found || !PROSE.has(req.card) || sources.size < 2) return deps.write(writePrompt(req, state.look, input.doc.language), req.schema, req.route, req.card)
+    const rules = `${req.rules}${CONFLICT_RULES}${chosen.length ? `\nThe person already chose: ${chosen.join('; ')}. Use exactly that.` : ''}`
+    const out = await deps.write(writePrompt({ ...req, rules }, state.look, input.doc.language), withConflicts(req.schema), req.route, req.card) as T & { conflicts?: Conflict[] }
+    if (out.conflicts?.length) found.push(...out.conflicts)
+    const { conflicts: _drop, ...rest } = out
+    return rest as T
+  }
+  const ctxFor = (found?: Conflict[]): RunCtx => ({
     state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, earlierData: input.earlierData, sourcePieces: input.sourcePieces, maxSlides: input.maxSlides, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, confirm: input.confirm,
     resolveAnchor: (refs) => resolveTargets(state, refs, { instruction: input.instruction, addedByTask, anchor: true }),
-    write: <T,>(req: WriteRequest<T>) => deps.write(writePrompt(req, state.look, input.doc.language), req.schema, req.route, req.card),
+    write: writeWith(found),
     ...(deps.progress ? { progress: deps.progress } : {}),
   })
 
@@ -405,9 +419,12 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   /** run one task: the capability, then its own CHECK with one targeted retry; what is still not met is withheld (never applied, never claimed) and said plainly */
   const execute = async (x: Prepared): Promise<{ step: Step; still: Unmet[] } | null> => {
     if (!x.r.ok || (x.tplRefused.length && x.ids.length === 0)) return null
-    const ctx = ctxFor()
+    const found: Conflict[] = []
+    const ctx = ctxFor(found)
     let step = await x.p.cap.run(ctx, x.ids, x.p.values)
     if (step.ask) return { step, still: [] }
+    const disagree = checkedConflicts(found, ctx.material, said)
+    if (disagree.length) return { step: { ops: [], ask: conflictQuestion(disagree, said) }, still: [] } // nothing applied or charged: the person picks the value first
     const problems = x.p.cap.check?.(ctx, x.ids, x.p.values, step) ?? []
     let still = problems
     if (problems.length && x.p.cap.cost === 'writing') {
@@ -416,6 +433,8 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
       const after = x.p.cap.check?.(ctx, x.ids, x.p.values, again) ?? []
       if (after.length < problems.length || (after.length === problems.length && again.ops.length >= step.ops.length)) { step = again; still = after }
     }
+    const late = checkedConflicts(found, ctx.material, said) // (the retry wrote again)
+    if (late.length) return { step: { ops: [], ask: conflictQuestion(late, said) }, still: [] }
     return { step: withhold(step, still), still }
   }
   /** merge one task's result into the answer, in order; returns a question when the task needs one (a plan to confirm): nothing is changed, the route gives the credits back */

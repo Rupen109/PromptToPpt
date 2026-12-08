@@ -260,6 +260,22 @@ Proof: `polish.test.ts` (4: a messy slide tidied with every word kept; locked, t
 
 **F2. Chart axis titles.** A chart (every type but pie and doughnut) can have a title for each axis: `axisTitles: { category, value }` on the chart (the items' axis and the figures' axis), placed by one rule for the screen and the file (`chart-style.ts axisTitlePlaces`: the figures' title turned up the side, the items' title under the bottom axis; sideways bars swap them, as PowerPoint does). Set three ways: the Chart dialog ("Axis titles: Along the bottom / Up the side", one undo step each); Edit with AI (`chart_style` with `xTitle` / `yTitle` as the person sees them: their exact words, `"auto"` = from the chart's own data (its dataset's item column, its one series and unit; refused with "tell me the words" when the data does not say), `""` takes one off; a pie is refused, "already like that" is said); and the PowerPoint file writes PowerPoint's own axis titles (`catAx` / `valAx` `<c:title>`). The chart makes room for each title (the item names move up, nothing leaves the box).
 
+**F3. Sources that disagree.** When a prose writer (slide text, words in place, speaker notes, a new slide, a deck transform's text or new slides) gets two or more sources, it also reports any fact they give different values for (`conflicts`: what, and each value with its source id). Code then checks each report (`assistant/conflicts.ts checkedConflicts`). A report is kept only if:
+- each value is really written in the source it names;
+- the values really differ (not the same figure written two ways);
+- at least two sources are involved;
+- the person's message does not already name one of the values.
+
+A checked disagreement stops the message before anything is applied or charged. The person is asked: "Your sources disagree on revenue in 2024: ₹4.2 cr in "Annual report 2024", but ₹3.9 cr in "Investor update". Which should I use? Nothing was changed yet." The buttons are "Use ₹4.2 cr", "Use ₹3.9 cr" and "Show both, with where each comes from". Each button sends their request with the choice added; the writer is told the choice, and the same disagreement is not asked about again.
+
+One source: no rule, no report, nothing asked. Charts and tables keep their own figure check (`capabilities/visual.ts`).
+
+Tests:
+- `conflicts.test.ts` (3);
+- the pipeline test "pass F: two sources that disagree…" (asked first, the answer settles it, one source is never asked);
+- e2e suite 140 (real model).
+
+
 Proof: `chart-render.test.ts` (placement, sideways swap, pie none, inside the box), `chart-data-commands.test.ts` (set, clear, undo, pie), `pptx-area-scatter.test.ts` (PowerPoint's own titles on the right axes), scenarios `chart-axis-titles` (+ sideways, auto, off, pie refused); suite 139 (3/3, real model: asked in words, edited in the dialog, in the file); the exported file opened clean in real PowerPoint.
 
 ### Not proposed (and why)

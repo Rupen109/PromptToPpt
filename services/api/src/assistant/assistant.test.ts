@@ -269,6 +269,25 @@ describe('one task failing never loses the others (docs/EDIT_WITH_AI_AUDIT.md, p
     expect(r.later).toEqual(['Rewrite the words of slide 2 so they read more professionally'])
     expect(r.notes.join(' ')).not.toMatch(/a lot for one message/)
   })
+  it('pass F: two sources that disagree on a figure are asked about before anything changes; the answer settles it; one source is never asked about', async () => {
+    const material = [
+      { id: 'src1', title: 'Annual report 2024', text: 'Revenue for 2024 was ₹4.2 cr, up from the year before.' },
+      { id: 'src2', title: 'Investor update', text: 'In 2024 revenue reached ₹3.9 cr.' },
+    ]
+    const conflicts = [{ what: 'revenue in 2024', values: [{ value: '₹4.2 cr', source: 'src1' }, { value: '₹3.9 cr', source: 'src2' }] }]
+    const writer = (_c: string, input: any) => ({ slides: input.slides.map((x: any) => ({ slideId: x.slideId, content: { ...x.content, title: 'Revenue in 2024' } })), conflicts })
+    const task = { tasks: [{ family: 'text' as const, targets: [{ by: 'number' as const, n: 2 }], values: { request: 'add the 2024 revenue from my sources' }, phrase: 'add the 2024 revenue to slide 2' }] }
+    const first = await run(task, writer, { material, instruction: 'add the 2024 revenue to slide 2' })
+    if (first.out.kind !== 'ask') throw new Error(`expected the which-value question, got ${first.out.kind}`)
+    expect(first.out.question.text).toBe('Your sources disagree on revenue in 2024: ₹4.2 cr in "Annual report 2024", but ₹3.9 cr in "Investor update". Which should I use? Nothing was changed yet.')
+    const use = first.out.question.options[0]!
+    expect(use.label).toBe('Use ₹4.2 cr')
+    // the answer is the person's request with their choice: the writer is told, the same report is no longer a question, and the slide is written
+    const second = await run(task, writer, { material, instruction: use.reply })
+    expect(done(second.out).compiled.edits.map((e) => e.slideId)).toEqual(['s2'])
+    // one source: no disagreement is possible, the report is ignored
+    expect(done((await run(task, writer, { material: material.slice(0, 1), instruction: 'add the 2024 revenue to slide 2' })).out).compiled.edits.map((e) => e.slideId)).toEqual(['s2'])
+  })
   it('every task fails: the message fails as before (the route says the AI is busy and charges nothing)', async () => {
     await expect(run(twoSlides, () => { throw down() })).rejects.toBeInstanceOf(AIUnavailableError)
   })
