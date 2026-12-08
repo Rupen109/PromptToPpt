@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { GA_MEASUREMENT_ID } from '@/lib/env'
 
@@ -61,10 +62,14 @@ function decide(v: 'granted' | 'denied') {
 
 const btn = 'rounded-md border-2 border-foreground px-4 py-2 font-heading text-sm font-bold'
 
+/** The pages where someone is in the middle of signing in or up: the banner stays away from them (it sat on top of the form on small screens, and these pages use only the essential cookies). They get it on any other page. */
+export const NO_BANNER_PATHS = /^\/(login|signup|forgot-password|reset-password|verify-email)(\/|$)/
+
 export function CookieConsent() {
   const [choice, ready] = useChoice()
+  const path = usePathname() ?? ''
   useEffect(() => { if (choice === 'granted') loadAnalytics() }, [choice])
-  if (!GA_MEASUREMENT_ID || !ready || choice) return null
+  if (!GA_MEASUREMENT_ID || !ready || choice || NO_BANNER_PATHS.test(path)) return null
   return (
     <div role="region" aria-label="Cookie choice" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-[760px] rounded-2xl border-2 border-foreground bg-white p-4 shadow-[4px_4px_0px_0px_var(--color-text-primary)] sm:flex sm:items-center sm:gap-4">
       <p className="text-sm leading-6 text-[#1e293b] sm:flex-1">We use essential cookies to keep you signed in. With your OK we also use Google Analytics cookies to count visits. Your prompts, files and slides are never sent to it. <Link href="/cookies" className="font-bold text-primary underline">Cookie notice</Link></p>
