@@ -1,4 +1,4 @@
-import { CANVAS, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
+import { CANVAS, TABLE_CELL_PAD, TABLE_LINE_HEIGHT, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
 import { SMALL_TEXT_PX, validateSlide } from '../validate'
 import { estimateTextHeight, metricOptsFor } from '../text-metrics'
 import { slideTheme } from '../slide-theme'
@@ -52,8 +52,6 @@ const skipped = (s: Slide) => s.layoutId === 'morph-template' || !!s.writing
 const BLEED = 12
 /** an overlap smaller than this share of the smaller object is a touch, not a problem */
 const OVERLAP_SHARE = 0.12
-/** a table's own line height (the browser's normal) */
-const TABLE_LINE = 1.25
 /** the smallest text a fix may set a table to (canvas units) */
 const TABLE_MIN = 20
 
@@ -75,8 +73,8 @@ const overlapArea = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.
  */
 export function tableNeed(t: Extract<SlideElement, { type: 'table' }>, fontSize = t.fontSize ?? 30): number {
   const k = fontSize / 30
-  const row = (cells: readonly string[], padY: number) => Math.max(1, ...cells.map((c) => String(c ?? '').split('\n').length)) * fontSize * TABLE_LINE + 2 * padY * k
-  return row(t.header, 16) + t.rows.reduce((a, r) => a + row(r, 14), 0)
+  const row = (cells: readonly string[], padY: number) => Math.max(1, ...cells.map((c) => String(c ?? '').split('\n').length)) * fontSize * TABLE_LINE_HEIGHT + 2 * padY * k
+  return row(t.header, TABLE_CELL_PAD.head) + t.rows.reduce((a, r) => a + row(r, TABLE_CELL_PAD.body), 0)
 }
 
 /** the largest text size, from `from` down to `floor`, at which the words fit their box; null when none does */

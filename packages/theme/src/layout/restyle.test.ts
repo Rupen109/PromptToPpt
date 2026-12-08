@@ -63,7 +63,7 @@ describe('no template sample words or pictures in a person\'s deck', () => {
   const USER = SAMPLES.map((c) => slideContentSchema.parse(own(c)))
   const sampleLines = new Set(ALL_SAMPLE_DECKS.flat().flatMap((c) => { const out: string[] = []; const walk = (x: unknown) => { if (typeof x === 'string') out.push(x.trim()); else if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') Object.entries(x).forEach(([k, v]) => k !== 'speakerNotes' && walk(v)) }; walk(c); return out }).filter((l) => l.split(/\s+/).length >= 3))
 
-  it('every template draws only the person\'s words and pictures (all 202 templates × every slide type)', () => {
+  it('every template draws only the person\'s words and pictures (every template × every slide type)', () => {
     // (the check can see a leak: a template's own sample deck is full of such lines)
     const sample = composeDeck(templateContents('sales-business-case')!, designById('sales-business-case')!, '16:9', ids('k'))
     expect(sample.flatMap(textsOf).filter((l) => sampleLines.has(l)).length).toBeGreaterThan(10)
@@ -76,7 +76,7 @@ describe('no template sample words or pictures in a person\'s deck', () => {
       })
     }
     expect(leaks).toEqual([])
-  })
+  }, 60_000) // every template × every slide type: about 2 s alone, more while the whole repo's tests run at once
 })
 
 describe('layout choices of a slide', () => {
@@ -114,7 +114,8 @@ describe('layout choices of a slide', () => {
     const firstOther = choices.findIndex((c) => !c.own && !c.current)
     expect(choices.filter((c) => c.own).every((c) => choices.indexOf(c) < (firstOther < 0 ? Infinity : firstOther)), 'own layouts come before the others').toBe(true)
     expect(choices.find((c) => c.layout === 'pillars')).toMatchObject({ own: true, label: 'Pillars' })
-    expect(choices.find((c) => c.layout === 'agenda')).toMatchObject({ own: false, label: 'Agenda' })
+    // round 8: a template draws EVERY content slide type its own way (its own compositions, the rest from the shared pool), so every choice is its own
+    expect(choices.find((c) => c.layout === 'agenda')).toMatchObject({ own: true, label: 'Agenda' })
   })
 
   it('every own layout of every round-6 template is a real composition', () => {

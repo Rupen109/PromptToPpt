@@ -32,6 +32,10 @@ export const cellNumber = (text: string): number | null => {
   return m ? Number(m[0]) : null
 }
 
+/** a table's line height and cell padding (canvas units at text size 30; scaled with the size): ONE rule for the renderer (SlideCanvas) and every measure of a table (theme layout table-fit, after-edit) */
+export const TABLE_LINE_HEIGHT = 1.25
+export const TABLE_CELL_PAD = { x: 20, head: 16, body: 14 } as const
+
 /** each column's share of a table's width (adds up to 1): the table's own `columnWidths` when there is one per column, else equal columns. ONE rule for the screen and the PowerPoint file. */
 export function columnShares(t: { header: readonly unknown[]; columnWidths?: readonly number[] | undefined }): number[] {
   const n = t.header.length

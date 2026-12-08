@@ -270,6 +270,11 @@ export function card(c: Ctx, x: number, y: number, w: number, h: number, o: { to
       rect(c, tone, x + w / 2 - 50, y - 12, 100, 26, { radius: 3, opacity: 0.55, rotation: -2 })
       return 40
     }
+    case 'glass':
+      // frosted glass: a faint white wash over whatever glows behind it, and a thin light edge
+      rect(c, '#FFFFFF', x, y, w, h, { radius: r, opacity: 0.09, animate: anim })
+      rect(c, 'none', x, y, w, h, { radius: r, stroke: '#FFFFFF', strokeWidth: 2, opacity: 0.24 })
+      break
     case 'sticker':
       // chunky offset block shadow + outline
       rect(c, tone, x + 10, y + 10, w, h, { radius: r })
@@ -283,6 +288,6 @@ export function card(c: Ctx, x: number, y: number, w: number, h: number, o: { to
 
 /** Colour a card's inner text should use: only differs when the card is tinted with the tone colour. */
 /** the colour text on a card really sits on: an outline card has no fill (the slide shows through), a tint card is tinted, the others use the card fill */
-export const cardBgHex = (c: Ctx, tone: 'primary' | 'accent' | 'secondary' = 'primary') => (c.style.card === 'outline' ? c.bodyBg : c.style.card === 'tint' ? mix(pal(c)[tone], c.bodyBg, 0.9) : cardFill(c))
+export const cardBgHex = (c: Ctx, tone: 'primary' | 'accent' | 'secondary' = 'primary') => (c.style.card === 'outline' ? c.bodyBg : c.style.card === 'tint' ? mix(pal(c)[tone], c.bodyBg, 0.9) : c.style.card === 'glass' ? mix(c.bodyBg, '#FFFFFF', 0.12) : cardFill(c))
 
 export { rect, isDark, blend, luminance, mix, readableOn }

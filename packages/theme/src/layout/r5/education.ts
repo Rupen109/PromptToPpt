@@ -1,5 +1,6 @@
 import type { SlideContent } from '@prompttoppt/validation'
 import { W, accentOn, chartEl, contentImage, emphasised, fmt, header, hairline, hug, inkOn, inkPanel, inner, k, kick, mix, n2, num, onBg, panelTitle, para, picture, seriesStats, shape, solid, strong, strong2, text, textNeed, tint, withUnit, type Cover, type Ctx, type R5Set } from './kit'
+import { fitTable } from '../table-fit'
 
 /**
  * Round 5, EDUCATION: three templates, each built its own way (docs/TEMPLATE_REDESIGN_PLAN.md "Round 5").
@@ -14,22 +15,14 @@ const ink = (c: Ctx) => inkPanel(c)
  * A table with its own text size: the column shares follow what each column holds, and the size is the largest (30 to 44) at which every row, wrapped, fits the room
  * (a row is the text lines it needs at that size plus the cell padding the renderer adds).
  */
-function tblPlan(s: C<'table'>, w: number, room: number) {
+function tblPlan(c: Ctx, s: C<'table'>, w: number, room: number) {
+  // this design's own column proportions; the size, the widths that hold every word and the real height come from the shared measure (layout/table-fit.ts)
   const lens = s.header.map((hd, ci) => Math.max(8, Math.min(40, Math.max(hd.length, ...s.rows.map((r) => (r[ci] ?? '').length)))))
-  const sum = lens.reduce((a, b) => a + b, 0)
-  const shares = lens.map((l) => Math.max(6, Math.round((l / sum) * 100)))
-  const tot = shares.reduce((a, b) => a + b, 0)
-  const height = (fs: number) => {
-    const pad = (40 * fs) / 30
-    const lines = (row: string[], bold: number) => Math.max(...row.map((v, ci) => Math.max(1, Math.ceil((v.length * 0.56 * fs * bold) / Math.max(40, (shares[ci]! / tot) * w - pad)))))
-    return (lines(s.header, 1.12) * 1.25 * fs + 1.07 * fs) + s.rows.reduce((acc, r) => acc + lines(r, 1) * 1.25 * fs + 0.93 * fs, 0)
-  }
-  let fs = 44
-  while (fs > 30 && height(fs) > room * 0.97) fs -= 2
-  return { fontSize: fs, shares, h: Math.min(room, Math.round(height(fs) * 1.04)), tot }
+  const t = fitTable(c, s.header, s.rows, w, room, { max: 44, min: 30, weights: lens })
+  return { fontSize: t.f, shares: t.shares, h: t.h, tot: t.shares.reduce((a, b) => a + b, 0) }
 }
 function tbl(c: Ctx, s: C<'table'>, x: number, y: number, w: number, room: number, o: Record<string, unknown> = {}) {
-  const p = tblPlan(s, w, room)
+  const p = tblPlan(c, s, w, room)
   c.els.push({ type: 'table', id: c.id(), x, y, width: w, height: p.h, rotation: 0, locked: false, zIndex: c.z++, opacity: 1, header: s.header, rows: s.rows, fontSize: p.fontSize, columnWidths: p.shares, ...o, animation: { type: 'fade-up', delay: 150, duration: 600 } } as never)
   return p.h
 }
@@ -243,7 +236,7 @@ function tableObLog(c: Ctx, s: C<'table'>) {
   const room = c.bottom - y
   const bar = 60
   const win = mix(c.bodyBg, k(c).textPrimary, 0.05)
-  const h0 = Math.min(room, tblPlan(s, inner(c) - 48, room - bar - 28).h + bar + 56)
+  const h0 = Math.min(room, tblPlan(c, s, inner(c) - 48, room - bar - 28).h + bar + 56)
   shape(c, win, c.M, y, inner(c), h0, { radius: 14, stroke: hairline(c), strokeWidth: 2, animate: 'card' })
   ;[solid(k(c).accent), solid(k(c).primary), mix(k(c).textSecondary, c.bodyBg, 0.5)].forEach((f, i) => shape(c, f, c.M + 28 + i * 34, y + 20, 20, 20, { shape: 'ellipse' }))
   shape(c, hairline(c), c.M, y + bar, inner(c), 2)
@@ -389,7 +382,7 @@ function chartArCanvas(c: Ctx, s: C<'chart'>) {
 function tableArRubric(c: Ctx, s: C<'table'>) {
   const y = header(c, s.title)
   const x = c.M, w = inner(c)
-  const { shares, tot } = tblPlan(s, w, c.bottom - y - 30)
+  const { shares, tot } = tblPlan(c, s, w, c.bottom - y - 30)
   let cx = x
   shares.forEach((sh, i) => {
     const cw = (sh / tot) * w

@@ -35,3 +35,15 @@ export const SAMPLES: SlideContent[] = [
   { layout: 'quiz', title: 'Check your understanding', question: at(200), options: [at(90), at(90), at(90), at(90)], answer: 2, explanation: at(200), ...common },
 ]
 
+
+/**
+ * A data slide (built from a person's own dataset, never generated from a prompt, so it is not in SAMPLES): figure cards, a chart and a table together, every field long.
+ * The layout checks (variants.test.ts) draw every data composition with it.
+ */
+export const DATA_SAMPLE: SlideContent = {
+  layout: 'data', title: 'Revenue by region, 2021 to 2025', intro: 'Every region grew; the north grew fastest after the second warehouse opened',
+  kpis: [{ value: '₹48.2 cr', label: 'Revenue in 2025' }, { value: '+31%', label: 'Growth since 2021' }, { value: 'North', label: 'Fastest-growing region' }, { value: '4', label: 'Regions' }],
+  chart: { chartType: 'bar', labels: ['2021', '2022', '2023', '2024', '2025'], series: [{ name: 'North', values: [8, 9.5, 11, 13.2, 15.1] }, { name: 'South', values: [7, 7.6, 8.1, 8.9, 9.8] }], unit: 'cr' },
+  table: { header: ['Region', '2021', '2023', '2025'], rows: [['North', '8.0', '11.0', '15.1'], ['South', '7.0', '8.1', '9.8'], ['East', '6.2', '7.0', '8.4'], ['West', '9.1', '12.0', '14.9']] },
+  note: 'Source: annual reports 2021 to 2025, regional revenue tables', ...common,
+}

@@ -3,6 +3,7 @@ import type { CategoryId } from './categories'
 import type { FontKey, KitKey, MotionKey } from './kits'
 import { R5_ROWS } from './r5'
 import { R6_ROWS } from './r6'
+import { R7_ROWS } from './r7'
 
 /** [name, tagline, primary, accent, mode, bg, fonts, kit, motion, extra?] — one line per design. */
 export type Row = [string, string, string, string, 'light' | 'dark', 'white' | 'warm' | 'cool' | 'sun' | '-' | `#${string}`, FontKey, KitKey, MotionKey, { radius?: number; /** fixed photo seed (see TemplateDesign.photoSeed) */ seed?: number; /** overrides on top of the kit: this is how a design gets its category signature (motif, card, photo frame, header) */ style?: Partial<ThemeStyle>; /** free for Starter although it is not among the category's first three (one of each later round is free) */ free?: boolean; /** its own sample deck (templates/samples.ts) instead of the category's */ sample?: boolean; /** the day it joined the catalogue (YYYY-MM-DD); galleries list the newest first. Rows without one are the original catalogue */ added?: string }?]
@@ -115,7 +116,7 @@ const BASE_ROWS: Record<CategoryId, Row[]> = {
     ['Roadmap Studio', 'Quarter-by-quarter roadmap with chevron flow', '#0D9488', '#F59E0B', 'light', 'white', 'jakarta', 'classicBar', 'slide', { style: { decor:'chevrons',card:'shadow',photo: 'banner', diagram: 'editorial', header: 'accent' } }],
     ['Feature Spec', 'Spec-sheet clarity for engineers and PMs', '#334155', '#6366F1', 'light', 'cool', 'plex', 'minimalGrid', 'rise', { style: { decor:'blueprint',card:'outline',photo:'split',header: 'accent', diagram: 'editorial' } }],
     ['Sprint Review', 'Friendly sprint demo and metrics', '#A78BFA', '#22C55E', 'dark', '-', 'outfit', 'centerDot', 'pop', { style: { decor:'dots',card:'sticker',photo:'circle' } }],
-    ['Product Vision', 'Big-picture vision with soft gradients', '#4338CA', '#F97316', 'light', 'white', 'manrope', 'minimalSoft', 'blur', { style: { decor:'organic',card:'tint',photo:'arch',header:'italic' } }],
+    ['Product Vision', 'Big-picture vision in frosted glass on a glowing dark ground', '#2DD4BF', '#38BDF8', 'dark', '#0C1D2E', 'manrope', 'minimalSoft', 'blur', { style: { decor:'aurora',card:'glass',photo:'arch',header:'italic' } }],
     ['Release Notes', 'Changelog-style notes people actually read', '#0EA5E9', '#F43F5E', 'light', 'cool', 'worksans', 'bandSide', 'rise', { style: { decor:'window',card:'accent-left',photo:'frame' } }],
     ['UX Research', 'Insight-first research readout', '#F472B6', '#0EA5E9', 'dark', '-', 'fraunces', 'frameBar', 'rise', { style: { decor: 'hexgrid',card:'paper',photo: 'hex',header:'italic' } }],
     ['Design Sprint', 'Colourful five-day sprint recap', '#FB923C', '#6366F1', 'dark', '-', 'poppins', 'badgeStripes', 'pop', { style: { decor:'rings',card:'sticker',photo:'diagonal' } }],
@@ -207,5 +208,5 @@ const BASE_ROWS: Record<CategoryId, Row[]> = {
   ],
 }
 
-/** every design row: the catalogue, then round 5's and round 6's rows appended per category (templates/r5, templates/r6) */
-export const DESIGN_ROWS: Record<CategoryId, Row[]> = Object.fromEntries((Object.keys(BASE_ROWS) as CategoryId[]).map((c) => [c, [...BASE_ROWS[c], ...(R5_ROWS[c] ?? []), ...(R6_ROWS[c] ?? [])]])) as Record<CategoryId, Row[]>
+/** every design row: the catalogue, then round 5's, 6's and 7's rows appended per category (templates/r5, r6, r7) */
+export const DESIGN_ROWS: Record<CategoryId, Row[]> = Object.fromEntries((Object.keys(BASE_ROWS) as CategoryId[]).map((c) => [c, [...BASE_ROWS[c], ...(R5_ROWS[c] ?? []), ...(R6_ROWS[c] ?? []), ...(R7_ROWS[c] ?? [])]])) as Record<CategoryId, Row[]>

@@ -56,5 +56,5 @@ describe('colour palettes', () => {
       }
     }
     expect(DESIGNS.length).toBeGreaterThan(100)
-  })
+  }, 60_000) // every template × every slide type: about 2 s alone, more while the whole repo's tests run at once
 })

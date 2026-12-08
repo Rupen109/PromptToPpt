@@ -1,6 +1,7 @@
 import type { SlideContent } from '@prompttoppt/validation'
 import { W, accentOn, chartEl, contentImage, contrastRatio, fmt, hairline, header, hug, inkOn, inner, kick, mix, n2, pal, para, picture, shape, solid, strong, text, textNeed, withUnit, type Cover, type Ctx, type R5Set } from './kit'
 import { reveal } from '../families'
+import { fitTable } from '../table-fit'
 
 /**
  * Round 6, EDUCATION: three templates, none sharing a composition with any other template (docs/TEMPLATE_REDESIGN_PLAN.md "Round 6").
@@ -22,22 +23,14 @@ const lerp = (c: Ctx, i: number, n: number) => solid(mix(k(c).primary, k(c).acce
 const LETTERS = ['A', 'B', 'C', 'D']
 
 /** A table with its own text size: column shares follow what each column holds; the size is the largest (30 to 44) at which every wrapped row fits the room. */
-function tblPlan(s: C<'table'>, w: number, room: number) {
+function tblPlan(c: Ctx, s: C<'table'>, w: number, room: number) {
+  // this design's own column proportions; the size, the widths that hold every word and the real height come from the shared measure (layout/table-fit.ts)
   const lens = s.header.map((hd, ci) => Math.max(ci === 0 ? 12 : 8, Math.min(40, Math.max(hd.length, ...s.rows.map((r) => (r[ci] ?? '').length))) * (ci === 0 ? 1.15 : 1)))
-  const sum = lens.reduce((a, b) => a + b, 0)
-  const shares = lens.map((l) => Math.max(6, Math.round((l / sum) * 100)))
-  const tot = shares.reduce((a, b) => a + b, 0)
-  const height = (fs: number) => {
-    const pad = (40 * fs) / 30
-    const lines = (row: string[], bold: number) => Math.max(...row.map((v, ci) => Math.max(1, Math.ceil((v.length * 0.56 * fs * bold) / Math.max(40, (shares[ci]! / tot) * w - pad)))))
-    return (lines(s.header, 1.12) * 1.25 * fs + 1.07 * fs) + s.rows.reduce((acc, r) => acc + lines(r, 1) * 1.25 * fs + 0.93 * fs, 0)
-  }
-  let fs = 44
-  while (fs > 30 && height(fs) > room * 0.97) fs -= 2
-  return { fontSize: fs, shares, h: Math.min(room, Math.round(height(fs) * 1.04)), tot }
+  const t = fitTable(c, s.header, s.rows, w, room, { max: 44, min: 30, weights: lens })
+  return { fontSize: t.f, shares: t.shares, h: t.h, tot: t.shares.reduce((a, b) => a + b, 0) }
 }
 function tbl(c: Ctx, s: C<'table'>, x: number, y: number, w: number, room: number, o: Record<string, unknown> = {}) {
-  const p = tblPlan(s, w, room)
+  const p = tblPlan(c, s, w, room)
   c.els.push({ type: 'table', id: c.id(), x, y, width: w, height: p.h, rotation: 0, locked: false, zIndex: c.z++, opacity: 1, header: s.header, rows: s.rows, fontSize: p.fontSize, columnWidths: p.shares, ...o, animation: { type: 'fade-up', delay: 150, duration: 600 } } as never)
   return p.h
 }
@@ -274,7 +267,7 @@ function tableTkPunch(c: Ctx, s: C<'table'>) {
   const sw = 96
   const room = c.bottom - y
   const tw = inner(c) - sw - 80
-  const p = tblPlan(s, tw, room - 56)
+  const p = tblPlan(c, s, tw, room - 56)
   const h = Math.min(room, p.h + 56)
   const face = k(c).surface
   const stub = solid(k(c).accent)

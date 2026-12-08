@@ -1,5 +1,6 @@
 import { effectSchema, type SlideContent } from '@prompttoppt/validation'
 import { contrastRatio, mix, readableOn } from '../color'
+import { estimateTextHeight, metricOptsFor } from '../text-metrics'
 import * as L from './content'
 import { cardMuted, cardText, hairline, initialsOf, inner, portrait, stepFill, tones, visible, wideCtx } from './content'
 import { header } from './header'
@@ -7,6 +8,7 @@ import { solid, strong, strong2 } from './ink'
 import { FAMILY_VARIANTS } from './families'
 import { SIGNATURE_VARIANTS } from './signatures'
 import { ROUND_VARIANTS } from './rounds'
+import { POOL_VARIANTS } from './pool'
 import { card, cardBgHex, grid, hug, onBg, pal, para, shape, text, textNeed, type Ctx } from './primitives'
 
 /**
@@ -641,6 +643,10 @@ function quizPanel(c: Ctx, s: C<'quiz'>) {
 
 const fewSteps = (n: number) => (c: Ctx, s: { steps: unknown[] }) => wide(c) && s.steps.length <= n
 const BASE = {
+  'title-body': { default: { draw: L.titleBody } } satisfies Set<'title-body'>,
+  data: { default: { draw: L.dataSlide } } satisfies Set<'data'>,
+  'case-study': { default: { draw: L.caseStudy } } satisfies Set<'case-study'>,
+  architecture: { default: { draw: L.architecture } } satisfies Set<'architecture'>,
   'split-image-text': { default: { draw: L.splitImageText } } satisfies Set<'split-image-text'>,
   table: { default: { draw: L.table } } satisfies Set<'table'>,
   metrics: { default: { draw: L.metrics }, wash: { draw: L.metricsWash, fits: wide }, rings: { draw: metricsRings, fits: wide }, strip: { draw: metricsStrip, fits: wide }, hero: { draw: metricsHero, fits: (c, s) => wide(c) && s.metrics.length >= 2 } } satisfies Set<'metrics'>,
@@ -660,8 +666,8 @@ const BASE = {
   pillars: { default: { draw: pillarsColumns }, temple: { draw: pillarsTemple, fits: wide } } satisfies Set<'pillars'>,
   quiz: { default: { draw: quizGrid }, panel: { draw: quizPanel, fits: wide } } satisfies Set<'quiz'>,
 } as const
-const merged: Record<string, Record<string, Variant<never>>> = Object.fromEntries(Object.entries(BASE).map(([l, set]) => [l, { ...set, ...((FAMILY_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}), ...((SIGNATURE_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}), ...((ROUND_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}) }]))
-/** every slide type's compositions: the round-3 set above and the three families (families.ts) */
+const merged: Record<string, Record<string, Variant<never>>> = Object.fromEntries(Object.entries(BASE).map(([l, set]) => [l, { ...set, ...((FAMILY_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}), ...((SIGNATURE_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}), ...((ROUND_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}), ...((POOL_VARIANTS as Record<string, Record<string, Variant<never>>>)[l] ?? {}) }]))
+/** every slide type's compositions: the round-3 set above, the families (families.ts), the signatures, every round's own, and the shared pool (pool/, round 8) */
 export const VARIANTS = merged as unknown as typeof BASE
 export type VariantLayout = keyof typeof VARIANTS
 /** the composition names a design may ask for, by slide type (for the design catalogue's own check) */
@@ -682,7 +688,17 @@ export function drawVariant(c: Ctx, s: SlideContent): boolean {
   if (!set) return false
   const want = c.style.layouts?.[s.layout] ?? (c.style.diagram === 'editorial' ? EDITORIAL[s.layout as VariantLayout] : undefined)
   const v = want ? set[want] : undefined
-  const pick = v && (!v.fits || v.fits(c, s as never)) ? v : set['default']!
+  let pick = v && (!v.fits || v.fits(c, s as never)) ? v : set['default']!
+  // ONE RULE FOR EVERY COMPOSITION: drawn first on a scratch copy; if any of its text boxes cannot hold these words even at its smallest size (the validator's own
+  // overflow measure), or its table runs off the slide, the slide type's default draws them instead. A template's look gives way on that one slide; words are never cut or spilled
+  if (pick !== set['default'] && overflows(c, s, pick)) pick = set['default']!
   pick.draw(c, s as never)
   return true
+}
+
+function overflows(c: Ctx, s: SlideContent, v: Variant<never>): boolean {
+  const probe: Ctx = { ...c, els: [], id: () => 'probe', ...(c.effects ? { effects: [...c.effects] } : {}) }
+  v.draw(probe, s as never)
+  // a table's box is its REAL height (layout/table-fit.ts): one that runs past the slide's bottom edge at its smallest size does not fit this composition either
+  return probe.els.some((e) => (e.type === 'text' && estimateTextHeight(e.paragraphs, e.fontSize, e.width, metricOptsFor(e, c.theme)) > e.height * 1.02) || (e.type === 'table' && e.y + e.height > c.H + 1))
 }

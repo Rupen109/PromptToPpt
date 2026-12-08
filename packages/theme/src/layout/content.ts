@@ -678,14 +678,17 @@ export function dataSlide(c: Ctx, s: C<'data'>) {
   const kpis = s.kpis ?? []
   if (kpis.length) {
     const gap = 28, n = kpis.length
-    const cw = (inner(c) - gap * (n - 1)) / n, ch = tall ? 200 : 150
+    // one row while each card keeps a readable width; otherwise two rows (four figures on a square slide sit two by two instead of shrinking their labels)
+    const cols = (inner(c) - gap * (n - 1)) / n >= 240 ? n : Math.ceil(n / 2)
+    const rows = Math.ceil(n / cols)
+    const cw = (inner(c) - gap * (cols - 1)) / cols, ch = tall ? 200 : 150
     kpis.forEach((m, i) => {
-      const x = c.M + i * (cw + gap), tone = tones[i % 2]!
-      const pad = card(c, x, y, cw, ch, { tone })
-      text(c, 'metric', [para(m.value)], x + pad, y + 14, cw - 2 * pad, ch * 0.5, tall ? 64 : 52, { color: 'primary', valign: 'middle', min: 28 })
-      text(c, 'heading', [para(m.label)], x + pad, y + 14 + ch * 0.5, cw - 2 * pad, ch * 0.5 - 24, 24, { min: 16, color: cardText(c, tone), animate: 'body' })
+      const x = c.M + (i % cols) * (cw + gap), top = y + Math.floor(i / cols) * (ch + gap), tone = tones[i % 2]!
+      const pad = card(c, x, top, cw, ch, { tone })
+      text(c, 'metric', [para(m.value)], x + pad, top + 14, cw - 2 * pad, ch * 0.5, tall ? 64 : 52, { color: 'primary', valign: 'middle', min: 28 })
+      text(c, 'heading', [para(m.label)], x + pad, top + 14 + ch * 0.5, cw - 2 * pad, ch * 0.5 - 24, 24, { min: 16, color: cardText(c, tone), animate: 'body' })
     })
-    y += ch + 32
+    y += rows * ch + (rows - 1) * gap + 32
   }
   const h = bottom - y
   if (h < 120) return

@@ -1,5 +1,6 @@
 import type { SlideContent } from '@prompttoppt/validation'
 import { accentOn, chartEl, contentImage, contrastRatio, fmt, hairline, hug, initialsOf, inkOn, inner, k, maxCells, mix, n2, onBg, para, picture, shape, solid, strong, strong2, text, textNeed, tint, withUnit, type Ctx, type Cover, type R5Set } from './kit'
+import { fitTable } from '../table-fit'
 
 /**
  * Round 6, Pitch & Investors: the compositions of three templates, none shared with any other template (docs/TEMPLATE_REDESIGN_PLAN.md "Round 6").
@@ -40,16 +41,11 @@ function tbl(c: Ctx, s: C<'table'>, x: number, y: number, w: number, h: number, 
   c.els.push({ type: 'table', id: c.id(), x, y, width: w, height: h, rotation: 0, locked: false, zIndex: c.z++, opacity: 1, header: s.header, rows: s.rows, ...o, animation: { type: 'fade-up', delay: 150, duration: 600 } } as never)
 }
 /** the largest text size (up to `max`) at which the table's rows, wrapped at their column share, fit in `room`; the renderer grows a row with its text, so `h` is the real height */
-function tableFit(s: C<'table'>, room: number, width: number, max = 44) {
+function tableFit(c: Ctx, s: C<'table'>, room: number, width: number, max = 44) {
+  // this design's own column proportions; the size, the widths that hold every word and the real height come from the shared measure (layout/table-fit.ts)
   const shares = s.header.map((_, i) => (i === 0 ? (s.header.length > 2 ? 1.5 : 1.2) : 1))
-  const sum = shares.reduce((a, b) => a + b, 0)
-  const heightAt = (f: number) => {
-    const row = (cells: string[]) => 0.93 * f + 1.3 * f * Math.max(...cells.map((t, i) => Math.max(1, Math.ceil((t.length * 0.56 * f) / Math.max(40, (width * shares[i]!) / sum - f)))))
-    return row(s.header) + s.rows.reduce((a, r) => a + row(r), 0)
-  }
-  let f = max
-  while (f > 24 && heightAt(f) > room) f -= 2
-  return { h: Math.min(room, Math.round(heightAt(f))), fontSize: f, columnWidths: shares }
+  const t = fitTable(c, s.header, s.rows, width, room, { max: max, min: 24, weights: shares })
+  return { h: t.h, fontSize: t.f, columnWidths: t.shares }
 }
 
 /** three readings taken from the chart's own figures: for a trend (line, area, or bars over time) the first, the latest and the change; otherwise the highest, the lowest and the average */
@@ -158,7 +154,7 @@ function chartTip(c: Ctx, s: C<'chart'>) {
 function tableSheet(c: Ctx, s: C<'table'>) {
   const y = hkHead(c, s.title)
   const pad = 28, room = c.bottom - y
-  const f = tableFit(s, room - 2 * pad, inner(c) - 2 * pad)
+  const f = tableFit(c, s, room - 2 * pad, inner(c) - 2 * pad)
   const sh = f.h + 2 * pad
   const top = y + Math.round((room - sh) * 0.25)
   shape(c, k(c).surface, c.M, top, inner(c), sh, { radius: 18, stroke: hairline(c), strokeWidth: 2, animate: 'card' })
@@ -601,7 +597,7 @@ function comparisonVersus(c: Ctx, s: C<'comparison'>) {
 /** The table on the dark stage: a header in the signal colour, dim banded rows, the best figure of each column in coral. */
 function tableBoard(c: Ctx, s: C<'table'>) {
   const y = cdnHead(c, s.title)
-  const f = tableFit(s, c.bottom - y - 10, inner(c))
+  const f = tableFit(c, s, c.bottom - y - 10, inner(c))
   const head = solid(P(c)), row = raise(c, 0.05), alt = raise(c, 0.1)
   tbl(c, s, c.M, y, inner(c), f.h, { fontSize: f.fontSize, columnWidths: f.columnWidths, headerFill: head, headerColor: inkOn(c, head), rowFill: row, altRowFill: alt, textColor: inkOn(c, alt), borderColor: c.bodyBg, highlights: maxCells(s, mix(A(c), c.bodyBg, 0.55)) })
 }
@@ -785,7 +781,7 @@ function metricsLedger(c: Ctx, s: C<'metrics'>) {
 /** The table beside a rail of stripes: a deep header, banded rows, the best figure of each column in a warm tint. */
 function tableRegister(c: Ctx, s: C<'table'>) {
   const y = clsHead(c, s.title)
-  const f = tableFit(s, c.bottom - y - 30, inner(c))
+  const f = tableFit(c, s, c.bottom - y - 30, inner(c))
   stripes(c, c.M, y, inner(c), 16, 48)
   const head = solid(P(c)), alt = tint(c, P(c), 0.93)
   tbl(c, s, c.M, y + 16, inner(c), f.h, { fontSize: f.fontSize, columnWidths: f.columnWidths, headerFill: head, headerColor: inkOn(c, head), rowFill: k(c).surface, altRowFill: alt, textColor: inkOn(c, alt), borderColor: hairline(c), highlights: maxCells(s, tint(c, A(c), 0.78)) })

@@ -69,24 +69,40 @@ function beam(c: Ctx, cx: number, top: number, tw: number, bottom: number, bw: n
 /** the lit stage floor: a wide flat ellipse of light */
 const floor = (c: Ctx, cx: number, cy: number, w: number, h = 90, t = 0.78) => shape(c, mix(k(c).primary, c.bodyBg, t), cx - w / 2, cy - h / 2, w, h, { shape: 'ellipse', opacity: 0.75, decorative: true })
 
-/** The reveal: a spotlight falls from the top onto the product in a circle of light on a lit floor; the title centred below it. */
+/** a soft light: a disc whose middle is `core` and whose edge is exactly the ground, so no edge shows (a radial fill reaches the box's corners at 1.414 radii, so its end colour lies beyond the rim) */
+function glowDisc(c: Ctx, cx: number, cy: number, r: number, core: string, opacity = 1) {
+  const ch = (h: string, i: number) => Number.parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16)
+  const rim = c.bodyBg
+  const to = `#${[0, 1, 2].map((i) => Math.max(0, Math.min(255, Math.round(ch(core, i) + (ch(rim, i) - ch(core, i)) * 1.4142))).toString(16).padStart(2, '0')).join('')}`.toUpperCase()
+  const el = shape(c, core, Math.round(cx - r), Math.round(cy - r), Math.round(2 * r), Math.round(2 * r), { shape: 'ellipse', gradient: { from: core, to, angle: 0 }, opacity, decorative: true })
+  ;(el as { gradient?: { kind?: string } }).gradient!.kind = 'radial'
+}
+
+/**
+ * The reveal, as a sunrise: a giant capital title across the top (its last words in the accent), the subtitle under it, and the product rising as a dome from the foot of the slide
+ * in an amber light: rays fan out from behind it, a glow round it and two thin rims of light over it.
+ */
 function coverStage(c: Ctx, s: Cover) {
-  const cx = c.W / 2
-  const D = Math.round(c.H * 0.36)
-  const py = Math.round(c.H * 0.09)
-  beam(c, cx, 0, 140, py + D * 0.8, D * 1.9, 0.4)
-  floor(c, cx, py + D - 10, D * 2.6, 96)
-  if (c.photo) picture(c, c.photo, cx - D / 2, py, D, D, { clip: 'circle' })
-  else {
-    const f = solid(k(c).primary)
-    shape(c, f, cx - D / 2, py, D, D, { shape: 'ellipse', animate: 'card' })
-    ringAt(c, cx, py + D / 2, D / 2 - 34, onBg(c, f), 3, 0.5)
+  const cx = Math.round(c.W / 2)
+  const dw = Math.round(c.H * 0.9), dh = Math.round(dw / 2)
+  const dx = cx - Math.round(dw / 2), dy = c.H - dh
+  glowDisc(c, cx, c.H, Math.round(c.H * 0.86), mix(k(c).primary, c.bodyBg, 0.66))
+  // rays from the middle of the dome's foot, fanning up and out
+  for (let i = 0; i < 13; i++) {
+    const a = ((196 + i * 12) * Math.PI) / 180
+    seg(c, cx + Math.cos(a) * dw * 0.5, c.H + Math.sin(a) * dw * 0.5, cx + Math.cos(a) * c.W * 1.1, c.H + Math.sin(a) * c.W * 1.1, k(c).primary, 2, i % 2 ? 0.1 : 0.16)
   }
-  ringAt(c, cx, py + D / 2, D / 2 + 16, k(c).primary, 4, 0.9)
-  const ty = py + D + 62
-  text(c, 'title', [emphasised(s.title, strong(c))], c.M * 2, ty, c.W - 4 * c.M, 250, 100, { align: 'center', valign: 'middle' })
-  shape(c, k(c).accent, cx - 60, ty + 266, 120, 6, { animate: 'accent' })
-  if (s.subtitle) text(c, 'subtitle', [para(s.subtitle)], c.M * 2, ty + 294, c.W - 4 * c.M, c.H - c.M * 0.5 - (ty + 294), 28, { color: 'textSecondary', align: 'center', animate: 'body' })
+  // two thin rims of light round the dome
+  shape(c, 'none', dx - 26, dy - 26, dw + 52, dh + 26 + dw / 2, { stroke: k(c).primary, strokeWidth: 3, radius: (dw + 52) / 2, opacity: 0.9, decorative: true })
+  shape(c, 'none', dx - 60, dy - 60, dw + 120, dh + 60 + dw / 2, { stroke: k(c).primary, strokeWidth: 2, radius: (dw + 120) / 2, opacity: 0.35, decorative: true })
+  if (c.photo) picture(c, c.photo, dx, dy, dw, dh, { clip: 'arch' })
+  else shape(c, solid(k(c).primary), dx, dy, dw, dh + dw / 2, { radius: dw / 2, animate: 'card', decorative: true }) // (its foot runs off the slide: the dome rises from the bottom edge)
+  const x = c.M, w = c.W - 2 * c.M
+  const ty = Math.round(c.H * 0.04), th = Math.round(c.H * 0.38)
+  // the largest capital size at which the longest word still fits the width on its own line (a word is never broken)
+  const size = Math.max(64, Math.min(230, Math.floor(w / (0.6 * Math.max(5, ...s.title.split(/\s+/).map((t) => [...t].length))))))
+  text(c, 'title', [emphasised(s.title, strong(c))], x, ty, w, th, size, { align: 'center', valign: 'bottom', uppercase: true, lineHeight: 0.92, min: 56 })
+  if (s.subtitle) text(c, 'subtitle', [para(s.subtitle)], Math.round(c.W * 0.16), ty + th + 22, Math.round(c.W * 0.68), Math.round(c.H * 0.08), 30, { color: 'textSecondary', align: 'center', valign: 'top', animate: 'body' })
 }
 
 /** The one number in a pool of light (a beam falls on it); what it means on the right, each line under a short amber rule. */
@@ -275,22 +291,9 @@ function windowFrame(c: Ctx, x: number, y: number, w: number, h: number, bar = 5
   return { x, y: y + bar, w, h: h - bar, barFill }
 }
 
-/** Release day: a commit graph (a branch merged back) runs down the left edge; the title beside it; the new screen in an app window on the right. */
+/** Release day: the title at the left, the new screen in an app window on the right. (The commit graph that used to run down the left edge is gone.) */
 function coverRelease(c: Ctx, s: Cover) {
-  const gx = c.M + 20
-  const line = mix(k(c).primary, c.bodyBg, 0.5)
-  shape(c, line, gx - 2, 0, 4, c.H, { decorative: true })
-  const ys = [0.16, 0.32, 0.5, 0.68, 0.84].map((f) => Math.round(c.H * f))
-  const bx = gx + 64
-  seg(c, gx, ys[1]!, bx, ys[1]! + 56, line, 4)
-  shape(c, line, bx - 2, ys[1]! + 56, 4, ys[3]! - ys[1]! - 112, { decorative: true })
-  seg(c, bx, ys[3]! - 56, gx, ys[3]!, line, 4)
-  shape(c, c.bodyBg, bx - 14, ys[2]! - 14, 28, 28, { shape: 'ellipse', stroke: k(c).accent, strokeWidth: 5, decorative: true })
-  ys.forEach((yy, i) => {
-    if (i === 3) { dotAt(c, gx, yy, 20, solid(k(c).primary)); ringAt(c, gx, yy, 32, k(c).primary, 3, 0.5) }
-    else shape(c, c.bodyBg, gx - 14, yy - 14, 28, 28, { shape: 'ellipse', stroke: k(c).primary, strokeWidth: 5, decorative: true })
-  })
-  const tx = bx + 90, tw = Math.round(c.W * 0.58) - tx
+  const tx = c.M + 40, tw = Math.round(c.W * 0.58) - (c.M + 174) // (the same width as before, so the title breaks where it did)
   const bar = Math.round(c.H * 0.6)
   text(c, 'title', [emphasised(s.title, strong(c))], tx, c.H * 0.14, tw, bar - 34 - c.H * 0.14, 84, { valign: 'bottom' })
   shape(c, solid(k(c).primary), tx, bar, 150, 10, { radius: 5, animate: 'accent' })

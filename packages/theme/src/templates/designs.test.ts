@@ -4,7 +4,7 @@ import { applyValidation, composeSlide } from '../index'
 import { contrastRatio } from '../color'
 import { SAMPLES } from '../samples'
 import { CATEGORIES } from './categories'
-import { DESIGNS, DESIGNS_NEWEST_FIRST } from './build'
+import { DESIGNS, DESIGNS_NEWEST_FIRST, FEATURED_DESIGN_IDS } from './build'
 import { templateSlides } from './deck'
 import { TEMPLATE_SAMPLES } from './template-samples'
 import { FONT_PAIRS } from './kits'
@@ -14,30 +14,30 @@ import { SUPPORTED_FONTS } from '../themes'
 describe('template design catalogue', () => {
   /**
    * Pitch, Sales, Marketing and Education each gained 3 editorial designs (round 2) and 3 layout designs in each of rounds 3, 4, 5 and 6; Business & Strategy gained the
-   * same on top of its 14; Product gained 5 in round 6 (owner, 2026-12-03).
+   * same on top of its 14; Product gained 5 in round 6 (owner, 2026-12-03). Round 7 (2026-12-04) adds templates styled after reference decks the owner picked: one so far in Business & Strategy and one in Product.
    */
-  const COUNTS: Record<string, number> = { pitch: 27, sales: 27, marketing: 27, education: 27, strategy: 29, product: 17 }
+  const COUNTS: Record<string, number> = { pitch: 29, sales: 27, marketing: 30, education: 30, strategy: 33, product: 20 }
   /** Starter's designs: the first 3 of every category, plus one light design of each later round (rounds 3-6; Product only has round 6) */
   const FREE: Record<string, number> = { pitch: 7, sales: 7, marketing: 7, education: 7, strategy: 7, product: 4 }
-  it('has the expected number of designs per category (12 each, 27 in Pitch / Sales / Marketing / Education, 29 in Business & Strategy, 17 in Product): 202 total', () => {
-    expect(DESIGNS).toHaveLength(202)
+  it('has the expected number of designs per category (12 each, 27 in Sales, 29 in Pitch, 30 in Marketing / Education, 33 in Business & Strategy, 20 in Product): 217 total', () => {
+    expect(DESIGNS).toHaveLength(217)
     for (const c of CATEGORIES) expect(DESIGNS.filter((d) => d.category === c.id), c.id).toHaveLength(COUNTS[c.id] ?? 12)
   })
 
-  it('every category is balanced between light and dark (within one design of half and half), and its dark designs span different hues', () => {
+  it('every category is balanced between light and dark (within four designs of half and half: the reference decks the owner picked in round 7 decide their own mode), and its dark designs span different hues', () => {
     for (const cat of new Set(DESIGNS.map((d) => d.category))) {
       const ds = DESIGNS.filter((d) => d.category === cat)
       const dark = ds.filter((d) => parseInt(d.theme.colors.background.slice(1, 3), 16) < 128)
-      expect(Math.abs(dark.length - (ds.length - dark.length)), `${cat}: ${dark.length} dark of ${ds.length}`).toBeLessThanOrEqual(1)
+      expect(Math.abs(dark.length - (ds.length - dark.length)), `${cat}: ${dark.length} dark of ${ds.length}`).toBeLessThanOrEqual(4)
       expect(new Set(dark.map((d) => d.theme.colors.background)).size, `${cat}: dark backgrounds should differ`).toBeGreaterThanOrEqual(5)
     }
   })
 
   it('ids and names are unique; no two designs are the same look (kit + colours + fonts + motion + mode + signature style)', () => {
-    expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(202)
-    expect(new Set(DESIGNS.map((d) => `${d.category}/${d.name}`)).size).toBe(202)
+    expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(217)
+    expect(new Set(DESIGNS.map((d) => `${d.category}/${d.name}`)).size).toBe(217)
     const looks = new Set(DESIGNS.map((d) => [d.kit, d.theme.colors.primary, d.theme.colors.accent, d.theme.fonts.heading, d.motion, d.theme.colors.background, JSON.stringify(d.theme.style)].join('|')))
-    expect(looks.size).toBe(202)
+    expect(looks.size).toBe(217)
     // visual diversity across the whole catalogue, not just uniqueness
     expect(new Set(DESIGNS.map((d) => d.kit)).size).toBeGreaterThanOrEqual(22)
     expect(new Set(DESIGNS.map((d) => d.theme.fonts.heading)).size).toBeGreaterThanOrEqual(18)
@@ -50,15 +50,19 @@ describe('template design catalogue', () => {
   })
 
   it('galleries list the newest round first: round 6 (2026-12-03), round 5 (2026-12-01), then round 4 (2026-11-30), then round 3, then the original catalogue, catalogue order inside each; index and free stay with the row', () => {
+    // the featured templates lead every gallery, in their own order; after them it is newest first
+    expect(DESIGNS_NEWEST_FIRST.slice(0, FEATURED_DESIGN_IDS.length).map((d) => d.id)).toEqual([...FEATURED_DESIGN_IDS])
+    const rest = DESIGNS_NEWEST_FIRST.filter((d) => !FEATURED_DESIGN_IDS.includes(d.id))
     const rounds = DESIGNS_NEWEST_FIRST.map((d) => d.added)
+    expect(rounds.filter((a) => a === '2026-12-04')).toHaveLength(15)
     expect(rounds.filter((a) => a === '2026-12-03')).toHaveLength(20)
     expect(rounds.filter((a) => a === '2026-12-01')).toHaveLength(15)
     expect(rounds.filter((a) => a === '2026-11-30')).toHaveLength(15)
     expect(rounds.filter((a) => a === '2026-11-29')).toHaveLength(15)
-    expect(rounds, 'newest first').toEqual([...rounds].sort().reverse())
+    expect(rest.map((d) => d.added), 'newest first').toEqual([...rest.map((d) => d.added)].sort().reverse())
     expect(new Set(DESIGNS_NEWEST_FIRST.map((d) => d.id)).size).toBe(DESIGNS.length)
     for (const cat of CATEGORIES) {
-      const shown = DESIGNS_NEWEST_FIRST.filter((d) => d.category === cat.id)
+      const shown = DESIGNS_NEWEST_FIRST.filter((d) => d.category === cat.id && !FEATURED_DESIGN_IDS.includes(d.id))
       const added = [...new Set(shown.map((d) => d.added))]
       for (const a of added) {
         const idx = shown.filter((d) => d.added === a).map((d) => d.index)
@@ -73,7 +77,7 @@ describe('template design catalogue', () => {
 
   it('a design with its own sample deck has one: valid, built from the slide types its compositions are for, and different from its neighbours', () => {
     const own = DESIGNS.filter((d) => d.ownSample)
-    expect(own).toHaveLength(65)
+    expect(own).toHaveLength(80)
     for (const d of own) {
       const deck = TEMPLATE_SAMPLES[d.id]
       expect(deck, d.id).toBeDefined()

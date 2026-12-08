@@ -198,7 +198,8 @@ export type Transition = z.infer<typeof transitionSchema>
 
 export const TITLE_STYLES = ['bar', 'split', 'center', 'band', 'frame', 'diagonal', 'minimal', 'badge', 'stack'] as const
 export const HEADER_STYLES = ['bar', 'underline', 'rule', 'side', 'dot', 'none', 'italic', 'accent', 'duo'] as const
-export const CARD_STYLES = ['flat', 'outline', 'shadow', 'tint', 'accent-top', 'accent-left', 'paper', 'sticker'] as const
+// glass = a frosted panel: a faint white wash with a hairline edge, for dark designs with glowing colour behind (the "glassmorphism" look)
+export const CARD_STYLES = ['flat', 'outline', 'shadow', 'tint', 'accent-top', 'accent-left', 'paper', 'sticker', 'glass'] as const
 // wash = full-bleed photo under a two-colour gradient; banner = rounded photo band across the top; hex = hexagon crop
 export const PHOTO_STYLES = ['none', 'full', 'split', 'circle', 'arch', 'diagonal', 'frame', 'polaroid', 'wash', 'banner', 'hex'] as const
 export const DECOR_STYLES = [
@@ -209,6 +210,8 @@ export const DECOR_STYLES = [
   'contours', 'hexgrid', 'shapes',
   // editorial hairlines top and bottom of every slide; hazard-tape bands (safety / training)
   'rules', 'hazard',
+  // soft glowing colour clouds on a dark ground (aurora), the backdrop of the glass cards
+  'aurora',
 ] as const
 export const BULLET_GLYPHS = ['•', '–', '▪', '✓', '→', '●'] as const
 /** how far a list paragraph's words start from its bullet, × the text size: a wide symbol (✓ → ●) needs more room than a dot, or it touches the first word. The slide and the text fitter both use this. */

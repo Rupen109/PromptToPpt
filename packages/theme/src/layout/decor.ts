@@ -1,11 +1,28 @@
 import { type Ctx, deco, pal } from './primitives'
-import { mix } from '../color'
+import { luminance, mix } from '../color'
 
 /**
  * Background ornaments. `dark` = drawn over a dark/primary background (uses onPrimary at low opacity), otherwise the brand
  * colours at low opacity. All ornaments are decorative:true (locked, behind everything, ignored by validators) and low
  * contrast by construction so they can never harm text readability.
  */
+/**
+ * A soft cloud of colour: a disc whose middle is `color` mixed into the ground by `strength` (0..1) and whose edge is exactly the ground, so no edge shows. A radial fill reaches the
+ * box's corners at 1.414 radii, so the fill's end colour lies beyond the rim: it is worked out by extending the line from the middle through the rim, and the strength is lowered until
+ * that end colour needs no channel below zero (a clamped end colour would leave the rim lighter than the ground: a visible ring).
+ */
+function cloud(c: Ctx, cx: number, cy: number, r: number, color: string, strength: number) {
+  const ch = (h: string, i: number) => Number.parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16)
+  const rim = c.bodyBg
+  const end = (core: string) => [0, 1, 2].map((i) => ch(core, i) + (ch(rim, i) - ch(core, i)) * 1.4142)
+  let t = strength
+  let core = mix(rim, color, t)
+  for (let n = 0; n < 40 && end(core).some((v) => v < 0 || v > 255); n++) { t *= 0.93; core = mix(rim, color, t) }
+  const to = `#${end(core).map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`.toUpperCase()
+  const el = deco(c, core, cx - r, cy - r, 2 * r, 2 * r, { shape: 'ellipse', gradient: { from: core, to, angle: 0 } })
+  ;(el as { gradient?: { kind?: string } }).gradient!.kind = 'radial'
+}
+
 export function decor(c: Ctx, dark: boolean, kind = c.style.decor, tone?: string) {
   const { W, H, M } = c
   const k = pal(c)
@@ -135,6 +152,13 @@ export function decor(c: Ctx, dark: boolean, kind = c.style.decor, tone?: string
     }
     case 'chevrons': {
       for (let i = 0; i < 5; i++) deco(c, i % 2 ? b : a, W - M - (5 - i) * 62, H - M * 1.1, 52, 52, { shape: 'chevron', opacity: (dark ? 0.2 : 0.16) + i * 0.04 })
+      break
+    }
+    case 'aurora': {
+      if (dark && luminance(c.bodyBg) > 0.2) break // (over the brand-colour block of a light design's cover: the clouds are made for the page's own ground, so none is drawn there)
+      // two glowing clouds on the dark ground, far enough apart not to overlap (a cloud's edge is the ground, so an overlap would show a seam): the brand colour high at the right, the accent low at the left
+      cloud(c, W * 0.86, H * 0.04, H * 0.78, k.primary, dark ? 0.5 : 0.22)
+      cloud(c, W * 0.04, H * 0.96, H * 0.7, k.accent, dark ? 0.42 : 0.18)
       break
     }
     case 'organic': {

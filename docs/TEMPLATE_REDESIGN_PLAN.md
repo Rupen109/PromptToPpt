@@ -343,3 +343,62 @@ Known limits:
 - Sample photos come from each category's library and do not always match the topic.
 - A few compositions fall back to the default layout when the words are too long for their room (`hk-forces`, `hk-market`, `hk-field`, `cdn-dials`).
 - Some small readouts use fixed symbols (≥ 100%, ÷, +, −).
+
+## Round 8 — every template draws every slide type its own way (2026-12-03)
+
+**Owner's complaint:** switching templates in the editor changed only colours and fonts on most slides; "it's not like some template will change and some will not… fix this properly".
+
+**Cause (measured):**
+- A content slide type is drawn the template's own way only if the template names a composition for it (`style.layouts`).
+- The 137 original templates had none. 69 used the one default per slide type. 68 used the one shared "editorial" set, the same 6 picks for all 68.
+- Rounds 3 to 7 have their own compositions, but only for the 9 to 13 slide types of their sample decks.
+- Four slide types (title-body, data, case-study, architecture) could not take another composition at all.
+- So for most (template, slide type) pairs, two templates drew the same default. Switching between them could only recolour those slides.
+
+**Structure (no special cases):**
+1. **Every content slide type has variants.** title-body, data, case-study and architecture now go through `drawVariant` like the rest (`layout/variants.ts`). `composeSlide` draws every content slide through it.
+2. **A shared composition pool** (`layout/pool/`, prefixes `sl-` lists, `sd-` data, `sp-` people, `sc-` covers): 35 list, 31 data and 33 people compositions, about 8 per common slide type and 3 to 5 per rarer one, plus 14 covers. Each is generic: colours, fonts, card and header style all come from the template. Each carries a mood (bold / clean / editorial). The shareable older compositions (the defaults, round 3's, the unowned family ones) are in the pool too. Bespoke compositions (rounds 4–7) are never handed to another template.
+3. **A complete layout set per template.** `templates/layout-assignments.ts` is a generated, committed table. It gives each template a pool composition for every content slide type it does not draw its own way; the template's own compositions always win. It is made by `templates/assign.ts` (`_assign-layouts.test.ts` writes it):
+   - The cost is the square of how many slide layouts two templates share. Pairs in the same category count three times, since those are the templates people compare.
+   - A mood mismatch costs extra (the template's mood comes from its card, header, fonts and ornament).
+   - The table is deterministic and committed. Adding a composition later (`fill`) never reshuffles templates people already use. `rebalance` was used once, when the pool was built.
+   - The row's own layouts stay separate (`OWN_LAYOUTS`). The round-4+ uniqueness checks read those.
+4. **Checks** (`templates/assign.test.ts`):
+   - Every template names an existing composition for all 22 content slide types.
+   - The committed table is complete and up to date.
+   - Own compositions win, and nothing bespoke is shared.
+   - A bound on how many slide layouts any two templates share (overall and within a category).
+   - Every pool composition really draws its own arrangement: with ordinary content at 16:9, no two compositions of a slide type produce the same geometry.
+   - Every composition is also checked in all 204 designs × 4 sizes at maximum content (`variants.test.ts`).
+
+**Also fixed on the way:** the data slide's figure cards now wrap two by two on a square slide instead of shrinking their labels until they overflow. The new data-slide check found it.
+
+**Tooling:** `node e2e/shoot-template-slides.mjs <png> pool:<type>/<name>,…` draws a pool composition in six contrasting templates, with short and long content.
+
+**Limits, stated honestly:**
+- Many compositions need a wide slide (`fits`). On 4:3, 1:1 and 9:16 some fall back to the slide type's default, so on those sizes switching changes fewer slides.
+- Covers on 1:1 and 9:16 still come from the template's kit: the pool covers decline those sizes.
+- The template preview tool does not load web fonts, so a few tall uppercase titles (Oswald) measure one line shorter in the preview than in the editor.
+
+**Covers follow the template too.** The cover ('title' in the table) draws the title, section and closing slides. 14 shared covers (`layout/pool/covers.ts`, about five per mood), each with and without a picture, using the template's photo frame where it suits. Every template now has its own cover or a pool cover; before, the 137 original templates shared 9 kit covers.
+
+**Overflow guard.** `drawVariant` first draws a non-default composition on a scratch copy. If any text box would overflow (the validator's own measure), the slide type's default is drawn instead. Long real content therefore never breaks a composition; at worst that one slide looks like the default. The checks include heavy chart and table samples, which found 6 bespoke compositions that overflowed (fixed by the guard).
+
+**Result (measured on the committed table, 23 slots = 22 content slide types and the cover):**
+- Any two templates share 2.85 slide layouts on average. Before, two original templates shared about 20 of 22.
+- The worst pair shares 8, the worst pair in one category 5. The test holds these bounds (mean ≤ 3, worst ≤ 8, same category ≤ 5).
+- Switching between any two templates now changes how almost every slide is built, not only its colours.
+
+**One table measure (2026-12-04).** Every composition that places a table sizes it with `layout/table-fit.ts` `fitTable`. Before, about 16 round templates had their own rough copy, and a pitch-blue-haze table spilled out of its panel and off the slide.
+- It uses the renderer's own rules: `TABLE_LINE_HEIGHT` and `TABLE_CELL_PAD` in validation `table-style.ts` are used by both SlideCanvas and the measure. Table line height used to be the browser default, which differs per font.
+- Words are measured in the deck's fonts. Columns start from the design's own proportions, then each column is widened to hold its longest word and any short cell ("7 months") on one line.
+- Its height is the real height, never cut to the room. `drawVariant`'s overflow guard also gives way to the default composition when a table runs past the slide's bottom edge.
+
+## Round 7 finished, glass and featured order (2026-12-08)
+
+- **Built from the owner's reference pictures:** Big Swirl (marketing, `swl-`), Fieldwork (strategy, `fw-`), Group Project (education, `gpj-`), Harbour Gold (product, `hgd-`), with the earlier Red Label, Ash Case, Bluemark, Blue Hour, Violet Star, Blue Haze, Thesis (Viva) and Purple Brand. Catalogue 217. All four new decks exported from the real editor and opened clean in PowerPoint. Still stubs with no reference: ad brief, green marketing, study guide (the owner sends screenshots).
+- **Red Label's own pictures** (`apps/web/public/template-assets/red-label-a…d.jpg` with `w768`/`w1280` copies: the website draws every template picture from those folders, so a picture must live in `template-assets` itself): five arch windows on the cover and the closing, and one picture each on the insight, section and big-number slides.
+- **Glass:** new card style `glass` (a faint white wash and a hairline edge) and new decor `aurora` (two soft clouds on a dark ground), used by Product Vision. A cloud's end colour is worked out so no channel clamps below zero; a clamped end colour left a visible ring round every radial glow. Group Project's lights are now stacks of see-through ellipses (a real blur, no seam where two lights overlap).
+- **Featured order:** `FEATURED_DESIGN_IDS` (`templates/build.ts`) lists the templates every gallery shows first; then newest first.
+- **Lighter photo layers** on the Harbour Gold and Bluemark covers and closings (strong behind the words, light on the other side).
+- **Test setup:** `services/api/vitest.config.ts` blanks `TURNSTILE_SECRET_KEY`, since a developer's real Turnstile secret in `.env` makes every test sign-up fail.

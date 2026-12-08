@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ASPECT_RATIOS, CANVAS, GENERATABLE_LAYOUTS, presentationSchema, type Presentation, type Theme } from '@prompttoppt/validation'
+import { ASPECT_RATIOS, CANVAS, GENERATABLE_LAYOUTS, presentationSchema, type Presentation, type SlideContent, type Theme } from '@prompttoppt/validation'
 import { THEMES, applyValidation, composeSlide } from '../index'
-import { SAMPLES } from '../samples'
-import { DESIGNS } from '../templates/build'
+import { DATA_SAMPLE, SAMPLES, at } from '../samples'
+import { DESIGNS, OWN_LAYOUTS } from '../templates/build'
 import { VARIANTS, VARIANT_NAMES } from './variants'
 import { ALL_COVERS as COVERS } from './rounds'
 import { TEMPLATE_SAMPLES } from '../templates/template-samples'
@@ -13,8 +13,13 @@ import { initialsOf } from './content'
  * (A variant that does not fit a slide falls back to the default, which is then what is checked.)
  */
 const PHOTO = { src: 'https://example.test/p.jpg', alt: 'A photograph' }
-const problems = (theme: Theme, layout: string, variant: string, key = layout, photo?: typeof PHOTO) => {
-  const sample = SAMPLES.find((s) => s.layout === layout)!
+/** the heaviest charts and tables the schema allows (12 labels × 4 series; 8 rows × 5 columns of long cells), drawn as well as the usual samples */
+const HEAVY: Partial<Record<string, SlideContent>> = {
+  chart: { layout: 'chart', title: at(90), chartType: 'bar', labels: Array.from({ length: 12 }, (_, i) => `Month ${i + 1} of the plan year`), series: [1, 2, 3, 4].map((k) => ({ name: `Series ${k}: a long series name here`, values: Array.from({ length: 12 }, (_, i) => (i + 1) * k * 137) })), unit: 'thousand', takeaway: at(200), speakerNotes: '', sources: [] },
+  table: { layout: 'table', title: at(90), header: [at(40), at(40), at(40), at(40), at(40)], rows: Array.from({ length: 8 }, () => [at(80), at(80), at(80), at(80), at(80)]), speakerNotes: '', sources: [] },
+}
+const problems = (theme: Theme, layout: string, variant: string, key = layout, photo?: typeof PHOTO, heavy = false) => {
+  const sample = heavy ? HEAVY[layout]! : [...SAMPLES, DATA_SAMPLE].find((s) => s.layout === layout)!
   const out: string[] = []
   for (const aspect of ASPECT_RATIOS) {
     const t: Theme = { ...theme, style: { ...(theme.style as object), layouts: { [key]: variant } } as Theme['style'] }
@@ -33,7 +38,7 @@ const problems = (theme: Theme, layout: string, variant: string, key = layout, p
 describe('layout variants', () => {
   it('every slide type with variants has a default, and every name is a real composition', () => {
     for (const [layout, set] of Object.entries(VARIANTS)) {
-      expect(GENERATABLE_LAYOUTS).toContain(layout)
+      expect([...GENERATABLE_LAYOUTS, 'data']).toContain(layout)
       expect(Object.keys(set)).toContain('default')
     }
   })
@@ -47,7 +52,7 @@ describe('layout variants', () => {
     for (const variant of Object.keys(set)) {
       it(`${layout} / ${variant}: clean in the base themes and all ${DESIGNS.length} designs, every aspect`, () => {
         const withPhoto = layout === 'quote' || layout === 'big-number'
-        const bad = [...THEMES, ...DESIGNS.map((d) => d.theme)].flatMap((t) => [...problems(t, layout, variant), ...(withPhoto ? problems(t, layout, variant, layout, PHOTO) : [])].map((p) => `${t.id} ${p}`))
+        const bad = [...THEMES, ...DESIGNS.map((d) => d.theme)].flatMap((t) => [...problems(t, layout, variant), ...(withPhoto ? problems(t, layout, variant, layout, PHOTO) : []), ...(HEAVY[layout] ? problems(t, layout, variant, layout, undefined, true) : [])].map((p) => `${t.id} ${p}`))
         expect(bad.slice(0, 5)).toEqual([])
       }, 60_000) // every design × every aspect: seconds, not milliseconds
     }
@@ -59,24 +64,26 @@ describe('layout variants', () => {
     }, 60_000)
   }
   // rounds 4, 5 and 6 (docs/TEMPLATE_REDESIGN_PLAN.md): every one of these templates is built its own way
-  const round4 = DESIGNS.filter((d) => d.theme.style?.layouts?.['title'])
+  const round4 = DESIGNS.filter((d) => OWN_LAYOUTS[d.id]?.['title']) // (their OWN cover: since round 8 every template has a cover, most from the shared pool)
   it('round-4, round-5 and round-6 templates: no cover and no slide composition is shared with any other template', () => {
-    expect(round4).toHaveLength(50)
+    expect(round4).toHaveLength(65)
     expect(round4.filter((d) => d.added === '2026-12-01')).toHaveLength(15)
     expect(round4.filter((d) => d.added === '2026-12-03')).toHaveLength(20)
+    expect(round4.filter((d) => d.added === '2026-12-04')).toHaveLength(15)
     const owners = new Map<string, string[]>()
-    for (const d of DESIGNS) for (const [layout, name] of Object.entries(d.theme.style?.layouts ?? {})) {
+    // a template's OWN compositions (its row), not what the shared pool gave it (round 8: those are shared on purpose, templates/layout-assignments.ts)
+    for (const d of DESIGNS) for (const [layout, name] of Object.entries(OWN_LAYOUTS[d.id] ?? {})) {
       const key = `${layout === 'timeline' ? 'process' : layout}/${name}`
       owners.set(key, [...(owners.get(key) ?? []), d.id])
     }
-    for (const d of round4) for (const [layout, name] of Object.entries(d.theme.style!.layouts!)) {
+    for (const d of round4) for (const [layout, name] of Object.entries(OWN_LAYOUTS[d.id]!)) {
       const key = `${layout === 'timeline' ? 'process' : layout}/${name}`
       expect(owners.get(key), key).toEqual([d.id])
     }
   })
   it('round-4 templates: every sample deck is data-led and uses only slide types the template draws its own way', () => {
     for (const d of round4) {
-      const own = new Set(Object.keys(d.theme.style!.layouts!))
+      const own = new Set(Object.keys(OWN_LAYOUTS[d.id]!))
       const deck = TEMPLATE_SAMPLES[d.id]!
       for (const sl of deck) if (!['title', 'section-divider', 'thank-you'].includes(sl.layout)) expect(own.has(sl.layout), `${d.id}: ${sl.layout} has no composition of its own`).toBe(true)
       const types = new Set(deck.map((sl) => sl.layout))

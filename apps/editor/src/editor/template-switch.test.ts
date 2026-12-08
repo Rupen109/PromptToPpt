@@ -126,7 +126,8 @@ describe('the Layouts list follows the template', () => {
     apply('Change template', (d) => C.applyDesign(d, B))
     const ownB = templateLayouts(doc().theme)
     expect(ownB).toEqual(expect.arrayContaining(['title', 'metrics', 'pillars', 'split-image-text', 'table', 'comparison', 'chart', 'timeline']))
-    expect(ownB).not.toContain('pricing') // Ship Log has no pricing layout of its own
+    // every template draws every content slide type its own way (round 8: its own compositions, the rest from the shared pool), so a switch changes them all
+    expect(ownB).toEqual(expect.arrayContaining(['pricing', 'quote', 'team', 'funnel', 'swot', 'quiz', 'data', 'case-study', 'architecture', 'title-body']))
     const timeline = doc().slides.find((s) => s.layoutId === 'timeline')!
     const choices = layoutChoices(timeline.content, doc().theme)
     expect(choices[0]).toMatchObject({ layout: 'timeline', current: true, own: true })

@@ -1,6 +1,7 @@
 import type { SlideContent } from '@prompttoppt/validation'
 import { accentOn, chartEl, contentImage, hairline, hug, inkOn, inner, kick, maxCells, mix, n2, onBg, pal, para, picture, seriesStats, shape, solid, stepFill, strong, text, textNeed, tint, W, withUnit, fmt, type Ctx, type Cover } from './kit'
 import type { R5Set } from './kit'
+import { fitTable } from '../table-fit'
 
 /**
  * Round 5, Business & Strategy: the compositions of three templates, none shared with any other template.
@@ -23,16 +24,11 @@ function tbl(c: Ctx, s: C<'table'>, x: number, y: number, w: number, h: number, 
  * Text size and height of a table in `room` pixels: the largest size (up to 44) whose rows, wrapped at their column share, still fit. The renderer lets rows grow with their text
  * (a row is about 2.2 text heights plus extra lines), so `h` is the table's real height, not just the room.
  */
-function tableFit(s: C<'table'>, room: number, width = 1728) {
+function tableFit(c: Ctx, s: C<'table'>, room: number, width = 1728) {
+  // this design's own column proportions; the size, the widths that hold every word and the real height come from the shared measure (layout/table-fit.ts)
   const shares = s.header.map((_, i) => (i === 0 ? (s.header.length > 2 ? 1.5 : 1.2) : 1))
-  const sum = shares.reduce((a, b) => a + b, 0)
-  const heightAt = (f: number) => {
-    const row = (cells: string[]) => 0.93 * f + 1.3 * f * Math.max(...cells.map((t, i) => Math.max(1, Math.ceil((t.length * 0.56 * f) / Math.max(40, (width * shares[i]!) / sum - 2 * 0.5 * f)))))
-    return row(s.header) + s.rows.reduce((a, r) => a + row(r), 0)
-  }
-  let f = 44
-  while (f > 24 && heightAt(f) > room) f -= 2
-  return { h: Math.min(room, Math.round(heightAt(f))), fontSize: f, columnWidths: shares }
+  const t = fitTable(c, s.header, s.rows, width, room, { max: 44, min: 24, weights: shares })
+  return { h: t.h, fontSize: t.f, columnWidths: t.shares }
 }
 
 // ═══════════════════════════ SWISS GRID ═══════════════════════════
@@ -89,7 +85,7 @@ function chartSg(c: Ctx, s: C<'chart'>) {
 /** Rules, not boxes: a heavy black rule above and below, the header in red, hairlines between the rows, the largest figure of each column tinted. */
 function tableSg(c: Ctx, s: C<'table'>) {
   const y = sgHead(c, s.title)
-  const f = tableFit(s, c.bottom - y - 40)
+  const f = tableFit(c, s, c.bottom - y - 40)
   shape(c, ink(c), c.M, y + f.h + 14, inner(c), 6)
   tbl(c, s, c.M, y + 8, inner(c), f.h, { fontSize: f.fontSize, columnWidths: f.columnWidths, headerFill: 'none', headerColor: strong(c), rowFill: 'none', altRowFill: 'none', textColor: ink(c), borderColor: mix(ink(c), c.bodyBg, 0.45), highlights: maxCells(s, tint(c, col(c).accent, 0.86)) })
 }
@@ -248,7 +244,7 @@ const pie = (s: C<'chart'>) => s.chartType === 'pie' || s.chartType === 'doughnu
 function tableCc(c: Ctx, s: C<'table'>) {
   const y = ccHead(c, s.title)
   const pad = 22
-  const f = tableFit(s, c.bottom - y - 2 * pad, inner(c) - 2 * pad)
+  const f = tableFit(c, s, c.bottom - y - 2 * pad, inner(c) - 2 * pad)
   const h = f.h + 2 * pad
   slab(c, c.M, y, inner(c), h)
   const face = slabFill(c)
@@ -407,7 +403,7 @@ function chartHz(c: Ctx, s: C<'chart'>) {
 /** One card: a gradient band across its top carries the title; the table below with the first column lit softly. */
 function tableHz(c: Ctx, s: C<'table'>) {
   const band = 150, pad = 30
-  const f = tableFit(s, c.bottom - c.M - band - 2 * pad, inner(c) - 2 * pad)
+  const f = tableFit(c, s, c.bottom - c.M - band - 2 * pad, inner(c) - 2 * pad)
   const ch = band + pad + f.h + pad
   const face = mix(c.bodyBg, '#FFFFFF', 0.06)
   shape(c, face, c.M, c.M, inner(c), ch, { radius: 28, animate: 'card' })

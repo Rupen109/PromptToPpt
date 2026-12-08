@@ -1,0 +1,22 @@
+import type { R5Set } from './kit'
+import { PITCH } from './pitch'
+import { EDUCATION } from './education'
+import { MARKETING } from './marketing'
+import { STRATEGY } from './strategy'
+import { PRODUCT } from './product'
+import { SET as STARTUP_DECK } from './t-startup-deck'
+import { SET as STUDY_GUIDE } from './t-study-guide'
+import { SET as GROUP_PROJECT } from './t-group-project'
+import { SET as THESIS } from './t-thesis'
+import { SET as AD_BRIEF } from './t-ad-brief'
+import { SET as GREEN_MARKETING } from './t-green-marketing'
+import { SET as SOCIAL_PORTFOLIO } from './t-social-portfolio'
+import { SET as REDBLUE_MARKETING } from './t-redblue-marketing'
+import { SET as BLUE_CASE } from './t-blue-case'
+import { SET as DARKBLUE_PRO } from './t-darkblue-pro'
+import { SET as GREEN_RESEARCH } from './t-green-research'
+import { SET as PURPLE_BRAND } from './t-purple-brand'
+import { SET as BLUEYELLOW_BRAND } from './t-blueyellow-brand'
+
+/** the round-7 sets (styled after reference decks the owner picked; our own compositions). The first five files hold the first template of each category; every later template has its own file (t-<name>.ts), so several can be built at the same time. */
+export const R7_SETS: Record<string, R5Set> = { pitch: PITCH, education: EDUCATION, marketing: MARKETING, strategy: STRATEGY, product: PRODUCT, 'startup-deck': STARTUP_DECK, 'study-guide': STUDY_GUIDE, 'group-project': GROUP_PROJECT, 'thesis': THESIS, 'ad-brief': AD_BRIEF, 'green-marketing': GREEN_MARKETING, 'social-portfolio': SOCIAL_PORTFOLIO, 'redblue-marketing': REDBLUE_MARKETING, 'blue-case': BLUE_CASE, 'darkblue-pro': DARKBLUE_PRO, 'green-research': GREEN_RESEARCH, 'purple-brand': PURPLE_BRAND, 'blueyellow-brand': BLUEYELLOW_BRAND }

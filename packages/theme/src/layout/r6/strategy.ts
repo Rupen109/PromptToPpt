@@ -1,5 +1,6 @@
 import type { SlideContent } from '@prompttoppt/validation'
 import { accentOn, chartEl, contentImage, contrastRatio, fmt, hairline, inkOn, inkPanel, inner, kick, maxCells, mix, n2, onBg, pal, para, picture, seriesStats, shape, solid, strong, text, textNeed, tint, withUnit, type Ctx, type Cover, type R5Set } from './kit'
+import { fitTable } from '../table-fit'
 
 /**
  * Round 6, Business & Strategy: the compositions of three templates, none shared with any other template (docs/TEMPLATE_REDESIGN_PLAN.md "Round 6").
@@ -27,16 +28,11 @@ function tbl(c: Ctx, s: C<'table'>, x: number, y: number, w: number, h: number, 
   c.els.push({ type: 'table', id: c.id(), x, y, width: w, height: h, rotation: 0, locked: false, zIndex: c.z++, opacity: 1, header: s.header, rows: s.rows, ...o, animation: { type: 'fade-up', delay: 150, duration: 600 } } as never)
 }
 /** the largest text size (up to `max`) at which the table's rows, wrapped at their column share, fit in `room`; the renderer grows a row with its text, so `h` is the real height */
-function tableFit(s: C<'table'>, room: number, width: number, max = 44) {
+function tableFit(c: Ctx, s: C<'table'>, room: number, width: number, max = 44) {
+  // this design's own column proportions; the size, the widths that hold every word and the real height come from the shared measure (layout/table-fit.ts)
   const shares = s.header.map((_, i) => (i === 0 ? (s.header.length > 2 ? 1.5 : 1.2) : 1))
-  const sum = shares.reduce((a, b) => a + b, 0)
-  const heightAt = (f: number) => {
-    const row = (cells: string[]) => 0.93 * f + 1.3 * f * Math.max(...cells.map((t, i) => Math.max(1, Math.ceil((t.length * 0.56 * f) / Math.max(40, (width * shares[i]!) / sum - f)))))
-    return row(s.header) + s.rows.reduce((a, r) => a + row(r), 0)
-  }
-  let f = max
-  while (f > 24 && heightAt(f) > room) f -= 2
-  return { h: Math.min(room, Math.round(heightAt(f))), fontSize: f, columnWidths: shares }
+  const t = fitTable(c, s.header, s.rows, width, room, { max: max, min: 24, weights: shares })
+  return { h: t.h, fontSize: t.f, columnWidths: t.shares }
 }
 /** a straight bar between two points (a rotated rectangle with round ends) */
 function seg(c: Ctx, x1: number, y1: number, x2: number, y2: number, color: string, th: number) {
@@ -201,7 +197,7 @@ function chartBull(c: Ctx, s: C<'chart'>) {
 function tableBull(c: Ctx, s: C<'table'>) {
   const y = bullHead(c, s.title)
   const pad = 26
-  const f = tableFit(s, c.bottom - y - 2 * pad, inner(c) - 2 * pad)
+  const f = tableFit(c, s, c.bottom - y - 2 * pad, inner(c) - 2 * pad)
   const face = tint(c, P(c), 0.94)
   shape(c, face, c.M, y, inner(c), f.h + 2 * pad, { radius: 30, animate: 'card' })
   const hf = solid(P(c))
@@ -430,7 +426,7 @@ function chartPrer(c: Ctx, s: C<'chart'>) {
 /** The board's table: a solid header band, zebra rows on the page, the largest figure of each column marked in the accent. */
 function tablePrer(c: Ctx, s: C<'table'>) {
   const y = prerHead(c, s.title, 3)
-  const f = tableFit(s, c.bottom - y, cw6(c))
+  const f = tableFit(c, s, c.bottom - y, cw6(c))
   const hf = solid(P(c))
   const page = sheetOf(c)
   tbl(c, s, L(c), y, cw6(c), f.h, { fontSize: f.fontSize, columnWidths: f.columnWidths, headerFill: hf, headerColor: onBg(c, hf), rowFill: 'none', altRowFill: mix(page, P(c), 0.05), textColor: inkOn(c, page), borderColor: hairline(c), highlights: maxCells(s, mix(page, A(c), 0.35)) })
@@ -695,7 +691,7 @@ function chartTmap(c: Ctx, s: C<'chart'>) {
 function tableTmap(c: Ctx, s: C<'table'>) {
   const y = tmapHead(c, s.title, 1)
   const pad = 28
-  const f = tableFit(s, c.bottom - y - 2 * pad - 10, inner(c) - 2 * pad)
+  const f = tableFit(c, s, c.bottom - y - 2 * pad - 10, inner(c) - 2 * pad)
   const board = isDarkBg(c) ? mix(c.bodyBg, '#000000', 0.45) : mix(ink(c), '#000000', 0.25)
   shape(c, board, c.M, y, inner(c), f.h + 2 * pad + 10, { radius: 16, animate: 'card' })
   shape(c, lineOf(c, 0), c.M, y, inner(c), 10, { radius: 5, animate: false })

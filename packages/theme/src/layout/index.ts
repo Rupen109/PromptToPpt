@@ -115,17 +115,8 @@ export function composeSlide(content: SlideContent, theme: Theme, aspect: Aspect
   } else {
     background = bodyBackground(c, content.layout)
     decor(c, false, COVER_ONLY_DECOR.has(c.style.decor) ? 'none' : c.style.decor)
-    // slide types with several compositions draw the one the design names (layout/variants.ts); the rest have one composition each
-    if (!drawVariant(c, content)) {
-      switch (content.layout) {
-        case 'title-body': L.titleBody(c, content); break
-        case 'split-image-text': L.splitImageText(c, content); break
-        case 'table': L.table(c, content); break
-        case 'data': L.dataSlide(c, content); break
-        case 'architecture': L.architecture(c, content); break
-        case 'case-study': L.caseStudy(c, content); break
-      }
-    }
+    // every content slide type draws the composition the design names for it (layout/variants.ts), or its default
+    drawVariant(c, content)
   }
 
   brandLogo(c, isTitleKind ? isDark(background?.value ?? c.bodyBg) : isDark(c.bodyBg))
