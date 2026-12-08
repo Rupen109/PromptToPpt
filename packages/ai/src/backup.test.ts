@@ -23,14 +23,14 @@ const registry = () => new ModelRegistry([main36, main38, pro], { chains: { fast
 const refuse = (status: number) => () => { throw new ProviderError(status === 402 ? 'Your prepay credit balance is depleted.' : 'busy', status === 503 ? 'UNAVAILABLE' : 'RESOURCE_EXHAUSTED', status !== 402, status) }
 const ok = () => '{"ok":true}'
 
-function setup(mainRespond: (r: { model: string }, n: number) => string, o: { limiter?: ProviderLimiter; now?: () => number } = {}) {
+function setup(mainRespond: (r: { model: string }, n: number) => string, o: { limiter?: ProviderLimiter; now?: () => number; onRefusal?: (provider: string, err: ProviderError) => void } = {}) {
   const gemini = new MockProvider(mainRespond)
   const openrouter = new MockProvider(ok)
   const ledger: UsageRecord[] = []
   const alerts: string[] = []
   const gateway = new AIGateway({
     providers: { vertex: gemini, openrouter }, registry: registry(), recordUsage: async (r) => void ledger.push(r), sleep: async () => {}, retriesPerModel: 2,
-    backupProvider: 'openrouter', onBackup: (d, why) => void alerts.push(`${d.id} | ${why}`), ...(o.limiter ? { limiter: o.limiter } : {}), ...(o.now ? { now: o.now } : {}),
+    backupProvider: 'openrouter', onBackup: (d, why) => void alerts.push(`${d.id} | ${why}`), ...(o.onRefusal ? { onRefusal: o.onRefusal } : {}), ...(o.limiter ? { limiter: o.limiter } : {}), ...(o.now ? { now: o.now } : {}),
   })
   const run = (model?: string) => gateway.run({ route: 'quality', ...(model ? { model } : {}), requestType: 'slide_content', system: 's', prompt: 'p', schema })
   return { gemini, openrouter, ledger, alerts, gateway, run }
@@ -130,5 +130,27 @@ describe('402 is billing, not a busy moment', () => {
     const gw = new AIGateway({ providers: { vertex: gemini }, registry: new ModelRegistry([main36], { chains: { fast: [], quality: [main36.id!] } }), recordUsage: async () => {}, sleep: async () => { throw new Error('should not wait') }, limiter: new ProviderLimiter() })
     await expect(gw.run({ route: 'quality', requestType: 'slide_content', system: 's', prompt: 'p', schema })).rejects.toThrow(/all models failed/)
     expect(calls).toBe(1)
+  })
+})
+
+describe('the provider refusing (the owner is told)', () => {
+  it('a 402 (credit used up) is reported once per refusal with the provider and its words, and the backup still answers', async () => {
+    const told: string[] = []
+    const t = setup(refuse(402), { onRefusal: (p, e) => void told.push(`${p} ${e.status} ${e.message}`) })
+    await t.run() // (the customer is served by the backup: it does not throw)
+    expect(t.alerts.length).toBeGreaterThanOrEqual(1)
+    expect(told.length).toBeGreaterThanOrEqual(1)
+    expect(told[0]).toContain('vertex 402')
+    expect(told[0]).toContain('depleted')
+  })
+  it('a busy model (429) is not a refusal: nobody is alarmed', async () => {
+    const told: string[] = []
+    const t = setup(refuse(429), { onRefusal: (p) => void told.push(p) })
+    await t.run()
+    expect(told).toEqual([])
+  })
+  it('an alert that throws never breaks the request', async () => {
+    const t = setup(refuse(402), { onRefusal: () => { throw new Error('mail is down') } })
+    await expect(t.run()).resolves.toBeDefined()
   })
 })

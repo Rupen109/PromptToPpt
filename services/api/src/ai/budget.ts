@@ -1,4 +1,5 @@
 import type { Context } from 'hono'
+import { alertOwner } from '../alerts/owner-alerts.ts'
 import { and, eq, gte, sql } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import { aiUsageEvent } from '../db/schema.ts'
@@ -52,6 +53,15 @@ export async function checkBudget(userId: string | undefined, now = Date.now()):
   const spend = await currentSpend(userId, now)
   if ((spend.hour >= env.AI_BUDGET_USD_HOUR || spend.day >= env.AI_BUDGET_USD_DAY) && now - lastAlert > 3_600_000) {
     lastAlert = now
+    void alertOwner(
+      'ai-spend-high',
+      `AI spend is $${spend.hour.toFixed(2)} this hour, $${spend.day.toFixed(2)} in 24 hours`,
+      [
+        `AI spend: $${spend.hour.toFixed(2)} in the last hour (alert level $${env.AI_BUDGET_USD_HOUR}) and $${spend.day.toFixed(2)} in 24 hours (alert level $${env.AI_BUDGET_USD_DAY}).`,
+        'Nobody has been paused. Check the traffic (owner dashboard, AI usage) in case a bot or a loop is spending.',
+      ],
+      3 * 3600_000,
+    )
     console.error(`[budget] ALERT: AI spend is $${spend.hour.toFixed(2)}/h (alert level ${env.AI_BUDGET_USD_HOUR}) and $${spend.day.toFixed(2)}/24h (alert level ${env.AI_BUDGET_USD_DAY}). Nobody is paused; check traffic and the provider bill.`)
   }
   if (userId && spend.user >= env.AI_USER_USD_DAY) return { ok: false, scope: 'user', spend }

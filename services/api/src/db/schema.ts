@@ -789,6 +789,13 @@ export const featureFlag = pgTable('feature_flag', {
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 })
 
+/** When the owner was last e-mailed about each kind of problem (src/alerts/owner-alerts.ts): one mail per kind per cooldown, even across restarts and deploys. */
+export const ownerAlertState = pgTable('owner_alert_state', {
+  key: text('key').primaryKey(),
+  lastSentAt: timestamp('last_sent_at').notNull().defaultNow(),
+  sendCount: integer('send_count').notNull().default(1),
+})
+
 /**
  * Owner-entered readings of the cloud provider's own balance (e.g. Google Cloud "Free trial status" credit left, in INR).
  * Google has no public API for the trial-credit balance, so reconciliation compares the burn between two readings with what

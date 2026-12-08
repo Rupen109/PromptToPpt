@@ -64,6 +64,8 @@ export interface GatewayOptions {
   overflowAfterMs?: number
   /** a provider that refused for billing or its key (401/402) is passed over for this long before it is tried again (default 2 min) */
   refusalPauseMs?: number
+  /** told each time a provider refuses for billing or its key (401/402), with what it said: the owner's e-mail alert hangs on this (the caller limits how often it mails) */
+  onRefusal?: (provider: string, err: ProviderError) => void
   /** after this many server or network failures in a row a provider is passed over (default 3), for `outagePauseMs` (default 1 min) */
   outageFailures?: number
   outagePauseMs?: number
@@ -178,7 +180,7 @@ export class AIGateway {
   private noteOutcome(provider: string, err?: unknown) {
     const h = this.health.get(provider) ?? { downUntil: 0, failures: 0 }
     if (err === undefined) { h.downUntil = 0; h.failures = 0 }
-    else if (isProviderRefusal(err)) h.downUntil = this.clock() + (this.o.refusalPauseMs ?? 120_000)
+    else if (isProviderRefusal(err)) { h.downUntil = this.clock() + (this.o.refusalPauseMs ?? 120_000); try { this.o.onRefusal?.(provider, err as ProviderError) } catch { /* an alert must never break a request */ } }
     else if (isOutage(err) && ++h.failures >= (this.o.outageFailures ?? 3)) { h.downUntil = this.clock() + (this.o.outagePauseMs ?? 60_000); h.failures = 0 }
     this.health.set(provider, h)
   }

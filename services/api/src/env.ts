@@ -184,6 +184,12 @@ const shape = z
     EMAIL_LOGO_URL: optional(z.url()),
     /** the From address on every mail, `Name <address@your-verified-domain>` or just the address */
     EMAIL_FROM: optional(z.string().min(5)),
+    /** where the owner's alert e-mails go (src/alerts); empty = the address of the first admin account */
+    OWNER_ALERT_EMAIL: optional(z.string().min(5)),
+    /** the owner is e-mailed when the estimated Gemini credit falls below this many rupees (estimate = the last balance typed into the dashboard minus what the ledger spent since) */
+    ALERT_GEMINI_MIN_INR: z.coerce.number().min(0).default(100),
+    /** the owner is e-mailed when the server's disk is fuller than this many percent */
+    ALERT_DISK_PCT: z.coerce.number().min(50).max(99).default(85),
     /** Cloudflare Turnstile secret: when set, sign-up (and sign-in after repeated failures) require a solved challenge */
     TURNSTILE_SECRET_KEY: optional(z.string().min(10)),
     /** extra throwaway-mail domains to refuse, comma separated */

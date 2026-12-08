@@ -1,4 +1,5 @@
 import { AIGateway, AI_STUDIO, GeminiProvider, KeyRingProvider, MockProvider, OllamaProvider, OpenRouterProvider, ProviderError, ProviderLimiter, VERTEX, limitsFromMap, type AIProvider, type LimitConfig } from '@prompttoppt/ai'
+import { alertOwner } from '../alerts/owner-alerts.ts'
 import { env } from '../env.ts'
 import { recordUsage } from './ledger.ts'
 import { mockImage, mockRespondAsync } from './mock-model.ts'
@@ -97,6 +98,22 @@ export const gateway = new AIGateway({
   registry: async () => (await catalog()).registry,
   recordUsage,
   onFallback: (from, to, reason) => console.warn(`[ai] fallback ${from} -> ${to}: ${reason}`),
+  // the provider itself said no (credit used up 402, key refused 401): the owner is e-mailed at once (at most one mail an hour per provider), not told by the first customer
+  onRefusal: (provider, err) => {
+    const credit = err.status === 402
+    void alertOwner(
+      `ai-refusal:${provider}`,
+      `${provider} refused AI requests (${credit ? 'credit used up or a billing problem' : 'key refused'})`,
+      [
+        `The AI provider "${provider}" answered HTTP ${err.status}: ${String(err.message).slice(0, 200)}`,
+        '',
+        credit
+          ? 'This usually means the prepaid credit is used up. Every AI request on the site fails until credit is added (Google AI Studio, Billing).'
+          : 'The key may be wrong, disabled or deleted. Check it in the provider console and in the live secrets.',
+      ],
+      60 * 60_000,
+    )
+  },
   ...(env.AI_PROVIDER === 'gemini' ? { isBackup: (d: { provider: string }) => d.provider !== lastFirst, onBackup: backupAlert } : backupProvider ? { backupProvider, onBackup: backupAlert } : {}),
 })
 let lastFirst: string | undefined
@@ -117,6 +134,12 @@ function backupAlert(used: { model: string; provider: string }, why: string) {
   backupCalls++
   const now = Date.now()
   if (now - lastBackupAlert < 10 * 60_000) return
+  void alertOwner(
+    'ai-backup-used',
+    `the BACKUP AI source (${used.provider}) is answering`,
+    [`The first AI source did not answer and the backup (${used.provider}, model ${used.model}) did: ${why}.`, "Check the first source's credit balance and limits (owner dashboard, AI sources)."],
+    2 * 60 * 60_000,
+  )
   console.error(`[ai] ALERT: a BACKUP source (${used.provider}) answered ${backupCalls} call(s) since the last alert, latest on ${used.model}. Why the first source did not: ${why}. Check its credit balance, limits and status (owner dashboard → AI sources).`)
   lastBackupAlert = now
   backupCalls = 0

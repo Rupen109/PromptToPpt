@@ -9,6 +9,7 @@ import { auth } from './auth.ts'
 import { env } from './env.ts'
 import { BillingError, ConflictError, GateError, ViewOnlyError } from './billing/errors.ts'
 import { billing } from './routes/billing.ts'
+import { noteServerError } from './alerts/watch.ts'
 import { images } from './routes/images.ts'
 import { editorMedia } from './routes/editor-media.ts'
 import { brand } from './routes/brand.ts'
@@ -205,6 +206,7 @@ app.onError((err, c) => {
   // errors the framework raises about the REQUEST itself (unreadable JSON, bad headers…) are the caller's mistake: they get their own 4xx, not a 500 and a stack trace
   if (err instanceof HTTPException && err.status >= 400 && err.status < 500) return c.json({ success: false, error: { code: err.status === 400 ? 'INVALID_REQUEST' : 'REQUEST_REFUSED', message: err.status === 400 ? 'The request could not be read. Check that it is valid and complete.' : 'The request was refused.' } }, err.status)
   const requestId = c.get('requestId')
+  noteServerError() // (counted for the owner's alert on a burst of server errors, src/alerts/watch.ts)
   logEvent('error', 'unhandled', { requestId, method: c.req.method, path: c.req.path, error: err.name, detail: err.message.slice(0, 300), stack: err.stack?.split('\n').slice(1, 6).join(' | ') })
   return c.json({ success: false, error: { code: 'INTERNAL', message: 'Something went wrong on our side. Please try again.', details: { reference: requestId?.slice(0, 8) } } }, 500)
 })
