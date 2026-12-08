@@ -18,7 +18,7 @@ const NAV: readonly (readonly [group: string, items: readonly Item[]])[] = [
 ]
 const ALL_PATHS: string[] = NAV.flatMap(([, items]) => items.map(([to]) => to))
 /** pages that show amounts kept in US$ (AI cost): only these get the ₹ / $ switch */
-const MONEY_PAGES = new Set(['/admin', '/admin/margin', '/admin/ai-usage', '/admin/health', '/admin/ai-sources', '/admin/images'])
+const MONEY_PAGES = new Set(['/admin', '/admin/sales', '/admin/margin', '/admin/ai-usage', '/admin/health', '/admin/ai-sources', '/admin/images'])
 
 export default function AdminLayout() {
   const user = useUser()
@@ -71,7 +71,7 @@ export default function AdminLayout() {
       </aside>
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-[1200px]">
         <CurrencyProvider>
-          {MONEY_PAGES.has(current) && <div className="flex justify-end mb-2 lg:-mb-9"><CurrencyToggle /></div>}
+          {MONEY_PAGES.has(current) && <div className="relative z-10 flex justify-end mb-2 lg:-mb-9"><CurrencyToggle /></div>}
           <Outlet />
         </CurrencyProvider>
       </main>

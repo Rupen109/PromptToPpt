@@ -52,7 +52,7 @@ export default async function () {
     }
   })
   await s.check('merged pages show their parts as tabs, and the open tab survives a reload', p, async () => {
-    for (const [path, tabs] of [['/admin/subscriptions', ['Subscriptions', 'Granted plans']], ['/admin/margin', ['Margin', 'Google bill check']], ['/admin/presentations', ['Decks', 'Morph matches']], ['/admin/health', ['Speed & errors', 'Providers & services']]]) {
+    for (const [path, tabs] of [['/admin/subscriptions', ['Subscriptions', 'Granted plans']], ['/admin/margin', ['Margin', 'Google bill check']], ['/admin/presentations', ['Decks', 'Morph matches']], ['/admin/health', ['Speed & errors', 'Providers & services', 'Website translations']]]) {
       await p.goto(EDITOR + path, { waitUntil: 'networkidle' }); await settle(1000)
       const list = p.getByRole('tablist').first()
       expect((await list.getByRole('tab').allInnerTexts()).join('|') === tabs.join('|'), `${path} tabs: ${(await list.getByRole('tab').allInnerTexts()).join('|')}`)
@@ -70,11 +70,35 @@ export default async function () {
     const tab = await p.getByRole('tab', { name: /^new/i }).innerText()
     expect(Number(tab.replace(/\D/g, '')) === n, `Home says ${n}, Support says ${tab}`)
   })
-  await s.check('the ₹ / $ switch shows only on pages with AI cost', p, async () => {
-    for (const [path, shown] of [['/admin', true], ['/admin/margin', true], ['/admin/ai-usage', true], ['/admin/support', false], ['/admin/flags', false], ['/admin/posts', false], ['/admin/sales', false]]) {
+  await s.check('the ₹ / $ switch shows on the pages with money (Home, Sales, Cost & margin…) and not on the others', p, async () => {
+    for (const [path, shown] of [['/admin', true], ['/admin/margin', true], ['/admin/ai-usage', true], ['/admin/support', false], ['/admin/flags', false], ['/admin/posts', false], ['/admin/sales', true]]) {
       await p.goto(EDITOR + path, { waitUntil: 'networkidle' }); await settle(600)
       expect((await p.getByRole('group', { name: 'Display currency' }).count() > 0) === shown, `${path}: switch ${shown ? 'missing' : 'shown'}`)
     }
+  })
+  await s.check('total revenue: rupees and dollars together, with the India / outside-India split, in either display currency, on Sales and on Home, and a chart of both', p, async () => {
+    const tsx = (c) => execSync(`pnpm --filter @prompttoppt/api exec tsx --env-file-if-exists=.env scripts/qa-revenue-seed.ts ${c}`, { cwd: root, stdio: 'pipe' })
+    tsx('add')
+    try {
+      const sw = async (name) => { await p.getByRole('group', { name: 'Display currency' }).getByRole('button', { name }).click(); await settle(500) }
+      await p.goto(EDITOR + '/admin/sales', { waitUntil: 'networkidle' }); await settle(1500)
+      await p.getByRole('group', { name: 'Date range' }).getByRole('button', { name: '30 days' }).click(); await settle(1500)
+      await sw('$ USD')
+      const sec = p.getByRole('region', { name: 'Total revenue' })
+      await sec.waitFor({ timeout: 8000 })
+      let t = await sec.innerText()
+      expect(/Total revenue \(after refunds\)/.test(t) && /From India \(paid in ₹\)/.test(t) && /Outside India \(paid in \$\)/.test(t), `the three totals are missing: ${t.slice(0, 200)}`)
+      expect(!/₹\d/.test(t.split('Rupee payments')[0]), `USD view still shows rupee amounts: ${t.slice(0, 300)}`)
+      expect(/\$\d/.test(t), `USD view shows no dollar amount: ${t.slice(0, 300)}`)
+      expect(/US\$ dollars/.test(t), 'the heading does not say it is in dollars')
+      await sw('₹ INR')
+      t = await p.getByRole('region', { name: 'Total revenue' }).innerText()
+      expect(/₹\d/.test(t) && /rupees/.test(t), `INR view: ${t.slice(0, 300)}`)
+      expect(await p.getByRole('img', { name: /Total revenue per day/ }).count() > 0, 'the combined chart is missing')
+      await p.goto(EDITOR + '/admin', { waitUntil: 'networkidle' }); await settle(1500)
+      const card = await p.getByRole('link', { name: /Total revenue \(after refunds\)/ }).innerText()
+      expect(/outside India/i.test(card) && /India/.test(card), `the Home card has no split: ${card}`)
+    } finally { tsx('del') }
   })
   await s.check('Health → Providers & services names the real e-mail provider (not "none")', p, async () => {
     await p.goto(EDITOR + '/admin/health?tab=services', { waitUntil: 'networkidle' }); await settle(1800)

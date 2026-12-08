@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import { api } from '@/lib/api'
 import { int, pct } from '@/lib/format'
 import { useAttention } from '../attention'
-import { cost as usd } from '../currency'
+import { cost as usd, useDisplay } from '../currency'
+import { split } from '../revenue'
 import { EmptyNote, Panel, SectionPage, TimeBars, money, useSection } from '../ui'
 import { useAsync, useFilters } from '../useUsage'
 
@@ -54,6 +55,9 @@ export default function Today() {
   const usage = useAsync(() => api.admin.summary(filters), `today-usage${JSON.stringify(filters)}`)
 
   const cur = sales.data?.currencies.filter((c) => c.paymentCount > 0 || c.refundsMinor > 0) ?? []
+  // the total of rupees and dollars together, in the display currency (the INR / USD switch), with the India / outside-India split
+  const { currency: shown, rate } = useDisplay()
+  const total = split(cur.map((c) => ({ currency: c.currency, minor: c.netMinor })), shown, rate)
   const failed = sales.data?.currencies.reduce((a, c) => a + c.failedCount, 0) ?? null
   const h = health.data
   const verdict = h ? VERDICT[h.health.status] : null
@@ -71,8 +75,8 @@ export default function Today() {
       </Group>
 
       <Group title="Business">
-        <Card to="/admin/sales" title="Revenue (after refunds)" value={sales.data ? (cur.length ? cur.map((c) => money(c.netMinor, c.currency)).join(' · ') : '₹0') : dash}
-          sub={cur.length ? cur.map((c) => `${int(c.paymentCount)} payments${c.refundsMinor ? ` · ${money(c.refundsMinor, c.currency)} refunded` : ''}`).join(' · ') : 'no payments in this range'} />
+        <Card to="/admin/sales" title="Total revenue (after refunds)" value={sales.data ? money(Math.round(total.total), shown) : dash}
+          sub={cur.length ? `India ${money(Math.round(total.india), shown)} · outside India ${money(Math.round(total.outside), shown)} · ${int(cur.reduce((a, c) => a + c.paymentCount, 0))} payments` : 'no payments in this range'} />
         <Card to="/admin/subscriptions" title="New sign-ups" value={subs.data ? int(subs.data.conversion.signups) : dash} sub={subs.data?.conversion.rate != null ? `${pct(subs.data.conversion.rate)} went on to pay` : undefined} />
         <Card to="/admin/subscriptions" title="Paying customers" value={subs.data ? int(subs.data.users.paid) : dash} sub={subs.data ? `of ${int(subs.data.users.total)} people · ${int(subs.data.users.free)} free` : undefined} />
         <Card to="/admin/margin" title="AI cost" value={m ? usd(m.aiCostUsd) : dash} sub={m?.grossMarginPct != null ? `margin ${pct(m.grossMarginPct)} of revenue` : 'no revenue to compare yet'} tone={m?.grossMarginPct != null && m.grossMarginPct < 0.5 ? 'bad' : undefined} />

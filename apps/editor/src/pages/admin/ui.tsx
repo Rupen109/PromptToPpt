@@ -110,6 +110,40 @@ export function TimeBars({ points, format = compact, label, color = '#0B3DD0' }:
   )
 }
 
+/** Bars of several parts stacked per period (for example India and outside India), with a legend; hover for each part and the total. */
+export function StackedBars({ points, series, format = compact, label }: { points: { t: string; v: number[] }[]; series: { name: string; color: string }[]; format?: (n: number) => string; label: string }) {
+  const W = 900, H = 240, pad = { l: 64, r: 12, t: 10, b: 26 }
+  if (points.length === 0) return <EmptyNote />
+  const totals = points.map((p) => p.v.reduce((a, b) => a + b, 0))
+  const max = Math.max(1e-9, ...totals)
+  const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b
+  const bw = Math.min(40, (iw / points.length) * 0.7)
+  const y = (v: number) => pad.t + ih - (v / max) * ih
+  const every = Math.ceil(points.length / 10)
+  return (
+    <div>
+      <ul className="flex flex-wrap gap-4 mb-2 text-xs text-slate-700" aria-label="Legend">
+        {series.map((s) => <li key={s.name} className="inline-flex items-center gap-1.5"><span aria-hidden className="inline-block w-3 h-3 rounded-sm" style={{ background: s.color }} />{s.name}</li>)}
+      </ul>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}, ${points.length} periods`} className="w-full h-auto">
+        {[0, 0.5, 1].map((f) => (<g key={f}><line x1={pad.l} x2={W - pad.r} y1={y(max * f)} y2={y(max * f)} stroke="#E2E8F0" /><text x={pad.l - 8} y={y(max * f) + 4} textAnchor="end" fontSize="11" fill="#475569">{format(max * f)}</text></g>))}
+        {points.map((p, i) => {
+          const x = pad.l + (iw / points.length) * i + (iw / points.length - bw) / 2
+          const d = new Date(p.t)
+          let acc = 0
+          return (
+            <g key={p.t}>
+              <title>{`${d.toLocaleDateString()} — ${series.map((s, k) => `${s.name} ${format(p.v[k] ?? 0)}`).join(' · ')} · total ${format(totals[i]!)}`}</title>
+              {p.v.map((v, k) => { const h = Math.max(0, (v / max) * ih); const yy = y(acc + v); acc += v; return h > 0 ? <rect key={k} x={x} y={yy} width={bw} height={h} fill={series[k]?.color} rx={k === p.v.length - 1 ? 2 : 0} /> : null })}
+              {i % every === 0 && <text x={x + bw / 2} y={H - 8} textAnchor="middle" fontSize="11" fill="#475569">{d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>}
+            </g>
+          )
+        })}
+      </svg>
+    </div>
+  )
+}
+
 export const Badge = ({ children, tone = 'slate' }: { children: ReactNode; tone?: 'slate' | 'green' | 'red' | 'amber' | 'blue' }) => (
   <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${{ slate: 'bg-slate-100 text-slate-700', green: 'bg-green-100 text-green-800', red: 'bg-red-100 text-red-800', amber: 'bg-amber-100 text-amber-900', blue: 'bg-blue-100 text-blue-800' }[tone]}`}>{children}</span>
 )

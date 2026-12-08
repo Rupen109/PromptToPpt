@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { int, pct } from '@/lib/format'
-import { Badge, DataTable, EmptyNote, Panel, SectionPage, Stat, Stats, TimeBars, dateTime, money, useSection } from '../ui'
+import { Badge, DataTable, EmptyNote, Panel, SectionPage, Stat, Stats, StackedBars, TimeBars, dateTime, money, useSection } from '../ui'
+import { useDisplay } from '../currency'
+import { combineSeries, split } from '../revenue'
 
 interface CurrencySummary { currency: string; grossMinor: number; refundsMinor: number; netMinor: number; refundCount: number; paymentCount: number; failedCount: number; failureRate: number; payingCustomers: number; arppuMinor: number; avgOrderMinor: number }
 interface Recurring { currency: string; activeSubscriptions: number; mrrMinor: number; arrMinor: number }
@@ -37,6 +39,37 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
   )
 }
 
+/**
+ * Everything the business earned, in the display currency (the INR / USD switch above): rupees from India plus dollars from the rest of the world, the other currency converted
+ * at the dashboard's fixed rate. The per-currency panels below stay as they are: the money in the currency it was really paid in.
+ */
+function TotalRevenue({ s }: { s: Summary }) {
+  const { currency, rate } = useDisplay()
+  const rows = (pick: (c: CurrencySummary) => number) => s.currencies.map((c) => ({ currency: c.currency, minor: pick(c) }))
+  const net = split(rows((c) => c.netMinor), currency, rate)
+  const gross = split(rows((c) => c.grossMinor), currency, rate)
+  const refunds = split(rows((c) => c.refundsMinor), currency, rate)
+  const mrr = split(s.mrr.map((m) => ({ currency: m.currency, minor: m.mrrMinor })), currency, rate)
+  const count = (cur: 'INR' | 'other') => s.currencies.filter((c) => (cur === 'INR' ? c.currency === 'INR' : c.currency !== 'INR')).reduce((a, c) => a + c.paymentCount, 0)
+  const share = net.total > 0 ? net.outside / net.total : null
+  return (
+    <section aria-label="Total revenue" className="mb-2">
+      <h2 className="font-semibold mb-2">Total revenue <span className="text-xs font-normal text-slate-600">(everything, in {currency === 'INR' ? '₹ rupees' : 'US$ dollars'})</span></h2>
+      <Stats>
+        <Stat title="Total revenue (after refunds)" value={money(Math.round(net.total), currency)} sub={`gross ${money(Math.round(gross.total), currency)} · refunds ${money(Math.round(refunds.total), currency)}`} />
+        <Stat title="From India (paid in ₹)" value={money(Math.round(net.india), currency)} sub={`${int(count('INR'))} captured payments`} />
+        <Stat title="Outside India (paid in $)" value={money(Math.round(net.outside), currency)} sub={share === null ? `${int(count('other'))} captured payments` : `${pct(share)} of total · ${int(count('other'))} captured payments`} />
+        <Stat title="Monthly recurring (MRR, all)" value={money(Math.round(mrr.total), currency)} sub={`yearly ${money(Math.round(mrr.total * 12), currency)} (estimate)`} />
+      </Stats>
+      <p className="text-xs text-slate-600 -mt-3 mb-5">
+        {currency === 'INR' ? `Dollar payments are shown in ₹ at ₹${rate} per US$` : `Rupee payments are shown in US$ at ₹${rate} per US$`} (the rate on the Cost &amp; margin page; the real amount you received depends on the day's rate and your payment provider's fees).
+        India = payments made in rupees; outside India = payments made in any other currency.
+        {net.ignored.length ? ` Left out because they cannot be converted: ${net.ignored.join(', ')}.` : ''}
+      </p>
+    </section>
+  )
+}
+
 function SummaryPanels({ s }: { s: Summary }) {
   const currencies = [...new Set([...s.currencies.map((c) => c.currency), ...s.mrr.map((m) => m.currency)])].sort()
   if (currencies.length === 0) return <Panel title="Revenue"><EmptyNote>No payments in this range and no active subscriptions yet. Revenue appears once a payment is captured (test-mode payments count too).</EmptyNote></Panel>
@@ -47,7 +80,7 @@ function SummaryPanels({ s }: { s: Summary }) {
         const m = s.mrr.find((x) => x.currency === cur)
         return (
           <section key={cur} aria-label={`${cur} revenue`} className="mb-2">
-            <h2 className="font-semibold mb-2">{cur} <span className="text-xs font-normal text-slate-600">(never added to other currencies)</span></h2>
+            <h2 className="font-semibold mb-2">{cur} <span className="text-xs font-normal text-slate-600">(as paid, in this currency only)</span></h2>
             <Stats>
               <Stat title="Gross revenue" value={c ? money(c.grossMinor, cur) : dash} sub={c ? `${int(c.paymentCount)} captured payments` : 'no payments in range'} />
               <Stat title="Refunds" value={c ? money(c.refundsMinor, cur) : dash} sub={c ? `${int(c.refundCount)} refunds · net ${money(c.netMinor, cur)}` : ''} />
@@ -60,6 +93,20 @@ function SummaryPanels({ s }: { s: Summary }) {
         )
       })}
     </>
+  )
+}
+
+function TotalSeriesPanel() {
+  const { currency, rate } = useDisplay()
+  const [bucket, setBucket] = useState<'day' | 'week' | 'month'>('day')
+  const { data, error, loading } = useSection<SeriesPoint[]>('/sales/timeseries', { bucket })
+  const pts = combineSeries(data ?? [], currency, rate)
+  return (
+    <Panel title="Total revenue over time" right={<Choice label="Group by total" value={bucket} options={['day', 'week', 'month'] as const} onChange={setBucket} />} note={`Captured revenue per period, India and outside India stacked together, in ${currency === 'INR' ? '₹' : 'US$'}. The charts below show each currency on its own.`}>
+      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : loading ? <p role="status" className="py-8 text-center text-sm text-slate-600">Loading…</p> : pts.length === 0 ? <EmptyNote /> : (
+        <StackedBars label={`Total revenue per ${bucket}`} points={pts.map((p) => ({ t: p.t, v: [p.india, p.outside] }))} series={[{ name: 'India (paid in ₹)', color: '#15803D' }, { name: 'Outside India (paid in $)', color: '#0B3DD0' }]} format={(n) => money(Math.round(n), currency)} />
+      )}
+    </Panel>
   )
 }
 
@@ -140,7 +187,9 @@ function TopCustomersPanel() {
 export default function Sales() {
   const summary = useSection<Summary>('/sales/summary')
   return (
-    <SectionPage title="Sales & payments" subtitle="Money that actually moved, from captured payments. Each currency is reported on its own; refunds are never counted as revenue." error={summary.error} loading={summary.loading && !summary.data}>
+    <SectionPage title="Sales & payments" subtitle="Money that actually moved, from captured payments: the total of rupees and dollars together (in the currency you pick above), then each currency on its own. Refunds are never counted as revenue." error={summary.error} loading={summary.loading && !summary.data}>
+      {summary.data && <TotalRevenue s={summary.data} />}
+      <TotalSeriesPanel />
       {summary.data && <SummaryPanels s={summary.data} />}
       <SeriesPanel />
       <BreakdownPanel />
