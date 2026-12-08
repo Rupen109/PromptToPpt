@@ -33,7 +33,7 @@ export default function Page() {
             <dl className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-[max-content_1fr] text-base">
               <dt className="font-bold text-[#475569]">E-mail</dt><dd className="font-medium"><SupportMail /></dd>
             </dl>
-            <p className="mt-4 text-sm font-medium text-[#475569]">We reply within 24–48 hours. Billing and refunds: see the <a href="/refunds" className="underline">cancellation and refund policy</a>.</p>
+            <p className="mt-4 text-sm font-medium text-[#475569]">We reply within 24–48 hours.</p>
           </section>
           <div className="mt-10"><SupportForm /></div>
         </div>
