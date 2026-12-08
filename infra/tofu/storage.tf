@@ -47,6 +47,20 @@ resource "aws_s3_bucket_lifecycle_configuration" "assets" {
     filter {}
     abort_incomplete_multipart_upload { days_after_initiation = 2 }
   }
+  # the bucket is versioned (backups.tf, since 2026-12-08): an overwritten or deleted object stays as an old version for 30 days, then goes; a delete marker with nothing under it goes too
+  rule {
+    id     = "expire-old-versions"
+    status = "Enabled"
+    filter {}
+    noncurrent_version_expiration { noncurrent_days = 30 }
+  }
+  rule {
+    id     = "clean-delete-markers"
+    status = "Enabled"
+    filter {}
+    expiration { expired_object_delete_marker = true }
+  }
+  depends_on = [aws_s3_bucket_versioning.assets]
 }
 
 # ── CloudFront in front of the editor bucket (certificate needs delegation first)

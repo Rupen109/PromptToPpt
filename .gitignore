@@ -39,3 +39,4 @@ infra/tofu/*.tfplan
 apps/web/lib/page-dates.generated.json
 # the IP-to-country database (downloaded: pnpm --filter @prompttoppt/api geoip:update; the API image fetches its own)
 services/api/data/
+.uptime.zip

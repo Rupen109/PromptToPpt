@@ -116,7 +116,7 @@ resource "aws_instance" "server" {
     cpu_credits = "standard" # never charged extra for a busy CPU
   }
   tags = { Name = "${local.prefix}-server" }
-  lifecycle { ignore_changes = [ami, user_data] }
+  lifecycle { ignore_changes = [ami, user_data, root_block_device[0].tags] } # (the snapshot tag on the root volume is set by aws_ec2_tag.root_volume_snapshot in backups.tf)
 }
 
 resource "aws_eip" "server" {

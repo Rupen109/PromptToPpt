@@ -47,3 +47,5 @@ What is lost: everything after the export (up to 2 days). Payments after that mo
 ## Tested (2026-11-10, on this computer, with the real scripts and a fake `docker`/`aws`)
 Export of a 260 MB development database, encrypt, upload order, skip when under 47 h, pull, checksum refusal of a damaged copy, keep-newest-N, decrypt and restore into a scratch database with all 43 tables matching; the drill fails when a table is short.
 **Not tested (needs the real AWS account):** the timers on the server, `tofu apply`, the reader key's permissions, the launchd job, `scripts/backup/restore.sh` (its upload to AWS), a restore on the production server with `import-dump.sh`. Do steps 5 to 7 above and a full restore on the test server before launch.
+
+> **2026-12-08:** the current setup (snapshots, versioning, restore drill, monitoring) is in `docs/BACKUPS_AND_MONITORING_LIVE.md`.
