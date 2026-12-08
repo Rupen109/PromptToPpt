@@ -16,6 +16,7 @@ import { plan, planPrice, subscription } from '../db/schema.ts'
 import { env } from '../env.ts'
 import { audit, ipOf } from '../lib/audit.ts'
 import { visitorCountry } from '../lib/country.ts'
+import { alertOwner } from '../alerts/owner-alerts.ts'
 import { byUser, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
 
@@ -114,6 +115,8 @@ billing.post('/billing/cancel', requireAuth, rateLimit({ windowMs: 60_000, max: 
 /** Razorpay → us. No session: authenticity is the HMAC of the raw body. */
 billing.post('/webhooks/razorpay', bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ success: false, error: { code: 'TOO_LARGE', message: 'Payload too large' } }, 413) }), rateLimit({ windowMs: 60_000, max: 120 }), async (c) => {
   const { status, body } = await handleWebhook(await c.req.text(), c.req.raw.headers)
+  // a call that carries Razorpay's signature header but does not verify means the webhook secret in Razorpay and ours differ: renewals, refunds and top-ups would silently not arrive. The owner is told (a bot without the header is not).
+  if (status === 401 && c.req.header('x-razorpay-signature')) await alertOwner('razorpay-webhook-signature', 'Razorpay webhook calls are refused (signature does not match)', ['A call to the Razorpay webhook carried a signature that does not match our webhook secret.', 'The secret saved in the Razorpay dashboard (Webhooks) and the live secret RAZORPAY_WEBHOOK_SECRET must be the same value. Until they are, renewals, refunds, chargebacks and top-ups do not update accounts.'], 6 * 3600_000)
   return c.json(body, status)
 })
 

@@ -231,6 +231,23 @@ describe('POST /webhooks/razorpay', () => {
     expect(await subRow(u.id)).toBeUndefined()
   })
 
+  it('a call that carries Razorpay\'s signature header but fails it mails the owner (the secrets differ); a call without the header does not', async () => {
+    const { env } = await import('../env.ts')
+    const { db: d } = await import('../db/index.ts')
+    const { ownerAlertState } = await import('../db/schema.ts')
+    const saved = env.OWNER_ALERT_EMAIL
+    Object.assign(env, { OWNER_ALERT_EMAIL: 'owner@example.com' })
+    await d.delete(ownerAlertState)
+    mailOutbox.length = 0
+    expect((await app.request('/api/v1/webhooks/razorpay', { method: 'POST', body: '{}' })).status).toBe(401)
+    expect(mailOutbox).toHaveLength(0) // a bot: no signature header
+    expect((await app.request('/api/v1/webhooks/razorpay', { method: 'POST', headers: { 'x-razorpay-signature': 'abc' }, body: '{}' })).status).toBe(401)
+    expect(mailOutbox.map((m) => m.subject)).toEqual(['SlidesDone alert: Razorpay webhook calls are refused (signature does not match)'])
+    Object.assign(env, { OWNER_ALERT_EMAIL: saved })
+    await d.delete(ownerAlertState)
+    mailOutbox.length = 0
+  })
+
   it('activated → plan active with that period; charged → payment row; renewal grants a fresh allowance', async () => {
     const u = await signUp('wh')
     const s = rzpSub({ userId: u.id, planId: 'gold' })
