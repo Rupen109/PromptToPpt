@@ -7,11 +7,22 @@ import { FitSlide, transitionStyle } from '@prompttoppt/ui'
 import { SITE_URL } from '@/lib/env'
 import { Button } from '@/components/ui/Button'
 
+/**
+ * The lab decks' pictures that are byte-for-byte the same file as one of the catalogue's template photos are read from there (one copy on the server, not two); the others
+ * are in /template-lab. (Checked by checksum 2026-12-08.)
+ */
+const LAB_PHOTO_ALIASES: Record<string, string> = {
+  'a-chaos': 'pitch-4', 'a-device': 'pitch-5', 'a-hero': 'pitch-1', 'a-night': 'pitch-2', 'a-team': 'pitch-3',
+  'c-books': 'education-5', 'c-campus': 'education-1', 'c-class': 'education-3', 'c-study': 'education-10', 'c-teacher': 'education-7',
+  's-group': 'marketing-5', 's-mega': 'marketing-6', 's-p1': 'marketing-3', 's-p2': 'marketing-4', 's-p3': 'marketing-9',
+}
+const labPhoto = (n: string) => (LAB_PHOTO_ALIASES[n] ? `${SITE_URL}/template-assets/${LAB_PHOTO_ALIASES[n]}.jpg` : `${SITE_URL}/template-lab/${n}.jpg`)
+
 /** Review page for the art-directed template prototypes: play each deck with its real transitions and entrance/ambient motion. */
 export function TemplateLab() {
   const [tid, setTid] = useState(LAB_TEMPLATES[0]!.id)
   const t = LAB_TEMPLATES.find((x) => x.id === tid)!
-  const slides = useMemo(() => t.slides((n) => `${SITE_URL}/template-lab/${n}.jpg`), [t])
+  const slides = useMemo(() => t.slides(labPhoto), [t])
   const [i, setI] = useState(0)
   const [replay, setReplay] = useState(0)
   const [auto, setAuto] = useState(false)
