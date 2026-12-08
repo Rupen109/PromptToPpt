@@ -1,5 +1,7 @@
 # Production release checklist — everything that must be true before we go live
 
+> **2026-12-08: the current, verified list of what is left is `docs/LAUNCH_READINESS.md`. Where it disagrees with this file (for example "nothing has been deployed yet"), it wins.**
+
 Owner decision (2026-10-07): from here on we build with a **production mindset** — the goal is a public launch.
 This file is the single list. Detail lives in the linked docs; this page says **what must be checked, and where we are**.
 

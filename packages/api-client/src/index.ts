@@ -1,6 +1,6 @@
 import { createAuthClient } from 'better-auth/react'
 import { ASSIST_LIMITS, GATE_CODES } from '@prompttoppt/validation'
-import type { BackgroundOp, GateCode, Persona, QuickEditId, AspectRatio, Direction, ElementChange, Entitlements, Expectation, MorphDecision, ExportFormat, PaidPlanId, PlanId, PlanView, Presentation, PromptAnalysis, Restructure, Slide, SlideContent, SubscriptionSummary, Theme, TopUpOffer } from '@prompttoppt/validation'
+import type { PhotoCredit, BackgroundOp, GateCode, Persona, QuickEditId, AspectRatio, Direction, ElementChange, Entitlements, Expectation, MorphDecision, ExportFormat, PaidPlanId, PlanId, PlanView, Presentation, PromptAnalysis, Restructure, Slide, SlideContent, SubscriptionSummary, Theme, TopUpOffer } from '@prompttoppt/validation'
 
 export interface DeckSource {
   id: string; kind: 'file' | 'link' | 'picture' | 'text' | 'recording'; type: string; title: string; url?: string
@@ -272,7 +272,7 @@ export interface AiAssistResult {
   /** new background colours for single slides (applied with the editor's setSlideBackground, so the text stays readable) */
   backgrounds?: { slideId: string; color: string }[]
   /** free photos found for slides (the editor places each one: behind the slide, beside the text, or floating) */
-  pictures?: { slideId: string; placement: 'background' | 'beside' | 'floating'; url: string; alt: string; source: 'stock' | 'library' | 'upload'; credit?: string }[]
+  pictures?: { slideId: string; placement: 'background' | 'beside' | 'floating'; url: string; alt: string; source: 'stock' | 'library' | 'upload'; credit?: string; attribution?: PhotoCredit }[]
   /** slides whose text must be made readable on what is behind it (the editor recolours only the text that does not read) */
   readability?: string[]
   /** earlier assistant changes to put back (the editor holds the "before" of each) */
@@ -308,7 +308,7 @@ export interface AiAssistResult {
 }
 
 export type ImageStyle = 'photo' | 'illustration' | '3d' | 'minimal' | 'abstract' | 'watercolor'
-export interface StockPhoto { id: string; provider: 'unsplash' | 'pexels'; thumb: string; full: string; alt: string; author: string; authorUrl?: string; pageUrl: string; trackUrl?: string; attribution: { source: string; license: string; url?: string } }
+export interface StockPhoto { id: string; provider: 'unsplash' | 'pexels'; thumb: string; full: string; alt: string; author: string; authorUrl?: string; pageUrl: string; trackUrl?: string; aspect?: number; attribution: PhotoCredit }
 export interface ImageUsage {
   enabled: boolean
   deck: { used: number; max: number }
@@ -884,7 +884,7 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     searchStock: (q: string, page = 1) => request<{ photos: StockPhoto[]; page: number; hasMore: boolean }>(`/api/v1/media/search?${new URLSearchParams({ q, page: String(page) })}`),
     templateLibrary: (q: string) => request<{ items: { key: string; url: string; alt: string }[] }>(`/api/v1/media/library?${new URLSearchParams({ q })}`),
     /** Use a stock photo: the server keeps its own copy and returns the credit line. */
-    useStockPhoto: (deckId: string, p: StockPhoto) => request<{ assetId: string; url: string; mime: string; aspect: number; alt: string; attribution: { source: string; license: string; url?: string } }>(`/api/v1/presentations/${encodeURIComponent(deckId)}/images/stock`, { method: 'POST', body: JSON.stringify({ provider: p.provider, imageUrl: p.full, ...(p.trackUrl ? { trackUrl: p.trackUrl } : {}), alt: p.alt, author: p.author, pageUrl: p.pageUrl }) }),
+    useStockPhoto: (deckId: string, p: StockPhoto) => request<{ assetId: string | null; url: string; mime: string; aspect: number; alt: string; attribution: PhotoCredit }>(`/api/v1/presentations/${encodeURIComponent(deckId)}/images/stock`, { method: 'POST', body: JSON.stringify({ provider: p.provider, imageUrl: p.full, ...(p.trackUrl ? { trackUrl: p.trackUrl } : {}), alt: p.alt, author: p.author, ...(p.authorUrl ? { authorUrl: p.authorUrl } : {}), ...(p.aspect ? { aspect: p.aspect } : {}), pageUrl: p.pageUrl }) }),
     imageUsage: (deckId: string) => request<ImageUsage>(`/api/v1/presentations/${encodeURIComponent(deckId)}/images/usage`),
     /** One picture. Charged once per requestId (retries return the same picture); refunded on any failure. */
     generateImage: (deckId: string, body: { prompt: string; style?: ImageStyle; aspect: '16:9' | '4:3' | '1:1' | '3:4' | '9:16'; model?: string; requestId: string }) =>

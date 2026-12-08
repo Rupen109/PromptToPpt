@@ -5,15 +5,10 @@ import { MOTION_CSS } from './animations.css'
 import { RenderGuard } from './RenderGuard'
 import { Chart } from './charts'
 import { ensureFonts } from './fonts'
+import { PhotoCreditLabel } from './PhotoCredit'
 import { hiddenAtStart } from './motion'
 import { easingCss } from './motion/keyframes'
 
-/**
- * Draw the "Photo by … on Unsplash" label on slide pictures. OFF by owner decision (2026-10-09): the credit data is still saved on every
- * picture. NOTE: Unsplash's API guidelines require crediting the photographer and Unsplash wherever their photos appear, and the
- * Production-key application checks it — see docs/PRODUCTION_RELEASE_CHECKLIST.md before launch.
- */
-export const SHOW_PHOTO_CREDIT = false
 
 const HEADING_ROLES = new Set<TextElement['role']>(['title', 'heading', 'metric', 'subtitle'])
 
@@ -82,6 +77,8 @@ function CountUp({ text, duration, delay, play }: { text: string; duration: numb
 export interface ViewProps {
   /** play entrance animations (present mode / share viewer / preview). Editing surfaces leave this off. */
   play?: boolean
+  /** draw the credit of a stock photo on its picture (Unsplash terms: wherever the photo is shown). Off only on the small thumbnails, where it could not be read. Default on. */
+  credit?: boolean
 }
 
 /** How an element is drawn when its slide's object effects are played by a SlidePlayer (motion/player.ts): inside a marked wrapper, hidden from the start when its first effect is an entrance. */
@@ -119,7 +116,7 @@ function BrokenElement({ el }: { el: SlideElement }) {
   )
 }
 /** The object itself, unguarded (ElementView adds the guard): tests read what it draws. */
-export function ElementDrawing({ el: given, theme, slide, play = false, fx }: ElementViewProps) {
+export function ElementDrawing({ el: given, theme, slide, play = false, credit = true, fx }: ElementViewProps) {
   const el = given.rotation && !canRotate(given) ? { ...given, rotation: 0 } : given // charts and tables are drawn upright, as PowerPoint draws them
   if (el.hidden) return null // an object switched off in the Selection pane is not drawn anywhere (editor, Present mode, the share link, thumbnails, Morph)
   // the theme as THIS slide shows it (its own brand, then its own look: theme/slide-theme.ts) for fonts and the colour table; resolveColor takes the DECK theme + slide itself
@@ -249,8 +246,8 @@ export function ElementDrawing({ el: given, theme, slide, play = false, fx }: El
           <Picture {...(isCropped(el.crop) ? { crop: el.crop } : {})} look={{ ...(isCropped(el.crop) ? {} : pictureZoomCss(el.zoom, el.focus)), ...(filterCss ? { filter: filterCss } : {}) }} src={el.src} alt={el.alt} eager={!!fx} fit={el.fit} tile={`linear-gradient(135deg, ${colors['surface']}, ${colors['secondary']}22)`} {...(ambient && play ? { animated: true } : {})} {...(ambient ? { extra: a() } : {})} />
           {outline && el.border && <svg aria-hidden data-pt-border="" viewBox={`0 0 ${el.width} ${el.height}`} preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 1 }}>{createElement(outline.tag, { ...outline.attrs, fill: 'none', stroke: resolveColor(el.border.color, theme, slide), strokeWidth: el.border.width * 2 })}</svg>}
           {el.overlay && <div aria-hidden style={{ position: 'absolute', inset: 0, background: `linear-gradient(${el.overlay.angle}deg, ${el.overlay.from}, ${el.overlay.to})`, opacity: el.overlay.opacity }} />}
-          {/* the photographer credit (Unsplash / Pexels) is stored with the picture; whether it is drawn on the slide is SHOW_PHOTO_CREDIT */}
-          {SHOW_PHOTO_CREDIT && el.attribution && el.clip !== 'circle' && <div style={{ position: 'absolute', right: 10, bottom: 8, maxWidth: '90%', padding: '3px 9px', borderRadius: 6, background: 'rgba(0,0,0,0.5)', color: 'rgba(255,255,255,0.92)', fontFamily: st.fonts.body, fontSize: 15, lineHeight: 1.25, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', pointerEvents: 'none' }}>{el.attribution.source}</div>}
+          {/* the credit of a stock photo ("Photo by … on Unsplash", both linked) is stored with the picture and drawn on it (Unsplash API terms) */}
+          {credit && el.attribution && <PhotoCreditLabel credit={el.attribution} fontFamily={st.fonts.body} where={el.clip === 'circle' || el.clip === 'hex' ? 'centre' : 'corner'} />}
         </div>
       ))
     }
@@ -424,9 +421,11 @@ export function SlideCanvas({ slide, theme, aspect, width, watermark = false, fo
         {slide.elements.map((el) => {
           // in a slide played by effects, the theme's entrance would fight the effects: only the ambient loops stay
           const own = scripted && el.animation && !AMBIENT.has(el.animation.type) ? withoutAnimation(el) : el
-          return <ElementView key={el.id} el={own} theme={theme} slide={slide} play={play} fx={fxIds?.has(el.id) ? { hidden: !!hidden?.has(el.id), ...(partsOf.has(el.id) ? { parts: partsOf.get(el.id)! } : {}) } : undefined} />
+          return <ElementView key={el.id} el={own} theme={theme} slide={slide} play={play} credit={width >= 360} fx={fxIds?.has(el.id) ? { hidden: !!hidden?.has(el.id), ...(partsOf.has(el.id) ? { parts: partsOf.get(el.id)! } : {}) } : undefined} />
         })}
         {footer && <Footer info={footer} theme={theme} slide={slide} W={W} H={H} M={M} />}
+        {/* a stock photo used as the slide's background carries its credit at the foot of the slide */}
+        {width >= 360 && slide.background?.type === 'image' && slide.background.attribution && <PhotoCreditLabel credit={slide.background.attribution} fontFamily={own.fonts.body} />}
         {/* View-time overlay driven by the plan, NOT stored in the document: upgrading removes it everywhere instantly. */}
         {watermark && <Watermark />}
       </div>

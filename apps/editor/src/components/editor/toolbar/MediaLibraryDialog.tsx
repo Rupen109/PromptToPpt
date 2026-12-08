@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { uploadPicture } from '@/lib/source-upload'
 import { Search, Upload, X } from '@prompttoppt/ui/icons'
+import { PhotoCreditText } from '@prompttoppt/ui'
 import { ApiError, type StockPhoto } from '@prompttoppt/api-client'
+import type { PhotoCredit } from '@prompttoppt/validation'
 import { Portal } from '@/components/Portal'
 import { api } from '@/lib/api'
 import { useDialog } from '@/lib/useDialog'
 import { GRADIENTS, MEDIA_CATEGORIES, cssGradient, gradientToFile, type GradientPreset } from './data'
 
-export interface PickedMedia { kind: 'image'; url: string; alt: string; attribution?: { source: string; license: string; url?: string } }
+export interface PickedMedia { kind: 'image'; url: string; alt: string; attribution?: PhotoCredit }
 export interface PickedGradient { kind: 'gradient'; gradient: GradientPreset }
 type Tab = 'photos' | 'mine' | 'library'
 type Selection = { kind: 'stock'; photo: StockPhoto } | { kind: 'mine'; id: string; url: string; name: string } | { kind: 'lib'; url: string; alt: string } | { kind: 'gradient'; gradient: GradientPreset }
@@ -112,12 +114,12 @@ export function MediaLibraryDialog({ deckId, mode, onPick, onClose }: { deckId: 
               ) : (
                 <>
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3" data-testid="photo-grid">
-                    {photos.map((p) => tile(`${p.provider}-${p.id}`, sel?.kind === 'stock' && sel.photo.id === p.id, () => setSel({ kind: 'stock', photo: p }), () => setSel({ kind: 'stock', photo: p }), <img src={p.thumb} alt={p.alt || 'Photo'} loading="lazy" className="w-full h-full object-cover" />, p.alt || `Photo by ${p.author}`))}
+                    {photos.map((p) => tile(`${p.provider}-${p.id}`, sel?.kind === 'stock' && sel.photo.id === p.id, () => setSel({ kind: 'stock', photo: p }), () => setSel({ kind: 'stock', photo: p }), <><img src={p.thumb} alt={p.alt || 'Photo'} loading="lazy" className="w-full h-full object-cover" /><span aria-hidden className="absolute inset-x-0 bottom-0 truncate px-1.5 py-0.5 text-[10px] leading-tight text-white bg-black/55 text-left">{p.attribution.source}</span></>, p.alt || `Photo by ${p.author}`))}
                   </div>
                   {busy === 'search' && <p className="text-sm text-slate-500 mt-3">Searching…</p>}
                   {!busy && !photos.length && !error && <p className="text-sm text-slate-500">Pick a category or search for a word to see free photos.</p>}
                   {more && !busy && <button onClick={() => void search(more.q, more.page)} className="mt-4 h-9 px-4 rounded-lg border border-border text-sm hover:bg-slate-50">Load more</button>}
-                  {sel?.kind === 'stock' && <p className="text-xs text-slate-500 mt-3">{sel.photo.attribution.source}. Free to use under the {sel.photo.attribution.license}.</p>}
+                  {sel?.kind === 'stock' && <p className="text-xs text-slate-500 mt-3"><PhotoCreditText credit={sel.photo.attribution} />. Free to use under the {sel.photo.attribution.license}.</p>}
                 </>
               )}
             </>

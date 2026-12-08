@@ -1,5 +1,5 @@
 import type { BackgroundOp } from './background-ops'
-import type { Dataset, Slide, SlideContent, TextElement, Theme } from './presentation'
+import type { PhotoCredit, Dataset, Slide, SlideContent, TextElement, Theme } from './presentation'
 
 /** a brand on ONE slide (packages/theme slide-theme.ts) */
 export type SlideBrand = NonNullable<Slide['brand']>
@@ -124,7 +124,7 @@ export interface AnswerChanges {
   clearPictures?: string[] | undefined
   pictureSwaps?: { slideId: string; elementId: string; url: string; alt: string; transparentShare?: number | undefined; replaced?: boolean | undefined; /** where the replacing picture came from: a free stock photo (absent = the person's own upload) */ source?: 'photo' | undefined }[] | undefined
   readability?: string[] | undefined
-  pictures?: { slideId: string; url: string; alt?: string | undefined; placement?: 'background' | 'beside' | 'floating' | undefined }[] | undefined
+  pictures?: { slideId: string; url: string; alt?: string | undefined; placement?: 'background' | 'beside' | 'floating' | undefined; attribution?: PhotoCredit | undefined }[] | undefined
   duplicates?: { slideId: string; newId: string }[] | undefined
   moves?: { slideId: string; afterSlideId: string | null }[] | undefined
   locks?: { slideId: string; locked: boolean }[] | undefined

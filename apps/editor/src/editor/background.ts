@@ -103,6 +103,7 @@ function run(d: D, slideId: string, op: BackgroundOp, st: BackgroundState): void
         if (op.fit === 'contain') b.fit = 'contain'
         if (op.focus) b.focus = { x: clamp01(op.focus.x), y: clamp01(op.focus.y) }
         if (blur) b.blur = blur
+        if (op.attribution) b.attribution = op.attribution; else delete b.attribution // (a stock photo carries its credit; any other picture has none)
       }
       keepOverlay(st.kind === 'image' ? ownOverlay : undefined) // (a picture UPDATED keeps its overlay; one that REPLACES a gradient does not take the gradient's)
       return

@@ -11,11 +11,12 @@ const ctx = { userId: 'u', ownerId: 'o' }
 beforeEach(() => { stock.search.mockReset(); stock.importPhoto.mockReset() })
 
 describe('resolvePhoto: one free, instant picture for a request', () => {
-  it('takes the first stock photo that can be copied, asks for landscape, and keeps the credit line', async () => {
+  it('takes the first stock photo that can be used, asks for landscape, and keeps the credit (the full one, with the photographer link)', async () => {
     stock.search.mockResolvedValue({ ok: true, photos: [photo('a'), photo('b')], page: 1, hasMore: false })
-    stock.importPhoto.mockResolvedValueOnce(null).mockResolvedValueOnce({ assetId: 'x', url: 'https://api/x', alt: 'photo b', attribution: { source: 'Photo by Ada on Unsplash', license: 'Unsplash License' } })
+    const credit = { source: 'Photo by Ada on Unsplash', license: 'Unsplash License', provider: 'unsplash', author: 'Ada', authorUrl: 'https://unsplash.com/@ada?utm_source=slidesdone&utm_medium=referral' }
+    stock.importPhoto.mockResolvedValueOnce(null).mockResolvedValueOnce({ assetId: null, url: 'https://api/x', alt: 'photo b', attribution: credit })
     const r = await resolvePhoto('city skyline night', ctx)
-    expect(r).toEqual({ ok: true, photo: { url: 'https://api/x', alt: 'photo b', source: 'stock', credit: 'Photo by Ada on Unsplash' } })
+    expect(r).toEqual({ ok: true, photo: { url: 'https://api/x', alt: 'photo b', source: 'stock', credit: 'Photo by Ada on Unsplash', attribution: credit } })
     expect(stock.search).toHaveBeenCalledWith('city skyline night', 'u', 1, {}, 'landscape')
     expect(stock.importPhoto).toHaveBeenCalledWith('o', expect.objectContaining({ full: 'https://images.unsplash.com/a' }))
   })

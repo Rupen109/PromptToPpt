@@ -1,5 +1,6 @@
 export * from './SlideCanvas'
 export * from './RenderGuard'
+export * from './PhotoCredit'
 export * from './charts'
 export * from './fonts'
 export * from './Logo'

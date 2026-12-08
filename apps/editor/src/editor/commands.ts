@@ -2,7 +2,7 @@ import { current, isDraft, type Draft } from 'immer'
 import { IMAGE_BG_LAYOUTS, MAX_WEIGHT, PHOTO_LAYOUTS, applyBrandToTheme, composeDesigned, contentHoldsSlideWords, convertContent as convertWords, layoutChoices, syncTypedWords, slideBase, slideTheme, brandLogoElements, commonSlideBackground, composePlaceholderSlide, composeSlide, contrastRatio, effectiveBackground, isDark, mix, readableOn, resolveColor, designById, getTheme, makeColors, recolor } from '@prompttoppt/theme'
 import type { PlaceholderKind } from '@prompttoppt/theme'
 import { composeTemplateScene, getMorphTemplate, pictureSlots } from '@prompttoppt/theme/morph-templates'
-import { CANVAS, EFFECTS, elementSchema, themeStyleSchema, isRunBold, isRunItalic, type AspectRatio, type ElementChange, type Effect, type LayoutId, type Presentation, type Slide, type SlideContent, type SlideElement, type TextElement, type Theme, type Transition, type TransitionSpec } from '@prompttoppt/validation'
+import { CANVAS, EFFECTS, elementSchema, themeStyleSchema, isRunBold, isRunItalic, type AspectRatio, type PhotoCredit, type ElementChange, type Effect, type LayoutId, type Presentation, type Slide, type SlideContent, type SlideElement, type TextElement, type Theme, type Transition, type TransitionSpec } from '@prompttoppt/validation'
 import { setTransition } from './transition-commands'
 import { applyBackground } from './background'
 import { moveLayer, placeNextTo, renameElement, setHidden } from './selection-commands'
@@ -786,7 +786,7 @@ export interface AssistChanges {
   clearPictures?: string[] | undefined
   pictureSwaps?: { slideId: string; elementId: string; url: string; alt: string }[] | undefined
   readability?: string[] | undefined
-  pictures?: { slideId: string; url: string; alt?: string | undefined; placement?: 'background' | 'beside' | 'floating' | undefined }[] | undefined
+  pictures?: { slideId: string; url: string; alt?: string | undefined; placement?: 'background' | 'beside' | 'floating' | undefined; attribution?: PhotoCredit | undefined }[] | undefined
   duplicates?: { slideId: string; newId: string }[] | undefined
   moves?: { slideId: string; afterSlideId: string | null }[] | undefined
   locks?: { slideId: string; locked: boolean }[] | undefined
@@ -845,7 +845,7 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
   ;(r.clearPictures ?? []).forEach((id, i) => add(`clear_pictures:${i}`, (d) => clearPictures(d, id)))
   ;(r.pictureSwaps ?? []).forEach((x, i) => add(`picture_swap:${i}`, (d) => swapPicture(d, x.slideId, x.elementId, { url: x.url, alt: x.alt, fit: 'contain' })))
   ;(r.readability ?? []).forEach((id, i) => add(`readability:${i}`, (d) => { makeSlideReadable(d, id) }))
-  ;(r.pictures ?? []).forEach((p, i) => add(`photo:${i}`, (d) => placePhoto(d, p.slideId, p.placement ?? 'background', { url: p.url, alt: p.alt ?? '', prompt: '' })))
+  ;(r.pictures ?? []).forEach((p, i) => add(`photo:${i}`, (d) => placePhoto(d, p.slideId, p.placement ?? 'background', { url: p.url, alt: p.alt ?? '', prompt: '', ...(p.attribution ? { attribution: p.attribution } : {}) })))
   ;(r.moves ?? []).forEach((m, i) => add(`move:${i}`, (d) => {
     const from = d.slides.findIndex((s) => s.id === m.slideId)
     if (from < 0) return
@@ -1268,7 +1268,7 @@ export function replaceContent(d: D, slideId: string, content: SlideContent, all
 // ─── pictures ────────────────────────────────────────────────────────────────
 
 export type ImagePlacement = 'background' | 'beside' | 'replace' | 'floating'
-export interface PlacedImage { url: string; alt: string; prompt: string }
+export interface PlacedImage { url: string; alt: string; prompt: string; /** a stock photo's credit: drawn on the picture wherever it is shown */ attribution?: PhotoCredit | undefined }
 
 /** Where a picture can go on this slide (card layouts can't take a full background; text-only layouts can become picture+text). */
 export function imagePlacements(slide: Slide, selectedImageId?: string | null): { id: ImagePlacement; label: string; hint: string }[] {
@@ -1310,7 +1310,7 @@ export function setBackgroundPicture(d: D, slideId: string, url: string) {
 export function placePhoto(d: D, slideId: string, placement: 'background' | 'beside' | 'floating', img: PlacedImage) {
   const s = findSlide(d, slideId)
   if (!s || s.locked) return
-  if (placement === 'background') { applyBackground(d, slideId, { kind: 'image', url: img.url }); return }
+  if (placement === 'background') { applyBackground(d, slideId, { kind: 'image', url: img.url, ...(img.attribution ? { attribution: img.attribution } : {}) }); return }
   if (placement === 'beside' && canPlaceBeside(s as Slide)) return placeImageBeside(d, slideId, img)
   insertImageElement(d, slideId, img)
 }
@@ -1335,7 +1335,7 @@ export function placeImageBeside(d: D, slideId: string, img: PlacedImage) {
   if (!s || s.locked || s.manual || !s.content) return
   const converted = convertContent(s.content as SlideContent, 'split-image-text')
   if (!converted || converted.layout !== 'split-image-text') return
-  const content = { ...converted, imageUrl: img.url, imageAlt: img.alt.slice(0, 200) || converted.imageAlt, imagePrompt: img.prompt.slice(0, 300) || converted.imagePrompt }
+  const content = { ...converted, imageUrl: img.url, imageAlt: img.alt.slice(0, 200) || converted.imageAlt, imagePrompt: img.prompt.slice(0, 300) || converted.imagePrompt, ...(img.attribution ? { imageAttribution: img.attribution } : {}) }
   const look = ownLookOf(s)
   const fresh = composeSlide(content, baseOf(d, s), d.aspectRatio)
   s.layoutId = fresh.layoutId
@@ -1408,7 +1408,7 @@ const plainContent = (c: unknown) => JSON.parse(JSON.stringify(isDraft(c) ? curr
  * Morph never brings the old picture back in). It is replaced on EVERY scene at once; the scenes remember it too, so a later re-compose keeps the person's picture. Returns how many scenes
  * changed. Locked slides keep theirs.
  */
-export function replaceTemplatePicture(d: D, uses: { scene: string; id: string }[], img: { url: string; alt: string; fit?: 'cover' | 'contain'; attribution?: { source: string; license: string; url?: string } }): number {
+export function replaceTemplatePicture(d: D, uses: { scene: string; id: string }[], img: { url: string; alt: string; fit?: 'cover' | 'contain'; attribution?: PhotoCredit }): number {
   let n = 0
   for (const s of d.slides) {
     if (s.locked || s.content?.layout !== 'morph-template') continue
@@ -1448,7 +1448,7 @@ export function insertImageElement(d: D, slideId: string, img: PlacedImage, gen:
   const w = Math.round(W * 0.45)
   const h = Math.min(Math.round((w * 3) / 4), Math.round(H * 0.7))
   const id = gen()
-  addElement(d, slideId, makeElement({ type: 'image', id, x: Math.round((W - w) / 2), y: Math.round((H - h) / 2), width: w, height: h, rotation: 0, locked: false, zIndex: 1, opacity: 1, src: img.url, alt: img.alt.slice(0, 300) || 'Image', fit: 'cover', prompt: img.prompt.slice(0, 500) }))
+  addElement(d, slideId, makeElement({ type: 'image', id, x: Math.round((W - w) / 2), y: Math.round((H - h) / 2), width: w, height: h, rotation: 0, locked: false, zIndex: 1, opacity: 1, src: img.url, alt: img.alt.slice(0, 300) || 'Image', fit: 'cover', prompt: img.prompt.slice(0, 500), ...(img.attribution ? { attribution: img.attribution } : {}) }))
   return id
 }
 

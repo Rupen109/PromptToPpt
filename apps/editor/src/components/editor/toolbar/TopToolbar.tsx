@@ -113,7 +113,7 @@ export function TopToolbar({ doc, slide, presentationId, requireAdvanced, onHist
     const mode = library
     setLibrary(null)
     if (m.kind === 'gradient') apply('Slide background', (d) => T.setBackgroundGradient(d, sid, m.gradient.from, m.gradient.to, m.gradient.angle))
-    else if (mode === 'background') apply('Slide background', (d) => T.setBackgroundPicture(d, sid, m.url))
+    else if (mode === 'background') apply('Slide background', (d) => { T.setBackgroundPicture(d, sid, m.url); const sl = C.findSlide(d, sid); if (m.attribution && sl?.background?.type === 'image') sl.background.attribution = m.attribution }) // (a stock photo keeps its credit)
     else placePicture(m)
   }
 

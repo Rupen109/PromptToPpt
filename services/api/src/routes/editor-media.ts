@@ -155,17 +155,19 @@ const stockInput = z.object({
   trackUrl: z.string().url().max(2000).optional(),
   alt: z.string().max(300).default(''),
   author: z.string().max(200).default(''),
+  authorUrl: z.string().url().max(2000).optional(),
+  aspect: z.number().min(0.05).max(20).optional(),
   pageUrl: z.string().url().max(2000).optional(),
 })
-/** Use a stock photo: copied to our storage; Unsplash is told the photo was used (their API terms). Only the providers' own picture hosts are accepted. */
+/** Use a stock photo: an Unsplash photo keeps Unsplash's own address (never copied), a Pexels photo is copied to our storage; Unsplash is told the photo was used (their API terms). Only the providers' own picture hosts are accepted. */
 editorMedia.post('/presentations/:id/images/stock', requireAuth, rateLimit({ windowMs: 60_000, max: 20, key: (c) => `mediastock:${uid(c)}` }), zValidator('json', stockInput), async (c) => {
   const access = await resolveAccess(c.req.param('id'), uid(c))
   if (!access) return err(c, 404, 'NOT_FOUND', 'Presentation not found')
   const input = c.req.valid('json')
   if (!isStockHost(input.provider, input.imageUrl)) return err(c, 422, 'NOT_A_PICTURE', 'That picture is not from the photo library.')
-  if (!(await hasPictureRoom(access.ownerId))) return err(c, 422, 'LIMIT_REACHED', FULL)
+  if (input.provider !== 'unsplash' && !(await hasPictureRoom(access.ownerId))) return err(c, 422, 'LIMIT_REACHED', FULL) // (an Unsplash photo is not stored, so it needs no room)
   try {
-    const got = await importStockPhoto(access.ownerId, { provider: input.provider, full: input.imageUrl, ...(input.trackUrl ? { trackUrl: input.trackUrl } : {}), alt: input.alt, author: input.author, ...(input.pageUrl ? { pageUrl: input.pageUrl } : {}) })
+    const got = await importStockPhoto(access.ownerId, { provider: input.provider, full: input.imageUrl, ...(input.trackUrl ? { trackUrl: input.trackUrl } : {}), alt: input.alt, author: input.author, ...(input.authorUrl ? { authorUrl: input.authorUrl } : {}), ...(input.aspect ? { aspect: input.aspect } : {}), ...(input.pageUrl ? { pageUrl: input.pageUrl } : {}) })
     if (!got) return err(c, 422, 'NOT_A_PICTURE', 'We could not download that picture. Try another one.')
     return c.json({ success: true, data: got })
   } catch (e) {

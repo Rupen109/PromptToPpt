@@ -23,6 +23,16 @@ export const CANVAS: Record<AspectRatio, { width: number; height: number }> = {
 
 /** A web link. `z.url()` alone accepts `javascript:` and `data:` URLs (stored XSS the moment a viewer clicks), so every URL in a document goes through this. */
 export const httpUrl = z.url().max(2048).refine((u) => /^https?:\/\//i.test(u), { message: 'must be an http(s) URL' })
+/**
+ * The credit a stock photo carries wherever it is shown (Unsplash API terms, section 9: "attribute Unsplash, the Unsplash photographer, and contain a link back to the photographer's
+ * Unsplash profile"). `source` is the sentence ("Photo by Annie Spratt on Unsplash"); `author` + `authorUrl` (the photographer's profile, with our UTM tag) and `provider` let it be drawn with
+ * its two links. Credits saved before these fields existed have only `source` and `url` (the photo's page).
+ */
+export const photoCreditSchema = z.object({
+  source: z.string().max(200), license: z.string().max(80), url: httpUrl.optional(),
+  author: z.string().max(200).optional(), authorUrl: httpUrl.optional(), provider: z.enum(['unsplash', 'pexels']).optional(),
+})
+export type PhotoCredit = z.infer<typeof photoCreditSchema>
 
 export const idSchema = z.string().min(1).max(64)
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'expected #RRGGBB')
@@ -375,7 +385,7 @@ export const imageElementSchema = z.object({
   radius: z.number().min(0).max(400).optional(),
   /** what to generate/search for; kept for regeneration and as an accessibility fallback */
   prompt: z.string().max(500).optional(),
-  attribution: z.object({ source: z.string(), license: z.string(), url: httpUrl.optional() }).optional(),
+  attribution: photoCreditSchema.optional(),
 })
 
 export const shapeElementSchema = z.object({
@@ -510,7 +520,7 @@ export const slideSchema = z.object({
   ownLook: z.boolean().optional(),
   /** set while generation has not written this slide yet: the slide is a titled placeholder (no elements) that the editor shows as "being written" and does not let anyone edit; the writer replaces the whole slide when its text lands */
   writing: z.object({ title: z.string().max(200) }).optional(),
-  background: z.object({ type: z.enum(['color', 'gradient', 'image']), value: z.string().max(2048), gradient: z.object({ from: hex, to: hex, angle: z.number().min(0).max(360).default(135), /** linear (along the angle) or radial (from the middle out to the corners); absent = linear */ kind: z.enum(['linear', 'radial']).optional() }).optional(), /** a background picture softened (canvas units; 0 = sharp), e.g. so the slide's text reads over it */ blur: z.number().min(0).max(30).optional(), /** a pattern over a colour background (background-pattern.ts) */ pattern: z.object({ kind: z.enum(['dots', 'grid', 'lines', 'diagonal']), color: hex, opacity: z.number().min(0.02).max(1), size: z.number().min(16).max(200) }).optional(), /** a see-through colour over a picture or gradient background ("a dark overlay so the text reads"), under every object; the background itself is kept (background engine: apps/editor background.ts) */ overlay: z.object({ color: hex, opacity: z.number().min(0.05).max(0.95) }).optional(), /** a background picture: fill the slide (cover, cropped; the default) or show it whole (contain, the slide's colour around it) */ fit: z.enum(['cover', 'contain']).optional(), /** a background picture: the point kept in view when it is cropped (0..1 across and down; absent = the middle) */ focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional() }).refine((b) => b.type !== 'image' || /^https?:\/\//i.test(b.value), { message: 'an image background must be an http(s) URL' }).optional(),
+  background: z.object({ type: z.enum(['color', 'gradient', 'image']), value: z.string().max(2048), gradient: z.object({ from: hex, to: hex, angle: z.number().min(0).max(360).default(135), /** linear (along the angle) or radial (from the middle out to the corners); absent = linear */ kind: z.enum(['linear', 'radial']).optional() }).optional(), /** a background picture softened (canvas units; 0 = sharp), e.g. so the slide's text reads over it */ blur: z.number().min(0).max(30).optional(), /** a pattern over a colour background (background-pattern.ts) */ pattern: z.object({ kind: z.enum(['dots', 'grid', 'lines', 'diagonal']), color: hex, opacity: z.number().min(0.02).max(1), size: z.number().min(16).max(200) }).optional(), /** a see-through colour over a picture or gradient background ("a dark overlay so the text reads"), under every object; the background itself is kept (background engine: apps/editor background.ts) */ overlay: z.object({ color: hex, opacity: z.number().min(0.05).max(0.95) }).optional(), /** a background picture: fill the slide (cover, cropped; the default) or show it whole (contain, the slide's colour around it) */ fit: z.enum(['cover', 'contain']).optional(), /** a background picture: the point kept in view when it is cropped (0..1 across and down; absent = the middle) */ focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(), /** the credit of a stock photo used as the background (drawn at the foot of the slide) */ attribution: photoCreditSchema.optional() }).refine((b) => b.type !== 'image' || /^https?:\/\//i.test(b.value), { message: 'an image background must be an http(s) URL' }).optional(),
   transition: transitionSchema.optional(),
   /** this slide's object effects, in play order (Gold and Premium; absent on most slides) */
   effects: z.array(effectSchema).max(200).optional(),
@@ -630,7 +640,7 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
     /** the deck shows the person's own product in place of the template's (see MorphTemplate.swap): what only fits the original product is left out */
     swapped: z.boolean().optional(),
     /** pictures chosen for the scene, by the id of the picture object they replace (a template's own pictures are used for any that are missing) */
-    images: z.record(short(80), z.object({ url: httpUrl, alt: z.string().max(200).default(''), attribution: z.object({ source: z.string().max(200), license: z.string().max(80), url: httpUrl.optional() }).optional() })).default({}),
+    images: z.record(short(80), z.object({ url: httpUrl, alt: z.string().max(200).default(''), attribution: photoCreditSchema.optional() })).default({}),
     ...common,
   }),
   z.object({
@@ -650,7 +660,7 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
     imagePrompt: short(300).optional(),
     imageAlt: short(200).optional(),
     imageUrl: httpUrl.optional(),
-    imageAttribution: z.object({ source: z.string().max(200), license: z.string().max(80), url: httpUrl.optional() }).optional(),
+    imageAttribution: photoCreditSchema.optional(),
     ...common,
   }),
   z.object({ layout: z.literal('title'), title: short(90), subtitle: short(160).optional(), ...common }),
@@ -682,7 +692,7 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
   }),
   z.object({ layout: z.literal('section-divider'), title: short(80), subtitle: short(140).optional(), ...common }),
   z.object({ layout: z.literal('title-body'), title: short(90), bullets: bullets(6), ...common }),
-  z.object({ layout: z.literal('split-image-text'), title: short(90), bullets: bullets(5), imagePrompt: short(300), imageAlt: short(200), imageUrl: httpUrl.optional(), imageAttribution: z.object({ source: z.string().max(200), license: z.string().max(80), url: httpUrl.optional() }).optional(), ...common }),
+  z.object({ layout: z.literal('split-image-text'), title: short(90), bullets: bullets(5), imagePrompt: short(300), imageAlt: short(200), imageUrl: httpUrl.optional(), imageAttribution: photoCreditSchema.optional(), ...common }),
   z.object({ layout: z.literal('quote'), quote: short(280), attribution: short(100).optional(), ...common }),
   z.object({
     layout: z.literal('metrics'),

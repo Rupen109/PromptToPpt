@@ -13,7 +13,7 @@ import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { AIUnavailableError } from '@prompttoppt/ai'
 import { PREMIUM_THEME_IDS, composeSlide, describeElement, designById, expectationsFromChanges, getTheme, slideTitle, templateSlides } from '@prompttoppt/theme'
-import { aspectRatioSchema, compactSlides, findUrls, presentationSchema, profileColumns, LAYOUTS_BEFORE_DATA_SLIDES, type AccessTier, type Presentation, type SlideContent, ASSIST_LIMITS, clip } from '@prompttoppt/validation'
+import { aspectRatioSchema, compactSlides, findUrls, presentationSchema, profileColumns, LAYOUTS_BEFORE_DATA_SLIDES, type AccessTier, type Presentation, type PhotoCredit, type SlideContent, ASSIST_LIMITS, clip } from '@prompttoppt/validation'
 import { aiAssistInput, aiAssistOutput, aiAssistPrompt, compileAssist, isSmallTalk, smallTalkReply, CHAT_REPLY, LIST_SHORTFALL, morePointsAsked, aimsAtOneSlide, namesOneSlide, needsSlideChoice, photoApplied } from '../ai/ai-assist.ts'
 import { resolvePhoto } from '../ai/photo-resolve.ts'
 import { readLinkedPages, type LinkedPage } from '../ai/linked-pages.ts'
@@ -931,7 +931,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
 }
 
 type Compiled = ReturnType<typeof compileAssist>
-type PlacedPicture = { slideId: string; placement: 'background' | 'beside' | 'floating'; url: string; alt: string; source: 'stock' | 'library' | 'upload'; credit?: string }
+type PlacedPicture = { slideId: string; placement: 'background' | 'beside' | 'floating'; url: string; alt: string; source: 'stock' | 'library' | 'upload'; credit?: string; attribution?: PhotoCredit }
 
 /** Free photos the answer asked for, looked up and copied into our storage now; if none can be found, say so and propose a generated one instead. */
 async function placePhotos(result: Compiled, sessionUserId: string, ownerId: string, swaps?: { slideId: string; elementId: string; url: string; alt: string; source: 'photo' }[]): Promise<PlacedPicture[]> {
@@ -949,7 +949,7 @@ async function placePhotos(result: Compiled, sessionUserId: string, ownerId: str
       result.notes.push(t); result.refused.push(t)
       return
     }
-    if (r.ok) { pictures.push({ slideId: ph.slideId, placement: ph.placement, url: r.photo.url, alt: r.photo.alt || ph.alt, source: r.photo.source, ...(r.photo.credit ? { credit: r.photo.credit } : {}) }); return }
+    if (r.ok) { pictures.push({ slideId: ph.slideId, placement: ph.placement, url: r.photo.url, alt: r.photo.alt || ph.alt, source: r.photo.source, ...(r.photo.credit ? { credit: r.photo.credit } : {}), ...(r.photo.attribution ? { attribution: r.photo.attribution } : {}) }); return }
     result.applied = result.applied.filter((a) => a !== line)
     result.notes.push(`I couldn't find a free photo for "${ph.query}", so I prepared a generated picture for slide ${ph.slideNumber} instead (it uses credits, confirm below).`)
     result.images.push({ slideId: ph.slideId, slideNumber: ph.slideNumber, placement: ph.placement, prompt: `${ph.query}${ph.placement === 'background' ? ', wide background photograph' : ''}, no text`, alt: ph.alt })

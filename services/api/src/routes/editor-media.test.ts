@@ -50,20 +50,33 @@ describe('editor media: upload from the computer', () => {
 })
 
 describe('editor media: stock photos and the template library', () => {
-  it('imports a stock photo only from the provider\'s own picture host and returns the credit line', async () => {
+  it('an Unsplash photo is NOT copied: the slide keeps Unsplash\'s own address (their API guidelines), the credit names the photographer with the profile link, and only their own picture host is accepted', async () => {
     const u = await signUp('stock')
     const { id } = await makeDeck(u.id)
-    fetchLimited.mockResolvedValueOnce({ bytes: png(1920, 1080), type: 'image/png', url: 'https://images.unsplash.com/photo-1' })
-    const ok = await json(await api(u.cookie, 'POST', `/presentations/${id}/images/stock`, { provider: 'unsplash', imageUrl: 'https://images.unsplash.com/photo-1?w=1920', author: 'Ada Lovelace', pageUrl: 'https://unsplash.com/photos/1' }))
+    const profile = 'https://unsplash.com/@ada?utm_source=slidesdone&utm_medium=referral'
+    const ok = await json(await api(u.cookie, 'POST', `/presentations/${id}/images/stock`, { provider: 'unsplash', imageUrl: 'https://images.unsplash.com/photo-1?ixid=abc&w=1920&q=80&fm=jpg', author: 'Ada Lovelace', authorUrl: profile, aspect: 1.5, pageUrl: 'https://unsplash.com/photos/1' }))
     expect(ok.success).toBe(true)
-    expect(ok.data.attribution).toMatchObject({ source: 'Photo by Ada Lovelace on Unsplash', license: 'Unsplash License' })
-    expect(new URL(ok.data.url).pathname).toMatch(/^\/api\/v1\/assets\//)
-    fetchLimited.mockClear()
+    expect(ok.data.url).toBe('https://images.unsplash.com/photo-1?ixid=abc&w=1920&q=80&fm=jpg') // the same address, ixid and all
+    expect(ok.data.assetId).toBeNull()
+    expect(ok.data.aspect).toBe(1.5)
+    expect(ok.data.attribution).toMatchObject({ source: 'Photo by Ada Lovelace on Unsplash', license: 'Unsplash License', provider: 'unsplash', author: 'Ada Lovelace', authorUrl: profile, url: profile })
+    expect(fetchLimited).not.toHaveBeenCalled() // nothing downloaded, nothing stored
     const wrongHost = await api(u.cookie, 'POST', `/presentations/${id}/images/stock`, { provider: 'unsplash', imageUrl: 'https://evil.example.com/a.jpg' })
     expect(wrongHost.status).toBe(422)
     const mismatch = await api(u.cookie, 'POST', `/presentations/${id}/images/stock`, { provider: 'pexels', imageUrl: 'https://images.unsplash.com/photo-1' })
     expect(mismatch.status).toBe(422)
     expect(fetchLimited).not.toHaveBeenCalled()
+  })
+
+  it('a Pexels photo is still copied into our storage and carries its credit', async () => {
+    const u = await signUp('stockpx')
+    const { id } = await makeDeck(u.id)
+    fetchLimited.mockResolvedValueOnce({ bytes: png(1920, 1080), type: 'image/png', url: 'https://images.pexels.com/photos/1/a.jpeg' })
+    const ok = await json(await api(u.cookie, 'POST', `/presentations/${id}/images/stock`, { provider: 'pexels', imageUrl: 'https://images.pexels.com/photos/1/a.jpeg', author: 'Grace', pageUrl: 'https://www.pexels.com/photo/1/' }))
+    expect(ok.success).toBe(true)
+    expect(new URL(ok.data.url).pathname).toMatch(/^\/api\/v1\/assets\//)
+    expect(ok.data.attribution).toMatchObject({ source: 'Photo by Grace on Pexels', provider: 'pexels' })
+    fetchLimited.mockClear()
   })
 
   it('searches the pictures that ship with the templates by keyword, and needs a login for everything', async () => {

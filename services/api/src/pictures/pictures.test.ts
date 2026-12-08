@@ -124,6 +124,8 @@ describe('picking pictures', () => {
       const [p] = await pickPictures([req({ aspect: 'tall' })], ctx, h.deps)
       expect(p).toMatchObject({ source: 'stock', attribution: { source: 'Photo by Sam Park on Unsplash', license: 'Unsplash License' } })
       expect(p!.attribution!.url).toContain('utm_source=slidesdone')
+      // the credit carries what is needed to draw "Photo by <photographer, linked to the profile> on <Unsplash>" (Unsplash API terms, section 9)
+      expect(p!.attribution).toMatchObject({ provider: 'unsplash', author: 'Sam Park', authorUrl: 'https://unsplash.com/@sam?utm_source=slidesdone&utm_medium=referral', url: 'https://unsplash.com/@sam?utm_source=slidesdone&utm_medium=referral' })
       expect(p!.src).toMatch(/^https:\/\/images\.unsplash\.com\//)
       expect(p!.src).toContain('w=1920')
       const search = h.searches('unsplash')[0]!

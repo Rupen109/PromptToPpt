@@ -3,6 +3,7 @@
  * The editor's background engine (apps/editor/src/editor/background.ts) reads what is behind the slide first and then replaces, updates or adds: a colour replaces a picture (and its
  * overlay), a new picture replaces the old one and keeps the overlay, an overlay is added over the picture and never replaces it, "reset" goes back to the design's own background.
  */
+import type { PhotoCredit } from './presentation'
 export const BACKGROUND_ADJUST = ['darker', 'lighter', 'more_vivid', 'subtler'] as const
 export type BackgroundAdjust = (typeof BACKGROUND_ADJUST)[number]
 export type BackgroundPatternKind = 'dots' | 'grid' | 'lines' | 'diagonal'
@@ -15,7 +16,7 @@ export type BackgroundOp =
   /** the direction of the existing gradient */
   | { kind: 'gradient_angle'; angle: number }
   /** a picture behind the slide (sets it, or replaces the picture there; the overlay and softening stay) */
-  | { kind: 'image'; url: string; fit?: 'cover' | 'contain' | undefined; focus?: { x: number; y: number } | undefined }
+  | { kind: 'image'; url: string; fit?: 'cover' | 'contain' | undefined; focus?: { x: number; y: number } | undefined; /** the credit of a stock photo (Unsplash terms: shown wherever the photo is) */ attribution?: PhotoCredit | undefined }
   /** how the background picture fills the slide and which part of it stays in view */
   | { kind: 'image_fit'; fit?: 'cover' | 'contain' | undefined; focus?: { x: number; y: number } | undefined }
   /** add or change the overlay over a picture or gradient (the background under it stays) */

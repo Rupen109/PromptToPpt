@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { AIRequestType, RunInput } from '@prompttoppt/ai'
+import type { PhotoCredit } from '@prompttoppt/validation'
 import { AVAILABLE_PHOTOS } from '@prompttoppt/theme'
 import { altOverlap, buildQueries, keywords, looksNonEnglish, orientationFor, scoreLibrary, slotAspect } from './helpers.ts'
 import { LIBRARY_TAGS } from './library-tags.ts'
@@ -154,6 +155,8 @@ interface StockPhoto {
   pageUrl: string
   author: string
   authorUrl?: string | undefined
+  /** width over height, when the provider says it (a hotlinked photo is never downloaded here, so this is how its shape is known) */
+  aspect?: number | undefined
   /** Unsplash requires a request to this URL whenever a photo is actually used (download tracking) */
   trackUrl?: string | undefined
 }
@@ -168,8 +171,13 @@ interface StockProvider {
 
 const UTM = 'utm_source=slidesdone&utm_medium=referral'
 const withUtm = (u?: string) => (u ? `${u}${u.includes('?') ? '&' : '?'}${UTM}` : undefined)
+/** Unsplash's picture address at 1920 px wide: their own parameters stay (the `ixid` lets them count the view), our size replaces theirs instead of repeating it */
+const sized = (raw: string) => { try { const u = new URL(raw); u.searchParams.set('w', '1920'); u.searchParams.set('q', '80'); u.searchParams.set('fm', 'jpg'); return u.toString() } catch { return `${raw}${raw.includes('?') ? '&' : '?'}w=1920&q=80&fm=jpg` } }
+const aspectOf = (w?: number, h?: number) => (typeof w === 'number' && typeof h === 'number' && w > 0 && h > 0 ? Math.round((w / h) * 1000) / 1000 : undefined)
+/** Unsplash's home page with our UTM tag: the second link of every Unsplash credit */
+export const UNSPLASH_HOME = `https://unsplash.com/?${UTM}`
 
-interface UnsplashResult { id: string; alt_description?: string | null; description?: string | null; urls?: { regular?: string; full?: string; small?: string }; links?: { html?: string; download_location?: string }; user?: { name?: string; links?: { html?: string } } }
+interface UnsplashResult { id: string; width?: number; height?: number; alt_description?: string | null; description?: string | null; urls?: { regular?: string; full?: string; small?: string }; links?: { html?: string; download_location?: string }; user?: { name?: string; links?: { html?: string } } }
 
 /** Unsplash demo apps get 50 requests/hour: identical searches (same topic, retries, "fix pictures") are served from memory for 30 minutes. */
 const SEARCH_CACHE = new Map<string, { at: number; photos: StockPhoto[] }>()
@@ -215,12 +223,12 @@ function unsplashProvider(accessKey: string): StockProvider {
       const found = (body?.results ?? []).flatMap((r): StockPhoto[] => {
         const raw = r.urls?.regular ?? r.urls?.full
         if (!r || typeof r.id !== 'string' || !raw) return []
-        return [{ id: r.id, alt: r.alt_description || r.description || '', imageUrl: `${raw}${raw.includes('?') ? '&' : '?'}w=1920&q=80&fm=jpg`, thumbUrl: r.urls?.small, pageUrl: withUtm(r.links?.html) ?? `https://unsplash.com/photos/${r.id}?${UTM}`, author: r.user?.name ?? '', authorUrl: withUtm(r.user?.links?.html), trackUrl: r.links?.download_location }]
+        return [{ id: r.id, alt: r.alt_description || r.description || '', imageUrl: sized(raw), thumbUrl: r.urls?.small, pageUrl: withUtm(r.links?.html) ?? `https://unsplash.com/photos/${r.id}?${UTM}`, author: r.user?.name ?? '', authorUrl: withUtm(r.user?.links?.html), aspect: aspectOf(r.width, r.height), trackUrl: r.links?.download_location }]
       })
       if (found.length) remember(ck, found, st.deps.now())
       return found
     },
-    attribution: (p) => ({ source: `Photo by ${p.author || 'an Unsplash photographer'} on Unsplash`, license: 'Unsplash License', url: p.pageUrl }),
+    attribution: (p) => ({ source: `Photo by ${p.author || 'an Unsplash photographer'} on Unsplash`, license: 'Unsplash License', url: p.authorUrl ?? p.pageUrl, provider: 'unsplash' as const, ...(p.author ? { author: p.author } : {}), ...(p.authorUrl ? { authorUrl: p.authorUrl } : {}) }),
     // Unsplash API guideline: ping the photo's download endpoint when it is used (fire and forget; never fails the slide)
     used(p, st) { if (p.trackUrl && /(^|\.)api\.unsplash\.com$/.test(new URL(p.trackUrl).hostname)) { st.stats.unsplashPings++; void st.deps.fetch(p.trackUrl, { headers: auth, signal: AbortSignal.timeout(5000) }).catch(() => {}) } },
   }
@@ -236,7 +244,7 @@ function pexelsProvider(key: string): StockProvider {
       const body = (await res.json().catch(() => null)) as { photos?: PexelsPhoto[] } | null
       return (body?.photos ?? []).flatMap((p): StockPhoto[] => (p && typeof p.id === 'number' && typeof p.url === 'string' && (p.src?.large2x ?? p.src?.large) ? [{ id: String(p.id), alt: p.alt ?? '', imageUrl: (p.src?.large2x ?? p.src?.large)!, thumbUrl: p.src?.medium, pageUrl: p.url, author: p.photographer ?? '' }] : []))
     },
-    attribution: (p) => ({ source: `Photo by ${p.author || 'a Pexels photographer'} on Pexels`, license: 'Pexels License', url: p.pageUrl }),
+    attribution: (p) => ({ source: `Photo by ${p.author || 'a Pexels photographer'} on Pexels`, license: 'Pexels License', url: p.pageUrl, provider: 'pexels' as const, ...(p.author ? { author: p.author } : {}) }),
   }
 }
 
@@ -389,7 +397,7 @@ export async function pickPictures(reqs: PictureRequest[], ctx: { userId: string
 
 
 // ─── the editor's "Media library" search ─────────────────────────────────────
-export interface EditorStockPhoto { id: string; provider: 'unsplash' | 'pexels'; thumb: string; full: string; alt: string; author: string; authorUrl?: string | undefined; pageUrl: string; trackUrl?: string | undefined; attribution: { source: string; license: string; url?: string } }
+export interface EditorStockPhoto { id: string; provider: 'unsplash' | 'pexels'; thumb: string; full: string; alt: string; author: string; authorUrl?: string | undefined; pageUrl: string; trackUrl?: string | undefined; aspect?: number | undefined; attribution: PhotoCredit }
 export type EditorSearch = { ok: true; photos: EditorStockPhoto[]; page: number; hasMore: boolean } | { ok: false; reason: 'not_configured' | 'busy' }
 
 /**
@@ -400,7 +408,7 @@ export async function searchStockForEditor(query: string, userId: string, page: 
   const deps = await resolveDeps(over)
   const { unsplashKey, pexelsKey } = deps.config
   const q = query.trim().slice(0, 80)
-  const asEditor = (name: 'unsplash' | 'pexels', provider: StockProvider, list: StockPhoto[]): EditorStockPhoto[] => list.map((p) => ({ id: p.id, provider: name, thumb: p.thumbUrl ?? p.imageUrl, full: p.imageUrl, alt: p.alt, author: p.author, authorUrl: p.authorUrl, pageUrl: p.pageUrl, trackUrl: p.trackUrl, attribution: provider.attribution(p) }))
+  const asEditor = (name: 'unsplash' | 'pexels', provider: StockProvider, list: StockPhoto[]): EditorStockPhoto[] => list.map((p) => ({ id: p.id, provider: name, thumb: p.thumbUrl ?? p.imageUrl, full: p.imageUrl, alt: p.alt, author: p.author, authorUrl: p.authorUrl, pageUrl: p.pageUrl, trackUrl: p.trackUrl, aspect: p.aspect, attribution: provider.attribution(p) }))
   const now = deps.now()
   if (unsplashKey && now >= unsplashBlockedUntil) {
     const ck = `editor|unsplash|${q}|${page}|${orientation ?? ''}`
@@ -415,7 +423,7 @@ export async function searchStockForEditor(query: string, userId: string, page: 
         const found = (body?.results ?? []).flatMap((r): StockPhoto[] => {
           const raw = r.urls?.regular ?? r.urls?.full
           if (!r || typeof r.id !== 'string' || !raw) return []
-          return [{ id: r.id, alt: r.alt_description || r.description || '', imageUrl: `${raw}${raw.includes('?') ? '&' : '?'}w=1920&q=80&fm=jpg`, thumbUrl: r.urls?.small, pageUrl: withUtm(r.links?.html) ?? `https://unsplash.com/photos/${r.id}?${UTM}`, author: r.user?.name ?? '', authorUrl: withUtm(r.user?.links?.html), trackUrl: r.links?.download_location }]
+          return [{ id: r.id, alt: r.alt_description || r.description || '', imageUrl: sized(raw), thumbUrl: r.urls?.small, pageUrl: withUtm(r.links?.html) ?? `https://unsplash.com/photos/${r.id}?${UTM}`, author: r.user?.name ?? '', authorUrl: withUtm(r.user?.links?.html), aspect: aspectOf(r.width, r.height), trackUrl: r.links?.download_location }]
         })
         remember(ck, found, now)
         return { ok: true, photos: asEditor('unsplash', unsplashProvider(unsplashKey), found), page, hasMore: found.length >= 24 }
