@@ -10,7 +10,7 @@ import { isTime } from './schedule.ts'
 import { keywords, searchHit } from './signals.ts'
 import { NEWS_SOURCES } from './sources.ts'
 import { previewOf, youtubeId } from './unfurl.ts'
-import { longestSharedRun, problemWith, writeNews, type NewsOutput } from './write.ts'
+import { longestSharedRun, maskNames, problemWith, writeNews, type NewsOutput } from './write.ts'
 import { gateway } from '../ai/gateway.ts'
 import { adminRow, publicCard, publicFull, type PostRow } from '../content/posts.ts'
 
@@ -72,7 +72,19 @@ describe('what makes a story strong', () => {
 
 describe('the written item is checked in code, not only asked for', () => {
   const src = { title: 'Realta Fusion clears a key heat threshold on the road to a power plant', excerpt: 'Heat is everything in fusion power, and Realta Fusion recently hit a milestone that will make hotter temperatures easier to attain.' }
-  const good: NewsOutput = { headline: 'Fusion startup reaches a temperature milestone for its reactor', summary: 'Realta Fusion says it has passed a temperature mark that matters for fusion, a step its team believes makes higher temperatures easier to reach later. The report is brief, so details such as the exact figures are left to the original article.', why: 'A reminder that energy news also gives presenters fresh material.', tags: ['fusion', 'energy'] }
+  const good: NewsOutput = {
+    headline: 'Fusion startup reaches a temperature milestone for its reactor',
+    summary: 'Realta Fusion says it has passed a temperature mark that matters for fusion, a step its team believes makes higher temperatures easier to reach later. The report is brief, so details such as the exact figures are left out.',
+    keyPoints: ['Realta Fusion reached a new temperature milestone.', 'The company says higher temperatures should now be easier to reach.', 'The report gives few technical details.'],
+    background: [
+      'Fusion power tries to release energy by forcing light atomic nuclei together, the same process that powers the sun. To make that happen on Earth, the fuel has to be heated until it becomes a plasma, a gas so hot that its atoms are torn apart into charged particles.',
+      'Heat matters because nuclei repel each other, and only very fast ones get close enough to fuse. That is why researchers measure progress by how hot and how stable they can keep the plasma, and why every step up in temperature is closely watched.',
+      'Holding such a plasma is its own difficulty. No material wall can touch it, so most designs use strong magnetic fields to keep it away from the container. Each design trades simplicity, cost and stability differently, which is why several very different machines are being built in parallel.',
+    ],
+    terms: [{ term: 'Plasma', meaning: 'A very hot, electrically charged gas in which atoms have lost their electrons, the state in which fusion fuel has to be held.' }],
+    why: 'A reminder that energy news also gives presenters fresh material.',
+    tags: ['fusion', 'energy'],
+  }
   it('accepts clean text', () => expect(problemWith(good, src)).toBeNull())
   it('refuses a copied headline, a long copied run, an invented number and a link', () => {
     expect(problemWith({ ...good, headline: src.title }, src)).toMatch(/repeats the original/)
@@ -80,6 +92,28 @@ describe('the written item is checked in code, not only asked for', () => {
     expect(problemWith({ ...good, summary: `${good.summary} It reached 150 million degrees.` }, src)).toMatch(/number 150/)
     expect(problemWith({ ...good, why: 'Read more at https://example.com' }, src)).toMatch(/link/)
     expect(longestSharedRun('a b c d e f', 'x c d e f y')).toBe(4)
+  })
+  it('the same checks cover the background, the key points and the terms (a figure of their own, a copied phrase, too thin)', () => {
+    expect(problemWith({ ...good, background: [good.background[0]!, `${good.background[1]} Reactors usually run above 100 million degrees.`] }, src)).toMatch(/number 100.*background must have no figures/)
+    expect(problemWith({ ...good, keyPoints: [...good.keyPoints.slice(0, 2), 'Heat is everything in fusion power, and Realta Fusion hit it.'] }, src)).toMatch(/copies more than five words/)
+    expect(problemWith({ ...good, terms: [{ term: 'Plasma', meaning: 'See https://example.com for what plasma is in physics books.' }] }, src)).toMatch(/link/)
+    expect(problemWith({ ...good, background: ['Short background text that teaches the reader very little about the subject at hand.', 'Another quite short paragraph of general background that says little more than the first one.'] }, src)).toMatch(/background says too little/)
+  })
+  it('a long product name repeated as it is does not count as copying, an ordinary copied sentence still does', () => {
+    const phone = { title: 'Motorola launches Signature 27 with Snapdragon 8 Elite Extreme Gen 6 in India', excerpt: 'The flagship phone brings a bright display and a new camera system for photographers and gamers.' }
+    const named: NewsOutput = { ...good, headline: 'Motorola Signature 27 arrives in India with Snapdragon 8 Elite Extreme Gen 6 chip', summary: 'The Hindu reports that the Motorola Signature 27 has gone on sale in India, powered by the Snapdragon 8 Elite Extreme Gen 6 processor, and aimed at people who care about phone photography and games.' }
+    expect(problemWith(named, phone)).toBeNull()
+    expect(problemWith({ ...named, summary: `${named.summary} The flagship phone brings a bright display and a new camera system for photographers and gamers.` }, phone)).toMatch(/copies more than five words/)
+    expect(maskNames('Snapdragon 8 Elite Extreme Gen 6 is fast')).toBe(' NAME is fast')
+  })
+  it('the page text: key points, background, why it matters and words to know, as Markdown', async () => {
+    const { renderBody } = await import('./write.ts')
+    const md = renderBody(good)
+    expect(md).toMatch(/^## The key points\n\n- Realta Fusion reached/)
+    expect(md).toContain('## Background\n\nFusion power tries')
+    expect(md).toContain('## Why it matters\n\nA reminder that')
+    expect(md).toContain('## Words to know\n\n**Plasma**: A very hot')
+    expect(renderBody({ ...good, why: '', terms: [] })).not.toMatch(/Why it matters|Words to know/)
   })
   it('a number that IS in the story is allowed', () => {
     expect(problemWith({ ...good, summary: `${good.summary} The company says 2 teams worked on it.` }, { ...src, excerpt: `${src.excerpt} 2 teams worked on it` })).toBeNull()
@@ -100,6 +134,9 @@ describe('the written item is checked in code, not only asked for', () => {
     await writeNews({ ...src, source: 'techcrunch', sourceName: 'TechCrunch', url: 'https://techcrunch.com/x', publishedAt: NOW, category: '', imageUrl: null, position: 0 }, { run: async (i) => { seen.push(i.system); return good }, verify: async () => ({ unsupported: [] }) })
     expect(seen[0]).toMatch(/says who reported it/)
     expect(seen[0]).toMatch(/name the company, the product, the people/)
+    expect(seen[0]).toMatch(/GENERAL background/)
+    expect(seen[0]).toMatch(/Do NOT define everyday words/)
+    expect(seen[0]).toMatch(/do not mention presentations, SlidesDone/) // the "why" line stays on the story: tailoring it to the reader's work made the checker refuse it
   })
   it('the writer gets a second try that is told what was wrong, then gives up with the reason', async () => {
     const seen: string[] = []
@@ -171,6 +208,8 @@ describe('the daily run', () => {
     const [p] = await db.select().from(post).where(eq(post.kind, 'news'))
     expect(p).toMatchObject({ status: 'published', trending: true, sourceName: 'TechCrunch', sourceUrl: 'https://techcrunch.com/2026/12/09/compute-deal/', coverUrl: 'https://techcrunch.com/wp-content/uploads/deal.jpg', coverCredit: 'Image: TechCrunch', videoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', authorName: 'SlidesDone team' })
     expect(p!.summary.length).toBeGreaterThan(150)
+    expect(p!.body).toMatch(/## The key points[\s\S]*## Background[\s\S]*## Why it matters[\s\S]*## Words to know/) // a reader gets more than three sentences
+    expect(p!.readingMinutes).toBeGreaterThanOrEqual(1)
     expect(p!.title).not.toMatch(/Anthropic and Google sign a huge/) // written fresh, not the publisher's headline
     expect(p!.publishedAt?.toISOString()).toBe(NOW.toISOString())
     const [run] = await db.select().from(newsRun)

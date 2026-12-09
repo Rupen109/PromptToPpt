@@ -5,6 +5,7 @@ import { newsRun, post } from '../db/schema.ts'
 import { gateway } from '../ai/gateway.ts'
 import { alertOwner, ownerAddress } from '../alerts/owner-alerts.ts'
 import { freeSlug } from '../content/slug.ts'
+import { readingMinutes } from '../content/posts.ts'
 import { notifyWebsite, pathsFor } from '../content/revalidate.ts'
 import { sendMail } from '../lib/mailer.ts'
 import { getText, type Getter } from './fetch.ts'
@@ -13,7 +14,7 @@ import { parseFeed, type FeedItem } from './rss.ts'
 import { hnAttention, outletsCovering, searchHit, trendingSearches } from './signals.ts'
 import { NEWS_SOURCES } from './sources.ts'
 import { previewOf } from './unfurl.ts'
-import { writeNews, type WriteDeps } from './write.ts'
+import { renderBody, writeNews, type WriteDeps } from './write.ts'
 
 /**
  * THE DAILY NEWS DESK. Once a day (and on the owner's request): read the sources' feeds, look up which stories people are actually covering, discussing and
@@ -35,7 +36,7 @@ const MAX_AGE_HOURS = 12
 const WIDEST_AGE_HOURS = 24
 const MIN_EXCERPT = 60
 const LOOK_UP = 12
-const WRITE_TRIES = 4
+const WRITE_TRIES = 6
 const MAX_ATTEMPTS_A_DAY = 3
 const RETRY_AFTER_MS = 30 * 60_000
 const WEB = 'https://slidesdone.app'
@@ -147,12 +148,13 @@ export async function runNewsDesk(opts: { replace?: boolean; deps?: Partial<Desk
     // ── 5. its preview (linked, never copied), then publish
     const src = NEWS_SOURCES.find((s) => s.id === chosen!.item.source)!
     const preview = await previewOf(chosen.item, src, deps.get)
+    const body = renderBody(out)
     const slug = await freeSlug('news', out.headline)
     const id = nanoid(16)
     await db.insert(post).values({
-      id, kind: 'news', slug, title: out.headline, summary: out.summary, body: out.why ? `**Why it matters:** ${out.why}` : '', tags: out.tags,
+      id, kind: 'news', slug, title: out.headline, summary: out.summary, body, tags: out.tags,
       coverUrl: preview.image, coverAlt: preview.image ? out.headline.slice(0, 160) : null, coverCredit: preview.imageCredit, videoUrl: preview.video,
-      sourceName: chosen.item.sourceName, sourceUrl: chosen.item.url, trending: true, featured: false, authorName: 'SlidesDone team', readingMinutes: 1,
+      sourceName: chosen.item.sourceName, sourceUrl: chosen.item.url, trending: true, featured: false, authorName: 'SlidesDone team', readingMinutes: readingMinutes(body),
       status: 'published', publishedAt: now, createdAt: now, updatedAt: now,
     })
     await notifyWebsite([...pathsFor('news', slug), '/trending'])
