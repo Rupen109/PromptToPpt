@@ -166,7 +166,7 @@ export async function runNewsDesk(opts: { replace?: boolean; deps?: Partial<Desk
       '',
       `Headline: ${out.headline}`,
       `From: ${c.item.sourceName} (${c.item.url})`,
-      `Score ${c.score} of 100: covered by ${c.signals.outlets} outlet(s) ${c.parts.coverage}/40, fresh ${c.parts.recency}/25, Hacker News ${c.signals.hnPoints} points / ${c.signals.hnComments} comments ${c.parts.discussion}/20, Google top search ${c.parts.search}/10, lead story ${c.parts.lead}/5.`,
+      `Score ${c.score} of 100: covered by ${c.signals.outlets} outlet(s) ${c.parts.coverage}/35, fit for IT / business readers ${c.parts.audience}/20, fresh ${c.parts.recency}/20, Hacker News ${c.signals.hnPoints} points / ${c.signals.hnComments} comments ${c.parts.discussion}/15, Google top search ${c.parts.search}/5, lead story ${c.parts.lead}/5.`,
       `Picture: ${preview.image ? preview.imageCredit : 'none'}. Video: ${preview.video ? 'yes' : 'none'}.`,
       '',
       'Not right? Dashboard → Content → News → Unpublish, or edit it there. The runner-up stories and their scores are kept in the news log.',

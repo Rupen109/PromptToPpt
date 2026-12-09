@@ -87,21 +87,21 @@ export function PostCard({ p, big = false }: { p: Card; big?: boolean }) {
 export function NewsItem({ p }: { p: Card }) {
   const img = imageSrc(p.coverUrl)
   return (
-    <UiCard as="article" tone="white" radius="2xl" shadow="sm" border reveal={false} hover={false} className="p-5 flex gap-4" wrapperClassName="h-full">
+    <UiCard as="article" tone="white" radius="2xl" shadow="sm" border reveal={false} hover={false} className="p-5 flex gap-4 h-full" wrapperClassName="h-full">
       {img && (
         <div className="hidden sm:flex flex-col gap-1 shrink-0 w-32">
           <Pic src={img} alt={p.coverAlt ?? ''} className="w-32 h-24 rounded-xl border-2 border-foreground object-cover bg-[#f1f5f9]" />
           {p.coverCredit && <span className="font-heading font-bold text-[10px] leading-tight text-[#64748b]">{p.coverCredit}</span>}
         </div>
       )}
-      <div className="flex flex-col gap-2 min-w-0">
+      <div className="flex flex-col gap-2 min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 font-heading font-bold text-xs text-[#64748b]">
           {p.trending && <span className="inline-flex items-center gap-1 rounded-full bg-[#fff2ee] border border-foreground px-2 py-0.5 text-foreground"><Flame aria-hidden size={12} />Trending</span>}
           <span>{dateLabel(p.publishedAt)}</span>{p.sourceName && <><span aria-hidden>·</span><span>{p.sourceName}</span></>}
         </p>
         <h2 className="font-heading font-extrabold text-lg leading-snug text-foreground"><Link href={hrefOf(p)} className="hover:text-primary">{p.title}</Link></h2>
         <p className="text-sm leading-6 font-medium text-[#475569]">{p.summary}</p>
-        <p className="flex flex-wrap items-center gap-4 pt-1 font-heading font-bold text-xs">
+        <p className="mt-auto flex flex-wrap items-center gap-4 pt-1 font-heading font-bold text-xs">
           {p.hasBody && <Link href={hrefOf(p)} className="inline-flex items-center gap-1 text-primary hover:underline">Read more<ArrowRight aria-hidden size={12} /></Link>}
         </p>
       </div>

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/index.ts'
 import { newsRun, post } from '../db/schema.ts'
 import { runNewsDesk, indiaDay, type DeskDeps } from './desk.ts'
-import { freshness, repeatsRecent, similarity, weigh } from './rank.ts'
+import { audienceFit, freshness, repeatsRecent, similarity, weigh } from './rank.ts'
 import { parseFeed, parseNewsOutlets, parseTrends } from './rss.ts'
 import { isTime } from './schedule.ts'
 import { keywords, searchHit } from './signals.ts'
@@ -43,12 +43,23 @@ describe('what makes a story strong', () => {
     expect(freshness(3)).toBe(1); expect(freshness(12)).toBe(0); expect(freshness(8)).toBeCloseTo(0.5, 1)
     const quiet = weigh(item('Quiet story about robots', 3, 6), { outlets: 1, hnPoints: 0, hnComments: 0, searchTraffic: 0 }, NOW)
     const loud = weigh(item('Loud story about chips', 3, 6), { outlets: 50, hnPoints: 400, hnComments: 200, searchTraffic: 5000 }, NOW)
-    expect(loud.score).toBeGreaterThan(quiet.score + 55)
-    expect(loud.parts).toMatchObject({ coverage: 40, search: 10 })
+    expect(loud.score).toBeGreaterThan(quiet.score + 50)
+    expect(loud.parts).toMatchObject({ coverage: 35, search: 5 })
     // 80 outlets does not tie with 20 (the scale is logarithmic, not a ceiling at nine)
     const big = weigh(item('Huge story', 3, 6), { outlets: 80, hnPoints: 0, hnComments: 0, searchTraffic: 0 }, NOW), mid = weigh(item('Mid story', 3, 6), { outlets: 20, hnPoints: 0, hnComments: 0, searchTraffic: 0 }, NOW)
     expect(big.parts.coverage).toBeGreaterThan(mid.parts.coverage + 8)
     expect(weigh(item('Old', 0, 20), { outlets: 1, hnPoints: 0, hnComments: 0, searchTraffic: 0 }, NOW).score).toBeLessThan(quiet.score)
+  })
+  it('the audience: IT, business and AI stories fit the readers we want to convert; a plain gadget launch does not', () => {
+    const f = (title: string, excerpt = '', category = '') => audienceFit({ title, excerpt, category })
+    expect(f('Anthropic and Google sign a huge compute deal for new data centers', 'The agreement covers several gigawatts of capacity.')).toBe(20)
+    expect(f('Microsoft calls for AI laws, warning that agents are slipping out of human control')).toBe(20)
+    expect(f('U.S. indictment alleges Chinese CEO worked with Megaspeed to divert Nvidia technology')).toBe(20)
+    expect(f('A startup raises funding for a new tool', 'Plain text.')).toBe(20)
+    expect(f('Cloud outage hits several services')).toBe(12)
+    expect(f('OnePlus Pad Go 2r launched in India with in-box stylus', 'The tablet has a 3:2 display and a large battery.')).toBe(0)
+    expect(f('New phone with a big battery and a bright display')).toBe(0)
+    expect(f('Phone maker adds an AI assistant for enterprise customers')).toBe(14) // a business angle still counts, a little less when it is a gadget story
   })
   it('a Google top search matches only when all its words are in the headline (and single short words never match)', () => {
     const terms = [{ term: 'openai sora', traffic: 5000 }, { term: 'ai', traffic: 9999 }, { term: 'nvidia', traffic: 100 }]

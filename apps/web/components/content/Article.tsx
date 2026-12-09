@@ -9,6 +9,7 @@ import { BASE_PATH, type Full, absImage, dateLabel, hrefOf, imageSrc, siteUrl, y
 import { CopyLink } from './ShareLinks'
 import { Related, TryCta } from './parts'
 import { VideoEmbed } from './VideoEmbed'
+import { BriefCta } from './BriefCta'
 
 const LABEL = { blog: 'Blog', news: 'Trending', guide: 'Guides' } as const
 
@@ -84,7 +85,7 @@ export function Article({ p }: { p: Full }) {
                 {p.next ? <Link href={hrefOf(p.next)} className="rounded-2xl border-2 border-foreground bg-white p-4 text-right hover:bg-[#f8f9fc]"><span className="flex items-center justify-end gap-1 font-heading font-bold text-xs text-[#64748b]">Next<ArrowRight aria-hidden size={12} /></span><span className="mt-1 block font-heading font-extrabold text-foreground">{p.next.title}</span></Link> : <span />}
               </nav>
             )}
-            <TryCta {...(p.kind === 'blog' ? { source: p.slug } : {})} />
+            {p.kind === 'news' ? <BriefCta title={p.title} summary={p.summary} /> : <TryCta {...(p.kind === 'blog' ? { source: p.slug } : {})} />}
             {!isGuide && <Related items={p.related} title={p.kind === 'news' ? 'More news' : 'Keep reading'} />}
           </article>
           {toc && (
