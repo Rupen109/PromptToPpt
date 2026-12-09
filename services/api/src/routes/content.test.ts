@@ -102,7 +102,7 @@ describe('writing and publishing', () => {
     expect(clash.status).toBe(409)
   })
 
-  it('news: short items, trending strip, source link kept; a link must be http(s)', async () => {
+  it('news: short items, trending strip, source named but never linked publicly (the owner still has the address); a link must be http(s)', async () => {
     const a = await admin(); const t = tag()
     const mkN = async (title: string, extra: object) => (await json(await adm(a.cookie, 'POST', '', { kind: 'news', title, summary: `${title} — short story.`, tags: [t], sourceName: 'The Wire', sourceUrl: 'https://example.com/story', ...extra }))).data
     const n1 = await mkN(`Chip news ${rid()}`, { trending: true }), n2 = await mkN(`Quiet news ${rid()}`, {})
@@ -111,7 +111,14 @@ describe('writing and publishing', () => {
     expect(trending.some((x: { id: string }) => x.id === n1.id)).toBe(true)
     expect(trending.some((x: { id: string }) => x.id === n2.id)).toBe(false)
     const one = (await json(await pub(`/posts/news/${n1.slug}`))).data
-    expect(one).toMatchObject({ sourceName: 'The Wire', sourceUrl: 'https://example.com/story', hasBody: false })
+    expect(one).toMatchObject({ sourceName: 'The Wire', hasBody: false })
+    // the news is read on our pages: the publisher's address is not part of what the public (or the website) can read, in any of the public shapes
+    expect(JSON.stringify(one)).not.toContain('example.com/story')
+    expect(one).not.toHaveProperty('sourceUrl')
+    expect(JSON.stringify(trending)).not.toContain('example.com/story')
+    expect(JSON.stringify((await json(await pub('/posts?kind=news'))).data)).not.toContain('example.com/story')
+    // the owner's view keeps it (to see where an item came from, and so the same story is not posted twice)
+    expect((await json(await adm(a.cookie, 'GET', `/${n1.id}`))).data).toMatchObject({ sourceUrl: 'https://example.com/story' })
     expect((await adm(a.cookie, 'POST', '', { kind: 'news', title: 'Bad link', sourceUrl: 'javascript:alert(1)' })).status).toBe(400)
     expect((await adm(a.cookie, 'POST', '', { kind: 'news', title: 'Too long', summary: 'x'.repeat(600) })).status).toBe(400)
   })
