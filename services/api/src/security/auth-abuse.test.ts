@@ -87,6 +87,29 @@ describe('sign-up abuse', () => {
       else expect([422, 429], alias).toContain(r.status) // after a few tries the mailbox itself is rate-limited
     }
   })
+  it('signing up again with an address whose confirmation was never done sends the confirmation again (no dead end), but a confirmed address is still refused', async () => {
+    const { mailOutbox } = await import('../lib/mailer.ts')
+    const email = `again-${rid()}@example.com`
+    expect((await signUp(email, ipv4())).status).toBe(200) // the first sign-up (tests run with confirmation off: the account exists, unconfirmed)
+    env.REQUIRE_EMAIL_VERIFICATION = true // the live setting: now a second sign-up for the same address
+    const before = mailOutbox.length
+    const again = await signUp(email, ipv4())
+    expect(again.status).toBe(200)
+    const answer = (await again.json()) as { token?: unknown; hasSession?: boolean }
+    expect(answer.token ?? null).toBeNull() // no session: the form shows "check your email"
+    expect(answer.hasSession).toBeUndefined()
+    const sent = mailOutbox.slice(before).filter((m) => m.to === email)
+    expect(sent.length).toBe(1) // one new confirmation mail, to that address
+    expect(sent[0]?.text ?? '').toMatch(/verify-email|verify/i)
+    // once the address is confirmed, the same request is refused as before
+    const { db } = await import('../db/index.ts')
+    const { user } = await import('../db/schema.ts')
+    const { eq } = await import('drizzle-orm')
+    await db.update(user).set({ emailVerified: true }).where(eq(user.email, email))
+    const refused = await signUp(email, ipv4())
+    expect(refused.status).toBe(422)
+    expect((await body(refused)).code).toBe('USER_ALREADY_EXISTS')
+  })
   it('throwaway-inbox domains are refused', async () => {
     for (const d of ['mailinator.com', 'sub.guerrillamail.com', 'yopmail.com']) {
       const r = await signUp(`x${rid()}@${d}`, ipv4())

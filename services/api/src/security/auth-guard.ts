@@ -2,6 +2,7 @@ import type { Context, MiddlewareHandler } from 'hono'
 import { hasPendingGrant } from '../billing/grants.ts'
 import { and, count, eq, gte, lt } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
+import { auth } from '../auth.ts'
 import { db } from '../db/index.ts'
 import { authAttempt, user } from '../db/schema.ts'
 import { env } from '../env.ts'
@@ -87,6 +88,14 @@ const emailOf = async (c: Context): Promise<string> => {
   }
 }
 
+/** where the confirmation link should lead after the click (the sign-up body carries it); Better Auth itself refuses an address that is not one of ours */
+const callbackOf = async (c: Context): Promise<string | undefined> => {
+  try {
+    const body = (await c.req.raw.clone().json()) as { callbackURL?: unknown }
+    return typeof body.callbackURL === 'string' && body.callbackURL.length <= 2000 ? body.callbackURL : undefined
+  } catch { return undefined }
+}
+
 export const authGuard: MiddlewareHandler = async (c, next) => {
   if (c.req.method !== 'POST') return next()
   const path = new URL(c.req.url).pathname
@@ -110,8 +119,19 @@ export const authGuard: MiddlewareHandler = async (c, next) => {
     if (d > L.signupIpDay) { await release(slot); return tooMany(c, 86400, 'Too many sign-ups from this network. Please try again tomorrow.') }
     if (e > L.signupEmailDay) { await release(slot); return tooMany(c, 86400) }
     if (captchaRequired() && !(await captcha(c.req.header('x-turnstile-token'), ip))) { await release(slot); return c.json({ code: 'CAPTCHA_FAILED', message: 'Please complete the security check and try again.' }, 400) }
-    const [dup] = await db.select({ id: user.id }).from(user).where(eq(user.emailCanonical, canon)).limit(1)
-    if (dup) return c.json({ code: 'USER_ALREADY_EXISTS', message: 'User already exists. Use another email.' }, 422) // same wording Better Auth uses: no new oracle
+    const [dup] = await db.select({ id: user.id, email: user.email, emailVerified: user.emailVerified }).from(user).where(eq(user.emailCanonical, canon)).limit(1)
+    if (dup) {
+      // An account that was never confirmed (the first mail went to spam, was lost, or the tab was closed): signing up again must not dead-end in "User already exists".
+      // The confirmation mail is sent again and the person sees "check your email", exactly as after a first sign-up. The password of the first sign-up stays (a second
+      // request must not be able to replace it: whoever confirms the mailbox would otherwise confirm the second requester's password). The per-mailbox daily cap above bounds the resends.
+      if (env.REQUIRE_EMAIL_VERIFICATION && !dup.emailVerified) {
+        const callbackURL = await callbackOf(c)
+        const send = (cb?: string) => auth.api.sendVerificationEmail({ body: { email: dup.email, ...(cb ? { callbackURL: cb } : {}) } })
+        await send(callbackURL).catch(() => send()).catch((e) => console.error('[sign-up again: confirmation mail]', (e as Error).message))
+        return c.json({ token: null, user: null })
+      }
+      return c.json({ code: 'USER_ALREADY_EXISTS', message: 'User already exists. Use another email.' }, 422) // same wording Better Auth uses: no new oracle
+    }
     return next()
   }
 
