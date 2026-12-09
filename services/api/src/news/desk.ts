@@ -30,7 +30,9 @@ const defaultDeps = (): DeskDeps => ({
 })
 
 export const indiaDay = (d: Date) => new Date(d.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10)
-const MAX_AGE_HOURS = 40
+/** a story must be at most this old; only when NOTHING qualifies inside it (a quiet morning) is the window widened, once, so the day is not left without a post */
+const MAX_AGE_HOURS = 12
+const WIDEST_AGE_HOURS = 24
 const MIN_EXCERPT = 60
 const LOOK_UP = 12
 const WRITE_TRIES = 4
@@ -104,15 +106,21 @@ export async function runNewsDesk(opts: { replace?: boolean; deps?: Partial<Desk
     const seen = new Set(posted.map((p) => stripUrl(p.url ?? '')))
     const weekAgo = now.getTime() - 7 * 24 * 3600_000
     const recentTitles = posted.filter((p) => p.at.getTime() >= weekAgo).map((p) => p.title)
-    const eligible: FeedItem[] = []
-    for (const it of [...all].sort((a, b) => preScore(b, now) - preScore(a, now))) {
-      const age = hoursOld(it, now)
-      if (it.publishedAt.getTime() > now.getTime() + 3_600_000 || age > MAX_AGE_HOURS) continue
-      if (it.excerpt.length < MIN_EXCERPT) continue // too little text to write from without guessing
-      if (NOT_NEWS.test(it.title) || seen.has(stripUrl(it.url)) || repeatsRecent(it.title, recentTitles)) continue
-      if (eligible.some((e) => similarity(e.title, it.title) >= 0.6)) continue // the same story from the other outlet: the better-placed one stays
-      eligible.push(it)
+    const pick = (maxAge: number): FeedItem[] => {
+      const out: FeedItem[] = []
+      for (const it of [...all].sort((a, b) => preScore(b, now) - preScore(a, now))) {
+        const age = hoursOld(it, now)
+        if (it.publishedAt.getTime() > now.getTime() + 3_600_000 || age > maxAge) continue
+        if (it.excerpt.length < MIN_EXCERPT) continue // too little text to write from without guessing
+        if (NOT_NEWS.test(it.title) || seen.has(stripUrl(it.url)) || repeatsRecent(it.title, recentTitles)) continue
+        if (out.some((e) => similarity(e.title, it.title) >= 0.6)) continue // the same story from the other outlet: the better-placed one stays
+        out.push(it)
+      }
+      return out
     }
+    let eligible = pick(MAX_AGE_HOURS)
+    let widened = false
+    if (eligible.length === 0) { eligible = pick(WIDEST_AGE_HOURS); widened = eligible.length > 0 }
     if (eligible.length === 0) return await fail('no fresh story that was not already posted')
 
     // ── 3. look up what people do with the best few: outlets covering it, Hacker News, Google's top searches
@@ -122,7 +130,7 @@ export async function runNewsDesk(opts: { replace?: boolean; deps?: Partial<Desk
       const [outlets, hn] = await Promise.all([outletsCovering(it.title, deps.get), hnAttention(it.url, deps.get)])
       return weigh(it, { outlets, hnPoints: hn.points, hnComments: hn.comments, searchTraffic: searchHit(it.title, trends) }, now)
     })).sort((a, b) => b.score - a.score)
-    const log = { attempts, feedErrors, eligible: eligible.length, trends: trends.length, candidates: weighed.slice(0, 10).map((w) => brief(w, now)) }
+    const log = { attempts, feedErrors, widened, eligible: eligible.length, trends: trends.length, candidates: weighed.slice(0, 10).map((w) => brief(w, now)) }
 
     // ── 4. write the strongest one that can be written cleanly
     let chosen: Weighed | null = null

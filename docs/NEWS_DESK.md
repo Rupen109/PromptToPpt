@@ -4,12 +4,12 @@ One trending tech item is posted on `/trending` every day, picked by what people
 
 ## What it does, in order
 1. **Reads the sources** (`news/sources.ts`): TechCrunch and The Hindu technology RSS feeds. Only the headline, the feed's two-line excerpt and the preview picture are used. Add or drop a source in that one list.
-2. **Keeps what is eligible:** published in the last 40 hours, not an advert or shopping list, an excerpt of at least 60 characters (below that there is too little to write from without guessing), not posted before (by address), not the same story as one posted in the last 7 days.
+2. **Keeps what is eligible:** published in the last **12 hours** (owner's choice, 2026-12-09; only when NOTHING qualifies inside 12 hours, e.g. a quiet India morning, the window opens once to 24 hours so the day is not left without a post; the run log says `widened`), not an advert or shopping list, an excerpt of at least 60 characters (below that there is too little to write from without guessing), not posted before (by address), not the same story as one posted in the last 7 days.
 3. **Looks up the best 12** (free, no key):
    - **Google News search:** how many different outlets covered it in the last two days (the main signal: 40 points, log scale, 50 outlets is full marks).
    - **Hacker News** (Algolia): points and comments on that address (20 points).
    - **Google Trends** top searches today, US and India (10 points when the headline matches one).
-   - Freshness (25) and being the lead story of its own feed (5). Total 100. Every part is written in the run log.
+   - Freshness (25: full for 4 hours, fading to zero at 12) and being the lead story of its own feed (5). Total 100. Every part is written in the run log.
 4. **Writes it** (`news/write.ts`, `fast` route, a few cents at most a month): headline, 2-3 sentence summary, one "why it matters" line, tags. Rules asked of the model and **checked in code**: no copied run of more than five words, a different headline from the original, no number or link the story does not contain, the publisher is named. Then a **second AI call checks every claim against the feed text**; any unsupported claim, or a checker that cannot answer, means nothing is posted from that story and the next best is tried (up to 4).
 5. **Preview** (`news/unfurl.ts`): the picture named in the feed, else the story page's `og:image`; only from the publisher's own picture host; **linked, never copied**, credited ("Image: TechCrunch"), shown without a referrer. A YouTube video the page names becomes a "Watch the video" link and, if the story has no picture, its thumbnail.
 6. **Publishes** as a normal `news` post (trending strip, RSS, sitemap, JSON-LD `NewsArticle` with `isBasedOn` the publisher's story), refreshes the website, and **e-mails the owner** what was chosen, its score and how to take it down.

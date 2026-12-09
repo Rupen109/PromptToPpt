@@ -39,7 +39,7 @@ describe('feeds', () => {
 describe('what makes a story strong', () => {
   const item = (title: string, position: number, ago: number) => ({ source: 'techcrunch', sourceName: 'TechCrunch', title, url: `https://techcrunch.com/${position}`, excerpt: '', publishedAt: new Date(NOW.getTime() - ago * 3_600_000), category: '', imageUrl: null, position })
   it('fresh beats old; widely covered and discussed beats quiet; a top Google search adds', () => {
-    expect(freshness(5)).toBe(1); expect(freshness(40)).toBe(0); expect(freshness(25)).toBeCloseTo(0.5, 1)
+    expect(freshness(3)).toBe(1); expect(freshness(12)).toBe(0); expect(freshness(8)).toBeCloseTo(0.5, 1)
     const quiet = weigh(item('Quiet story about robots', 3, 6), { outlets: 1, hnPoints: 0, hnComments: 0, searchTraffic: 0 }, NOW)
     const loud = weigh(item('Loud story about chips', 3, 6), { outlets: 50, hnPoints: 400, hnComments: 200, searchTraffic: 5000 }, NOW)
     expect(loud.score).toBeGreaterThan(quiet.score + 55)
@@ -47,7 +47,7 @@ describe('what makes a story strong', () => {
     // 80 outlets does not tie with 20 (the scale is logarithmic, not a ceiling at nine)
     const big = weigh(item('Huge story', 3, 6), { outlets: 80, hnPoints: 0, hnComments: 0, searchTraffic: 0 }, NOW), mid = weigh(item('Mid story', 3, 6), { outlets: 20, hnPoints: 0, hnComments: 0, searchTraffic: 0 }, NOW)
     expect(big.parts.coverage).toBeGreaterThan(mid.parts.coverage + 8)
-    expect(weigh(item('Old', 0, 38), { outlets: 1, hnPoints: 0, hnComments: 0, searchTraffic: 0 }, NOW).score).toBeLessThan(quiet.score)
+    expect(weigh(item('Old', 0, 20), { outlets: 1, hnPoints: 0, hnComments: 0, searchTraffic: 0 }, NOW).score).toBeLessThan(quiet.score)
   })
   it('a Google top search matches only when all its words are in the headline (and single short words never match)', () => {
     const terms = [{ term: 'openai sora', traffic: 5000 }, { term: 'ai', traffic: 9999 }, { term: 'nvidia', traffic: 100 }]
@@ -149,10 +149,11 @@ describe('the daily run', () => {
     { title: 'Best deals on laptops this weekend', slug: 'deals', desc: 'Discounts everywhere.', ago: 1 },
     { title: 'Ancient story nobody wants', slug: 'old', desc: 'Old news from last week.', ago: 80 },
   ]
-  const router = (over: Partial<Record<string, string | Error>> = {}): DeskDeps['get'] => async (url) => {
+  /** `shift`: the feeds a number of hours LATER (every story is that much older at the same clock) */
+  const router = (over: Partial<Record<string, string | Error>> = {}, shift = 0): DeskDeps['get'] => async (url) => {
     const pick = (k: string, fallback: string) => { const v = over[k]; if (v instanceof Error) throw v; return v ?? fallback }
-    if (url.startsWith(TC.feed)) return pick('tc', tcFeed(stories))
-    if (url.startsWith(HINDU.feed)) return pick('hindu', hinduFeed([{ title: 'Lava launches Bold N4 5G phone in India', id: 'lava', desc: 'The homegrown brand debuts a budget phone with a large battery and a built in assistant for everyday tasks.', ago: 4, img: 'https://th-i.thgim.com/p/lava.jpeg' }]))
+    if (url.startsWith(TC.feed)) return pick('tc', tcFeed(stories.map((x) => ({ ...x, ago: x.ago - shift }))))
+    if (url.startsWith(HINDU.feed)) return pick('hindu', hinduFeed([{ title: 'Lava launches Bold N4 5G phone in India', id: 'lava', desc: 'The homegrown brand debuts a budget phone with a large battery and a built in assistant for everyday tasks.', ago: 4 - shift, img: 'https://th-i.thgim.com/p/lava.jpeg' }]))
     if (url.startsWith('https://news.google.com/rss/search')) return /anthropic/i.test(decodeURIComponent(url)) ? '<rss><channel>' + ['Wired', 'Reuters', 'CNBC', 'Verge', 'Bloomberg'].map((s) => `<item><source>${s}</source></item>`).join('') + '</channel></rss>' : '<rss><channel></channel></rss>'
     if (url.startsWith('https://hn.algolia.com')) return /compute-deal/.test(decodeURIComponent(url)) ? JSON.stringify({ hits: [{ url: 'https://techcrunch.com/2026/12/09/compute-deal/', points: 350, num_comments: 120 }] }) : JSON.stringify({ hits: [] })
     if (url.startsWith('https://trends.google.com')) return '<rss><channel><item><title>anthropic google</title><ht:approx_traffic>20K+</ht:approx_traffic></item></channel></rss>'
@@ -189,11 +190,12 @@ describe('the daily run', () => {
   it('the next day it does not post the same story again, and "post another" takes today\'s item down first', async () => {
     await runNewsDesk({ deps: deps() })
     const tomorrow = new Date(NOW.getTime() + 24 * 3_600_000)
-    const next = await runNewsDesk({ deps: deps({ now: () => tomorrow }) }) // the same feeds a day later: the story already posted is left out
+    const nextDay = router({}, 24) // a day later the publishers have fresh stories; the one already posted is in the feed again and must be left out
+    const next = await runNewsDesk({ deps: deps({ now: () => tomorrow }, nextDay) })
     expect(next.status).toBe('published')
     const rows = await db.select().from(post).where(eq(post.kind, 'news'))
     expect(new Set(rows.map((r) => r.sourceUrl)).size).toBe(2) // two different stories
-    const replaced = await runNewsDesk({ replace: true, deps: deps({ now: () => tomorrow }) })
+    const replaced = await runNewsDesk({ replace: true, deps: deps({ now: () => tomorrow }, nextDay) })
     expect(replaced.status).toBe('published')
     const after = await db.select().from(post).where(eq(post.kind, 'news'))
     expect(after.filter((r) => r.status === 'published')).toHaveLength(2) // yesterday's + the new one of today; the first of today is a draft now
@@ -211,6 +213,22 @@ describe('the daily run', () => {
     expect((await runNewsDesk({ deps: deps({}, router({ tc: new Error('HTTP 503'), hindu: new Error('HTTP 503') })) })).status).toBe('waiting') // not hammering: a retry only after 30 minutes
     const later = new Date(NOW.getTime() + 31 * 60_000)
     expect((await runNewsDesk({ deps: deps({ now: () => later }) })).status).toBe('published')
+  })
+  it('only stories from the last 12 hours count; when none qualifies, the window opens once to 24 hours so the day is not left empty', async () => {
+    const aged = [{ title: 'Eighteen hour old story about satellites in orbit', slug: 'eighteen', desc: 'A story about satellites that is eighteen hours old and still the freshest of the day.', ago: 18 }, { title: 'Thirty hour old story about batteries', slug: 'thirty', desc: 'A story about batteries that is thirty hours old and too old for even the wide window.', ago: 30 }]
+    const r = await runNewsDesk({ deps: deps({}, router({ tc: tcFeed(aged), hindu: hinduFeed([]) })) })
+    expect(r.status).toBe('published')
+    expect((await db.select().from(post).where(eq(post.kind, 'news')))[0]!.sourceUrl).toMatch(/eighteen/)
+    expect(((await db.select().from(newsRun))[0]!.log as { widened: boolean }).widened).toBe(true)
+    await db.delete(newsRun); await db.delete(post).where(eq(post.kind, 'news'))
+    // with a story inside 12 hours, the older ones are never looked at
+    const mixed = [...aged, { title: 'Fresh story about robots learning chores', slug: 'fresh', desc: 'Robots that learn to fold laundry by watching videos of people doing the same chores at home.', ago: 2 }]
+    expect((await runNewsDesk({ deps: deps({}, router({ tc: tcFeed(mixed), hindu: hinduFeed([]) })) })).status).toBe('published')
+    expect((await db.select().from(post).where(eq(post.kind, 'news')))[0]!.sourceUrl).toMatch(/fresh/)
+    expect(((await db.select().from(newsRun))[0]!.log as { widened: boolean }).widened).toBe(false)
+    await db.delete(newsRun); await db.delete(post).where(eq(post.kind, 'news'))
+    const none = await runNewsDesk({ deps: deps({}, router({ tc: tcFeed([aged[1]!]), hindu: hinduFeed([]) })) })
+    expect(none.status).toBe('failed') // 30 hours is too old even for the wide window
   })
   it('a story whose feed gives too little to write from is skipped (nothing is guessed), and an item the checker rejects is never posted', async () => {
     const thin = [{ title: 'Thin story about quantum chips and more', slug: 'thin', desc: 'Short.', ago: 1 }, stories[1]!]

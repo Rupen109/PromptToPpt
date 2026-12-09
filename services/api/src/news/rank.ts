@@ -13,8 +13,8 @@ export interface Weighed {
 }
 
 export const hoursOld = (item: FeedItem, now: Date) => Math.max(0, (now.getTime() - item.publishedAt.getTime()) / 3_600_000)
-/** 1 for the first 10 hours, fading to 0 at 40 hours */
-export const freshness = (h: number) => (h <= 10 ? 1 : h >= 40 ? 0 : 1 - (h - 10) / 30)
+/** 1 for the first 4 hours, fading to 0 at 12 hours: "trending" is about today, not this week */
+export const freshness = (h: number) => (h <= 4 ? 1 : h >= 12 ? 0 : 1 - (h - 4) / 8)
 
 /** a cheap first score (no network): used to pick the few stories worth looking up */
 export const preScore = (item: FeedItem, now: Date) => freshness(hoursOld(item, now)) * 60 + Math.max(0, 8 - item.position)
