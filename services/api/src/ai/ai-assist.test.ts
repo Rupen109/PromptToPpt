@@ -274,6 +274,19 @@ describe('compileAssist (the trust boundary between model output and the deck)',
       return { id, locked: false, ...c, background: { type: 'color', value: bgColor }, elements: c.elements.map((e) => (e.type === 'text' ? { ...e, color: textColor } : e)) }
     }
     const d = () => withSlides([slideWith('s1', '#1A110C', '#0B0F1A'), slideWith('s2', '#1A110C', '#F8F1ED'), { ...slideWith('s3', '#1A110C', '#0B0F1A'), locked: true }])
+    it('set_colors with an exact background: the deck background is exactly that colour, the mode follows it, and slides with their own plain background take it too (locked ones keep theirs)', () => {
+      const r = compileAssist(d(), out({ operations: [{ op: 'set_colors', primary: '#023020', accent: '#00AEEF', mode: 'light', background: '#023020' }] }), free, 'deck')
+      expect(r.theme?.colors.background.toUpperCase()).toBe('#023020') // not a tint of it, not a near-black: the colour that was asked for
+      expect(contrastRatio(r.theme!.colors.textPrimary, '#023020')).toBeGreaterThan(4.5) // mode "light" was asked, but a deep green is a dark ground: the text is light
+      expect(contrastRatio(r.theme!.colors.primary, '#023020')).toBeGreaterThanOrEqual(3.2)
+      expect(r.backgrounds).toEqual([{ slideId: 's1', color: '#023020' }, { slideId: 's2', color: '#023020' }]) // s3 is locked
+      expect(r.applied[0]).toMatch(/dark colour scheme with the background #023020/)
+    })
+    it('set_colors without a background stays what it was: a tint of the primary, the slides\' own backgrounds untouched', () => {
+      const r = compileAssist(d(), out({ operations: [{ op: 'set_colors', primary: '#47FF47', accent: '#00AEEF', mode: 'dark' }] }), free, 'deck')
+      expect(r.backgrounds).toEqual([])
+      expect(r.theme?.colors.background.toUpperCase()).not.toBe('#023020')
+    })
     it('fix_readability: one slide, every slide, locked slides skipped, slide scope only for the selected slide', () => {
       const one = compileAssist(d(), out({ operations: [{ op: 'fix_readability', slideId: 's1' }] }), free, 'deck')
       expect(one.readability).toEqual(['s1'])

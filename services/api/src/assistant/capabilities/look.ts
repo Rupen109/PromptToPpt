@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lockedSlides } from './preflight.ts'
-import { DESIGNS, PREMIUM_THEME_IDS, THEMES, applyBrandToTheme, backgroundRefusal, backgroundState, isDark, slideTitle, type BrandInput, type BrandPick } from '@prompttoppt/theme'
+import { DESIGNS, PREMIUM_THEME_IDS, THEMES, applyBrandToTheme, backgroundRefusal, backgroundState, isDark, makeColors, slideTitle, type BrandInput, type BrandPick } from '@prompttoppt/theme'
 import { describeSlides, parseSlideRange, type BackgroundOp, type SlideBrand, type SlideContent } from '@prompttoppt/validation'
 import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
@@ -18,7 +18,7 @@ import type { Capability, RunCtx, Step } from './types.ts'
 export const palette: Capability<z.infer<typeof VALUES.palette>> = {
   family: 'palette', values: VALUES.palette, scope: 'deck', cost: 'action', deckWide: true,
   async run(ctx, _ids, v) {
-    if (!v.primary && !v.accent && !v.mode) return { ops: [], refused: ['Tell me which colours you would like (for example "navy and gold").'] }
+    if (!v.primary && !v.accent && !v.mode && !v.background) return { ops: [], refused: ['Tell me which colours you would like (for example "navy and gold").'] }
     const c = ctx.virtual.theme.colors
     const now = isDark(c.background) ? 'dark' : 'light'
     // asking for the mode the deck is already in changes nothing: said so, not "done"
@@ -29,7 +29,19 @@ export const palette: Capability<z.infer<typeof VALUES.palette>> = {
       return { ops: [], ask: { text: `All ${scenes} slides use an animated template, whose artwork keeps the template's own colours, so new deck colours would not change any slide you have now: only slides you add later. Change the deck colours anyway?`, options: [{ label: 'Yes, change them', reply: 'Yes, change the deck colours', confirm: { kind: 'proceed', tasks: [{ family: 'palette', targets: [], values: v as Record<string, unknown> }] } }, { label: 'No, leave it', reply: 'No, leave the colours as they are' }] } }
     }
     const sceneNote = colourSceneNote(ctx.virtual)
-    return { ops: [{ op: 'set_colors', primary: v.primary ?? c.primary, accent: v.accent ?? c.accent, mode: v.mode ?? (isDark(c.background) ? 'dark' : 'light') }], ...(sceneNote ? { notes: [sceneNote] } : {}) }
+    const mode = v.background ? (isDark(v.background) ? 'dark' : 'light') : v.mode ?? now
+    const primary = v.primary ?? c.primary, accent = v.accent ?? c.accent
+    const notes: string[] = sceneNote ? [sceneNote] : []
+    // said, not silent: a colour that had to be changed to stay readable, and slides whose own background colour keeps hiding the deck's
+    if (v.primary) {
+      const got = makeColors({ primary, accent, mode, ...(v.background ? { ground: v.background } : {}) }).primary
+      if (got.toUpperCase() !== v.primary.toUpperCase()) notes.push(`${v.primary.toUpperCase()} is too dark to read as a headline colour on a ${mode} slide, so the main colour became ${got.toUpperCase()}. To see ${v.primary.toUpperCase()} itself, ask for it as the background.`)
+    }
+    if (!v.background) {
+      const own = ctx.virtual.slides.filter((s) => s.background?.type === 'color').length
+      if (own > 0) notes.push(`${own === ctx.virtual.slides.length ? 'Every slide has' : `${own} slide${own === 1 ? ' has' : 's have'}`} its own background colour, so the new deck colours do not change ${own === 1 ? 'it' : 'them'}. Tell me the background colour you want (a colour name or a code like #023020) and I will set it on every slide.`)
+    }
+    return { ops: [{ op: 'set_colors', primary, accent, mode, ...(v.background ? { background: v.background } : {}) }], ...(notes.length ? { notes } : {}) }
   },
 }
 

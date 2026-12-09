@@ -74,7 +74,7 @@ describe('stage 1: the deck state is facts, not guesses', () => {
     expect((withExamples.system.length + withExamples.prompt.length) / 4).toBeLessThan(3750 + 450)
     expect(p.prompt).toContain('7 | split-image-text | Architect of Pokhran-II')
     expect(p.prompt).not.toContain('One idea') // no slide text
-    expect((p.system.length + p.prompt.length) / 4).toBeLessThan(3900) // (3850 until 2026-12-03 evening: the polish family (one slide made tidier, pass F) added about 48; 3780 until 2026-12-03: the background engine's values (overlay and its strength, darker/lighter, a gradient's direction, a picture's fit and position, reset) added about 60; 3730 until 2026-12-02 evening: the source_text family (the exact words of a page) added about 26; 3700 until 2026-12-02: the visual task's "all" value, for every chart / table of a source, added about 15; 3500 until 2026-11-26: the transform family's guide line added about 130) ≈ tokens: the cheap call stays cheap (the guide is the STATIC part of the prompt, which providers cache when it repeats; 4500 with timing, paths and picture shapes). NEXT TIME do not raise this: split the object-operations guide into a second call used only when the model picks the object family (docs/AI_EDIT_HONESTY_AND_SCENARIOS.md section 24). Every capability's guide text is sent with EVERY message (2600 before the object and brand families, 3000 before shapes/tables/charts, 3500 with transitions): raise this deliberately, per family, never silently. (2600 before the object and brand families, which add the closed list of object operations)
+    expect((p.system.length + p.prompt.length) / 4).toBeLessThan(3950) // (3900 until 2026-12-09: the palette family's exact "background" value ("use the dark green" could not be said before) added about 21, raised on purpose and only for that; 3850 until 2026-12-03 evening: the polish family (one slide made tidier, pass F) added about 48; 3780 until 2026-12-03: the background engine's values (overlay and its strength, darker/lighter, a gradient's direction, a picture's fit and position, reset) added about 60; 3730 until 2026-12-02 evening: the source_text family (the exact words of a page) added about 26; 3700 until 2026-12-02: the visual task's "all" value, for every chart / table of a source, added about 15; 3500 until 2026-11-26: the transform family's guide line added about 130) ≈ tokens: the cheap call stays cheap (the guide is the STATIC part of the prompt, which providers cache when it repeats; 4500 with timing, paths and picture shapes). NEXT TIME do not raise this: split the object-operations guide into a second call used only when the model picks the object family (docs/AI_EDIT_HONESTY_AND_SCENARIOS.md section 24). Every capability's guide text is sent with EVERY message (2600 before the object and brand families, 3000 before shapes/tables/charts, 3500 with transitions): raise this deliberately, per family, never silently. (2600 before the object and brand families, which add the closed list of object operations)
   })
 })
 
@@ -370,6 +370,12 @@ describe('the pipeline: slide management and looks, done by code', () => {
     expect(done(t.out).compiled.theme).not.toBeNull()
     const dark = done((await run({ tasks: [{ family: 'palette', targets: [], values: { mode: 'dark' } }] })).out)
     expect(dark.compiled.applied[0]).toMatch(/New dark colour scheme/)
+    // "use the dark green": the exact colour becomes the background of the deck; and a very dark colour given as the MAIN colour is said to have been lightened, never silently changed
+    const green = done((await run({ tasks: [{ family: 'palette', targets: [], values: { background: '#023020', primary: '#4FF8BD' } }] })).out)
+    expect(green.compiled.theme?.colors.background.toUpperCase()).toBe('#023020')
+    expect(green.compiled.applied[0]).toMatch(/dark colour scheme with the background #023020/)
+    const asText = done((await run({ tasks: [{ family: 'palette', targets: [], values: { primary: '#023020', mode: 'dark' } }] })).out)
+    expect(asText.notes.join(' ')).toMatch(/#023020 is too dark to read as a headline colour on a dark slide.*ask for it as the background/)
   })
   it('"This slide" mode: "delete slide 5" deletes nothing (the selected slide is never taken instead)', async () => {
     const r = done((await run({ tasks: [{ family: 'remove_slide', targets: [{ by: 'number', n: 5 }], values: {} }] }, undefined, { onlySlideId: 's3' })).out)
@@ -636,7 +642,7 @@ describe('writer answers are accepted slide by slide', () => {
       const st = buildState(deck(), { activeSlideId: 's2' })
       const one = understandPrompt(st, 'x'), two = objectsPrompt(st, 'x', [{ index: 0, targets: [] }])
       const tokens = (p: { system: string; prompt: string }) => (p.system.length + p.prompt.length) / 4
-      expect(tokens(one)).toBeLessThan(3900) // (the same bound as stage 1's prompt test)
+      expect(tokens(one)).toBeLessThan(3950) // (the same bound as stage 1's prompt test)
       expect(two.prompt).toMatch(/"selected"/); expect(two.prompt).toMatch(/objectsOnCurrentSlide/)
     })
   })

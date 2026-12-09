@@ -161,7 +161,7 @@ export const VALUES = {
   polish: z.object({}),
   picture: z.object({ source: z.enum(['photo', 'ai']).default('photo'), placement: z.enum(['background', 'beside', 'floating']).default('floating'), subject: z.string().max(120).optional(), remove: z.boolean().optional(), cutout: z.boolean().optional(), /** put one of the person's own uploaded pictures where a picture is: the upload's name, or "latest" */ replace: z.string().max(80).optional() }),
   refresh_pictures: z.object({}),
-  palette: z.object({ primary: hex.optional(), accent: hex.optional(), mode: z.enum(['light', 'dark']).optional() }),
+  palette: z.object({ primary: hex.optional(), accent: hex.optional(), mode: z.enum(['light', 'dark']).optional(), /** the EXACT background colour of every slide */ background: hex.optional() }),
   template: z.object({ name: z.string().max(80).optional(), mood: z.string().max(200).optional() }),
   fonts: z.object({ pair: z.enum(FONT_KEYS) }),
   motion: z.object({ preset: z.enum(MOTION_KEYS, { error: `motion needs preset to be exactly one of ${MOTION_KEYS.join(', ')}. When the person did not name a style ("animate every slide"), use "rise"; "turn animation off" is "none"` }) }),
@@ -264,7 +264,7 @@ readability    text on a slide does not read on what is behind it
 polish         one or a few SLIDES made tidier / more professional / better looking, every word kept ("make slide 3 more professional", "tidy this slide"). values: {}. The words too: add a text task
 picture        add or take off pictures on slides, cut the BACKGROUND out of a picture, or put THEIR OWN UPLOADED picture on a slide ("use my coffee photo"). values: {"source":"photo"|"ai","placement":"background"|"beside"|"floating","subject":"<2-5 English words for the photo>","remove":true,"cutout":true,"replace":"<upload name or latest>"}. source "photo" (free stock) ALWAYS unless they say generate / AI / illustration. "remove":true ONLY when they want the picture itself gone. "cutout":true to KEEP the picture without its background ("remove the background of this image", "only the product"), never "remove"
 refresh_pictures replace every slide's pictures with better matching ones, keeping the words
-palette        the colour SCHEME of the whole deck or light/dark mode; NEVER text colour (that is element). values: {"primary":"#RRGGBB","accent":"#RRGGBB","mode":"light"|"dark"} (only mode for "make it dark"; a mode WITH a colour or topic gives mode AND primary; no direction: a tasteful pair for the topic)
+palette        the colour SCHEME of the whole deck or light/dark mode; NEVER text colour (that is element). values: {"primary":"#RRGGBB","accent":"#RRGGBB","mode":"light"|"dark","background":"#RRGGBB"} (only mode for "make it dark"; a mode WITH a colour or topic gives mode AND primary; no direction: a tasteful pair for the topic; background = the colour the SLIDES should be, hex as typed)
 template       restyle the WHOLE deck (another template or design). values: {"name":"<template or their own theme's name>","mood":"<the look they want, in words>"}
 fonts          the fonts of the whole deck. values: {"pair":"<key>"} with key one of: ${FONT_LIST}
 motion         animation of the whole deck. values: {"preset":"${MOTION_KEYS.join('"|"')}"}
