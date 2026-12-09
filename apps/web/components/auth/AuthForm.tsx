@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import Script from 'next/script'
 import { verifyCallback } from './VerifyEmailResult'
+import { PasswordInput } from './PasswordInput'
 import { useState, type FormEvent } from 'react'
 import { safeRedirect } from '@prompttoppt/api-client'
 import { Button } from '@/components/ui/Button'
@@ -135,14 +136,12 @@ export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: M
         </label>
         <label className="block">
           <span className="flex items-baseline justify-between text-sm font-bold mb-1">Password{mode === 'login' && <Link href="/forgot-password" className="font-bold text-primary hover:underline pointer-coarse:py-2.5">Forgot password?</Link>}</span>
-          <input
+          <PasswordInput
             name="password"
-            type="password"
             required
             minLength={mode === 'signup' ? 10 : 1}
             maxLength={128}
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            className={field}
           />
         </label>
         {TURNSTILE_SITE_KEY && (

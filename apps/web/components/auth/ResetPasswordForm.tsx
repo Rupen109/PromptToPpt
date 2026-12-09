@@ -3,9 +3,9 @@
 import Link from 'next/link'
 import { useState, type FormEvent } from 'react'
 import { api } from '@/lib/api'
+import { PasswordInput } from './PasswordInput'
 
 const card = 'w-full max-w-md bg-white border-4 border-foreground rounded-3xl shadow-[8px_8px_0px_0px_var(--color-text-primary)] p-8'
-const field = 'w-full border-2 border-foreground rounded-md px-4 py-3 bg-white font-sans text-base focus:outline-none focus:ring-2 focus:ring-primary'
 
 /** Step 2: the person arrives from the e-mail with `?token=…` (or `?error=INVALID_TOKEN` when the link is old or already used) and chooses a new password. */
 export function ResetPasswordForm({ token, invalid }: { token?: string | undefined; invalid: boolean }) {
@@ -57,11 +57,11 @@ export function ResetPasswordForm({ token, invalid }: { token?: string | undefin
       <form onSubmit={onSubmit} className="space-y-4">
         <label className="block">
           <span className="block text-sm font-bold mb-1">New password</span>
-          <input name="password" type="password" required minLength={10} maxLength={128} autoComplete="new-password" autoFocus className={field} />
+          <PasswordInput name="password" required minLength={10} maxLength={128} autoComplete="new-password" autoFocus />
         </label>
         <label className="block">
           <span className="block text-sm font-bold mb-1">Type it again</span>
-          <input name="again" type="password" required minLength={10} maxLength={128} autoComplete="new-password" className={field} />
+          <PasswordInput name="again" required minLength={10} maxLength={128} autoComplete="new-password" />
         </label>
         {error && (
           <p role="alert" className="text-sm font-bold text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
