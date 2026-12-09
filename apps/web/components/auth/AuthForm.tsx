@@ -33,6 +33,17 @@ const providers: { id: Provider; Mark: () => React.JSX.Element }[] = [
   ...(MICROSOFT_AUTH ? [{ id: 'microsoft' as const, Mark: MicrosoftMark }] : []),
 ]
 
+/** The bot check's answer. If the person was quicker than the check (slow connection), wait for it, up to 10 seconds, rather than failing with "complete the security check". '' when there is no check on this site or it never answered. */
+async function captchaToken(): Promise<string> {
+  if (!TURNSTILE_SITE_KEY) return ''
+  for (let i = 0; i < 50; i++) {
+    const v = (document.querySelector('input[name="cf-turnstile-response"]') as HTMLInputElement | null)?.value
+    if (v) return v
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  return ''
+}
+
 /** `source`: the blog article a sign-up came from (`/signup?from=blog-<slug>`); sent once with the sign-up (by password, or carried through Google / Microsoft sign-in), never on log-in */
 export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: Mode; next?: string; defaultEmail?: string; failed?: Provider; source?: string }) {
   const [error, setError] = useState<string | null>(failed ? failedText(failed) : null)
@@ -53,16 +64,33 @@ export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: M
     const form = new FormData(e.currentTarget)
     const email = String(form.get('email'))
     const password = String(form.get('password'))
-    const captcha = String(form.get('cf-turnstile-response') ?? '')
+    const captcha = await captchaToken() // the check is usually done before the person has finished typing; if not, wait for it instead of sending an error back
     const fetchOptions = captcha ? { headers: { 'x-turnstile-token': captcha } } : undefined
     // Sign-up only: the confirmation e-mail's link must lead back to where this person was going (a deck waiting from the home page, a template,
     // checkout), not just to "verified" — verifyCallback carries `next` through our verify-email page, which moves on to it once confirmed.
     // NOT on log-in: there the sign-in system reads callbackURL as "go here after logging in" and sends the browser through the verify page,
     // racing our own redirect below (a double navigation; e2e suite 02 caught it).
-    const { data, error } =
-      mode === 'login'
-        ? await api.auth.signIn.email({ email, password, ...(fetchOptions ? { fetchOptions } : {}) })
-        : await api.auth.signUp.email({ email, password, name: String(form.get('name')), callbackURL: verifyCallback(next), ...(source ? { signupSource: source } : {}), ...(fetchOptions ? { fetchOptions } : {}) })
+    const name = String(form.get('name') ?? '').trim()
+    if (mode === 'signup' && !name) {
+      turnstile.current?.reset()
+      setError('Please enter your name.')
+      setBusy(false)
+      return
+    }
+    let result: Awaited<ReturnType<typeof api.auth.signIn.email>> | Awaited<ReturnType<typeof api.auth.signUp.email>>
+    try {
+      result =
+        mode === 'login'
+          ? await api.auth.signIn.email({ email, password, ...(fetchOptions ? { fetchOptions } : {}) })
+          : await api.auth.signUp.email({ email, password, name, callbackURL: verifyCallback(next), ...(source ? { signupSource: source } : {}), ...(fetchOptions ? { fetchOptions } : {}) })
+    } catch {
+      // the request never got an answer (service down, offline): say so, and give the button back (the form used to stay on "working" for ever)
+      turnstile.current?.reset()
+      setError(UNREACHABLE)
+      setBusy(false)
+      return
+    }
+    const { data, error } = result
     if (error) {
       turnstile.current?.reset() // the check token was used up by this attempt: ask for a fresh one
       if (mode === 'login' && (error.status === 403 || error.code === 'EMAIL_NOT_VERIFIED')) {
@@ -105,7 +133,7 @@ export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: M
     return (
       <div className="w-full max-w-md bg-white border-4 border-foreground rounded-3xl shadow-[8px_8px_0px_0px_var(--color-text-primary)] p-8" role="status">
         <h1 className="font-heading font-extrabold text-3xl mb-2">Check your email</h1>
-        <p className="text-slate-600">We sent a confirmation link to <strong>{checkEmail}</strong>. Open it to activate your account, then log in.</p>
+        <p className="text-slate-600">We sent a confirmation link to <strong className="[overflow-wrap:anywhere]">{checkEmail}</strong>. Open it to activate your account, then log in.</p>
         <ResendConfirmation email={checkEmail} next={next} />
         <Link href={`/login${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="inline-block mt-6 font-bold text-primary hover:underline">Go to log in</Link>
       </div>
@@ -140,7 +168,7 @@ export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: M
         {mode === 'signup' && (
           <label className="block">
             <span className="block text-sm font-bold mb-1">Name</span>
-            <input name="name" required autoComplete="name" maxLength={80} className={field} />
+            <input name="name" required maxLength={80} pattern=".*\S.*" title="Please enter your name" autoComplete="name" className={field} />
           </label>
         )}
         <label className="block">
@@ -151,11 +179,13 @@ export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: M
           <span className="flex items-baseline justify-between text-sm font-bold mb-1">Password{mode === 'login' && <Link href="/forgot-password" className="font-bold text-primary hover:underline pointer-coarse:py-2.5">Forgot password?</Link>}</span>
           <PasswordInput
             name="password"
+            {...(mode === 'signup' ? { 'aria-describedby': 'password-rule' } : {})}
             required
             minLength={mode === 'signup' ? 10 : 1}
             maxLength={128}
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
           />
+          {mode === 'signup' && <span id="password-rule" className="block mt-1.5 text-xs font-medium text-slate-600">Use at least 10 characters.</span>}
         </label>
         {TURNSTILE_SITE_KEY && (
           <TurnstileBox ref={turnstile} siteKey={TURNSTILE_SITE_KEY} />

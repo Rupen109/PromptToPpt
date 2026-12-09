@@ -143,6 +143,17 @@ describe('sign-up abuse', () => {
     expect(refused.status).toBe(422)
     expect((await body(refused)).code).toBe('USER_ALREADY_EXISTS')
   })
+  it('a name of only spaces is refused with a plain message and makes no account (the page checks too, but a request can skip the page)', async () => {
+    const email = `blank-${rid()}@example.com`
+    const r = await post('/api/auth/sign-up/email', { email, password: 'a-long-password-1', name: '   ' }, ipv4())
+    expect(r.status).toBe(422)
+    expect(await body(r)).toMatchObject({ code: 'NAME_REQUIRED', message: 'Please enter your name.' })
+    const { db } = await import('../db/index.ts')
+    const { user } = await import('../db/schema.ts')
+    const { eq } = await import('drizzle-orm')
+    expect(await db.select({ id: user.id }).from(user).where(eq(user.email, email))).toHaveLength(0)
+    expect((await post('/api/auth/sign-up/email', { email, password: 'a-long-password-1', name: ' Ann ' }, ipv4())).status).toBe(200) // a real name still works
+  })
   it('throwaway-inbox domains are refused', async () => {
     for (const d of ['mailinator.com', 'sub.guerrillamail.com', 'yopmail.com']) {
       const r = await signUp(`x${rid()}@${d}`, ipv4())

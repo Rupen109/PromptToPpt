@@ -20,3 +20,9 @@ Severity: **S1** blocks a core flow or loses data · **S2** a control does nothi
 
 ## Exit criteria
 No S1/S2 open; S3 triaged; the whole suite green twice in a row; the scripted journey **landing → sign-up → prompt → deck → edit → export PPTX → open the file** passes.
+
+
+## Sign-up, log-in and password pages (added 2026-12-09)
+Suite `e2e/suites/143-auth-qa.mjs` (`pnpm qa:auth`, with `02-auth`): 34 checks on desktop and phone: every page loads clean (one heading, own title, noindex, no cookie banner, no sideways scroll, tap targets), the password rule is shown before typing, the eye button (mouse and keyboard), the bot check after a fresh load AND after arriving by a link, renewed after a refusal, blank / odd names, three quick clicks send one request, a server that cannot be reached, "Check your email" (address, spam hint, resend waits), signing up again with an unconfirmed address, log-in with an unconfirmed account, the confirmation link and its reuse, a wrong password and an unknown address give the same message, Enter submits, lock-out wording, forgot-password (same answer for known and unknown, one helpful note for unknown, reset link on our site), reset-password (mismatch, short, success, old password stops, link used once), accessibility scan, and the whole sign-up on a phone. Found and fixed by it on its first run: a network failure left the form stuck on "working", a name of spaces made an account, "Check your email" scrolled sideways on a phone, the password rule was shown only after a failure, and a quick click before the bot check finished gave an error instead of waiting.
+
+Run before a push that touches these pages, and `pnpm prepush` before EVERY push.

@@ -97,6 +97,14 @@ const callbackOf = async (c: Context): Promise<string | undefined> => {
   } catch { return undefined }
 }
 
+/** whether the sign-up body carries a name that is empty or only spaces (a missing name is left to Better Auth's own validation) */
+const nameOf = async (c: Context): Promise<{ blank: boolean }> => {
+  try {
+    const body = (await c.req.raw.clone().json()) as { name?: unknown }
+    return { blank: typeof body.name === 'string' && body.name.trim().length === 0 }
+  } catch { return { blank: false } }
+}
+
 export const authGuard: MiddlewareHandler = async (c, next) => {
   if (c.req.method !== 'POST') return next()
   const path = new URL(c.req.url).pathname
@@ -106,6 +114,8 @@ export const authGuard: MiddlewareHandler = async (c, next) => {
   if (path === '/api/auth/sign-up/email') {
     const email = await emailOf(c)
     if (!email.includes('@')) return next() // Better Auth answers the validation error
+    // a name made of spaces is no name: refused here (the page checks too, but a request can skip the page)
+    if ((await nameOf(c)).blank) return c.json({ code: 'NAME_REQUIRED', message: 'Please enter your name.' }, 422)
     const canon = canonicalEmail(email)
     if (!env.ALLOW_DISPOSABLE_EMAILS && isDisposableEmail(email, env.EXTRA_BLOCKED_EMAIL_DOMAINS)) {
       return c.json({ code: 'INVALID_EMAIL_DOMAIN', message: 'Please sign up with a permanent email address.' }, 422)

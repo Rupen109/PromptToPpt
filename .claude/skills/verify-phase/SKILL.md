@@ -5,6 +5,10 @@ description: The definition-of-done checklist for any SlidesDone change or phase
 
 # Verify before you say "done"
 
+**Two hard rules (added 2026-12-09, after the owner found basic sign-up bugs by hand and a push failed CI):**
+1. **Before ANY push run `pnpm prepush`** (secret scan, legal, migrations, typecheck, lint, ALL tests of ALL packages). Never "the folders I touched": a test elsewhere can encode the old behaviour (the one that failed CI did). Push only after it prints SAFE TO PUSH.
+2. **A page or flow a visitor uses is not done until I have USED it myself**, in a real browser, on a desktop AND a phone-sized screen, including the unhappy paths: slow or offline network, double click, very long text, wrong input, going back, arriving by a link instead of a page load, an unconfirmed account, an expired link. For sign-up / log-in / password pages that is `pnpm qa:auth` (e2e `143-auth-qa`, 34 checks, needs the API with `REQUIRE_EMAIL_VERIFICATION=true TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA` and the web with `NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA`). When I find a bug by hand, I add the check to the suite in the same change. For any other page, write the same kind of suite BEFORE calling it finished.
+
 ```bash
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 ```

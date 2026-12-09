@@ -53,7 +53,7 @@ export function ResendConfirmation({ email, next }: { email: string; next?: stri
         {busy ? 'Sending…' : wait > 0 ? `Send it again in ${wait}s` : 'Send the email again'}
       </button>
       {note && (
-        <p role={note.ok ? 'status' : 'alert'} className={`mt-3 text-sm font-semibold ${note.ok ? 'text-green-700' : 'text-red-700'}`}>
+        <p role={note.ok ? 'status' : 'alert'} className={`mt-3 text-sm font-semibold [overflow-wrap:anywhere] ${note.ok ? 'text-green-700' : 'text-red-700'}`}>
           {note.text}
         </p>
       )}

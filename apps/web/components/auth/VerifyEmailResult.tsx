@@ -57,7 +57,7 @@ export function VerifyEmailResult({ error, next }: { error?: string | undefined;
     return (
       <div className={card} role="status">
         <h1 className="font-heading font-extrabold text-3xl mb-2">Check your email</h1>
-        <p className="text-slate-600">If <strong>{sent}</strong> has an account that is not confirmed yet, a new link is on its way. It works for 30 minutes.</p>
+        <p className="text-slate-600">If <strong className="[overflow-wrap:anywhere]">{sent}</strong> has an account that is not confirmed yet, a new link is on its way. It works for 30 minutes.</p>
         <Link href="/login" className="inline-block mt-6 font-bold text-primary hover:underline">Go to log in</Link>
       </div>
     )

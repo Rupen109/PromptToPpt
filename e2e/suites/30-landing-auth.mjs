@@ -19,7 +19,9 @@ export default async function () {
       expect(await header().getByRole('link', { name: /Create Free Deck/ }).count() === 0, '"Create Free Deck" is still shown')
       expect(await header().getByRole('link', { name: /My decks/ }).count() === 0, 'there is still a My decks button in the header')
       expect(await p.getByTestId('signed-in-email').count() === 0, 'the e-mail is shown outside the menu')
-      expect(await header().innerText().then((t) => !t.includes(A.email)), 'the e-mail clutters the header')
+      // what a person SEES: the screen-reader-only label ("Account menu, signed in as …") is meant to hold the e-mail for assistive technology, so it is left out of this check
+      const seen = await header().evaluate((h) => { const c = h.cloneNode(true); c.querySelectorAll('.sr-only').forEach((x) => x.remove()); return c.innerText ?? c.textContent ?? '' })
+      expect(!seen.includes(A.email), 'the e-mail clutters the header')
       await acct.click()
       expect((await p.getByTestId('signed-in-email').innerText()).trim() === A.email, 'the menu does not show the e-mail')
       expect((await p.getByRole('menuitem', { name: /My decks/ }).getAttribute('href')).startsWith(EDITOR), 'My decks in the menu does not lead to the editor')
