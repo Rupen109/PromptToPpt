@@ -46,6 +46,22 @@ export function mockRespond(req: TextRequest): string {
     const strings: string[] = JSON.parse(req.prompt.match(/<strings>([\s\S]*?)<\/strings>/)?.[1] ?? '[]')
     return JSON.stringify({ t: strings.map((s) => `[${p['language']}] ${s}`) })
   }
+  if (task === 'news_verify') {
+    if (req.prompt.includes('FAIL_VERIFY')) throw new Error('mock model failure')
+    return JSON.stringify({ unsupported: req.prompt.includes('UNSUPPORTED_PLEASE') ? ['it claims something the story does not say'] : [] })
+  }
+  if (task === 'news_write') {
+    const story = JSON.parse(req.prompt.match(/<story>\n([\s\S]*?)\n<\/story>/)?.[1] ?? '{}') as { publisher?: string; originalHeadline?: string }
+    if ((story.originalHeadline ?? '').includes('FAIL_PLEASE')) throw new Error('mock model failure')
+    if ((story.originalHeadline ?? '').includes('COPY_PLEASE')) return JSON.stringify({ headline: story.originalHeadline, summary: `${story.originalHeadline} ${story.originalHeadline}`.padEnd(200, ' x'), why: '', tags: ['tech'] })
+    const kw = (story.originalHeadline ?? '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3).slice(0, 8)
+    return JSON.stringify({
+      headline: `Latest development in ${kw.slice(0, 3).join(' and ') || 'technology'} draws attention today`,
+      summary: `${story.publisher ?? 'A publisher'} reports a development involving ${kw.join(', ') || 'technology'}. The report is short and gives few details, so readers who want the full story, the context and the numbers can open the original article.`,
+      why: 'A useful background item for anyone who follows this topic.',
+      tags: ['tech', 'news'],
+    })
+  }
   if (task === 'free_outline') {
     const n: number = p['slides'] ?? 8
     return JSON.stringify({ title: words(req.prompt).slice(0, 100) || 'Untitled', slides: Array.from({ length: n }, (_, i) => ({ title: `Point ${i + 1}`, points: ['First idea', 'Second idea', 'Third idea'] })) })

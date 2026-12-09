@@ -8,6 +8,7 @@ import { db } from '../../db/index.ts'
 import { post } from '../../db/schema.ts'
 import { KINDS, type Kind, type PostRow, adminRow, cleanTags, createPost, publishProblem, readingMinutes, RESERVED_SLUGS, slugify, SUMMARY_MAX, updatePost } from '../../content/posts.ts'
 import { notifyWebsite, pathsFor } from '../../content/revalidate.ts'
+import { freeSlug } from '../../content/slug.ts'
 import { audit, ipOf } from '../../lib/audit.ts'
 import { sniffImage } from '../../lib/image-sniff.ts'
 import type { AppEnv } from '../../middleware/session.ts'
@@ -20,17 +21,6 @@ const err = (c: any, status: 400 | 404 | 409 | 413 | 422, code: string, message:
 const actor = (c: any) => c.get('session')!.user.id as string
 const TAKEN = 'That web address is already used by another post of this type. Change the address.'
 
-/** an address nobody uses yet: "my-title", then "my-title-2"… */
-async function freeSlug(kind: Kind, base: string, ignoreId?: string): Promise<string> {
-  const root = (slugify(base) || 'post').replace(/-+$/, '')
-  for (let i = 1; i < 200; i++) {
-    const s = i === 1 ? root : `${root.slice(0, 76)}-${i}`
-    if (RESERVED_SLUGS.has(s)) continue
-    const [hit] = await db.select({ id: post.id }).from(post).where(and(eq(post.kind, kind), eq(post.slug, s))).limit(1)
-    if (!hit || hit.id === ignoreId) return s
-  }
-  return `${root.slice(0, 60)}-${nanoid(6).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`
-}
 const isUnique = (e: unknown) => (e as { code?: string; cause?: { code?: string } })?.code === '23505' || (e as { cause?: { code?: string } })?.cause?.code === '23505'
 
 postsRoutes.get('/', zValidator('query', z.object({ kind: z.enum(KINDS).optional(), state: z.enum(['draft', 'scheduled', 'published']).optional(), q: z.string().trim().max(100).optional(), page: z.coerce.number().int().min(1).default(1) })), async (c) => {

@@ -16,6 +16,8 @@ const shape = z
     GENERATION_DAILY_LIMIT: z.coerce.number().int().min(1).default(20),
     /** run the generation worker inside the API process (fine for 1 task; split into services/worker to scale) */
     RUN_WORKER: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+    /** the daily trending-news item (src/news): on in production, off while developing and testing (it reads other sites' feeds) */
+    NEWS_DESK: z.enum(['true', 'false']).default(PROD ? 'true' : 'false').transform((v) => v === 'true'),
     /** decks one worker process builds at the same time (each slot is one deck: mostly waiting for the AI, so many fit in one small process) */
     WORKER_SLOTS: z.coerce.number().int().min(1).max(256).default(8),
     /** how busy slots are shared between the lines (Gold, Pro, Starter): a line below its share is served first, a line with nobody waiting lends its share to the others */

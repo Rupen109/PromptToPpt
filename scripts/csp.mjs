@@ -9,6 +9,8 @@ const origin = (u) => { try { return new URL(u).origin } catch { return '' } }
 export function securityHeaders({ app, apiUrl, webUrl, editorUrl, dev = false }) {
   const api = origin(apiUrl), web = origin(webUrl), editor = origin(editorUrl)
   const photos = ['https://images.unsplash.com', 'https://images.pexels.com']
+  // the daily news items link the story's own preview picture from the publisher's picture host (and a YouTube thumbnail): website only, pictures only. Keep in step with imageHosts in services/api/src/news/sources.ts (a test checks it).
+  const newsPictures = app === 'web' ? ['https://techcrunch.com', 'https://th-i.thgim.com', 'https://i.ytimg.com'] : []
   const turnstile = 'https://challenges.cloudflare.com'
   // Razorpay's checkout loads scripts, beacons and its iframe from several *.razorpay.com hosts (cdn, api, lumberjack, checkout)
   const razorpay = ['https://*.razorpay.com']
@@ -28,7 +30,7 @@ export function securityHeaders({ app, apiUrl, webUrl, editorUrl, dev = false })
     'script-src': app === 'web' ? ["'self'", "'unsafe-inline'", dev ? "'unsafe-eval'" : "'wasm-unsafe-eval'", turnstile, ...ga.script] : ["'self'", razorpay, dev ? "'unsafe-eval' 'unsafe-inline'" : ''],
     'style-src': ["'self'", "'unsafe-inline'", fonts.style],
     'font-src': ["'self'", 'data:', fonts.font],
-    'img-src': ["'self'", 'data:', 'blob:', api, web, ...photos, app === 'editor' ? razorpay : '', app === 'web' ? 'https://www.google.com' : '', app === 'web' ? fonts.font : '', ...ga.img],
+    'img-src': ["'self'", 'data:', 'blob:', api, web, ...photos, ...newsPictures, app === 'editor' ? razorpay : '', app === 'web' ? 'https://www.google.com' : '', app === 'web' ? fonts.font : '', ...ga.img],
     // the editor also fetches pictures and fonts with fetch() when it renders exports (PDF/PNG/JPG/HTML)
     'connect-src': app === 'web' ? ["'self'", api, turnstile, ...ga.connect, ...ocrModels, dev ? 'ws:' : ''] : ["'self'", api, web, ...photos, fonts.style, fonts.font, razorpay, dev ? 'ws:' : ''],
     'frame-src': app === 'web' ? [turnstile] : [razorpay],

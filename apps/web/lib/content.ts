@@ -3,7 +3,7 @@ import { API_URL, SITE_URL } from './env'
 /** Blog, news and guides are written in the owner dashboard and read here from the API (cached for a minute so the site stays fast). */
 export type Kind = 'blog' | 'news' | 'guide'
 export interface Card {
-  id: string; kind: Kind; slug: string; title: string; summary: string; coverUrl: string | null; coverAlt: string | null; tags: string[]; section: string | null; sortOrder: number
+  id: string; kind: Kind; slug: string; title: string; summary: string; coverUrl: string | null; coverAlt: string | null; coverCredit: string | null; videoUrl: string | null; tags: string[]; section: string | null; sortOrder: number
   sourceName: string | null; sourceUrl: string | null; trending: boolean; featured: boolean; authorName: string; publishedAt: string | null; updatedAt: string; readingMinutes: number; hasBody: boolean
 }
 export interface Full extends Card { body: string; seoTitle: string | null; seoDescription: string | null; headings: { level: 2 | 3; text: string; id: string }[]; related: Card[]; prev: Card | null; next: Card | null }

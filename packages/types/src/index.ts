@@ -137,6 +137,8 @@ export type AIRequestType =
   | 'web_research'
   | 'source_analysis'
   | 'free_outline'
+  | 'news_write'
+  | 'news_verify'
   | 'free_pdf'
   | 'validation'
 

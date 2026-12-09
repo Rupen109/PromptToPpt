@@ -20,6 +20,7 @@ import { auditRoutes } from '../admin/routes/audit.ts'
 import { flagsRoutes } from '../admin/routes/flags.ts'
 import { reviewsRoutes } from '../admin/routes/reviews.ts'
 import { postsRoutes } from '../admin/routes/posts.ts'
+import { newsRoutes } from '../admin/routes/news.ts'
 import { supportRoutes } from '../admin/routes/support.ts'
 import { grantsRoutes } from '../admin/routes/grants.ts'
 import { translationsRoutes } from '../admin/routes/translations.ts'
@@ -58,6 +59,7 @@ admin.get('/usage/breakdown', zValidator('query', filtersSchema.extend({ by: dim
 
 admin.route('/reviews', reviewsRoutes)
 admin.route('/posts', postsRoutes)
+admin.route('/news', newsRoutes)
 admin.route('/support', supportRoutes)
 admin.route('/grants', grantsRoutes)
 admin.route('/sales', salesRoutes)

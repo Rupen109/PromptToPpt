@@ -1075,6 +1075,8 @@ export const post = pgTable(
     body: text('body').notNull().default(''), // Markdown (no raw HTML)
     coverUrl: text('cover_url'),
     coverAlt: text('cover_alt'),
+    coverCredit: text('cover_credit'), // news: whose picture it is when it is the story's own preview (linked from the publisher, never copied)
+    videoUrl: text('video_url'), // news: a video the story has (a link, opened on the publisher's or YouTube's page)
     tags: jsonb('tags').$type<string[]>().notNull().default([]),
     section: text('section'), // guides: the group it is listed under
     sortOrder: integer('sort_order').notNull().default(0), // guides: order inside the group
@@ -1093,6 +1095,25 @@ export const post = pgTable(
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('post_kind_slug_uq').on(t.kind, t.slug), index('post_public_idx').on(t.kind, t.status, t.publishedAt), check('post_kind_ok', sql`${t.kind} IN ('blog','news','guide')`), check('post_status_ok', sql`${t.status} IN ('draft','published')`)],
+)
+
+/**
+ * The daily news desk (src/news): one row per day it ran. `day` is the India date (YYYY-MM-DD), unique, so two servers or a restart can never post twice in a day.
+ * `log` keeps what was weighed (each candidate with its score parts) so the owner can see why a story was chosen.
+ */
+export const newsRun = pgTable(
+  'news_run',
+  {
+    id: text('id').primaryKey(),
+    day: text('day').notNull(),
+    status: text('status').notNull().default('running'), // running | published | failed | skipped
+    postId: text('post_id'),
+    log: jsonb('log').$type<unknown>(),
+    error: text('error'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    finishedAt: timestamp('finished_at'),
+  },
+  (t) => [uniqueIndex('news_run_day_uq').on(t.day)],
 )
 
 /** A message sent from the website's Support page. Read and answered by the owner in the dashboard (Control → Support). Screenshots are kept in asset storage. */

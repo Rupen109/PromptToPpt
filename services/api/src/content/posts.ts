@@ -49,6 +49,8 @@ export const postFields = z.object({
   body: z.string().max(120_000).default(''),
   coverUrl: imagePath.nullish(),
   coverAlt: z.string().trim().max(160).nullish(),
+  coverCredit: z.string().trim().max(120).nullish(),
+  videoUrl: httpUrl.nullish().or(z.literal('').transform(() => null)),
   tags: z.array(z.string().trim().max(30)).max(12).default([]),
   section: z.string().trim().max(60).nullish(),
   sortOrder: z.number().int().min(0).max(100_000).default(0),
@@ -64,7 +66,7 @@ export const createPost = postFields.extend({ kind: z.enum(KINDS) })
 export const updatePost = postFields.partial()
 
 export type PostRow = {
-  id: string; kind: string; slug: string; title: string; summary: string; body: string; coverUrl: string | null; coverAlt: string | null; tags: string[]
+  id: string; kind: string; slug: string; title: string; summary: string; body: string; coverUrl: string | null; coverAlt: string | null; coverCredit: string | null; videoUrl: string | null; tags: string[]
   section: string | null; sortOrder: number; sourceName: string | null; sourceUrl: string | null; trending: boolean; featured: boolean
   seoTitle: string | null; seoDescription: string | null; authorName: string; status: string; publishedAt: Date | null; readingMinutes: number; createdAt: Date; updatedAt: Date
 }
@@ -84,7 +86,7 @@ export type PostState = 'draft' | 'scheduled' | 'published'
 export const stateOf = (p: Pick<PostRow, 'status' | 'publishedAt'>, now = new Date()): PostState => (p.status !== 'published' ? 'draft' : p.publishedAt && p.publishedAt > now ? 'scheduled' : 'published')
 
 const card = (p: PostRow) => ({
-  id: p.id, kind: p.kind, slug: p.slug, title: p.title, summary: p.summary, coverUrl: p.coverUrl, coverAlt: p.coverAlt, tags: p.tags, section: p.section, sortOrder: p.sortOrder,
+  id: p.id, kind: p.kind, slug: p.slug, title: p.title, summary: p.summary, coverUrl: p.coverUrl, coverAlt: p.coverAlt, coverCredit: p.coverCredit, videoUrl: p.videoUrl, tags: p.tags, section: p.section, sortOrder: p.sortOrder,
   sourceName: p.sourceName, sourceUrl: p.sourceUrl, trending: p.trending, featured: p.featured, authorName: p.authorName, publishedAt: p.publishedAt?.toISOString() ?? null, updatedAt: p.updatedAt.toISOString(), readingMinutes: p.readingMinutes,
   hasBody: p.body.trim().length > 0,
 })

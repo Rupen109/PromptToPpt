@@ -1,0 +1,32 @@
+# The daily news desk
+
+One trending tech item is posted on `/trending` every day, picked by what people are actually covering, discussing and searching for, and written fresh in our own words. Code: `services/api/src/news/`. Added 2026-12-09.
+
+## What it does, in order
+1. **Reads the sources** (`news/sources.ts`): TechCrunch and The Hindu technology RSS feeds. Only the headline, the feed's two-line excerpt and the preview picture are used. Add or drop a source in that one list.
+2. **Keeps what is eligible:** published in the last 40 hours, not an advert or shopping list, an excerpt of at least 60 characters (below that there is too little to write from without guessing), not posted before (by address), not the same story as one posted in the last 7 days.
+3. **Looks up the best 12** (free, no key):
+   - **Google News search:** how many different outlets covered it in the last two days (the main signal: 40 points, log scale, 50 outlets is full marks).
+   - **Hacker News** (Algolia): points and comments on that address (20 points).
+   - **Google Trends** top searches today, US and India (10 points when the headline matches one).
+   - Freshness (25) and being the lead story of its own feed (5). Total 100. Every part is written in the run log.
+4. **Writes it** (`news/write.ts`, `fast` route, a few cents at most a month): headline, 2-3 sentence summary, one "why it matters" line, tags. Rules asked of the model and **checked in code**: no copied run of more than five words, a different headline from the original, no number or link the story does not contain, the publisher is named. Then a **second AI call checks every claim against the feed text**; any unsupported claim, or a checker that cannot answer, means nothing is posted from that story and the next best is tried (up to 4).
+5. **Preview** (`news/unfurl.ts`): the picture named in the feed, else the story page's `og:image`; only from the publisher's own picture host; **linked, never copied**, credited ("Image: TechCrunch"), shown without a referrer. A YouTube video the page names becomes a "Watch the video" link and, if the story has no picture, its thumbnail.
+6. **Publishes** as a normal `news` post (trending strip, RSS, sitemap, JSON-LD `NewsArticle` with `isBasedOn` the publisher's story), refreshes the website, and **e-mails the owner** what was chosen, its score and how to take it down.
+
+## When
+Every 10 minutes the API checks; from **10:00 India time (04:30 UTC)** the day's item is posted if none exists. A server that starts later in the day posts it at once. `news_run` has one row per India day (unique): a restart, a second server or a double click can never post twice. A failed day is retried after 30 minutes, at most 3 times, then the owner is e-mailed. On in production (`NEWS_DESK`, default true there, false in development and tests).
+
+## Owner controls
+- **Take it down or edit it:** Dashboard → Content → News (it is an ordinary post).
+- **Post now / post a different one:** `POST /api/v1/admin/news/run` (`{"replace": true}` takes today's down first). The last 14 runs with every candidate's score parts and any draft the checker refused: `GET /api/v1/admin/news/runs`.
+- **Stop it:** set `NEWS_DESK=false` in the settings and redeploy.
+
+## Limits to know (said plainly)
+- **It only knows what the feed says.** A two-line excerpt is thin; the items are short on purpose and always link the original. The checker lowers the risk of a wrong claim, it does not remove it: read the e-mail each day for the first weeks.
+- **Hacker News and Google's top searches rarely match tech stories**, so in practice the ranking is mostly "how many outlets cover it" plus freshness. There is no way to see Google search volume for one headline without a paid tool.
+- **Publisher terms are not checked by code.** Using a feed for discovery, writing our own short summary with credit and a link, and linking (not copying) the preview picture is the usual minimum, but TechCrunch's and The Hindu's own terms may restrict commercial use of their feeds or pictures. Read both before relying on this, and drop a source in `sources.ts` if its terms say no.
+- **No AI pictures** (owner rule): a story with no preview just has no picture.
+
+## Tests
+`services/api/src/news/news.test.ts` (feed reading, scoring, the writing checks, previews, the whole run against the test database, one post a day, retries, source down, CSP in step). The real run was also tried locally against the live feeds and the real model.

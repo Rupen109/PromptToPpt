@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Clock, ExternalLink, Flame } from '@prompttoppt/ui/icons'
+import { ArrowLeft, ArrowRight, CirclePlay, Clock, ExternalLink, Flame } from '@prompttoppt/ui/icons'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { Card as UiCard } from '@/components/ui/Card'
@@ -26,10 +26,10 @@ export function ContentPage({ eyebrow, title, intro, children, wide = false }: {
   )
 }
 
-/** pictures come from our own API (already sized by the author), so the plain tag is right here */
+/** pictures come from our own API (already sized by the author) or, for a news item, are linked from the publisher's own picture host: the plain tag is right here, and no referrer is sent along */
 function Pic({ src, alt, className }: { src: string; alt: string; className: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt} width={640} height={360} loading="lazy" decoding="async" className={className} />
+  return <img src={src} alt={alt} width={640} height={360} loading="lazy" decoding="async" referrerPolicy="no-referrer" className={className} />
 }
 
 export function Unavailable({ what }: { what: string }) {
@@ -88,7 +88,12 @@ export function NewsItem({ p }: { p: Card }) {
   const img = imageSrc(p.coverUrl)
   return (
     <UiCard as="article" tone="white" radius="2xl" shadow="sm" border reveal={false} hover={false} className="p-5 flex gap-4" wrapperClassName="h-full">
-      {img && <Pic src={img} alt={p.coverAlt ?? ''} className="hidden sm:block w-32 h-24 rounded-xl border-2 border-foreground object-cover shrink-0 bg-[#f1f5f9]" />}
+      {img && (
+        <div className="hidden sm:flex flex-col gap-1 shrink-0 w-32">
+          <Pic src={img} alt={p.coverAlt ?? ''} className="w-32 h-24 rounded-xl border-2 border-foreground object-cover bg-[#f1f5f9]" />
+          {p.coverCredit && <span className="font-heading font-bold text-[10px] leading-tight text-[#64748b]">{p.coverCredit}</span>}
+        </div>
+      )}
       <div className="flex flex-col gap-2 min-w-0">
         <p className="flex flex-wrap items-center gap-2 font-heading font-bold text-xs text-[#64748b]">
           {p.trending && <span className="inline-flex items-center gap-1 rounded-full bg-[#fff2ee] border border-foreground px-2 py-0.5 text-foreground"><Flame aria-hidden size={12} />Trending</span>}
@@ -99,6 +104,7 @@ export function NewsItem({ p }: { p: Card }) {
         <p className="flex flex-wrap items-center gap-4 pt-1 font-heading font-bold text-xs">
           {p.hasBody && <Link href={hrefOf(p)} className="inline-flex items-center gap-1 text-primary hover:underline">Read more<ArrowRight aria-hidden size={12} /></Link>}
           {p.sourceUrl && <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-[#475569] hover:text-primary">Source<ExternalLink aria-hidden size={12} /></a>}
+          {p.videoUrl && <a href={p.videoUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-[#475569] hover:text-primary"><CirclePlay aria-hidden size={12} />Watch the video</a>}
         </p>
       </div>
     </UiCard>

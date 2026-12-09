@@ -1,0 +1,243 @@
+import { readFileSync } from 'node:fs'
+import { eq } from 'drizzle-orm'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { db } from '../db/index.ts'
+import { newsRun, post } from '../db/schema.ts'
+import { runNewsDesk, indiaDay, type DeskDeps } from './desk.ts'
+import { freshness, repeatsRecent, similarity, weigh } from './rank.ts'
+import { parseFeed, parseNewsOutlets, parseTrends } from './rss.ts'
+import { isTime } from './schedule.ts'
+import { keywords, searchHit } from './signals.ts'
+import { NEWS_SOURCES } from './sources.ts'
+import { previewOf, youtubeId } from './unfurl.ts'
+import { longestSharedRun, problemWith, writeNews, type NewsOutput } from './write.ts'
+import { gateway } from '../ai/gateway.ts'
+
+const TC = NEWS_SOURCES[0]!, HINDU = NEWS_SOURCES[1]!
+const NOW = new Date('2026-12-09T06:00:00Z')
+const rfc = (hoursAgo: number) => new Date(NOW.getTime() - hoursAgo * 3_600_000).toUTCString().replace('GMT', '+0000')
+
+const tcFeed = (items: { title: string; slug: string; desc: string; ago: number }[]) =>
+  `<?xml version="1.0"?><rss><channel>${items.map((i) => `<item><title>${i.title}</title><link>https://techcrunch.com/2026/12/09/${i.slug}/</link><pubDate>${rfc(i.ago)}</pubDate><category><![CDATA[AI]]></category><description><![CDATA[${i.desc}]]></description></item>`).join('')}</channel></rss>`
+const hinduFeed = (items: { title: string; id: string; desc: string; ago: number; img?: string }[]) =>
+  `<?xml version="1.0"?><rss><channel>${items.map((i) => `<item><title><![CDATA[${i.title}]]></title><description><![CDATA[${i.desc}]]></description><link><![CDATA[https://www.thehindu.com/sci-tech/technology/${i.id}.ece]]></link><category><![CDATA[Gadgets]]></category><pubDate><![CDATA[${rfc(i.ago)}]]></pubDate>${i.img ? `<media:content height="675" medium="image" url="${i.img}" width="1200"/>` : ''}</item>`).join('')}</channel></rss>`
+
+describe('feeds', () => {
+  it('reads an RSS item: title, https link, excerpt without tags, date, category and the picture the feed names; drops items that are not usable', () => {
+    const xml = hinduFeed([{ title: 'Lava &amp; friends launch <b>Bold</b> phone', id: 'a', desc: 'The brand &#8217;s new phone <i>debuts</i>', ago: 2, img: 'https://th-i.thgim.com/p/x.jpeg' }]) + '<item><title>No link</title><pubDate>Wed, 09 Dec 2026 10:00:00 +0000</pubDate></item><item><title>Bad date</title><link>https://techcrunch.com/x</link><pubDate>soon</pubDate></item><item><title>Insecure</title><link>http://techcrunch.com/y</link><pubDate>Wed, 09 Dec 2026 10:00:00 +0000</pubDate></item>'
+    const items = parseFeed(xml, HINDU)
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ title: 'Lava & friends launch Bold phone', url: 'https://www.thehindu.com/sci-tech/technology/a.ece', category: 'Gadgets', imageUrl: 'https://th-i.thgim.com/p/x.jpeg', position: 0, source: 'thehindu' })
+    expect(items[0]!.excerpt).toBe('The brand ’s new phone debuts')
+  })
+  it('reads Google Trends and Google News results', () => {
+    expect(parseTrends('<item><title>openai gpt</title><ht:approx_traffic>200+</ht:approx_traffic></item><item><title>big</title><ht:approx_traffic>1M+</ht:approx_traffic></item>')).toEqual([{ term: 'openai gpt', traffic: 200 }, { term: 'big', traffic: 1_000_000 }])
+    expect(parseNewsOutlets('<item><source url="x">Wired</source></item><item><source>WIRED</source></item><item><source>Reuters</source></item>').sort()).toEqual(['reuters', 'wired'])
+  })
+})
+
+describe('what makes a story strong', () => {
+  const item = (title: string, position: number, ago: number) => ({ source: 'techcrunch', sourceName: 'TechCrunch', title, url: `https://techcrunch.com/${position}`, excerpt: '', publishedAt: new Date(NOW.getTime() - ago * 3_600_000), category: '', imageUrl: null, position })
+  it('fresh beats old; widely covered and discussed beats quiet; a top Google search adds', () => {
+    expect(freshness(5)).toBe(1); expect(freshness(40)).toBe(0); expect(freshness(25)).toBeCloseTo(0.5, 1)
+    const quiet = weigh(item('Quiet story about robots', 3, 6), { outlets: 1, hnPoints: 0, hnComments: 0, searchTraffic: 0 }, NOW)
+    const loud = weigh(item('Loud story about chips', 3, 6), { outlets: 50, hnPoints: 400, hnComments: 200, searchTraffic: 5000 }, NOW)
+    expect(loud.score).toBeGreaterThan(quiet.score + 55)
+    expect(loud.parts).toMatchObject({ coverage: 40, search: 10 })
+    // 80 outlets does not tie with 20 (the scale is logarithmic, not a ceiling at nine)
+    const big = weigh(item('Huge story', 3, 6), { outlets: 80, hnPoints: 0, hnComments: 0, searchTraffic: 0 }, NOW), mid = weigh(item('Mid story', 3, 6), { outlets: 20, hnPoints: 0, hnComments: 0, searchTraffic: 0 }, NOW)
+    expect(big.parts.coverage).toBeGreaterThan(mid.parts.coverage + 8)
+    expect(weigh(item('Old', 0, 38), { outlets: 1, hnPoints: 0, hnComments: 0, searchTraffic: 0 }, NOW).score).toBeLessThan(quiet.score)
+  })
+  it('a Google top search matches only when all its words are in the headline (and single short words never match)', () => {
+    const terms = [{ term: 'openai sora', traffic: 5000 }, { term: 'ai', traffic: 9999 }, { term: 'nvidia', traffic: 100 }]
+    expect(searchHit('OpenAI launches Sora 3 for everyone', terms)).toBe(5000)
+    expect(searchHit('OpenAI launches a new chip', terms)).toBe(0)
+    expect(searchHit('AI is everywhere', terms)).toBe(0)
+    expect(searchHit('Nvidia earnings beat estimates', terms)).toBe(100)
+  })
+  it('the same story under another headline is recognised; a different story is not', () => {
+    expect(similarity('Apple unveils new MacBook Pro with M6 chip', 'Apple unveils the M6 MacBook Pro')).toBeGreaterThan(0.45)
+    expect(repeatsRecent('Apple unveils new MacBook Pro with M6 chip', ['Apple unveils the M6 MacBook Pro'])).toBe(true)
+    expect(repeatsRecent('Nvidia earnings beat estimates', ['Apple unveils the M6 MacBook Pro'])).toBe(false)
+    expect(keywords('The new iPhone’s battery says Apple')).toEqual(['iphone', 'battery', 'apple'])
+  })
+  it('the item goes out from 10:00 India time (04:30 UTC)', () => {
+    expect(isTime(new Date('2026-12-09T04:29:00Z'))).toBe(false)
+    expect(isTime(new Date('2026-12-09T04:30:00Z'))).toBe(true)
+    expect(indiaDay(new Date('2026-12-09T20:00:00Z'))).toBe('2026-12-10')
+  })
+})
+
+describe('the written item is checked in code, not only asked for', () => {
+  const src = { title: 'Realta Fusion clears a key heat threshold on the road to a power plant', excerpt: 'Heat is everything in fusion power, and Realta Fusion recently hit a milestone that will make hotter temperatures easier to attain.' }
+  const good: NewsOutput = { headline: 'Fusion startup reaches a temperature milestone for its reactor', summary: 'Realta Fusion says it has passed a temperature mark that matters for fusion, a step its team believes makes higher temperatures easier to reach later. The report is brief, so details such as the exact figures are left to the original article.', why: 'A reminder that energy news also gives presenters fresh material.', tags: ['fusion', 'energy'] }
+  it('accepts clean text', () => expect(problemWith(good, src)).toBeNull())
+  it('refuses a copied headline, a long copied run, an invented number and a link', () => {
+    expect(problemWith({ ...good, headline: src.title }, src)).toMatch(/repeats the original/)
+    expect(problemWith({ ...good, summary: `${good.summary} Heat is everything in fusion power, and Realta Fusion recently hit a milestone.` }, src)).toMatch(/copies more than five words/)
+    expect(problemWith({ ...good, summary: `${good.summary} It reached 150 million degrees.` }, src)).toMatch(/number 150/)
+    expect(problemWith({ ...good, why: 'Read more at https://example.com' }, src)).toMatch(/link/)
+    expect(longestSharedRun('a b c d e f', 'x c d e f y')).toBe(4)
+  })
+  it('a number that IS in the story is allowed', () => {
+    expect(problemWith({ ...good, summary: `${good.summary} The company says 2 teams worked on it.` }, { ...src, excerpt: `${src.excerpt} 2 teams worked on it` })).toBeNull()
+  })
+  it('a second reader checks every claim against the story: an unsupported claim sends the writer back (told which), and a checker that cannot answer means no post', async () => {
+    const item = { ...src, source: 'techcrunch', sourceName: 'TechCrunch', url: 'https://techcrunch.com/x', publishedAt: NOW, category: '', imageUrl: null, position: 0 }
+    const told: string[] = []
+    let checks = 0
+    const r = await writeNews(item, { run: async (i) => { told.push(i.system); return good }, verify: async () => ({ unsupported: ++checks === 1 ? ['it says the reactor is finished'] : [] }) })
+    expect(r.out?.headline).toBe(good.headline)
+    expect(told[1]).toMatch(/previous answer was refused: it says something the story does not support: "it says the reactor is finished"/)
+    const down = await writeNews(item, { run: async () => good, verify: async () => { throw new Error('AI down') } })
+    expect(down.out).toBeNull()
+    expect(down.out === null && down.why).toMatch(/did not answer/)
+  })
+  it('the instructions ask for attribution and specifics', async () => {
+    const seen: string[] = []
+    await writeNews({ ...src, source: 'techcrunch', sourceName: 'TechCrunch', url: 'https://techcrunch.com/x', publishedAt: NOW, category: '', imageUrl: null, position: 0 }, { run: async (i) => { seen.push(i.system); return good }, verify: async () => ({ unsupported: [] }) })
+    expect(seen[0]).toMatch(/says who reported it/)
+    expect(seen[0]).toMatch(/name the company, the product, the people/)
+  })
+  it('the writer gets a second try that is told what was wrong, then gives up with the reason', async () => {
+    const seen: string[] = []
+    const bad = { ...good, headline: src.title }
+    const r1 = await writeNews({ ...src, source: 'techcrunch', sourceName: 'TechCrunch', url: 'https://techcrunch.com/x', publishedAt: NOW, category: '', imageUrl: null, position: 0 }, { run: async (i) => { seen.push(i.system); return seen.length === 1 ? bad : good }, verify: async () => ({ unsupported: [] }) })
+    expect(r1.out?.headline).toBe(good.headline)
+    expect(seen[1]).toMatch(/previous answer was refused: the headline repeats/)
+    const r2 = await writeNews({ ...src, source: 'techcrunch', sourceName: 'TechCrunch', url: 'https://techcrunch.com/x', publishedAt: NOW, category: '', imageUrl: null, position: 0 }, { run: async () => bad, verify: async () => ({ unsupported: [] }) })
+    expect(r2.out).toBeNull()
+  })
+})
+
+describe('the preview picture and video of a story', () => {
+  const page = (metas: string) => async () => `<html><head>${metas}</head><body>x</body></html>`
+  const base = { url: 'https://techcrunch.com/2026/12/09/a/', imageUrl: null }
+  it('takes the picture from the story page (only from the publisher\'s picture host) and credits the publisher', async () => {
+    const p = await previewOf(base, TC, page('<meta property="og:image" content="https://techcrunch.com/wp-content/uploads/a.jpg?resize=1200,802" />'))
+    expect(p).toMatchObject({ image: 'https://techcrunch.com/wp-content/uploads/a.jpg?resize=1200,802', imageCredit: 'Image: TechCrunch', video: null })
+    expect((await previewOf(base, TC, page('<meta property="og:image" content="https://evil.example/a.jpg" />'))).image).toBeNull()
+    expect((await previewOf(base, TC, page('<meta property="og:image" content="http://techcrunch.com/a.jpg" />'))).image).toBeNull()
+  })
+  it('uses the picture named in the feed when it is on the publisher\'s host, without opening the page for it', async () => {
+    const p = await previewOf({ url: 'https://www.thehindu.com/a.ece', imageUrl: 'https://th-i.thgim.com/p/x.jpeg' }, HINDU, page(''))
+    expect(p.image).toBe('https://th-i.thgim.com/p/x.jpeg')
+    expect((await previewOf({ url: 'https://www.thehindu.com/a.ece', imageUrl: 'https://tracker.example/x.jpeg' }, HINDU, page(''))).image).toBeNull()
+  })
+  it('a YouTube video becomes a link, and its thumbnail the picture when the story has none; other video hosts are ignored', async () => {
+    const yt = await previewOf(base, TC, page('<meta property="og:video" content="https://www.youtube.com/embed/dQw4w9WgXcQ" />'))
+    expect(yt).toMatchObject({ video: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', image: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg', imageCredit: 'Video thumbnail: YouTube' })
+    expect((await previewOf(base, TC, page('<meta property="og:video" content="https://cdn.example/clip.mp4" />'))).video).toBeNull()
+    expect(youtubeId('https://youtu.be/dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ')
+    expect(youtubeId('https://evil.example/watch?v=dQw4w9WgXcQ')).toBeNull()
+  })
+  it('a page that will not open simply has no preview', async () => {
+    expect(await previewOf(base, TC, async () => { throw new Error('HTTP 500') })).toEqual({ image: null, imageCredit: null, video: null })
+  })
+  it('a story page is only opened on the publisher\'s own host', async () => {
+    let opened = false
+    await previewOf({ url: 'https://evil.example/a', imageUrl: null }, TC, async () => { opened = true; return '' })
+    expect(opened).toBe(false)
+  })
+})
+
+describe('the daily run', () => {
+  const stories = [
+    { title: 'Anthropic and Google sign a huge compute deal for new data centers', slug: 'compute-deal', desc: 'The agreement covers several gigawatts of capacity over the next years, according to people familiar with the plan.', ago: 3 },
+    { title: 'Small startup launches calendar app for dogs', slug: 'dog-calendar', desc: 'A tiny team shipped a scheduling tool that lets pet owners plan walks, vet visits and feeding times in one place.', ago: 5 },
+    { title: 'Best deals on laptops this weekend', slug: 'deals', desc: 'Discounts everywhere.', ago: 1 },
+    { title: 'Ancient story nobody wants', slug: 'old', desc: 'Old news from last week.', ago: 80 },
+  ]
+  const router = (over: Partial<Record<string, string | Error>> = {}): DeskDeps['get'] => async (url) => {
+    const pick = (k: string, fallback: string) => { const v = over[k]; if (v instanceof Error) throw v; return v ?? fallback }
+    if (url.startsWith(TC.feed)) return pick('tc', tcFeed(stories))
+    if (url.startsWith(HINDU.feed)) return pick('hindu', hinduFeed([{ title: 'Lava launches Bold N4 5G phone in India', id: 'lava', desc: 'The homegrown brand debuts a budget phone with a large battery and a built in assistant for everyday tasks.', ago: 4, img: 'https://th-i.thgim.com/p/lava.jpeg' }]))
+    if (url.startsWith('https://news.google.com/rss/search')) return /anthropic/i.test(decodeURIComponent(url)) ? '<rss><channel>' + ['Wired', 'Reuters', 'CNBC', 'Verge', 'Bloomberg'].map((s) => `<item><source>${s}</source></item>`).join('') + '</channel></rss>' : '<rss><channel></channel></rss>'
+    if (url.startsWith('https://hn.algolia.com')) return /compute-deal/.test(decodeURIComponent(url)) ? JSON.stringify({ hits: [{ url: 'https://techcrunch.com/2026/12/09/compute-deal/', points: 350, num_comments: 120 }] }) : JSON.stringify({ hits: [] })
+    if (url.startsWith('https://trends.google.com')) return '<rss><channel><item><title>anthropic google</title><ht:approx_traffic>20K+</ht:approx_traffic></item></channel></rss>'
+    if (url.startsWith('https://techcrunch.com/2026')) return '<html><head><meta property="og:image" content="https://techcrunch.com/wp-content/uploads/deal.jpg" /><meta property="og:video" content="https://www.youtube.com/embed/dQw4w9WgXcQ" /></head></html>'
+    throw new Error(`unexpected ${url}`)
+  }
+  const mails: string[] = []
+  const deps = (over: Partial<DeskDeps> = {}, get = router()): Partial<DeskDeps> => ({ get, now: () => NOW, write: { run: (i) => gateway.run(i as never) as never, verify: (i) => gateway.run(i as never) as never }, mailOwner: async (s) => void mails.push(s), ...over })
+  beforeEach(async () => { await db.delete(newsRun); await db.delete(post).where(eq(post.kind, 'news')); mails.length = 0 })
+
+  it('picks the story people cover, discuss and search, writes it, links the original with its picture and video, publishes it, and tells the owner why', async () => {
+    const r = await runNewsDesk({ deps: deps() })
+    expect(r.status).toBe('published')
+    const [p] = await db.select().from(post).where(eq(post.kind, 'news'))
+    expect(p).toMatchObject({ status: 'published', trending: true, sourceName: 'TechCrunch', sourceUrl: 'https://techcrunch.com/2026/12/09/compute-deal/', coverUrl: 'https://techcrunch.com/wp-content/uploads/deal.jpg', coverCredit: 'Image: TechCrunch', videoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', authorName: 'SlidesDone team' })
+    expect(p!.summary.length).toBeGreaterThan(150)
+    expect(p!.title).not.toMatch(/Anthropic and Google sign a huge/) // written fresh, not the publisher's headline
+    expect(p!.publishedAt?.toISOString()).toBe(NOW.toISOString())
+    const [run] = await db.select().from(newsRun)
+    expect(run).toMatchObject({ day: '2026-12-09', status: 'published', postId: p!.id })
+    const log = run!.log as { candidates: { title: string; score: number; signals: { outlets: number; hnPoints: number; searchTraffic: number } }[]; chosen: { title: string } }
+    expect(log.chosen.title).toMatch(/Anthropic/)
+    expect(log.candidates[0]!.signals).toMatchObject({ outlets: 5, hnPoints: 350, searchTraffic: 20000 })
+    expect(log.candidates.map((c) => c.title).join('|')).not.toMatch(/deals|Ancient/) // adverts and stale items never reach the shortlist
+    expect(mails[0]).toMatch(/^Trending news posted:/)
+  })
+  it('posts at most one item a day (a second call, another server, a restart: nothing more)', async () => {
+    expect((await runNewsDesk({ deps: deps() })).status).toBe('published')
+    expect((await runNewsDesk({ deps: deps() })).status).toBe('already')
+    expect(await db.select().from(post).where(eq(post.kind, 'news'))).toHaveLength(1)
+    const both = await Promise.all([runNewsDesk({ deps: deps() }), runNewsDesk({ deps: deps() })])
+    expect(both.map((x) => x.status).sort()).toEqual(['already', 'already'])
+  })
+  it('the next day it does not post the same story again, and "post another" takes today\'s item down first', async () => {
+    await runNewsDesk({ deps: deps() })
+    const tomorrow = new Date(NOW.getTime() + 24 * 3_600_000)
+    const next = await runNewsDesk({ deps: deps({ now: () => tomorrow }) }) // the same feeds a day later: the story already posted is left out
+    expect(next.status).toBe('published')
+    const rows = await db.select().from(post).where(eq(post.kind, 'news'))
+    expect(new Set(rows.map((r) => r.sourceUrl)).size).toBe(2) // two different stories
+    const replaced = await runNewsDesk({ replace: true, deps: deps({ now: () => tomorrow }) })
+    expect(replaced.status).toBe('published')
+    const after = await db.select().from(post).where(eq(post.kind, 'news'))
+    expect(after.filter((r) => r.status === 'published')).toHaveLength(2) // yesterday's + the new one of today; the first of today is a draft now
+    expect(after.filter((r) => r.status === 'draft')).toHaveLength(1)
+  })
+  it('one source being down is fine; every source down fails the day with the reason (and may be retried later)', async () => {
+    const some = await runNewsDesk({ deps: deps({}, router({ tc: new Error('HTTP 503') })) })
+    expect(some.status).toBe('published')
+    expect((await db.select().from(post).where(eq(post.kind, 'news')))[0]!.sourceName).toBe('The Hindu')
+    await db.delete(newsRun); await db.delete(post).where(eq(post.kind, 'news'))
+    const none = await runNewsDesk({ deps: deps({}, router({ tc: new Error('HTTP 503'), hindu: new Error('HTTP 503') })) })
+    expect(none).toMatchObject({ status: 'failed' })
+    expect((await db.select().from(newsRun))[0]).toMatchObject({ status: 'failed' })
+    expect(await db.select().from(post).where(eq(post.kind, 'news'))).toHaveLength(0)
+    expect((await runNewsDesk({ deps: deps({}, router({ tc: new Error('HTTP 503'), hindu: new Error('HTTP 503') })) })).status).toBe('waiting') // not hammering: a retry only after 30 minutes
+    const later = new Date(NOW.getTime() + 31 * 60_000)
+    expect((await runNewsDesk({ deps: deps({ now: () => later }) })).status).toBe('published')
+  })
+  it('a story whose feed gives too little to write from is skipped (nothing is guessed), and an item the checker rejects is never posted', async () => {
+    const thin = [{ title: 'Thin story about quantum chips and more', slug: 'thin', desc: 'Short.', ago: 1 }, stories[1]!]
+    const r = await runNewsDesk({ deps: deps({}, router({ tc: tcFeed(thin), hindu: hinduFeed([]) })) })
+    expect(r.status).toBe('published')
+    expect((await db.select().from(post).where(eq(post.kind, 'news')))[0]!.sourceUrl).toMatch(/dog-calendar/)
+    await db.delete(newsRun); await db.delete(post).where(eq(post.kind, 'news'))
+    const bad = await runNewsDesk({ deps: deps({}, router({ tc: tcFeed([{ title: 'UNSUPPORTED_PLEASE story about quantum chips', slug: 'u', desc: 'Details about quantum chips and the labs behind them.', ago: 1 }]), hindu: hinduFeed([]) })) })
+    expect(bad.status).toBe('failed')
+    expect(await db.select().from(post).where(eq(post.kind, 'news'))).toHaveLength(0)
+  })
+  it('a story the AI cannot write cleanly is skipped for the next best; if none can be written, nothing is posted', async () => {
+    const hostile = [{ title: 'COPY_PLEASE first story about satellites', slug: 'sat', desc: 'Details about satellites launching into low orbit later this month from a coastal site.', ago: 1 }, ...stories.slice(1, 2)]
+    const r = await runNewsDesk({ deps: deps({}, router({ tc: tcFeed(hostile), hindu: hinduFeed([]) })) })
+    expect(r.status).toBe('published')
+    expect((await db.select().from(post).where(eq(post.kind, 'news')))[0]!.sourceUrl).toMatch(/dog-calendar/)
+    await db.delete(newsRun); await db.delete(post).where(eq(post.kind, 'news'))
+    const none = await runNewsDesk({ deps: deps({}, router({ tc: tcFeed([{ title: 'FAIL_PLEASE broken story about robots', slug: 'r', desc: 'Robots that learn to fold laundry by watching videos of people doing the same chores at home.', ago: 1 }]), hindu: hinduFeed([]) })) })
+    expect(none.status).toBe('failed')
+    expect(await db.select().from(post).where(eq(post.kind, 'news'))).toHaveLength(0)
+  })
+})
+
+describe('the website may show the publishers\' pictures', () => {
+  it('every picture host of every source (and the YouTube thumbnail host) is allowed by the website\'s security policy, and only on the website', () => {
+    const csp = readFileSync(new URL('../../../../scripts/csp.mjs', import.meta.url), 'utf8')
+    for (const h of [...NEWS_SOURCES.flatMap((x) => x.imageHosts), 'i.ytimg.com']) expect(csp, h).toContain(`https://${h}`)
+    expect(csp).toMatch(/newsPictures = app === 'web'/)
+  })
+})

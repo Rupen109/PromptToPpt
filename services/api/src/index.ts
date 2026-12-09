@@ -10,6 +10,7 @@ import { purgeOldShareViews } from './routes/share-analytics.ts'
 import { reclaimRefunded, settleStaleRequests } from './assistant/settle.ts'
 import { sweepStuckOperations, sweepStuckPictures } from './assistant/operations.ts'
 import { startOwnerWatch } from './alerts/watch.ts'
+import { startNewsDesk } from './news/schedule.ts'
 
 await seedBilling() // idempotent: inserts the default plan catalogue only if missing
 // A key with no models to serve (AI_PROVIDER names a backend the catalogue has no rows for) would otherwise show up only as "the AI service is busy" on every request: say it at startup
@@ -31,6 +32,8 @@ const sweepAi = setInterval(() => void sweepStuckOperations().then(() => sweepSt
 sweepAi.unref()
 // the owner's alert e-mails (Gemini credit, disk, bursts of server errors): src/alerts
 const stopOwnerWatch = env.RUN_WORKER ? startOwnerWatch() : () => {}
+// the daily trending-news item (src/news): read the sources, pick what people are covering and searching for, write it, publish it
+const stopNewsDesk = env.RUN_WORKER && env.NEWS_DESK ? startNewsDesk() : () => {}
 const purgeViews = setInterval(() => void purgeOldShareViews().catch((e) => console.error('[purge views]', e)), 6 * 3600_000)
 purgeViews.unref()
 
