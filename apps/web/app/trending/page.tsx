@@ -7,7 +7,7 @@ import { getTags, getTrending, listPosts } from '@/lib/content'
 
 export const metadata: Metadata = withShare({
   title: 'Trending — Short Reads on What People Are Talking About',
-  description: 'What is trending right now, in one or two pages of plain words, with a link to the original source. Updated by the SlidesDone team.',
+  description: 'What is trending in technology right now, in one short read each, with the picture and the video where there is one. Updated every day by the SlidesDone team.',
   alternates: { canonical: '/trending' },
 })
 
@@ -20,7 +20,7 @@ export default async function TrendingPage({ searchParams }: { searchParams: Pro
   const [list, tags, trending] = await Promise.all([listPosts('news', { page, ...(tag ? { tag } : {}), pageSize: 20 }), getTags('news'), getTrending()])
   const showTrending = trending.ok && trending.data.length > 0 && page === 1 && !tag
   return (
-    <ContentPage eyebrow="Trending" title="What’s trending, in a minute" intro="Short reads on what people are talking about right now, in one or two pages of plain words, each with a link to the original source.">
+    <ContentPage eyebrow="Trending" title="What’s trending, in a minute" intro="Short reads on what people are talking about right now, in a short read each, with the picture and the video where there is one.">
       {!list.ok ? <Unavailable what="trending stories" /> : (
         <>
           <JsonLd data={postListLd('CollectionPage', '/trending', 'SlidesDone trending', list.data.items)} />

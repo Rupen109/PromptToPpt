@@ -5,7 +5,7 @@ Written by the owner in the dashboard (**Owner → Content → Blog, news & guid
 | Type | What it is | Special fields | Website |
 |---|---|---|---|
 | **Blog article** | Long marketing / SEO article | cover picture, tags, Markdown text with pictures, "Featured" (big card on top), SEO title + description | `/blog`, `/blog/<address>`, `/blog/rss.xml` |
-| **Tech news** | Short item: the news in 2–3 lines | source name + link to the original, "Trending" (strip at the top), optional longer write-up | `/news`, `/news/<address>`, `/news/rss.xml` |
+| **Tech news** | Short item: the news in 2–3 lines | source name as plain text (no link out: the news is read on our pages), "Trending" (strip at the top), optional longer write-up | `/news`, `/news/<address>`, `/news/rss.xml` |
 | **Guide** | "How to use SlidesDone" page | section (group) + order number, "On this page" list, previous / next | `/guides`, `/guides/<address>` |
 
 **How the owner writes:** New post → choose the type (it cannot change later) → the form shows only that type's fields → Save draft (private) → Preview tab → Publish now, or pick a date and Schedule. Unpublish returns it to draft; Delete removes it. Ctrl/Cmd+S saves. Pictures: Upload in the cover box, or "Add picture" in the toolbar (PNG/JPG/WebP ≤ 5 MB, judged by content). The web address is made from the title and can be edited (a warning appears for a live post).

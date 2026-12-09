@@ -4,7 +4,7 @@ import { API_URL, SITE_URL } from './env'
 export type Kind = 'blog' | 'news' | 'guide'
 export interface Card {
   id: string; kind: Kind; slug: string; title: string; summary: string; coverUrl: string | null; coverAlt: string | null; coverCredit: string | null; videoUrl: string | null; tags: string[]; section: string | null; sortOrder: number
-  sourceName: string | null; sourceUrl: string | null; trending: boolean; featured: boolean; authorName: string; publishedAt: string | null; updatedAt: string; readingMinutes: number; hasBody: boolean
+  sourceName: string | null; trending: boolean; featured: boolean; authorName: string; publishedAt: string | null; updatedAt: string; readingMinutes: number; hasBody: boolean
 }
 export interface Full extends Card { body: string; seoTitle: string | null; seoDescription: string | null; headings: { level: 2 | 3; text: string; id: string }[]; related: Card[]; prev: Card | null; next: Card | null }
 export interface Listing { items: Card[]; total: number; page: number; pages: number }
@@ -14,6 +14,8 @@ export interface GuideGroup { name: string; items: Card[] }
 export const MIN_BLOG_POSTS_LISTED = 3
 
 export const BASE_PATH: Record<Kind, string> = { blog: '/blog', news: '/trending', guide: '/guides' }
+/** the id of a YouTube address (watch or embed form), or null */
+export const youtubeIdOf = (url: string | null): string | null => (url && /^https:\/\/(?:www\.)?youtube(?:-nocookie)?\.com\/(?:watch\?v=|embed\/)([A-Za-z0-9_-]{11})/.exec(url)?.[1]) || null
 export const hrefOf = (c: Pick<Card, 'kind' | 'slug'>) => `${BASE_PATH[c.kind]}/${c.slug}`
 /** pictures uploaded in the dashboard live on the API */
 export const imageSrc = (path: string | null) => (path ? (path.startsWith('/') ? `${API_URL}${path}` : path) : null)

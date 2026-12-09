@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, CirclePlay, Clock, ExternalLink, Flame } from '@prompttoppt/ui/icons'
+import { ArrowLeft, ArrowRight, Clock, Flame } from '@prompttoppt/ui/icons'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { Card as UiCard } from '@/components/ui/Card'
@@ -83,7 +83,7 @@ export function PostCard({ p, big = false }: { p: Card; big?: boolean }) {
   )
 }
 
-/** a short news item: the story itself, where it came from, and a link to the original */
+/** a short news item: the story itself and who reported it; it is read here, nothing on it links the reader to another site */
 export function NewsItem({ p }: { p: Card }) {
   const img = imageSrc(p.coverUrl)
   return (
@@ -103,8 +103,6 @@ export function NewsItem({ p }: { p: Card }) {
         <p className="text-sm leading-6 font-medium text-[#475569]">{p.summary}</p>
         <p className="flex flex-wrap items-center gap-4 pt-1 font-heading font-bold text-xs">
           {p.hasBody && <Link href={hrefOf(p)} className="inline-flex items-center gap-1 text-primary hover:underline">Read more<ArrowRight aria-hidden size={12} /></Link>}
-          {p.sourceUrl && <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-[#475569] hover:text-primary">Source<ExternalLink aria-hidden size={12} /></a>}
-          {p.videoUrl && <a href={p.videoUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-[#475569] hover:text-primary"><CirclePlay aria-hidden size={12} />Watch the video</a>}
         </p>
       </div>
     </UiCard>

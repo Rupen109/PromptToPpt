@@ -1,7 +1,7 @@
 import { type Card, type Kind, hrefOf, listPosts, siteUrl } from './content'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
-const TITLE: Record<Kind, [string, string]> = { blog: ['SlidesDone Blog', 'Articles on making better presentations with AI.'], news: ['SlidesDone Trending', 'What is trending right now, in a short read, with a link to the original source.'], guide: ['SlidesDone Guides', 'How to use SlidesDone.'] }
+const TITLE: Record<Kind, [string, string]> = { blog: ['SlidesDone Blog', 'Articles on making better presentations with AI.'], news: ['SlidesDone Trending', 'What is trending in technology right now, in a short read each.'], guide: ['SlidesDone Guides', 'How to use SlidesDone.'] }
 
 /** RSS 2.0 feed of the newest posts of a kind */
 export async function rssFor(kind: Kind, path: string): Promise<Response> {

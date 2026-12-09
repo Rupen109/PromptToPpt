@@ -12,6 +12,7 @@ import { NEWS_SOURCES } from './sources.ts'
 import { previewOf, youtubeId } from './unfurl.ts'
 import { longestSharedRun, problemWith, writeNews, type NewsOutput } from './write.ts'
 import { gateway } from '../ai/gateway.ts'
+import { adminRow, publicCard, publicFull, type PostRow } from '../content/posts.ts'
 
 const TC = NEWS_SOURCES[0]!, HINDU = NEWS_SOURCES[1]!
 const NOW = new Date('2026-12-09T06:00:00Z')
@@ -257,5 +258,16 @@ describe('the website may show the publishers\' pictures', () => {
     const csp = readFileSync(new URL('../../../../scripts/csp.mjs', import.meta.url), 'utf8')
     for (const h of [...NEWS_SOURCES.flatMap((x) => x.imageHosts), 'i.ytimg.com']) expect(csp, h).toContain(`https://${h}`)
     expect(csp).toMatch(/newsPictures = app === 'web'/)
+    expect(csp).toContain('https://www.youtube-nocookie.com') // the on-page video player
+  })
+})
+
+describe('nothing public links the reader to the publisher', () => {
+  const row = { id: 'x', kind: 'news', slug: 's', title: 't', summary: 'sum', body: 'b', coverUrl: null, coverAlt: null, coverCredit: 'Image: TechCrunch', videoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', tags: [], section: null, sortOrder: 0, sourceName: 'TechCrunch', sourceUrl: 'https://techcrunch.com/2026/12/09/a/', trending: true, featured: false, seoTitle: null, seoDescription: null, authorName: 'SlidesDone team', status: 'published', publishedAt: new Date(), readingMinutes: 1, createdAt: new Date(), updatedAt: new Date() } as PostRow
+  it('the publisher\'s address is in the owner\'s view only; the public data names the publisher in text', () => {
+    expect(JSON.stringify(publicCard(row))).not.toMatch(/techcrunch\.com/)
+    expect(JSON.stringify(publicFull(row))).not.toMatch(/techcrunch\.com/)
+    expect(publicCard(row)).toMatchObject({ sourceName: 'TechCrunch', coverCredit: 'Image: TechCrunch' })
+    expect(adminRow(row).sourceUrl).toBe('https://techcrunch.com/2026/12/09/a/')
   })
 })

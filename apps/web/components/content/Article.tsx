@@ -1,13 +1,14 @@
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, CirclePlay, Clock, ExternalLink } from '@prompttoppt/ui/icons'
+import { ArrowLeft, ArrowRight, Clock } from '@prompttoppt/ui/icons'
 import { Markdown } from '@prompttoppt/ui/markdown'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { API_URL } from '@/lib/env'
 import { ORG_ID, OG_IMAGE } from '@/lib/seo'
-import { BASE_PATH, type Full, absImage, dateLabel, hrefOf, imageSrc, siteUrl } from '@/lib/content'
+import { BASE_PATH, type Full, absImage, dateLabel, hrefOf, imageSrc, siteUrl, youtubeIdOf } from '@/lib/content'
 import { CopyLink } from './ShareLinks'
 import { Related, TryCta } from './parts'
+import { VideoEmbed } from './VideoEmbed'
 
 const LABEL = { blog: 'Blog', news: 'Trending', guide: 'Guides' } as const
 
@@ -27,7 +28,6 @@ function jsonLd(p: Full) {
       image: [cover ?? siteUrl(OG_IMAGE.url)],
       datePublished: p.publishedAt, dateModified: p.updatedAt, inLanguage: 'en', wordCount: wordsIn(p.body),
       ...(p.tags.length ? { keywords: p.tags.join(', ') } : {}),
-      ...(p.kind === 'news' && p.sourceUrl ? { isBasedOn: p.sourceUrl } : {}), // the publisher's report this item summarises
       author: named ? { '@type': 'Person', name: p.authorName, url: siteUrl('/about') } : { '@type': 'Organization', '@id': ORG_ID, name: 'SlidesDone', url: siteUrl('/') },
       publisher: { '@type': 'Organization', '@id': ORG_ID, name: 'SlidesDone', url: siteUrl('/'), logo: { '@type': 'ImageObject', url: siteUrl('/android-chrome-512x512.png'), width: 512, height: 512 } },
       mainEntityOfPage: { '@type': 'WebPage', '@id': url },
@@ -38,6 +38,7 @@ function jsonLd(p: Full) {
 
 export function Article({ p }: { p: Full }) {
   const img = imageSrc(p.coverUrl)
+  const video = p.kind === 'news' ? youtubeIdOf(p.videoUrl) : null
   const isGuide = p.kind === 'guide'
   // a contents list helps on a long article: guides and blog posts with enough sections
   const toc = (isGuide && p.headings.length > 1) || (p.kind === 'blog' && p.headings.length > 3)
@@ -56,23 +57,23 @@ export function Article({ p }: { p: Full }) {
             <p className="mt-4 text-lg leading-8 font-medium text-[#475569]">{p.summary}</p>
             <p className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 font-heading font-bold text-xs text-[#64748b]">
               <span>{p.authorName}</span>
+              {p.kind === 'news' && p.sourceName && <><span aria-hidden>·</span><span>Reported by {p.sourceName}</span></>}
               {p.publishedAt && <><span aria-hidden>·</span><time dateTime={p.publishedAt}>{dateLabel(p.publishedAt)}</time></>}
               {p.body.trim() && <><span aria-hidden>·</span><span className="inline-flex items-center gap-1"><Clock aria-hidden size={12} />{p.readingMinutes} min read</span></>}
             </p>
             {p.tags.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">{p.tags.map((t) => <li key={t} className="list-none"><Link href={`${BASE_PATH[p.kind]}?tag=${encodeURIComponent(t)}`} className="rounded-full bg-[#f1f5f9] px-3 py-1 font-heading font-bold text-xs text-[#475569] hover:bg-[#e2e8f0]">{t}</Link></li>)}</ul>}
-            {img && (
+            {video ? (
+              <figure className="mt-8">
+                <VideoEmbed id={video} title={p.title} poster={img} />
+                {p.coverCredit && img && <figcaption className="mt-2 font-heading font-bold text-xs text-[#64748b]">{p.coverCredit}</figcaption>}
+              </figure>
+            ) : img && (
               <figure className="mt-8">
                 {/* a news story's own preview is linked from the publisher's picture host (never copied) and sent no referrer */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={img} alt={p.coverAlt ?? ''} width={1600} height={900} fetchPriority="high" decoding="async" referrerPolicy="no-referrer" className="w-full aspect-[16/9] object-cover rounded-3xl border-2 border-foreground shadow-[4px_5px_0_0_#181b25] bg-[#f1f5f9]" />
                 {p.coverCredit && <figcaption className="mt-2 font-heading font-bold text-xs text-[#64748b]">{p.coverCredit}</figcaption>}
               </figure>
-            )}
-            {p.kind === 'news' && (p.sourceUrl || p.videoUrl) && (
-              <p className="mt-6 flex flex-wrap gap-3">
-                {p.sourceUrl && <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-2 rounded-xl border-2 border-foreground bg-white px-4 py-2 font-heading font-bold text-sm text-foreground hover:bg-[#f8f9fc]">Read the original{p.sourceName ? ` on ${p.sourceName}` : ''}<ExternalLink aria-hidden size={14} /></a>}
-                {p.videoUrl && <a href={p.videoUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-2 rounded-xl border-2 border-foreground bg-white px-4 py-2 font-heading font-bold text-sm text-foreground hover:bg-[#f8f9fc]"><CirclePlay aria-hidden size={14} />Watch the video</a>}
-              </p>
             )}
             {p.body.trim() && <div className="mt-8"><Markdown assetBase={API_URL}>{p.body}</Markdown></div>}
             <div className="mt-10 flex items-center gap-3"><CopyLink url={siteUrl(hrefOf(p))} /></div>

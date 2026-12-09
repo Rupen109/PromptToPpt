@@ -33,7 +33,8 @@ export function securityHeaders({ app, apiUrl, webUrl, editorUrl, dev = false })
     'img-src': ["'self'", 'data:', 'blob:', api, web, ...photos, ...newsPictures, app === 'editor' ? razorpay : '', app === 'web' ? 'https://www.google.com' : '', app === 'web' ? fonts.font : '', ...ga.img],
     // the editor also fetches pictures and fonts with fetch() when it renders exports (PDF/PNG/JPG/HTML)
     'connect-src': app === 'web' ? ["'self'", api, turnstile, ...ga.connect, ...ocrModels, dev ? 'ws:' : ''] : ["'self'", api, web, ...photos, fonts.style, fonts.font, razorpay, dev ? 'ws:' : ''],
-    'frame-src': app === 'web' ? [turnstile] : [razorpay],
+    // the website also plays a news story's YouTube video on the page (privacy-friendly player, loaded only after a click)
+    'frame-src': app === 'web' ? [turnstile, 'https://www.youtube-nocookie.com'] : [razorpay],
     // videos: the website's own; the editor also plays the website's guide videos in the owner's post preview, and recordings it uploaded (blob:)
     'media-src': ["'self'", 'blob:', app === 'editor' ? web : '', app === 'editor' ? api : ''],
     'frame-ancestors': ["'none'"], // nobody may embed our pages: no clickjacking of checkout, login or the editor

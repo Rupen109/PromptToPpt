@@ -87,9 +87,10 @@ export const stateOf = (p: Pick<PostRow, 'status' | 'publishedAt'>, now = new Da
 
 const card = (p: PostRow) => ({
   id: p.id, kind: p.kind, slug: p.slug, title: p.title, summary: p.summary, coverUrl: p.coverUrl, coverAlt: p.coverAlt, coverCredit: p.coverCredit, videoUrl: p.videoUrl, tags: p.tags, section: p.section, sortOrder: p.sortOrder,
-  sourceName: p.sourceName, sourceUrl: p.sourceUrl, trending: p.trending, featured: p.featured, authorName: p.authorName, publishedAt: p.publishedAt?.toISOString() ?? null, updatedAt: p.updatedAt.toISOString(), readingMinutes: p.readingMinutes,
+  sourceName: p.sourceName, trending: p.trending, featured: p.featured, authorName: p.authorName, publishedAt: p.publishedAt?.toISOString() ?? null, updatedAt: p.updatedAt.toISOString(), readingMinutes: p.readingMinutes,
   hasBody: p.body.trim().length > 0,
 })
+/** What the website and everyone else can read. A news item's own source ADDRESS is deliberately not part of it: the news is read on our pages, nothing links the reader away (the owner dashboard still has it). */
 export const publicCard = card
 export const publicFull = (p: PostRow) => ({ ...card(p), body: p.body, seoTitle: p.seoTitle, seoDescription: p.seoDescription, headings: p.kind === 'guide' || p.kind === 'blog' ? headings(p.body) : [] })
-export const adminRow = (p: PostRow) => ({ ...publicFull(p), status: p.status, state: stateOf(p), createdAt: p.createdAt.toISOString() })
+export const adminRow = (p: PostRow) => ({ ...publicFull(p), sourceUrl: p.sourceUrl, status: p.status, state: stateOf(p), createdAt: p.createdAt.toISOString() })
