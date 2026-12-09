@@ -1,10 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import Script from 'next/script'
 import { verifyCallback } from './VerifyEmailResult'
 import { PasswordInput } from './PasswordInput'
-import { useState, type FormEvent } from 'react'
+import { TurnstileBox, type TurnstileHandle } from './TurnstileBox'
+import { useRef, useState, type FormEvent } from 'react'
 import { safeRedirect } from '@prompttoppt/api-client'
 import { Button } from '@/components/ui/Button'
 import { api } from '@/lib/api'
@@ -38,6 +38,7 @@ export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: M
   const [socialBusy, setSocialBusy] = useState<Provider | null>(null)
   const [busy, setBusy] = useState(false)
   const [checkEmail, setCheckEmail] = useState<string | null>(null)
+  const turnstile = useRef<TurnstileHandle>(null)
 
   const destination = safeRedirect(next, [EDITOR_URL, SITE_URL], EDITOR_URL)
   const otherHref = `/${mode === 'login' ? 'signup' : 'login'}${next ? `?next=${encodeURIComponent(next)}` : ''}`
@@ -60,6 +61,7 @@ export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: M
         ? await api.auth.signIn.email({ email, password, ...(fetchOptions ? { fetchOptions } : {}) })
         : await api.auth.signUp.email({ email, password, name: String(form.get('name')), callbackURL: verifyCallback(next), ...(source ? { signupSource: source } : {}), ...(fetchOptions ? { fetchOptions } : {}) })
     if (error) {
+      turnstile.current?.reset() // the check token was used up by this attempt: ask for a fresh one
       setError(error.status === 429 ? error.message || 'Too many attempts. Please wait a while and try again.' : (error.message ?? 'Something went wrong. Please try again.'))
       setBusy(false)
       return
@@ -145,10 +147,7 @@ export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: M
           />
         </label>
         {TURNSTILE_SITE_KEY && (
-          <>
-            <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="lazyOnload" />
-            <div className="cf-turnstile" data-sitekey={TURNSTILE_SITE_KEY} />
-          </>
+          <TurnstileBox ref={turnstile} siteKey={TURNSTILE_SITE_KEY} />
         )}
         {error && (
           <p role="alert" className="text-sm font-bold text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
