@@ -61,6 +61,39 @@ describe('parallel bursts cannot outrun the counters', () => {
   })
 })
 
+describe('"send the confirmation mail again"', () => {
+  const resend = (email: string, ip: string) => post('/api/auth/send-verification-email', { email, callbackURL: `${origin}/verify-email` }, ip)
+  it('waits a gap between two mails to one mailbox (429 + Retry-After), also when the requests come from different networks', async () => {
+    const email = `resend-${rid()}@example.com`
+    expect((await signUp(email, ipv4())).status).toBe(200)
+    expect((await resend(email, ipv4())).status).toBe(200)
+    const second = await resend(email, ipv4())
+    expect(second.status).toBe(429)
+    expect(Number(second.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect((await body(second)).message).toMatch(/wait a minute/i)
+  })
+  it('a burst of simultaneous requests sends one mail at most', async () => {
+    const { mailOutbox } = await import('../lib/mailer.ts')
+    const email = `burst-${rid()}@example.com`
+    expect((await signUp(email, ipv4())).status).toBe(200)
+    const before = mailOutbox.filter((m) => m.to === email).length
+    const rs = await Promise.all(Array.from({ length: 10 }, () => resend(email, ipv4())))
+    expect(rs.filter((r) => r.status === 200).length).toBeLessThanOrEqual(1) // requests that all arrive together are counted together: at most one passes (often none: all are asked to wait)
+    expect(rs.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(9)
+    expect(mailOutbox.filter((m) => m.to === email).length - before).toBeLessThanOrEqual(1)
+  })
+  it('has its own counters: asking for a password reset does not use up the resends, nor the other way round', async () => {
+    const email = `own-${rid()}@example.com`
+    expect((await signUp(email, ipv4())).status).toBe(200)
+    expect((await post('/api/auth/request-password-reset', { email, redirectTo: `${origin}/reset` }, ipv4())).status).toBe(200)
+    expect((await resend(email, ipv4())).status).toBe(200) // not blocked by the reset just asked for
+    expect((await post('/api/auth/request-password-reset', { email, redirectTo: `${origin}/reset` }, ipv4())).status).toBe(200) // and the reset is not blocked by the resend
+  })
+  it('answers an address that has no account like any other (no way to find out who is registered)', async () => {
+    expect((await resend(`nobody-${rid()}@example.com`, ipv4())).status).toBe(200)
+  })
+})
+
 describe('sign-up abuse', () => {
   it('one address cannot create accounts in bulk: the per-hour cap answers 429 with Retry-After', async () => {
     env.AUTH_SIGNUPS_PER_IP_HOUR = 3

@@ -13,7 +13,7 @@ import { canonicalEmail, isDisposableEmail, signupAllowed } from './email.ts'
  * Abuse protection in front of Better Auth, counted from the database (shared across API instances, survives restarts):
  *  · sign-up: per-IP per hour/day, per canonical email per day, disposable domains refused, alias duplicates refused, optional CAPTCHA
  *  · sign-in: per-email lockout after repeated failures (stops credential stuffing from many IPs), per-IP failure cap, CAPTCHA step-up
- *  · password reset / verification mails: per email and per IP (stops mail-bombing a victim)
+ *  · password reset / confirmation-resend mails: per email and per IP, counted separately (stops mail-bombing a victim); a resend also waits 50 s after the last one
  * Responses never reveal whether an account exists beyond what Better Auth already answers.
  */
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -22,6 +22,7 @@ const limits = () => ({
   signupIpHour: env.AUTH_SIGNUPS_PER_IP_HOUR, signupIpDay: env.AUTH_SIGNUPS_PER_IP_DAY, signupEmailDay: 3,
   failsEmail: env.AUTH_SIGNIN_FAILS_PER_EMAIL, failsIp: env.AUTH_SIGNIN_FAILS_PER_IP, failWindow: 15 * MIN,
   resetEmailHour: env.AUTH_RESET_PER_EMAIL_HOUR, resetIpHour: env.AUTH_RESET_PER_IP_HOUR,
+  verifyEmailHour: env.AUTH_RESET_PER_EMAIL_HOUR, verifyIpHour: env.AUTH_RESET_PER_IP_HOUR, verifyGap: 50_000, // resend of the confirmation mail: same hourly numbers as a reset, own counters, and at least 50 s between two mails to one mailbox
 })
 
 export async function recent(kind: string, by: 'ip' | 'subject', value: string, windowMs: number): Promise<number> {
@@ -149,7 +150,19 @@ export const authGuard: MiddlewareHandler = async (c, next) => {
     return
   }
 
-  if (/^\/api\/auth\/(request-password-reset|forget-password|send-verification-email)$/.test(path)) {
+  // "send me the confirmation mail again": its own counters (a password-reset request must not use up the resends, and the other way round), plus a gap between two mails
+  // to one mailbox, so a double click or a script cannot send a burst. Same answers for unknown addresses: nothing here says whether an account exists.
+  if (path === '/api/auth/send-verification-email') {
+    const email = await emailOf(c)
+    const canon = email ? canonicalEmail(email) : ''
+    const slot = await reserve('verify', ip, canon)
+    const [pe, pg, pi] = await Promise.all([canon ? recent('verify', 'subject', canon, HOUR) : Promise.resolve(0), canon ? recent('verify', 'subject', canon, L.verifyGap) : Promise.resolve(0), recent('verify', 'ip', ip, HOUR)]) // each includes this request
+    if (pg > 1) { await release(slot); return tooMany(c, L.verifyGap / 1000, 'A confirmation email was just sent. Please wait a minute before asking for another.') }
+    if (pe > L.verifyEmailHour || pi > L.verifyIpHour) { await release(slot); return tooMany(c, 3600, 'Too many confirmation emails requested. Please try again in an hour, and check your spam folder.') }
+    return next()
+  }
+
+  if (/^\/api\/auth\/(request-password-reset|forget-password)$/.test(path)) {
     const email = await emailOf(c)
     const canon = email ? canonicalEmail(email) : ''
     const slot = await reserve('reset', ip, canon)

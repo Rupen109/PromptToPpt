@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { verifyCallback } from './VerifyEmailResult'
 import { PasswordInput } from './PasswordInput'
+import { ResendConfirmation } from './ResendConfirmation'
 import { TurnstileBox, type TurnstileHandle } from './TurnstileBox'
 import { useRef, useState, type FormEvent } from 'react'
 import { safeRedirect } from '@prompttoppt/api-client'
@@ -38,6 +39,7 @@ export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: M
   const [socialBusy, setSocialBusy] = useState<Provider | null>(null)
   const [busy, setBusy] = useState(false)
   const [checkEmail, setCheckEmail] = useState<string | null>(null)
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null) // a log-in refused because this address was never confirmed: offers the resend button
   const turnstile = useRef<TurnstileHandle>(null)
 
   const destination = safeRedirect(next, [EDITOR_URL, SITE_URL], EDITOR_URL)
@@ -46,6 +48,7 @@ export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: M
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError(null)
+    setUnconfirmed(null)
     setBusy(true)
     const form = new FormData(e.currentTarget)
     const email = String(form.get('email'))
@@ -62,6 +65,13 @@ export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: M
         : await api.auth.signUp.email({ email, password, name: String(form.get('name')), callbackURL: verifyCallback(next), ...(source ? { signupSource: source } : {}), ...(fetchOptions ? { fetchOptions } : {}) })
     if (error) {
       turnstile.current?.reset() // the check token was used up by this attempt: ask for a fresh one
+      if (mode === 'login' && (error.status === 403 || error.code === 'EMAIL_NOT_VERIFIED')) {
+        // the account exists but the confirmation link was never opened (the log-in attempt itself sent a fresh mail)
+        setUnconfirmed(email)
+        setError('Please confirm your email address first. We have just sent you a new confirmation link.')
+        setBusy(false)
+        return
+      }
       setError(error.status === 429 ? error.message || 'Too many attempts. Please wait a while and try again.' : (error.message ?? 'Something went wrong. Please try again.'))
       setBusy(false)
       return
@@ -96,6 +106,7 @@ export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: M
       <div className="w-full max-w-md bg-white border-4 border-foreground rounded-3xl shadow-[8px_8px_0px_0px_var(--color-text-primary)] p-8" role="status">
         <h1 className="font-heading font-extrabold text-3xl mb-2">Check your email</h1>
         <p className="text-slate-600">We sent a confirmation link to <strong>{checkEmail}</strong>. Open it to activate your account, then log in.</p>
+        <ResendConfirmation email={checkEmail} next={next} />
         <Link href={`/login${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="inline-block mt-6 font-bold text-primary hover:underline">Go to log in</Link>
       </div>
     )
@@ -154,6 +165,7 @@ export function AuthForm({ mode, next, defaultEmail, failed, source }: { mode: M
             {error}
           </p>
         )}
+        {unconfirmed && <ResendConfirmation email={unconfirmed} next={next} />}
         <button
           type="submit"
           disabled={busy}
