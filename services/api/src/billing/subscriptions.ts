@@ -10,6 +10,7 @@ import * as mail from '../lib/email-templates.ts'
 import { sendMail } from '../lib/mailer.ts'
 import { clawbackPlanCredits } from './credits.ts'
 import { BillingError } from './errors.ts'
+import { ONCE_PROVIDER } from './providers.ts'
 import { SIM_KEY_ID, simulatorEnabled } from './simulator.ts'
 import { notesOf, razorpay, razorpayEnabled, razorpayTestMode, RazorpayApiError, verifyCheckoutSignature, verifyWebhookSignature, type RzpOrder, type RzpPayment, type RzpPlan, type RzpSubscription } from './razorpay.ts'
 
@@ -190,7 +191,8 @@ export async function applySubscription(entity: RzpSubscription, opts: { paidCon
 }
 
 /** Idempotent per provider payment id; a later refund/failure of the same payment updates the row. */
-export async function recordPayment(p: RzpPayment, ctx: { userId: string; planId?: string | undefined; interval?: string | undefined; subscriptionId?: string | undefined }): Promise<void> {
+/** `receipt: false` when the caller sends its own receipt (a credit top-up does): the person gets one e-mail per payment, not two. */
+export async function recordPayment(p: RzpPayment, ctx: { userId: string; planId?: string | undefined; interval?: string | undefined; subscriptionId?: string | undefined; receipt?: boolean }): Promise<void> {
   const status = p.status === 'captured' ? 'captured' : p.status === 'failed' ? 'failed' : p.status === 'refunded' ? 'refunded' : null
   if (!status) return // created/authorized: not money yet
   const values = {
@@ -209,7 +211,7 @@ export async function recordPayment(p: RzpPayment, ctx: { userId: string; planId
     }
     await db.update(payment).set({ status, failureReason: values.failureReason }).where(and(eq(payment.provider, 'razorpay'), eq(payment.providerPaymentId, p.id), ne(payment.status, status)))
   }
-  if (notify && (status === 'captured' || status === 'failed')) await briefly(mailPayment(status, { ...ctx, amountMinor: p.amount, currency: p.currency, paymentId: p.id, paidAt: values.paidAt, reason: values.failureReason }))
+  if (notify && (status === 'failed' || (status === 'captured' && ctx.receipt !== false))) await briefly(mailPayment(status, { ...ctx, amountMinor: p.amount, currency: p.currency, paymentId: p.id, paidAt: values.paidAt, reason: values.failureReason }))
 }
 
 /** Waits for a customer e-mail, but never longer than 3 s: the payment provider's webhook wants a quick answer, and a slow mail service must not hold it up. */
@@ -221,8 +223,8 @@ async function mailPayment(kind: 'captured' | 'failed', o: { userId: string; pla
     const [u] = await db.select({ email: user.email, name: user.name }).from(user).where(eq(user.id, o.userId))
     if (!u) return
     if (kind === 'failed') return await sendMail({ to: u.email, ...mail.paymentFailed({ name: u.name, planId: o.planId ?? null, amountMinor: o.amountMinor, currency: o.currency, reason: o.reason }) })
-    const [sub] = await db.select({ end: subscription.currentPeriodEnd }).from(subscription).where(eq(subscription.userId, o.userId))
-    await sendMail({ to: u.email, ...mail.paymentSuccess({ name: u.name, planId: o.planId ?? null, interval: o.interval ?? null, amountMinor: o.amountMinor, currency: o.currency, paymentId: o.paymentId, paidAt: o.paidAt, periodEnd: sub?.end ?? null }) })
+    const [sub] = await db.select({ end: subscription.currentPeriodEnd, provider: subscription.provider }).from(subscription).where(eq(subscription.userId, o.userId))
+    await sendMail({ to: u.email, ...mail.paymentSuccess({ name: u.name, planId: o.planId ?? null, interval: o.interval ?? null, amountMinor: o.amountMinor, currency: o.currency, paymentId: o.paymentId, paidAt: o.paidAt, periodEnd: sub?.end ?? null, oneTime: sub?.provider === ONCE_PROVIDER }) })
   } catch (e) { console.error('[billing mail]', (e as Error).message) }
 }
 
@@ -247,6 +249,7 @@ export async function confirmCheckout(userId: string, input: { paymentId: string
 export async function cancelAtPeriodEnd(userId: string): Promise<void> {
   const [sub] = await db.select().from(subscription).where(eq(subscription.userId, userId))
   if (!sub || !LIVE.includes(sub.status) || sub.currentPeriodEnd <= new Date()) throw new BillingError('NO_SUBSCRIPTION', 'You have no active subscription.', 404)
+  if (sub.provider === ONCE_PROVIDER) throw new BillingError('NOTHING_TO_CANCEL', 'This plan does not renew by itself, so there is nothing to cancel: it simply ends on its end date.', 409)
   if (sub.provider === 'razorpay' && sub.providerRef) {
     try {
       await razorpay.cancelSubscription(sub.providerRef, true)
@@ -302,8 +305,12 @@ export async function handleWebhook(rawBody: string, headers: Headers): Promise<
   // a one-off order: the only one-off thing we sell is a credit top-up. `order.paid` carries the order; `payment.captured` carries only the payment, with the order id on it.
   const orderEntity = evt.payload?.order?.entity ?? (payEntity?.order_id ? await razorpay.fetchOrder(payEntity.order_id).catch(() => null) : null)
   if (orderEntity && (evt.event === 'order.paid' || evt.event === 'payment.captured')) {
-    const { grantTopUp } = await import('./top-ups.ts')
-    await grantTopUp(orderEntity, payEntity ?? null)
+    // two one-off things are sold: a plan paid once (billing/once.ts) and a credit top-up; each answers 'ignored' for an order that is not its own
+    const { grantPurchase } = await import('./once.ts')
+    if ((await grantPurchase(orderEntity, payEntity ?? null)) === 'ignored') {
+      const { grantTopUp } = await import('./top-ups.ts')
+      await grantTopUp(orderEntity, payEntity ?? null)
+    }
   }
   if (evt.event.startsWith('subscription.') && subEntity) {
     await applySubscription(subEntity)
@@ -335,6 +342,17 @@ export async function revokeForPayment(providerPaymentId: string, kind: 'refunde
   const [pay] = await db.select().from(payment).where(and(eq(payment.provider, 'razorpay'), eq(payment.providerPaymentId, providerPaymentId)))
   if (!pay) return
   if (kind === 'refunded' && refundedMinor !== undefined && refundedMinor < pay.amountMinor) return // partial refund: keep the plan
+  // a returned PLAN PAID ONCE takes back the time it bought (billing/once.ts), and only that time: never a subscription or a later extension
+  const { revokePurchaseForPayment } = await import('./once.ts')
+  if (await revokePurchaseForPayment(providerPaymentId, kind)) {
+    const firstTime = pay.status !== kind
+    await db.update(payment).set({ status: kind }).where(eq(payment.id, pay.id))
+    if (kind === 'refunded' && firstTime) {
+      const [u] = await db.select({ email: user.email, name: user.name }).from(user).where(eq(user.id, pay.userId))
+      if (u) await briefly(sendMail({ to: u.email, ...mail.refundProcessed({ name: u.name, planId: pay.planId, amountMinor: refundedMinor ?? pay.amountMinor, currency: pay.currency }) }).catch((e) => console.error('[billing mail]', (e as Error).message)))
+    }
+    return
+  }
   // a returned CREDIT TOP-UP takes back its own credits only: it never bought the plan, so the plan and the other credits stay
   const { revokeTopUpForPayment } = await import('./top-ups.ts')
   if (await revokeTopUpForPayment(providerPaymentId)) {

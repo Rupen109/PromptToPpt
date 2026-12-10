@@ -29,7 +29,7 @@ export const MORPH_CATEGORIES: readonly MorphCategoryInfo[] = [
   {
     id: 'pitch', slug: 'pitch-investor', name: 'Pitch & Investor', short: 'Fundraising decks, market stories and startup pitches',
     title: 'Pitch Deck Morph Templates for PowerPoint',
-    description: 'Morph animation templates for pitch decks and investor presentations: market size, traction, business model and the ask. Watch them play, then build yours with AI.',
+    description: 'Morph animation templates for pitch decks and investor presentations: market size, traction, business model and the ask. Build yours with AI.',
     intro: 'Pitch and investor Morph templates give a fundraising story momentum: market circles that zoom into the next slide, a positioning map where your dot travels to the top, cards that fly off one by one. Investors follow one object through the whole story instead of starting again on every slide.',
     faqs: [
       { q: 'What is a Morph animation template for a pitch deck?', a: 'It is a pitch deck design where the slides are planned as one movement. A core object, a set of circles or a stack of cards carries the audience from problem to solution, market, traction, business model and the ask without any slide feeling like a restart.' },

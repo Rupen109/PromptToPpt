@@ -1,6 +1,7 @@
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { CANVAS, TABLE_CELL_PAD, TABLE_LINE_HEIGHT, TEXT_ALIGN_CSS, columnShares, bulletIndent, chartLookOn, patternSvg, gradientCss, canRotate, clipPolygonCss, dashArray, textShadowCss, transformOf, isRunItalic, runWeight, textBaseWeight, cropImgCss, highlightText, cellSpans, alignOf, isCropped, pictureColorMatrix, colorMatrixValues, pictureFilterCss, pictureOutline, pictureShadowCss, pictureZoomCss, shapeDef, type Animation, type AspectRatio, type PictureCrop, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
-import { resolveColor, slideBase, slideTheme } from '@prompttoppt/theme'
+// the small drawing entry, never the main one: the main entry carries the whole template catalogue (render.test.ts in the theme package guards this)
+import { resolveColor, slideBase, slideTheme } from '@prompttoppt/theme/render'
 import { MOTION_CSS } from './animations.css'
 import { RenderGuard } from './RenderGuard'
 import { Chart } from './charts'

@@ -57,8 +57,9 @@ export function mockRespond(req: TextRequest): string {
     const kw = (story.originalHeadline ?? '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3).slice(0, 8)
     const topic = kw.slice(0, 3).join(' and ') || 'technology'
     return JSON.stringify({
-      headline: `Latest development in ${topic} draws attention today`,
-      summary: `${story.publisher ?? 'A publisher'} reports a development involving ${kw.join(', ') || 'technology'}. The report is short and gives few details, so readers who want the full story, the context and the numbers can follow the publisher's coverage.`,
+      // (a real headline is 45-62 characters, the same rule the writer's prompt gives)
+      headline: `Latest in ${kw.slice(0, 2).join(' and ') || topic} draws attention`,
+      summary: `${story.publisher ?? 'A publisher'} reports a development involving ${kw.slice(0, 4).join(', ') || 'technology'}. The report is short and gives few details, so readers who want the full story, the context and the numbers can follow the publisher's coverage.`,
       keyPoints: [`The report concerns ${kw.slice(0, 2).join(' and ') || 'technology'}.`, `${story.publisher ?? 'The publisher'} describes the development briefly.`, 'Few further details are given in the report itself.'],
       background: [
         'Technology news often moves quickly, and a single report rarely tells the whole story. Readers usually get the clearest picture by following a development over several days as more details are confirmed and explained by the people involved.',

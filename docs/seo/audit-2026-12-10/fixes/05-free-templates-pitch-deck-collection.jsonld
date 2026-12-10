@@ -1,0 +1,221 @@
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "CollectionPage",
+      "@id": "https://slidesdone.app/free-templates/pitch-deck-templates#page",
+      "url": "https://slidesdone.app/free-templates/pitch-deck-templates",
+      "name": "Pitch Deck Templates",
+      "dateModified": "2026-12-08T09:24:01.000Z",
+      "isPartOf": {
+        "@id": "https://slidesdone.app/#website"
+      },
+      "publisher": {
+        "@id": "https://slidesdone.app/#organization"
+      },
+      "mainEntity": {
+        "@type": "ItemList",
+        "numberOfItems": 29,
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Blue Haze",
+            "url": "https://slidesdone.app/templates/pitch-blue-haze"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Ivory Edge",
+            "url": "https://slidesdone.app/templates/pitch-ivory-edge"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "Hockey Stick",
+            "url": "https://slidesdone.app/templates/pitch-hockey-stick"
+          },
+          {
+            "@type": "ListItem",
+            "position": 4,
+            "name": "Countdown",
+            "url": "https://slidesdone.app/templates/pitch-countdown"
+          },
+          {
+            "@type": "ListItem",
+            "position": 5,
+            "name": "Climate Stripes",
+            "url": "https://slidesdone.app/templates/pitch-climate-stripes"
+          },
+          {
+            "@type": "ListItem",
+            "position": 6,
+            "name": "Bento Pitch",
+            "url": "https://slidesdone.app/templates/pitch-bento-pitch"
+          },
+          {
+            "@type": "ListItem",
+            "position": 7,
+            "name": "Deep Tech",
+            "url": "https://slidesdone.app/templates/pitch-deep-tech"
+          },
+          {
+            "@type": "ListItem",
+            "position": 8,
+            "name": "Impact Fund",
+            "url": "https://slidesdone.app/templates/pitch-impact-fund"
+          },
+          {
+            "@type": "ListItem",
+            "position": 9,
+            "name": "Founder Memo",
+            "url": "https://slidesdone.app/templates/pitch-founder-memo"
+          },
+          {
+            "@type": "ListItem",
+            "position": 10,
+            "name": "Data Room",
+            "url": "https://slidesdone.app/templates/pitch-data-room"
+          },
+          {
+            "@type": "ListItem",
+            "position": 11,
+            "name": "Raise",
+            "url": "https://slidesdone.app/templates/pitch-raise"
+          },
+          {
+            "@type": "ListItem",
+            "position": 12,
+            "name": "Runway",
+            "url": "https://slidesdone.app/templates/pitch-runway"
+          },
+          {
+            "@type": "ListItem",
+            "position": 13,
+            "name": "Afterglow",
+            "url": "https://slidesdone.app/templates/pitch-afterglow"
+          },
+          {
+            "@type": "ListItem",
+            "position": 14,
+            "name": "Series B Noir",
+            "url": "https://slidesdone.app/templates/pitch-series-b-noir"
+          },
+          {
+            "@type": "ListItem",
+            "position": 15,
+            "name": "Launchpad",
+            "url": "https://slidesdone.app/templates/pitch-launchpad"
+          },
+          {
+            "@type": "ListItem",
+            "position": 16,
+            "name": "Seed Round",
+            "url": "https://slidesdone.app/templates/pitch-seed-round"
+          },
+          {
+            "@type": "ListItem",
+            "position": 17,
+            "name": "Unicorn",
+            "url": "https://slidesdone.app/templates/pitch-unicorn"
+          },
+          {
+            "@type": "ListItem",
+            "position": 18,
+            "name": "Momentum",
+            "url": "https://slidesdone.app/templates/pitch-momentum"
+          },
+          {
+            "@type": "ListItem",
+            "position": 19,
+            "name": "Orbit",
+            "url": "https://slidesdone.app/templates/pitch-orbit"
+          },
+          {
+            "@type": "ListItem",
+            "position": 20,
+            "name": "Vector",
+            "url": "https://slidesdone.app/templates/pitch-vector"
+          },
+          {
+            "@type": "ListItem",
+            "position": 21,
+            "name": "Founder Story",
+            "url": "https://slidesdone.app/templates/pitch-founder-story"
+          },
+          {
+            "@type": "ListItem",
+            "position": 22,
+            "name": "Deal Room",
+            "url": "https://slidesdone.app/templates/pitch-deal-room"
+          },
+          {
+            "@type": "ListItem",
+            "position": 23,
+            "name": "Series A",
+            "url": "https://slidesdone.app/templates/pitch-series-a"
+          },
+          {
+            "@type": "ListItem",
+            "position": 24,
+            "name": "Moonshot",
+            "url": "https://slidesdone.app/templates/pitch-moonshot"
+          },
+          {
+            "@type": "ListItem",
+            "position": 25,
+            "name": "Blueprint",
+            "url": "https://slidesdone.app/templates/pitch-blueprint"
+          },
+          {
+            "@type": "ListItem",
+            "position": 26,
+            "name": "Northstar",
+            "url": "https://slidesdone.app/templates/pitch-northstar"
+          },
+          {
+            "@type": "ListItem",
+            "position": 27,
+            "name": "Term Sheet",
+            "url": "https://slidesdone.app/templates/pitch-term-sheet"
+          },
+          {
+            "@type": "ListItem",
+            "position": 28,
+            "name": "Investor Letter",
+            "url": "https://slidesdone.app/templates/pitch-investor-letter"
+          },
+          {
+            "@type": "ListItem",
+            "position": 29,
+            "name": "Demo Day",
+            "url": "https://slidesdone.app/templates/pitch-demo-day"
+          }
+        ]
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://slidesdone.app/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Free templates",
+          "item": "https://slidesdone.app/templates"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Pitch Deck Templates",
+          "item": "https://slidesdone.app/free-templates/pitch-deck-templates"
+        }
+      ]
+    }
+  ]
+}

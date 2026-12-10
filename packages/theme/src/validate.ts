@@ -3,15 +3,11 @@ import { blend, contrastRatio, isDark } from './color'
 import { SUPPORTED_FONTS } from './themes'
 import { estimateTextHeight, metricOptsFor } from './text-metrics'
 import { slideTheme } from './slide-theme'
+import { resolveColor } from './render'
 
 export { contrastRatio }
-
-export function resolveColor(token: string, theme: Theme, slide?: Slide): string {
-  if (token.startsWith('#')) return token
-  const colors = slideTheme(theme, slide).colors as Record<string, string> // the slide's own brand and own look (slide-theme.ts)
-  const map: Record<string, string | undefined> = { text: colors['textPrimary'], background: colors['background'], none: undefined }
-  return (map[token] ?? colors[token]) as string
-}
+// lives with the other drawing helpers in render.ts (the renderer's small entry); re-exported so the main entry keeps it
+export { resolveColor }
 
 // a picture's colour is unknown, so judge text over it against the WORST case for light text (a white photo) — the scrim must carry the contrast
 const baseBg = (slide: Slide, theme: Theme) => (slide.background?.type === 'image' ? '#FFFFFF' : slide.background?.type === 'color' ? slide.background.value : slide.background?.type === 'gradient' ? (slide.background.gradient ? blend(slide.background.gradient.to, slide.background.gradient.from, 0.5) : slide.background.value) : slideTheme(theme, slide).colors.background)

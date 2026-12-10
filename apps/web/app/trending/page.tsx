@@ -1,23 +1,30 @@
+import Link from 'next/link'
 import type { Metadata } from 'next'
-import { postListLd, withShare } from '@/lib/seo'
+import { notFound } from 'next/navigation'
+import { breadcrumbLd, postListLd, withShare } from '@/lib/seo'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { Flame } from '@prompttoppt/ui/icons'
 import { ContentPage, Empty, NewsItem, Pager, TagBar, Unavailable } from '@/components/content/parts'
-import { getTags, getTrending, listPosts } from '@/lib/content'
+import { getTags, getTrending, isUnknownTag, listPosts, tagOf, tagViewRobots } from '@/lib/content'
 
-export const metadata: Metadata = withShare({
-  title: 'Trending — Short Reads on What People Are Talking About',
-  description: 'Technology news for the people who build, buy, run and sell it: IT teams, business analysts, sales leaders, CTOs and CEOs. One clear read a day, with the background you need. Updated every day by the SlidesDone team.',
-  alternates: { canonical: '/trending' },
-})
+/** the topic views (?tag=ai) share this page's title, text and canonical: they stay out of search results (see tagViewRobots) */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ tag?: string }> }): Promise<Metadata> {
+  return withShare({
+    title: 'Trending Tech News: Short Daily Reads',
+    description: 'Technology news for IT teams, analysts, sales leaders, CTOs and CEOs. One clear read a day, with the background you need. Updated daily by the SlidesDone team.',
+    alternates: { canonical: '/trending', types: { 'application/rss+xml': [{ url: '/trending/rss.xml', title: 'SlidesDone Trending' }] } },
+    ...tagViewRobots(tagOf((await searchParams).tag)),
+  })
+}
 
 export const revalidate = 60
 
 export default async function TrendingPage({ searchParams }: { searchParams: Promise<{ tag?: string; page?: string }> }) {
   const sp = await searchParams
   const page = Math.max(1, Math.min(500, Number.parseInt(sp.page ?? '1', 10) || 1))
-  const tag = sp.tag?.slice(0, 30).toLowerCase()
+  const tag = tagOf(sp.tag)
   const [list, tags, trending] = await Promise.all([listPosts('news', { page, ...(tag ? { tag } : {}), pageSize: 20 }), getTags('news'), getTrending()])
+  if (isUnknownTag(tag, tags)) notFound()
   const showTrending = trending.ok && trending.data.length > 0 && page === 1 && !tag
   const strip = showTrending && trending.ok ? trending.data.slice(0, 4) : []
   // a story already shown in "Trending now" is not listed a second time underneath
@@ -27,6 +34,8 @@ export default async function TrendingPage({ searchParams }: { searchParams: Pro
     <ContentPage eyebrow="Trending" title="What’s trending, in a minute" intro="Technology news for the people who build, buy, run and sell it: IT teams, analysts, sales leaders and executives. One clear read a day, with the background you need to understand it and explain it to others.">
       {!list.ok ? <Unavailable what="trending stories" /> : (
         <>
+          <JsonLd data={breadcrumbLd([['Home', '/'], ['Trending', '/trending']])} />
+          <p data-testid="ai-note" className="-mt-6 mb-10 text-center text-sm font-medium text-[#475569]">Every item is written by AI from a publisher’s report and checked by software and a second AI reader. <Link href="/how-we-write-the-news" className="font-bold text-primary underline">How we write the news</Link></p>
           <JsonLd data={postListLd('CollectionPage', '/trending', 'SlidesDone trending', list.data.items)} />
           {strip.length > 0 && (
             <section aria-labelledby="trending" className="mb-12">

@@ -38,7 +38,7 @@ function HoverMenu({ label, href, children, width, align = 'center' }: { label: 
     <div ref={box} className={align === 'page' ? '' : 'relative'} onMouseEnter={show} onMouseLeave={hideSoon} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false) }}>
       <div className={`${TRIGGER} ${open ? 'bg-[#f1f5f9] text-primary' : 'text-[#475569] hover:bg-[#f1f5f9] hover:text-primary'}`}>
         <Link href={href} onClick={() => setOpen(false)} className="text-inherit focus:outline-none focus-visible:underline">{label}</Link>
-        <button type="button" aria-label={`${label} menu`} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="!bg-transparent !border-0 grid place-items-center -mr-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <button type="button" aria-label={`${label} menu`} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="!bg-transparent !border-0 grid h-6 w-6 place-items-center -mr-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
           <ChevronDown aria-hidden size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
       </div>
@@ -71,6 +71,12 @@ export function TemplatesMenu({ items }: { items: TemplateCollection[] }) {
   const [active, setActive] = useState<string>(MORPH_HREF)
   // the six stills are small (about 35 KB each) but only needed once the menu opens: fetch them in the browser's idle time after the page is ready, so the first hover already finds them in the cache
   useEffect(() => {
+    // the stills only ever appear in this hover menu: a phone (nothing to hover with), a data-saver visitor or a slow link never opens it, so they never pay for the stills (about 200 KB on every
+    // page). Anyone else gets them in idle time, as before. (Measured 2026-12-10 on every page of a phone: 209 KB of images before anything was asked for.)
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+    const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    const slow = !!nav.connection?.saveData || /^(slow-2g|2g|3g)$/.test(nav.connection?.effectiveType ?? '')
+    if (!canHover || slow) return
     const load = () => MORPH_SHOWCASE.forEach((t) => { const img = new Image(); img.decoding = 'async'; img.src = `/morph-posters/${t.id}.webp` })
     if ('requestIdleCallback' in window) { const h = window.requestIdleCallback(load, { timeout: 1500 }); return () => window.cancelIdleCallback(h) }
     const h = setTimeout(load, 1000); return () => clearTimeout(h)

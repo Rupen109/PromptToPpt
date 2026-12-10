@@ -21,7 +21,7 @@ One trending tech item is posted on `/trending` every day, picked by what people
 Every news page ends with **"Brief your team on this in minutes"**: one click turns the story (our own summary, not the publisher's text) into a briefing-deck prompt, stored as a draft on our server and opened in the editor (`BriefCta`, the same path as the home page's prompt box), which is where sign-up and the paid plans start. The writing is aimed at working professionals (IT and engineering, analysts, sales, CTOs, CEOs): clear, precise, jargon explained. The "why it matters" line stays on the story and never tailors it to presentations (the checker refused that as unsupported).
 
 ## When
-Every 10 minutes the API checks; from **10:00 India time (04:30 UTC)** the day's item is posted if none exists. A server that starts later in the day posts it at once. `news_run` has one row per India day (unique): a restart, a second server or a double click can never post twice. A failed day is retried after 30 minutes, at most 3 times, then the owner is e-mailed. On in production (`NEWS_DESK`, default true there, false in development and tests).
+Every 10 minutes the API checks; from **8:00 am India time (02:30 UTC)** (it was 10:00 until 2026-12-10) the day's item is posted if none exists. A server that starts later in the day posts it at once. `news_run` has one row per India day (unique): a restart, a second server or a double click can never post twice. A failed day is retried after 30 minutes, at most 3 times, then the owner is e-mailed. On in production (`NEWS_DESK`, default true there, false in development and tests).
 
 ## Owner controls
 - **Take it down or edit it:** Dashboard → Content → News (it is an ordinary post).

@@ -1,4 +1,4 @@
-import { brandKitLimit, collaboratorLimit, type PlanView, type SubscriptionSummary } from '@prompttoppt/validation'
+import { brandKitLimit, collaboratorLimit, ONCE_PROVIDER, soldOnce, type PlanView, type SubscriptionSummary } from '@prompttoppt/validation'
 
 /** "$20", "₹1,499" — Intl handles grouping/symbols; amounts are stored in minor units. */
 export function formatMoney(amountMinor: number, currency: string): string {
@@ -18,13 +18,42 @@ export function priceFor(plan: PlanView, interval: BillingInterval): { text: str
   const chosen = interval === 'year' ? (yearly ?? monthly) : (monthly ?? yearly)
   if (!chosen) return null
   if (chosen.amountMinor === 0) return { text: formatMoney(0, chosen.currency), billed: 'Free forever', saving: null }
-  if (chosen.interval === 'month') return { text: formatMoney(chosen.amountMinor, chosen.currency), billed: 'Billed monthly', saving: null }
+  // a currency sold as time paid once (validation soldOnce: US dollars through PayPal) is not "billed": nothing is charged again by itself
+  const once = soldOnce(chosen.currency)
+  if (chosen.interval === 'month') return { text: formatMoney(chosen.amountMinor, chosen.currency), billed: once ? 'Paid once for 1 month, no auto-renewal' : 'Billed monthly', saving: null }
   const saving = monthly ? Math.round((1 - chosen.amountMinor / (monthly.amountMinor * 12)) * 100) : 0
-  return { text: formatMoney(Math.round(chosen.amountMinor / 12), chosen.currency), billed: `Billed annually (${formatMoney(chosen.amountMinor, chosen.currency)}/yr)`, saving: saving > 0 ? `Save ${saving}%` : null }
+  return { text: formatMoney(Math.round(chosen.amountMinor / 12), chosen.currency), billed: once ? `Paid once: ${formatMoney(chosen.amountMinor, chosen.currency)} for 1 year, no auto-renewal` : `Billed annually (${formatMoney(chosen.amountMinor, chosen.currency)}/yr)`, saving: saving > 0 ? `Save ${saving}%` : null }
 }
 
 /** @deprecated kept for older callers: yearly view. */
 export const monthlyDisplay = (plan: PlanView) => priceFor(plan, 'year')
+
+/**
+ * Which plans include AI-built Morph decks, and how many a month, from the live plan data: "the Gold plan (10 AI-built Morph decks a month) and the Premium plan (30 a month)".
+ * Used in the quotable answer on /morph-animation-templates, so the numbers there cannot drift from what the plans really give. Null when no plan has Morph.
+ */
+export function morphPlansPhrase(plans: PlanView[]): string | null {
+  const withMorph = plans.filter((p) => p.features.morph && p.features.morphDecksPerMonth > 0)
+  if (!withMorph.length) return null
+  const parts = withMorph.map((p, i) => `the ${p.name} plan (${p.features.morphDecksPerMonth}${i === 0 ? ' AI-built Morph decks' : ''} a month)`)
+  return parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+}
+
+/**
+ * One line about what the free plan includes, built from the plan data (so it can never disagree with the pricing page). Only things the plan really has are listed;
+ * a plan that has no free tier, or whose numbers are missing, gives null and the page shows no line at all.
+ */
+export function freePlanLine(plans: PlanView[]): string | null {
+  const free = plans.find((p) => p.monthlyCredits > 0 && p.prices.length > 0 && p.prices.every((x) => x.amountMinor === 0))
+  if (!free) return null
+  const parts = [`${free.monthlyCredits.toLocaleString('en-US')} credits a month`]
+  if (free.maxPresentationsPerMonth) parts.push(`${free.maxPresentationsPerMonth} decks of up to ${free.maxSlides} slides`)
+  else parts.push(`decks of up to ${free.maxSlides} slides`)
+  if (free.features.advancedEditor) parts.push('the full editor')
+  if (free.features.aiEdits) parts.push('Edit with AI')
+  parts.push('100+ languages')
+  return `Free to start: ${parts.join(' · ')}`
+}
 
 const FORMATS: Record<string, string> = { pptx: 'PPTX', pdf: 'PDF', png: 'PNG', jpg: 'JPG', html: 'HTML' }
 
@@ -78,11 +107,13 @@ export function planHighlights(plan: PlanView, previous?: PlanView): { lead: str
  *  · `none`: signed out or on the free plan: offered as usual.
  * `sub` is GET /billing/subscription's `subscription` (null = no running paid plan). The server still refuses buying the plan you already have.
  */
-export type PlanStanding = 'current' | 'other-interval' | 'upgrade' | 'downgrade' | 'none'
+export type PlanStanding = 'current' | 'other-interval' | 'extend' | 'upgrade' | 'downgrade' | 'none'
 const RANK: Record<string, number> = { starter: 0, pro: 1, gold: 2, premium: 3 }
 
 export function planStanding(planId: string, interval: BillingInterval, sub: Pick<SubscriptionSummary, 'planId' | 'interval' | 'provider'> | null | undefined): PlanStanding {
   if (!sub) return 'none'
+  // a plan paid once (US dollars) is extended by buying the same plan again, a month or a year at a time
+  if (sub.planId === planId && sub.provider === ONCE_PROVIDER) return 'extend'
   if (sub.planId === planId) return sub.provider === 'grant' || sub.interval === interval ? 'current' : 'other-interval'
   return (RANK[planId] ?? 0) > (RANK[sub.planId] ?? 0) ? 'upgrade' : 'downgrade'
 }
@@ -91,6 +122,7 @@ export function planStanding(planId: string, interval: BillingInterval, sub: Pic
 export function planActionLabel(plan: Pick<PlanView, 'name'>, standing: PlanStanding, interval: BillingInterval): string {
   switch (standing) {
     case 'current': return 'Your current plan'
+    case 'extend': return `Add ${interval === 'year' ? 'a year' : 'a month'} of ${plan.name}`
     case 'other-interval': return `Switch to ${interval === 'year' ? 'annual' : 'monthly'} billing`
     case 'upgrade': return `Upgrade to ${plan.name}`
     case 'downgrade': return `Switch to ${plan.name}`
@@ -102,6 +134,7 @@ export function planActionLabel(plan: Pick<PlanView, 'name'>, standing: PlanStan
 export function currentPlanNote(sub: Pick<SubscriptionSummary, 'interval' | 'provider' | 'currentPeriodEnd' | 'cancelAtPeriodEnd'>): string {
   const when = new Date(sub.currentPeriodEnd).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
   if (sub.provider === 'grant') return `Granted until ${when}`
+  if (sub.provider === ONCE_PROVIDER) return `Paid until ${when} (does not renew by itself)`
   if (sub.cancelAtPeriodEnd) return `Ends ${when} (not renewing)`
   return `Renews ${when}`
 }

@@ -47,7 +47,8 @@ export default async function () {
     await p.goto(WEB + '/free-tools/presentation-outline-generator', { waitUntil: 'networkidle' })
     await p.getByPlaceholder(/Salesforce Agentforce/).fill('Why our retail team should adopt AI agents')
     await p.getByRole('button', { name: /Generate outline/ }).click()
-    await p.getByRole('button', { name: /Turn this outline into a full presentation/ }).waitFor({ timeout: 60_000 }) // the step cards below already contain h3s, so wait for the result's own button
+    // 90 s like the PDF tool: when the model provider is briefly overloaded the API retries, and the outline still arrives (seen 2026-12-11: 78 s)
+    await p.getByRole('button', { name: /Turn this outline into a full presentation/ }).waitFor({ timeout: 90_000 }) // the step cards below already contain h3s, so wait for the result's own button
     const n = await p.locator('main section').first().locator('ol > li').count() // the result card lives in the first section; the step list is below it
     expect(n >= 5, `only ${n} slides in the outline`)
     await p.getByRole('button', { name: /Turn this outline into a full presentation/ }).click()
@@ -66,7 +67,8 @@ export default async function () {
     await p.goto(WEB + '/free-tools/pdf-to-presentation', { waitUntil: 'networkidle' })
     await p.setInputFiles('input[type=file]', { name: 'Q3 review.pdf', mimeType: 'application/pdf', buffer: tinyPdf(['Revenue grew 12 percent in Q3 driven by new enterprise accounts', 'Supply risks remain and hiring is planned for Q4']) })
     await p.getByRole('button', { name: /Create from PDF/ }).click()
-    await p.getByText('Slide outline').waitFor({ timeout: 90_000 })
+    // the result's own heading (the guide under the tool also says "slide outline" since 2026-12-10)
+    await p.getByRole('heading', { name: 'Slide outline', exact: true }).waitFor({ timeout: 90_000 })
     await p.getByRole('button', { name: /Make this a designed, editable presentation/ }).click()
     await p.waitForURL((u) => u.href.startsWith(EDITOR), { timeout: 15_000 })
     expect(p.url().includes('draft='), `no draft in ${p.url()}`)

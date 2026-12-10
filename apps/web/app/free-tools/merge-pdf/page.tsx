@@ -5,7 +5,7 @@ import { ToolShell } from '@/components/free-tools/ToolShell'
 import { TOOL_LIMITS, mb } from '@/lib/pdf-tools'
 
 export const metadata: Metadata = withShare({
-  title: 'Free Merge PDF — Combine PDF Files Online, No Sign-up',
+  title: 'Free Merge PDF: Combine PDF Files Online',
   description: 'Merge PDF files into one, free: put them in any order and download a single PDF. It runs in your browser, so your files are not uploaded.',
   alternates: { canonical: '/free-tools/merge-pdf' },
 })

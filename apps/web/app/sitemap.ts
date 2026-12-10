@@ -5,29 +5,43 @@ import { DESIGNS } from '@prompttoppt/theme'
 import { SITE_URL } from '@/lib/env'
 import { BASE_PATH, MIN_BLOG_POSTS_LISTED, type Kind, fetchContent } from '@/lib/content'
 import { LANDINGS } from '@/lib/template-landing'
+import { COMPETITORS } from '@/lib/competitors'
 import { FREE_TOOLS } from '@/lib/free-tool-list'
-import { pageDate } from '@/lib/page-dates'
+import { pageDate, templateDate } from '@/lib/page-dates'
 
 const BASE_URL = SITE_URL
 
+/**
+ * Only the address and, where it is truly known, the date it last changed. `priority` and `changefreq` are left out on purpose: Google ignores both
+ * (its sitemap guidance says so), and a guessed "daily" is a claim nobody checks.
+ */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Only pages that exist (the old list advertised /blog, /contact, /privacy… which 404).
-  const staticPages = [
-    { url: BASE_URL, priority: 1.0, changeFrequency: 'daily' as const },
-    { url: `${BASE_URL}/ai-ppt-maker`, priority: 0.9, changeFrequency: 'weekly' as const },
-    { url: `${BASE_URL}/templates`, priority: 0.8, changeFrequency: 'daily' as const },
-    { url: `${BASE_URL}/morph-animation-templates`, priority: 0.9, changeFrequency: 'weekly' as const },
-    ...MORPH_CATEGORIES.map((c) => ({ url: `${BASE_URL}/morph-animation-templates/${c.slug}`, priority: 0.8, changeFrequency: 'weekly' as const })),
-    { url: `${BASE_URL}/free-tools`, priority: 0.8, changeFrequency: 'weekly' as const },
-    ...FREE_TOOLS.map((t) => ({ url: `${BASE_URL}${t.href}`, priority: 0.8, changeFrequency: 'monthly' as const })),
-    { url: `${BASE_URL}/support`, priority: 0.5, changeFrequency: 'yearly' as const },
-    { url: `${BASE_URL}/about`, priority: 0.6, changeFrequency: 'monthly' as const },
-    { url: `${BASE_URL}/faq`, priority: 0.7, changeFrequency: 'monthly' as const },
-    ...['/legal', '/terms', '/privacy', '/cookies', '/refunds'].map((p) => ({ url: `${BASE_URL}${p}`, priority: 0.3, changeFrequency: 'yearly' as const })),
-    { url: `${BASE_URL}/pricing`, priority: 0.8, changeFrequency: 'weekly' as const },
-    ...LANDINGS.map((l) => ({ url: `${BASE_URL}/free-templates/${l.slug}`, priority: 0.8, changeFrequency: 'monthly' as const })),
-    ...DESIGNS.map((d) => ({ url: `${BASE_URL}/templates/${d.id}`, priority: 0.6, changeFrequency: 'monthly' as const })),
+  const staticPaths = [
+    '',
+    '/ai-ppt-maker',
+    '/ai-pitch-deck-generator',
+    '/alternatives',
+    ...COMPETITORS.map((c) => `/alternatives/${c.slug}`),
+    '/templates',
+    '/morph-animation-templates',
+    ...MORPH_CATEGORIES.map((c) => `/morph-animation-templates/${c.slug}`),
+    '/free-tools',
+    ...FREE_TOOLS.map((t) => t.href),
+    '/support',
+    '/about',
+    '/faq',
+    '/how-we-write-the-news',
+    '/legal', '/terms', '/privacy', '/cookies', '/refunds', '/shipping',
+    '/pricing',
+    '/pricing/india',
+    ...LANDINGS.map((l) => `/free-templates/${l.slug}`),
   ]
+
+  // Only REAL dates: a page's last change from git (lib/page-dates.ts), an article's own update time, a template's own date (the code that draws it, or the day it joined);
+  // a page whose date is unknown carries none ("now" on every request told search engines every page changed every time, so they learned to ignore the dates).
+  const dated = staticPaths.map((path) => { const d = pageDate(path || '/'); return { url: `${BASE_URL}${path}`, ...(d ? { lastModified: d } : {}) } })
+  const templates = DESIGNS.map((d) => { const m = templateDate(d.id, d.added); return { url: `${BASE_URL}/templates/${d.id}`, ...(m ? { lastModified: m } : {}) } })
 
   // blog, news and guides written in the dashboard (only published ones are listed by the API)
   const posts = await fetchContent<{ kind: Kind; slug: string; updatedAt: string }[]>('/index', 300)
@@ -37,12 +51,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // the blog's list page is listed once it has enough articles (see MIN_BLOG_POSTS_LISTED); an empty one is noindex
     ...([['/blog', 'blog'], ['/trending', 'news'], ['/guides', 'guide']] as const)
       .filter(([, k]) => k !== 'blog' || (posts.ok && posts.data.filter((p) => p.kind === 'blog').length >= MIN_BLOG_POSTS_LISTED))
-      .map(([p, k]) => ({ url: `${BASE_URL}${p}`, priority: 0.8, changeFrequency: 'daily' as const, ...newest(k) })),
-    ...(posts.ok ? posts.data.map((p) => ({ url: `${BASE_URL}${BASE_PATH[p.kind]}/${p.slug}`, priority: p.kind === 'news' ? 0.5 : 0.7, changeFrequency: 'weekly' as const, lastModified: new Date(p.updatedAt) })) : []),
+      .map(([p, k]) => ({ url: `${BASE_URL}${p}`, ...newest(k) })),
+    ...(posts.ok ? posts.data.map((p) => ({ url: `${BASE_URL}${BASE_PATH[p.kind]}/${p.slug}`, lastModified: new Date(p.updatedAt) })) : []),
   ]
 
-  // Only REAL dates: a page's last change from git (lib/page-dates.ts), an article's own update time; a page whose date is unknown carries none
-  // ("now" on every request told search engines every page changed every time, so they learned to ignore the dates).
-  const dated = staticPages.map((p) => { const d = pageDate(new URL(p.url).pathname || '/'); return d ? { ...p, lastModified: d } : p })
-  return [...dated, ...content]
+  return [...dated, ...templates, ...content]
 }

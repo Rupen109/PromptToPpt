@@ -4,8 +4,8 @@ import Link from 'next/link'
 import { LEGAL_PAGES, LegalPage, Owner, SupportMail } from '@/components/legal/LegalPage'
 
 export const metadata: Metadata = withShare({
-  title: 'Legal',
-  description: 'SlidesDone legal documents: Terms of Service, Privacy Policy, Cookie notice, and the cancellation and refund policy.',
+  title: 'Legal — Terms, Privacy, Refunds, Shipping',
+  description: 'SlidesDone legal documents: Terms of Service, Privacy Policy, Cookie notice, the cancellation and refund policy, and the shipping and delivery policy.',
   alternates: { canonical: '/legal' },
 })
 
@@ -14,6 +14,7 @@ const ABOUT: Record<string, string> = {
   '/privacy': 'What data we collect, how AI providers and others receive it, how long we keep it, and how to export or delete it.',
   '/cookies': 'The cookies and browser storage we use, and how to accept or refuse analytics.',
   '/refunds': 'How to cancel, when you can get a refund, and how long it takes.',
+  '/shipping': 'Nothing physical is shipped: how a plan or credit top-up is delivered to your account, and when.',
 }
 
 export default function Page() {

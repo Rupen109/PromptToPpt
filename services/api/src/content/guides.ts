@@ -5,16 +5,18 @@
  * Pictures and videos live in the website's own folder (apps/web/public/guide-media), recorded from the real app by e2e/make-guide-media.mjs. In the text, a video is written like a
  * picture whose address ends in .mp4; the quoted title after an address is its caption. `sortOrder` runs across all sections (the website orders sections by their lowest number).
  */
+import { GUIDE_ADDITIONS } from './guide-additions.ts'
+
 export interface Guide { slug: string; section: string; sortOrder: number; title: string; summary: string; seoDescription: string; body: string }
 
 const S1 = 'Getting started', S2 = 'Create from your material', S3 = 'Edit your deck', S4 = 'Brand and design', S5 = 'Present and share'
 
-export const GUIDES: Guide[] = [
+const BASE_GUIDES: Guide[] = [
   // ─── Getting started ──────────────────────────────────────────────────────────────────────────────
   {
     slug: 'make-your-first-presentation', section: S1, sortOrder: 1,
     title: 'Make your first presentation',
-    summary: 'Describe your topic in a sentence, check what the AI understood, press Start, and get a designed, editable deck in about a minute.',
+    summary: 'Describe your topic in a sentence, check what the AI understood, press Start, and get a designed, editable deck in under a minute.',
     seoDescription: 'How to make a presentation with AI in SlidesDone: write a prompt, check the plan, choose the length, and open your finished deck in the editor.',
     body: `SlidesDone turns a short description into a finished, designed deck that you can edit like any presentation. This guide walks through your first one, from the home screen to the editor.
 
@@ -119,7 +121,7 @@ A free account includes three templates in every category. The others carry a **
 
 ## What a free account can do
 
-A free account can build decks with AI and edit them in the editor. Presenting, sharing, exporting, Edit with AI and Ask are part of the paid plans, and a free deck carries a small SlidesDone mark.
+A free account can build decks with AI, edit them in the editor and use Edit with AI. Presenting, sharing, exporting and Ask are part of the paid plans, and a free deck carries a small SlidesDone mark.
 
 ## What credits are
 
@@ -146,7 +148,7 @@ Open **Billing** in the left menu. The **Plan & credits** page shows your plan, 
 
 | | Pro | Gold | Premium |
 |---|---|---|---|
-| Present, share, Edit with AI, Ask | yes | yes | yes |
+| Present, share, Ask | yes | yes | yes |
 | Export | PowerPoint, PDF, JPG | + PNG and HTML | + PNG and HTML |
 | All templates, Use a file's design, Wikipedia research | yes | yes | yes |
 | Brand kits, Morph animations, live web research | | yes | yes |
@@ -203,7 +205,7 @@ Type what the deck should be, for example *Make a 6 slide project update from th
     slug: 'make-a-deck-from-a-link', section: S2, sortOrder: 12,
     title: 'Make a deck from a website or Google link',
     summary: 'Paste a web page, Google Doc, Sheet or Slides link and the AI builds the deck from that page, including its tables.',
-    seoDescription: 'Make a presentation from a web page or a Google Docs, Sheets or Slides link in SlidesDone.',
+    seoDescription: 'Paste a web page or a Google Docs, Sheets or Slides link into SlidesDone and the AI builds an editable presentation from that page, tables included.',
     body: `A link works like a file: the AI reads the page and builds the deck from it.
 
 ## Add a link
@@ -232,7 +234,7 @@ YouTube pages are not read directly. Use the **YouTube / captions** tab: paste t
     slug: 'make-a-deck-from-pictures-audio-video', section: S2, sortOrder: 13,
     title: 'Make a deck from a picture, audio or video',
     summary: 'Turn notes, a whiteboard photo, a screenshot, a recording or a video transcript into a presentation.',
-    seoDescription: 'Make a presentation from a photo, screenshot, audio recording, video or YouTube transcript with SlidesDone.',
+    seoDescription: 'Turn a photo, whiteboard picture, screenshot, audio recording or video transcript into a presentation with SlidesDone. Here is how it works.',
     body: `Not everything starts as a document. SlidesDone can read pictures and listen to recordings.
 
 ## Pictures
@@ -257,7 +259,7 @@ Reading a picture or a recording uses credits; the window tells you how many bef
     slug: 'research-with-wikipedia-and-the-web', section: S2, sortOrder: 14,
     title: 'Research with Wikipedia and the web',
     summary: 'Let SlidesDone find facts for you: Wikipedia articles on Pro, live web search on Gold and Premium, always with sources.',
-    seoDescription: 'Use Wikipedia and live web research as sources for a presentation in SlidesDone.',
+    seoDescription: 'Add facts to a presentation with Wikipedia on Pro, or live web search on Gold and Premium, always with the sources shown, in SlidesDone.',
     body: `When you do not have material of your own, SlidesDone can research the topic.
 
 ## Wikipedia (Pro, Gold and Premium)
@@ -277,7 +279,7 @@ Pick **Live web search** to get current facts from the web, with the pages used 
     slug: 'use-your-own-powerpoint-design', section: S2, sortOrder: 15,
     title: "Use your own PowerPoint's design",
     summary: "Upload your company's PowerPoint and make new decks in the same colours, fonts, backgrounds and layouts.",
-    seoDescription: "Make new presentations in the design of your own PowerPoint or PDF with SlidesDone.",
+    seoDescription: "Upload your company's PowerPoint and make new SlidesDone presentations in the same colours, fonts, backgrounds and layouts. For Pro, Gold and Premium.",
     body: `On the Pro, Gold and Premium plans you can make new decks that look like your own PowerPoint.
 
 ## How
@@ -347,7 +349,7 @@ In the same window you can choose bars side by side, stacked or sideways, show o
     title: 'Edit with AI',
     summary: 'Change your deck by asking: rewrite, shorten, add slides, change layouts, colours, pictures and animations, in plain words.',
     seoDescription: 'Use the SlidesDone AI assistant to edit slides by chat: rewrite text, add slides, change layouts, colours and pictures.',
-    body: `**Edit with AI** is an assistant that changes your deck when you ask. It is on the Pro, Gold and Premium plans.
+    body: `**Edit with AI** is an assistant that changes your deck when you ask. It is on every plan, the free one included, and each change uses credits.
 
 ![Asking the AI to change a slide](/guide-media/edit-with-ai.mp4 "Ask in plain words; the change appears on the slide, and Undo takes it back.")
 
@@ -445,7 +447,7 @@ The chart and the table are ordinary, editable objects: double-click the chart t
     slug: 'ask-your-deck', section: S3, sortOrder: 24,
     title: 'Ask your deck questions',
     summary: 'Use the Ask tab to get answers about your presentation and its sources without changing anything.',
-    seoDescription: 'Ask questions about your presentation and its sources with the SlidesDone Ask tab.',
+    seoDescription: 'Use the Ask tab in SlidesDone to get answers about your presentation and its sources, without changing a single slide. For Pro, Gold and Premium.',
     body: `The **Ask** tab of the AI assistant answers questions about your deck and its sources. It never changes your slides. It is on the Pro, Gold and Premium plans.
 
 ## How
@@ -470,7 +472,7 @@ Open **Edit with AI** and switch to **Ask**. Type a question, for example:
     slug: 'animations-and-transitions', section: S3, sortOrder: 25,
     title: 'Animations, transitions and Morph',
     summary: 'Make objects appear, move and disappear, choose how slides arrive, and use Morph to move objects smoothly between slides.',
-    seoDescription: 'Add animations, slide transitions and Morph effects to a presentation in SlidesDone.',
+    seoDescription: 'Make objects appear, move and disappear, choose how slides arrive, and use Morph to move objects smoothly between slides in SlidesDone.',
     body: `Motion helps people follow your story. SlidesDone has three kinds.
 
 ## Animations: objects on a slide
@@ -501,7 +503,7 @@ You can also ask the AI assistant: *animate every slide*, *make the bullets appe
     slug: 'change-templates-colours-and-fonts', section: S4, sortOrder: 31,
     title: 'Change templates, colours and fonts',
     summary: 'Use the Style panel to restyle the whole deck: another template, a colour palette, light or dark, and fonts.',
-    seoDescription: 'Change the template, colour palette and fonts of a presentation in SlidesDone with the Style panel.',
+    seoDescription: 'Restyle a whole deck in SlidesDone with the Style panel: switch the template, pick a colour palette, go light or dark, and change the fonts.',
     body: `The **Style** panel changes the look of the whole deck at once. Your words, figures and pictures stay as they are.
 
 ## Open the Style panel
@@ -536,7 +538,7 @@ Every style change is one step: **Undo** puts the previous look back.`,
     slug: 'your-brand-kit', section: S4, sortOrder: 32,
     title: 'Your brand kit: logo, colours and fonts',
     summary: 'Save your logo, brand colours and fonts once, then apply them to any deck in one click (Gold and Premium).',
-    seoDescription: 'Create a brand kit in SlidesDone with your logo, colours and fonts and apply it to any presentation.',
+    seoDescription: 'Save your logo, brand colours and fonts once in SlidesDone and apply them to any presentation in one click. Included with Gold and Premium.',
     body: `A brand kit keeps your company's look in one place: your colours, logo, pictures and fonts. Brand kits are on the Gold and Premium plans.
 
 ## Create a brand kit
@@ -570,7 +572,7 @@ You can also ask the AI assistant: *use my brand colours*, *put our logo on ever
     slug: 'present-your-deck', section: S5, sortOrder: 41,
     title: 'Present your deck',
     summary: 'Show your slides full screen with animations, a speaker view, a highlight pointer and a drawing pen, right from the browser.',
-    seoDescription: 'Present a SlidesDone presentation full screen in the browser with speaker notes, a laser pointer and drawing.',
+    seoDescription: 'Present from the browser in SlidesDone: full screen with animations, a speaker view, a highlight pointer and a drawing pen for live emphasis.',
     body: `Press **Present** at the top right of the editor. The slideshow opens with your animations, transitions and Morph effects. Presenting is part of the Pro, Gold and Premium plans.
 
 ![Present mode](/guide-media/present-mode.jpg "Move the mouse to see the controls: slide number, play, full screen and options on the left; Go to editor, Share and Download on the right.")
@@ -609,7 +611,7 @@ The **...** button at the bottom left opens the options:
     slug: 'share-and-collaborate', section: S5, sortOrder: 42,
     title: 'Share, comment and work together',
     summary: 'Invite people to edit or comment, share a view-only link, and discuss slides with comments pinned where they belong.',
-    seoDescription: 'Share a SlidesDone presentation, invite editors and viewers, and use comments to work together.',
+    seoDescription: 'Invite people to edit or comment on a SlidesDone presentation, share a view-only link, and discuss slides with comments pinned where they belong.',
     body: `Sharing and comments are part of the Pro, Gold and Premium plans.
 
 ## Share
@@ -641,7 +643,7 @@ Changes are saved as you go, and the word **Saved** next to the title confirms i
     slug: 'export-your-presentation', section: S5, sortOrder: 43,
     title: 'Export to PowerPoint, PDF and pictures',
     summary: 'Download your deck as an editable PowerPoint, a PDF, pictures of each slide, or a web page.',
-    seoDescription: 'Export a SlidesDone presentation to an editable PowerPoint (PPTX), PDF, PNG, JPG or HTML.',
+    seoDescription: 'Download a SlidesDone presentation as an editable PowerPoint (PPTX), a PDF, a picture of each slide (PNG or JPG), or a web page (HTML).',
     body: `Exporting is part of the Pro, Gold and Premium plans.
 
 ## How
@@ -671,7 +673,7 @@ At the top of the menu choose **All slides**, **This slide**, or **Slides** with
     slug: 'history-and-versions', section: S5, sortOrder: 44,
     title: 'Undo, history and versions',
     summary: 'Undo any change, including AI changes, and go back to an earlier version of your deck without losing anything.',
-    seoDescription: 'Use undo and version history in SlidesDone to go back to an earlier version of a presentation.',
+    seoDescription: 'Undo any change in SlidesDone, including changes made by the AI, and go back to an earlier version of your deck without losing anything.',
     body: `## Undo and redo
 
 **Undo** (Ctrl/Cmd + Z) and **Redo** (Ctrl/Cmd + Shift + Z) work for everything: your own edits, style changes and AI changes. A whole AI change is one undo step.
@@ -685,3 +687,11 @@ Press **History** in the top toolbar. **Version history** lists the versions of 
 Press **Restore** next to a version to go back to it. Restoring creates a new version, and nothing is deleted: you can always go forward again.`,
   },
 ]
+
+/** the shipped guides: the guides above, with the sections of guide-additions.ts appended to the nine they were written for */
+export const GUIDES: Guide[] = BASE_GUIDES.map((g) => {
+  const a = GUIDE_ADDITIONS.find((x) => x.slug === g.slug)
+  if (!a) return g
+  if (!g.body.endsWith(a.after)) throw new Error(`Guide "${g.slug}" no longer ends with the line its added sections follow`)
+  return { ...g, body: g.body + a.add }
+})

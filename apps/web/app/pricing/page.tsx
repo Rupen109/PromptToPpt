@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
+import Link from 'next/link'
 import { PricingSection } from '@/components/sections/PricingSection'
 import FaqSection from '@/components/sections/FaqSection'
 import { JsonLd } from '@/components/seo/JsonLd'
@@ -20,6 +21,7 @@ export default function PricingPage() {
       <Header />
       <main>
         <PricingSection heading="h1" />
+        <p className="px-5 pb-6 text-center text-sm font-medium text-[#475569]">Paying from India? See the <Link href="/pricing/india" className="font-bold text-primary underline">plans and prices in rupees</Link>.</p>
         <FaqSection faqs={PRICING_FAQS} more />
       </main>
       <Footer />

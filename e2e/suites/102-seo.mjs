@@ -33,9 +33,9 @@ export default async function () {
     expect(problems.length === 0, problems.slice(0, 8).join(' | '))
   })
 
-  await s.check('a free tool is a free web app with its steps, breadcrumbs and questions; the tools page lists every tool', null, async () => {
+  await s.check('a free tool is a free web app with its breadcrumbs and questions (no HowTo markup: Google dropped it); the tools page lists every tool', null, async () => {
     const types = ld((await get('/free-tools/pdf-to-ppt')).text).map((x) => x['@type'])
-    expect(['WebApplication', 'HowTo', 'BreadcrumbList', 'FAQPage'].every((t) => types.includes(t)), `types: ${types}`)
+    expect(['WebApplication', 'BreadcrumbList', 'FAQPage'].every((t) => types.includes(t)) && !types.includes('HowTo'), `types: ${types}`)
     const app = ld((await get('/free-tools/pdf-to-ppt')).text).find((x) => x['@type'] === 'WebApplication')
     expect(app.isAccessibleForFree === true && app.offers?.price === '0', `offer: ${JSON.stringify(app.offers)}`)
     const list = ld((await get('/free-tools')).text).find((x) => x['@type'] === 'CollectionPage')
@@ -61,7 +61,9 @@ export default async function () {
     const robots = (await get('/robots.txt')).text
     // only the real site (https://slidesdone.app) is open to crawlers; a local or test build keeps every crawler out (apps/web lib/env.ts IS_PUBLIC_SITE)
     if (WEB.startsWith('https://slidesdone.app')) {
-      for (const bot of ['OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'PerplexityBot', 'Google-Extended']) expect(robots.includes(bot), `robots.txt does not name ${bot}`)
+      for (const bot of ['OAI-SearchBot', 'ChatGPT-User', 'GPTBot', 'ClaudeBot', 'PerplexityBot', 'Google-Extended', 'CCBot']) expect(robots.includes(bot), `robots.txt does not name ${bot}`)
+      // the owner's AI policy (2026-12-10, apps/web/lib/ai-policy.ts): search, answers and training all allowed, said in every group
+      expect((robots.match(/^Content-Signal: search=yes, ai-input=yes, ai-train=yes$/gm) ?? []).length === (robots.match(/^Allow: \/$/gm) ?? []).length, 'a robots.txt group has no Content-Signal line')
       expect(/Sitemap: https:\/\/slidesdone\.app\/sitemap\.xml/.test(robots), 'robots.txt has no sitemap line')
     } else expect(/Disallow: \/\s*$/m.test(robots), 'a non-public build must keep crawlers out')
     const llms = (await get('/llms.txt')).text

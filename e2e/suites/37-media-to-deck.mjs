@@ -26,6 +26,8 @@ export default async function () {
   try {
     await s.check('A1 Home screen: choose a recording → chip settles, 6 credits spent (one 4 MB block), stored as a transcript with time locators', P.p, async () => {
       await P.p.goto(EDITOR + '/', { waitUntil: 'load' })
+      // wait through a locator, so the shared welcome-question handler (e2e/lib.mjs) can answer it; page.evaluate below would not trigger it
+      await P.p.getByLabel('Presentation prompt').waitFor({ timeout: 20000 })
       const before = balance()
       await P.p.getByRole('button', { name: /Add files or links/ }).click()
       const dlg = P.p.getByRole('dialog', { name: 'Add sources' }); await dlg.waitFor()
@@ -79,6 +81,8 @@ export default async function () {
 
     await s.check('B1/B2 UI and API refusals: .mkv, an .exe renamed .mp3, a 201 MB file — one plain sentence each, nothing charged', P.p, async () => {
       await P.p.goto(EDITOR + '/', { waitUntil: 'load' })
+      // wait through a locator, so the shared welcome-question handler (e2e/lib.mjs) can answer it; page.evaluate below would not trigger it
+      await P.p.getByLabel('Presentation prompt').waitFor({ timeout: 20000 })
       const before = balance()
       const paste = async (name, mimeType, size, re, fill = 1) => {
         await P.p.evaluate(({ name, mimeType, size, fill }) => {

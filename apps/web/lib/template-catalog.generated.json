@@ -1,0 +1,1575 @@
+{
+ "categories": [
+  {
+   "id": "pitch",
+   "name": "Pitch & Investors",
+   "blurb": "Investor decks that tell a fundable story."
+  },
+  {
+   "id": "sales",
+   "name": "Sales & Proposals",
+   "blurb": "Decks that move a deal from first call to signature."
+  },
+  {
+   "id": "marketing",
+   "name": "Marketing & Campaigns",
+   "blurb": "Campaign plans and readouts that make results obvious."
+  },
+  {
+   "id": "strategy",
+   "name": "Business & Strategy",
+   "blurb": "Board-ready strategy, vision and operating reviews."
+  },
+  {
+   "id": "product",
+   "name": "Product & Roadmap",
+   "blurb": "Launches, specs and roadmaps your team can rally behind."
+  },
+  {
+   "id": "tech",
+   "name": "Technology & Architecture",
+   "blurb": "Architecture, security and engineering reviews that stay clear."
+  },
+  {
+   "id": "reports",
+   "name": "Reports & Analytics",
+   "blurb": "Quarterly results and insights with the numbers up front."
+  },
+  {
+   "id": "education",
+   "name": "Education & Training",
+   "blurb": "Lessons, workshops and courses people actually follow."
+  },
+  {
+   "id": "case-studies",
+   "name": "Case Studies & Consulting",
+   "blurb": "Client stories and consulting findings with proof."
+  },
+  {
+   "id": "team",
+   "name": "Team & HR",
+   "blurb": "Onboarding, culture and company updates with a human voice."
+  }
+ ],
+ "designs": [
+  {
+   "id": "product-red-label",
+   "name": "Red Label",
+   "tagline": "A brand strategy in one crimson on warm beige: giant capital titles, thin outlined boxes, black-and-white photos in arch windows",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "strategy-fieldwork",
+   "name": "Fieldwork",
+   "tagline": "A research proposal on deep forest green: very large light capital headings, soft-cornered outlined panels, mid-green tiles, round white figures and tall cards that climb to the right",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-blue-hour",
+   "name": "Blue Hour",
+   "tagline": "A professional strategy deck on near-black: a soft ribbon of blue light with a sand fringe on every slide, light capital headings, hairlines and outlined figure boxes",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "marketing-big-swirl",
+   "name": "Big Swirl",
+   "tagline": "A marketing strategy on warm cream: enormous heavy capitals in red over navy, a pale brush swirl behind every slide, a small tilted dark tag, open text and rounded photographs",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "strategy-violet-star",
+   "name": "Violet Star",
+   "tagline": "A board business case in white on deep violet-blue: heavy two-line headings, outlined pill labels, sharp colour photographs, thin white rules and a fading eight-armed star",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "product-harbour-gold",
+   "name": "Harbour Gold",
+   "tagline": "A corporate brand platform in navy, mustard and white: heavy two-line headings with a mustard full stop, navy blocks lying half over a photograph, sharp pictures and a navy-washed cover",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "pitch-blue-haze",
+   "name": "Blue Haze",
+   "tagline": "A startup pitch on cool grey with a soft blue haze: giant charcoal titles, thin round panels, pale-blue pills, charcoal slides in between, black-and-white photos",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-ivory-edge",
+   "name": "Ivory Edge",
+   "tagline": "An investor business case in ivory on warm charcoal: giant capital titles, the edge of an ivory page and a hairline framing every slide, rounded photographs, grey-header tables",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "marketing-bluemark",
+   "name": "Bluemark",
+   "tagline": "A corporate brand strategy in deep navy and mustard on white: navy blocks over photographs, heavy headings with a yellow full stop, yellow-header tables",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-sticker-sheet",
+   "name": "Sticker Sheet",
+   "tagline": "A social media portfolio on cream with whole slides in pink, pale blue, coral and yellow: very heavy headings with one word in a tilted yellow oval, die-cut stickers, thin black frames round every picture",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "strategy-ash-case",
+   "name": "Ash Case",
+   "tagline": "A startup business case in one charcoal ink on warm ash: two-weight capital headings, charcoal stat blocks, black-header tables, black-and-white pictures",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "product-aubergine",
+   "name": "Aubergine",
+   "tagline": "A product brand strategy in three purples on white: aubergine panels, purple number squares, lilac boxes, wide capital headings and photographs under a purple wash",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "education-capstone",
+   "name": "Capstone",
+   "tagline": "A student team’s final project on cream: thin, large titles in dark brown, khaki sub-headings, open text with no boxes, edge-to-edge photographs, a chevron band and a one-line timeline",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-group-project",
+   "name": "Group Project",
+   "tagline": "A group project on deep indigo: enormous light capitals over soft blurred lights of blue, pink and teal, a slim lilac-to-blue strip down every slide, thin outlined boxes with light numbers",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-viva",
+   "name": "Viva",
+   "tagline": "A thesis defence in white, black and one red: bold quiet titles, pale grey cards, thin red numerals, outlined boxes joined by lines, black-and-white photographs and soft glows of red, coral and lilac",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "pitch-hockey-stick",
+   "name": "Hockey Stick",
+   "tagline": "Series A investor deck on warm white: a hockey-stick curve under every title, TAM/SAM/SOM circles, traction that climbs",
+   "category": "pitch",
+   "premium": false
+  },
+  {
+   "id": "pitch-countdown",
+   "name": "Countdown",
+   "tagline": "Demo-day pitch on deep navy: a stage clock, one huge number per slide inside a dial, tick rulers and split times",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-climate-stripes",
+   "name": "Climate Stripes",
+   "tagline": "Climate-tech pitch on paper white: warming stripes from deep blue to red, impact figures beside revenue, a cooling path",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "sales-business-case",
+   "name": "Business Case",
+   "tagline": "A buyer-centric proposal on ivory: their words, the cost of waiting, a payback curve, options as steps and a dated mutual plan",
+   "category": "sales",
+   "premium": false
+  },
+  {
+   "id": "sales-quota-line",
+   "name": "Quota Line",
+   "tagline": "A quarterly sales review in bullet graphs: graphite bars, a magenta target tick, pipeline by stage and a league table",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-battlecard",
+   "name": "Battlecard",
+   "tagline": "Competitive enablement as a hand of cards: gold frames and red pips on gunmetal, objections by suit, a talk track dealt in order",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "marketing-flight-plan",
+   "name": "Flight Plan",
+   "tagline": "A campaign plan as a boarding pass: ticket stubs, a departure-board calendar, luggage-tag goals and a flight route",
+   "category": "marketing",
+   "premium": false
+  },
+  {
+   "id": "marketing-feed-report",
+   "name": "Feed Report",
+   "tagline": "A social and content report built like a feed: story rings, post cards with reactions, reels, a comment thread and a phone",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-mixdown",
+   "name": "Mixdown",
+   "tagline": "A channel-mix review on a mixing desk: faders for figures, LED meters for the funnel, tape-label tables, a signal chain",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "strategy-bullseye",
+   "name": "Bullseye",
+   "tagline": "Annual strategy and OKRs on warm white: target rings, a goal tree, key results in teal with one coral arrow",
+   "category": "strategy",
+   "premium": false
+  },
+  {
+   "id": "strategy-pre-read",
+   "name": "Pre-Read",
+   "tagline": "A quarterly board pre-read: binder pages with index tabs, answer-first charts, a scorecard and the decisions asked",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-transit-map",
+   "name": "Transit Map",
+   "tagline": "A transformation plan drawn as a metro map on deep petrol: coloured lines, stations, a departures board",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "product-ship-log",
+   "name": "Ship Log",
+   "tagline": "Release notes as a changelog: a commit-graph cover, version pills, diff panes and change chips",
+   "category": "product",
+   "premium": false
+  },
+  {
+   "id": "product-launch-keynote",
+   "name": "Launch Keynote",
+   "tagline": "A keynote stage in black and amber: spotlight beams, the product revealed in a circle of light",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "product-now-next-later",
+   "name": "Now Next Later",
+   "tagline": "The roadmap on a planning board: now, next and later lanes, sticky notes, pins and tape",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "product-feature-tour",
+   "name": "Feature Tour",
+   "tagline": "A product showcase in navy and coral: a laptop cover, numbered hotspots, steps on phone screens",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "product-cohort-review",
+   "name": "Cohort Review",
+   "tagline": "A product-metrics review on deep teal: a cohort heat map, dashboard tiles, an AARRR funnel",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "education-exit-ticket",
+   "name": "Exit Ticket",
+   "tagline": "A lesson on tickets: objectives as tear-off stubs, a hook number, a worked example strip, a quick check and the exit ticket",
+   "category": "education",
+   "premium": false
+  },
+  {
+   "id": "education-journal",
+   "name": "Journal",
+   "tagline": "A thesis defence set like a journal paper: masthead cover, research questions, method flow, booktabs tables and captioned figures",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-skill-tree",
+   "name": "Skill Tree",
+   "tagline": "A gamified training programme on deep green: a skill-tree cover, levels as steps, XP bars, a HUD chart and a level check",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "pitch-bento-pitch",
+   "name": "Bento Pitch",
+   "tagline": "Modular pitch: every idea on its own rounded tile of a bento grid",
+   "category": "pitch",
+   "premium": false
+  },
+  {
+   "id": "pitch-deep-tech",
+   "name": "Deep Tech",
+   "tagline": "Research-lab pitch: measurement scales, schematics and instrument readouts",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-impact-fund",
+   "name": "Impact Fund",
+   "tagline": "Climate and impact fund deck: hills, stat rings and a stepped impact ladder",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "sales-quote-pad",
+   "name": "Quote Pad",
+   "tagline": "A linen-paper estimate: itemised lines, a total block and a line to sign",
+   "category": "sales",
+   "premium": false
+  },
+  {
+   "id": "sales-deal-radar",
+   "name": "Deal Radar",
+   "tagline": "The pipeline as a radar: rings, sweeps and blips on near-black blue",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-leaderboard",
+   "name": "Leaderboard",
+   "tagline": "A sales-floor scoreboard: podium, ranked rows and streak badges in mint",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "marketing-media-kit",
+   "name": "Media Kit",
+   "tagline": "A magazine media kit on warm paper: giant numerals, column rules, stat strips and a rate card",
+   "category": "marketing",
+   "premium": false
+  },
+  {
+   "id": "marketing-studio-reel",
+   "name": "Studio Reel",
+   "tagline": "A film campaign on teal-black: clapper slate, viewfinder, film strip, storyboard and call sheet",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-moodboard",
+   "name": "Moodboard",
+   "tagline": "A creative-direction collage on navy: tilted tiles, tape, sticker notes, paint chips and pinned cards",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "strategy-swiss-grid",
+   "name": "Swiss Grid",
+   "tagline": "Swiss-modernist quarterly review: white, black and one signal red on a strict grid",
+   "category": "strategy",
+   "premium": false
+  },
+  {
+   "id": "strategy-command-center",
+   "name": "Command Center",
+   "tagline": "An operations console on night navy: status lights, KPI tiles, RAG rows and a risk heat matrix",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-horizon-plan",
+   "name": "Horizon Plan",
+   "tagline": "A long-range plan on deep aubergine: a horizon line, a rising sun, layered strata and waypoints",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "education-syllabus",
+   "name": "Syllabus",
+   "tagline": "A course syllabus on cream: a week grid cover, binder-sheet grades, a reading list, a term rail",
+   "category": "education",
+   "premium": false
+  },
+  {
+   "id": "education-observatory",
+   "name": "Observatory",
+   "tagline": "Deep-space indigo and starlight: orbit covers, instrument plates, a lab-log timeline",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-art-room",
+   "name": "Art Room",
+   "tagline": "A charcoal studio with bright paints: swatch covers, canvas charts, rubric tables, paint tubes",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "pitch-founder-memo",
+   "name": "Founder Memo",
+   "tagline": "Demo-day deck: a wordmark cover, charts with their own key figures, the ask in ink",
+   "category": "pitch",
+   "premium": false
+  },
+  {
+   "id": "pitch-data-room",
+   "name": "Data Room",
+   "tagline": "Investor data-room brief in navy and rust, with hairline tables",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-raise",
+   "name": "Raise",
+   "tagline": "Violet raise deck: a circle-cut cover, latest-figure charts, a plan spotlight",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "sales-deal-memo",
+   "name": "Deal Memo",
+   "tagline": "Black-and-blue deal memo: before and after, boxed plans, a clear next step",
+   "category": "sales",
+   "premium": false
+  },
+  {
+   "id": "sales-proposal-brief",
+   "name": "Proposal Brief",
+   "tagline": "A forest-green proposal brief with an amber pen: tables, essays, a pricing ledger",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-close-plan",
+   "name": "Close Plan",
+   "tagline": "Orange-on-charcoal close plan: a horizon cover, chevron deal stages, flag milestones",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "marketing-campaign-brief",
+   "name": "Campaign Brief",
+   "tagline": "A magenta campaign brief in serif: audiences, a stair-step funnel, a weekly plan",
+   "category": "marketing",
+   "premium": false
+  },
+  {
+   "id": "marketing-launch-memo",
+   "name": "Launch Memo",
+   "tagline": "Launch memo in ink and red: the goal, the funnel as one bar, boxed results",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-brand-book",
+   "name": "Brand Book",
+   "tagline": "Pink-and-lemon brand book on plum: a monogram cover, brand blocks, persona cards",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "strategy-board-paper",
+   "name": "Board Paper",
+   "tagline": "Editorial board paper: hairline tables, ruled columns, an oxblood accent",
+   "category": "strategy",
+   "premium": false
+  },
+  {
+   "id": "strategy-operating-memo",
+   "name": "Operating Memo",
+   "tagline": "A founder-style operating memo: outlined boxes, one ink box, arrows between steps",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-signal-blue",
+   "name": "Signal Blue",
+   "tagline": "Midnight strategy chapters: a blue sidebar cover, split charts, a SWOT cross",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "education-problem-set",
+   "name": "Problem Set",
+   "tagline": "A crimson-and-ink problem set: worked steps, ruled columns, a quick check",
+   "category": "education",
+   "premium": false
+  },
+  {
+   "id": "education-study-card",
+   "name": "Study Card",
+   "tagline": "Study cards: a flashcard cover, hexagon key ideas, stair-step methods, progress bars",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-seminar",
+   "name": "Seminar",
+   "tagline": "Lecture-hall seminar in navy and lamp amber: an arch cover, rings, calendar timelines",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "pitch-runway",
+   "name": "Runway",
+   "tagline": "Bright emerald seed deck with a pricing page that sells",
+   "category": "pitch",
+   "premium": false
+  },
+  {
+   "id": "pitch-afterglow",
+   "name": "Afterglow",
+   "tagline": "Warm charcoal demo-day deck with a coral glow",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-series-b-noir",
+   "name": "Series B Noir",
+   "tagline": "Wine-dark growth story with an orchid edge",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "sales-clear-proposal",
+   "name": "Clear Proposal",
+   "tagline": "Violet-and-mint proposal that walks a buyer to yes",
+   "category": "sales",
+   "premium": false
+  },
+  {
+   "id": "sales-night-shift",
+   "name": "Night Shift",
+   "tagline": "Midnight pipeline review with sky-blue signals",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-ember",
+   "name": "Ember",
+   "tagline": "Plum-and-coral kickoff deck that fills the room",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "marketing-spotlight",
+   "name": "Spotlight",
+   "tagline": "Sunny, punchy campaign plan with pink highlights",
+   "category": "marketing",
+   "premium": false
+  },
+  {
+   "id": "marketing-neon-night",
+   "name": "Neon Night",
+   "tagline": "Deep-teal results readout with neon cyan and pink",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-velvet",
+   "name": "Velvet",
+   "tagline": "Soft plum brand platform with lavender serif type",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "strategy-keystone",
+   "name": "Keystone",
+   "tagline": "Plan-on-a-page strategy with pillars that hold the year up",
+   "category": "strategy",
+   "premium": false
+  },
+  {
+   "id": "strategy-graphite-council",
+   "name": "Graphite Council",
+   "tagline": "Graphite operating review with a teal signal colour",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-walnut-study",
+   "name": "Walnut Study",
+   "tagline": "Warm walnut board proposal with gold serif headlines",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "education-lesson-plan",
+   "name": "Lesson Plan",
+   "tagline": "Friendly teal lesson with objectives, key words and a quick quiz",
+   "category": "education",
+   "premium": false
+  },
+  {
+   "id": "education-night-class",
+   "name": "Night Class",
+   "tagline": "Dark walnut workshop deck with lamp-yellow highlights",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-lecture-hall",
+   "name": "Lecture Hall",
+   "tagline": "Slate-blue course module with mint and rose accents",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "pitch-launchpad",
+   "name": "Launchpad",
+   "tagline": "Bold, gradient-lit pitch for first-time founders",
+   "category": "pitch",
+   "premium": false
+  },
+  {
+   "id": "pitch-seed-round",
+   "name": "Seed Round",
+   "tagline": "Warm, trustworthy deck for pre-seed conversations",
+   "category": "pitch",
+   "premium": false
+  },
+  {
+   "id": "pitch-unicorn",
+   "name": "Unicorn",
+   "tagline": "Glowing purples for ambitious category creators",
+   "category": "pitch",
+   "premium": false
+  },
+  {
+   "id": "pitch-momentum",
+   "name": "Momentum",
+   "tagline": "High-energy uppercase deck for traction stories",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-orbit",
+   "name": "Orbit",
+   "tagline": "Calm space-tech look with orbiting rings",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-vector",
+   "name": "Vector",
+   "tagline": "Razor-sharp monochrome for data-driven founders",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-founder-story",
+   "name": "Founder Story",
+   "tagline": "Editorial serif deck that leads with the founder's why",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-deal-room",
+   "name": "Deal Room",
+   "tagline": "Structured, banker-friendly layout for later rounds",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-series-a",
+   "name": "Series A",
+   "tagline": "Confident green-and-lime growth narrative",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-moonshot",
+   "name": "Moonshot",
+   "tagline": "Dramatic gradient for deep-tech ambitions",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-blueprint",
+   "name": "Blueprint",
+   "tagline": "Engineering-grade grid for technical pitches",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-northstar",
+   "name": "Northstar",
+   "tagline": "Deep navy with a single rose accent",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-term-sheet",
+   "name": "Term Sheet",
+   "tagline": "Sharp white investor deck with an electric-blue edge",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-investor-letter",
+   "name": "Investor Letter",
+   "tagline": "A warm, literary pitch that reads like a founder letter",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-demo-day",
+   "name": "Demo Day",
+   "tagline": "Dark graphite stage deck with a lime signal colour",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "sales-closer",
+   "name": "Closer",
+   "tagline": "Direct, high-contrast deck built to win the room",
+   "category": "sales",
+   "premium": false
+  },
+  {
+   "id": "sales-pipeline",
+   "name": "Pipeline",
+   "tagline": "Clean blue visuals for pipeline reviews",
+   "category": "sales",
+   "premium": false
+  },
+  {
+   "id": "sales-proposal-pro",
+   "name": "Proposal Pro",
+   "tagline": "Polished proposal layout clients can sign off on",
+   "category": "sales",
+   "premium": false
+  },
+  {
+   "id": "sales-quota-crusher",
+   "name": "Quota Crusher",
+   "tagline": "Scoreboard-style deck for sales kickoffs",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-handshake",
+   "name": "Handshake",
+   "tagline": "Friendly, relationship-first customer deck",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-discovery-call",
+   "name": "Discovery Call",
+   "tagline": "Question-led, minimal deck for discovery meetings",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-value-prop",
+   "name": "Value Prop",
+   "tagline": "Benefit-first layout with big, bold numbers",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-win-room",
+   "name": "Win Room",
+   "tagline": "Deal-review dark mode for closing time",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-account-plan",
+   "name": "Account Plan",
+   "tagline": "Structured strategic account planning",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-pricing-playbook",
+   "name": "Pricing Playbook",
+   "tagline": "Tiered, tidy pricing and packaging narrative",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-renewal-review",
+   "name": "Renewal Review",
+   "tagline": "Reassuring, evidence-led renewal conversations",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-sales-kickoff",
+   "name": "Sales Kickoff",
+   "tagline": "Loud, celebratory SKO energy",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-proposal-letter",
+   "name": "Proposal Letter",
+   "tagline": "Editorial proposal in teal ink with amber italics",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-deal-desk",
+   "name": "Deal Desk",
+   "tagline": "Tidy navy-and-orange commercial deck for fast deals",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-closing-room",
+   "name": "Closing Room",
+   "tagline": "Deep-green negotiation deck with champagne highlights",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "marketing-campaign-pop",
+   "name": "Campaign Pop",
+   "tagline": "Playful colour blocks for campaign readouts",
+   "category": "marketing",
+   "premium": false
+  },
+  {
+   "id": "marketing-brand-pulse",
+   "name": "Brand Pulse",
+   "tagline": "Brand-health deck with a confident heartbeat",
+   "category": "marketing",
+   "premium": false
+  },
+  {
+   "id": "marketing-launch-day",
+   "name": "Launch Day",
+   "tagline": "Launch announcement with a burst of energy",
+   "category": "marketing",
+   "premium": false
+  },
+  {
+   "id": "marketing-social-spark",
+   "name": "Social Spark",
+   "tagline": "Scroll-stopping colours for social reports",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-funnel-vision",
+   "name": "Funnel Vision",
+   "tagline": "Funnel-first analytics storytelling",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-content-calendar",
+   "name": "Content Calendar",
+   "tagline": "Editorial, calendar-friendly planning deck",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-growth-loop",
+   "name": "Growth Loop",
+   "tagline": "Green growth-hacking visuals with momentum",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-ad-review",
+   "name": "Ad Review",
+   "tagline": "Performance creative review, bold and punchy",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-seo-sprint",
+   "name": "SEO Sprint",
+   "tagline": "Technical-friendly SEO audit deck",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-creative-brief",
+   "name": "Creative Brief",
+   "tagline": "Moodboard-ready brief with room to breathe",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-brand-story",
+   "name": "Brand Story",
+   "tagline": "Cinematic storytelling for brand narratives",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-influencer-kit",
+   "name": "Influencer Kit",
+   "tagline": "Media-kit deck with friendly rounded cards",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-editorial-calendar",
+   "name": "Editorial Calendar",
+   "tagline": "Magazine-style planning deck in magenta ink",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-poster-wall",
+   "name": "Poster Wall",
+   "tagline": "Loud black-on-white campaign poster type",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "marketing-after-dark",
+   "name": "After Dark",
+   "tagline": "Midnight campaign deck with an orange-to-pink glow",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "strategy-vision-2030",
+   "name": "Vision 2030",
+   "tagline": "Forward-looking dark deck for long-range vision",
+   "category": "strategy",
+   "premium": false
+  },
+  {
+   "id": "strategy-annual-review",
+   "name": "Annual Review",
+   "tagline": "Year-in-review with editorial gravitas",
+   "category": "strategy",
+   "premium": false
+  },
+  {
+   "id": "strategy-operating-model",
+   "name": "Operating Model",
+   "tagline": "Org and process clarity at a glance",
+   "category": "strategy",
+   "premium": false
+  },
+  {
+   "id": "strategy-golden-brief",
+   "name": "Golden Brief",
+   "tagline": "Pure, sunny yellow with bold black type for confident strategy stories",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-merger-plan",
+   "name": "Merger Plan",
+   "tagline": "Sober, structured integration planning",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-evergreen",
+   "name": "Evergreen",
+   "tagline": "Deep forest green as the main colour, with ivory type and gold details",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-executive-brief",
+   "name": "Executive Brief",
+   "tagline": "Tight, one-pager energy for senior stakeholders",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-strategy-map",
+   "name": "Strategy Map",
+   "tagline": "Systems-thinking layout with clear structure",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-boardroom",
+   "name": "Boardroom",
+   "tagline": "Executive navy for board-level updates",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-market-entry",
+   "name": "Market Entry",
+   "tagline": "Expansion playbook with confident geometry",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-playbook",
+   "name": "Playbook",
+   "tagline": "Dark, decisive strategy playbook",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-okr-cycle",
+   "name": "OKR Cycle",
+   "tagline": "Quarterly objectives in a crisp, accountable format",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-risk-register",
+   "name": "Risk Register",
+   "tagline": "Matrix-friendly risk and mitigation deck",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-town-hall",
+   "name": "Town Hall",
+   "tagline": "Warm, open all-staff strategy session",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-case-method",
+   "name": "Case Method",
+   "tagline": "Business-school case brief in ink, cream and red italics",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-ledger",
+   "name": "Ledger",
+   "tagline": "Numbers-first brief with a ledger-green accounting feel",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "strategy-boardroom-noir",
+   "name": "Boardroom Noir",
+   "tagline": "Black-and-gold board deck with a serif voice",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "product-product-launch",
+   "name": "Product Launch",
+   "tagline": "Launch-day deck with big-reveal energy",
+   "category": "product",
+   "premium": false
+  },
+  {
+   "id": "product-roadmap-studio",
+   "name": "Roadmap Studio",
+   "tagline": "Quarter-by-quarter roadmap with chevron flow",
+   "category": "product",
+   "premium": false
+  },
+  {
+   "id": "product-feature-spec",
+   "name": "Feature Spec",
+   "tagline": "Spec-sheet clarity for engineers and PMs",
+   "category": "product",
+   "premium": false
+  },
+  {
+   "id": "product-sprint-review",
+   "name": "Sprint Review",
+   "tagline": "Friendly sprint demo and metrics",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "product-product-vision",
+   "name": "Product Vision",
+   "tagline": "Big-picture vision in frosted glass on a glowing dark ground",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "product-release-notes",
+   "name": "Release Notes",
+   "tagline": "Changelog-style notes people actually read",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "product-ux-research",
+   "name": "UX Research",
+   "tagline": "Insight-first research readout",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "product-design-sprint",
+   "name": "Design Sprint",
+   "tagline": "Colourful five-day sprint recap",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "product-beta-program",
+   "name": "Beta Program",
+   "tagline": "Invite-only beta kickoff in dark mode",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "product-prd-deck",
+   "name": "PRD Deck",
+   "tagline": "Requirements deck with a calm, structured grid",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "product-go-to-market",
+   "name": "Go-To-Market",
+   "tagline": "GTM plan with bold, confident blocks",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "product-changelog",
+   "name": "Changelog",
+   "tagline": "Minimal monochrome update log",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "tech-system-design",
+   "name": "System Design",
+   "tagline": "Layered architecture diagrams on deep slate",
+   "category": "tech",
+   "premium": false
+  },
+  {
+   "id": "tech-cloud-native",
+   "name": "Cloud Native",
+   "tagline": "Kubernetes-era dark deck with soft glows",
+   "category": "tech",
+   "premium": false
+  },
+  {
+   "id": "tech-api-reference",
+   "name": "API Reference",
+   "tagline": "Developer-first reference look",
+   "category": "tech",
+   "premium": false
+  },
+  {
+   "id": "tech-data-platform",
+   "name": "Data Platform",
+   "tagline": "Pipelines and lakes, clearly drawn",
+   "category": "tech",
+   "premium": true
+  },
+  {
+   "id": "tech-security-review",
+   "name": "Security Review",
+   "tagline": "Serious, high-contrast security briefing",
+   "category": "tech",
+   "premium": true
+  },
+  {
+   "id": "tech-devops-pipeline",
+   "name": "DevOps Pipeline",
+   "tagline": "CI/CD flow with confident motion",
+   "category": "tech",
+   "premium": true
+  },
+  {
+   "id": "tech-ai-strategy",
+   "name": "AI Strategy",
+   "tagline": "Futuristic gradient for AI roadmaps",
+   "category": "tech",
+   "premium": true
+  },
+  {
+   "id": "tech-microservices",
+   "name": "Microservices",
+   "tagline": "Light, airy architecture for service maps",
+   "category": "tech",
+   "premium": true
+  },
+  {
+   "id": "tech-incident-review",
+   "name": "Incident Review",
+   "tagline": "Blameless post-mortem, calm and factual",
+   "category": "tech",
+   "premium": true
+  },
+  {
+   "id": "tech-tech-radar",
+   "name": "Tech Radar",
+   "tagline": "Radar-style technology choices with sharp rings",
+   "category": "tech",
+   "premium": true
+  },
+  {
+   "id": "tech-migration-plan",
+   "name": "Migration Plan",
+   "tagline": "Phased migration with clear checkpoints",
+   "category": "tech",
+   "premium": true
+  },
+  {
+   "id": "tech-engineering-all-hands",
+   "name": "Engineering All-Hands",
+   "tagline": "Friendly engineering town hall",
+   "category": "tech",
+   "premium": true
+  },
+  {
+   "id": "reports-quarterly-results",
+   "name": "Quarterly Results",
+   "tagline": "Investor-grade quarterly readout",
+   "category": "reports",
+   "premium": false
+  },
+  {
+   "id": "reports-kpi-dashboard",
+   "name": "KPI Dashboard",
+   "tagline": "Metric-forward pages with big numbers",
+   "category": "reports",
+   "premium": false
+  },
+  {
+   "id": "reports-financial-review",
+   "name": "Financial Review",
+   "tagline": "Conservative, trustworthy financial summary",
+   "category": "reports",
+   "premium": false
+  },
+  {
+   "id": "reports-research-report",
+   "name": "Research Report",
+   "tagline": "Academic-leaning findings and methodology",
+   "category": "reports",
+   "premium": true
+  },
+  {
+   "id": "reports-market-analysis",
+   "name": "Market Analysis",
+   "tagline": "Competitive landscape with 2×2 matrices",
+   "category": "reports",
+   "premium": true
+  },
+  {
+   "id": "reports-monthly-metrics",
+   "name": "Monthly Metrics",
+   "tagline": "Lightweight monthly business review",
+   "category": "reports",
+   "premium": true
+  },
+  {
+   "id": "reports-audit-summary",
+   "name": "Audit Summary",
+   "tagline": "Sober audit findings with clear severity",
+   "category": "reports",
+   "premium": true
+  },
+  {
+   "id": "reports-survey-findings",
+   "name": "Survey Findings",
+   "tagline": "Friendly survey results with colourful charts",
+   "category": "reports",
+   "premium": true
+  },
+  {
+   "id": "reports-performance-review",
+   "name": "Performance Review",
+   "tagline": "Calm performance narrative for leadership",
+   "category": "reports",
+   "premium": true
+  },
+  {
+   "id": "reports-forecast",
+   "name": "Forecast",
+   "tagline": "Forward-looking dark forecast deck",
+   "category": "reports",
+   "premium": true
+  },
+  {
+   "id": "reports-budget-plan",
+   "name": "Budget Plan",
+   "tagline": "Budget-planning deck with tidy tables",
+   "category": "reports",
+   "premium": true
+  },
+  {
+   "id": "reports-insights-digest",
+   "name": "Insights Digest",
+   "tagline": "Newsletter-style insight roundup",
+   "category": "reports",
+   "premium": true
+  },
+  {
+   "id": "education-classroom",
+   "name": "Classroom",
+   "tagline": "Bright primary colours and stickers for lessons that pop",
+   "category": "education",
+   "premium": false
+  },
+  {
+   "id": "education-notebook",
+   "name": "Notebook",
+   "tagline": "Ruled notebook paper with taped cards and polaroid photos",
+   "category": "education",
+   "premium": false
+  },
+  {
+   "id": "education-chalkboard",
+   "name": "Chalkboard",
+   "tagline": "Dark green board with chalk dust and hand-drawn accents",
+   "category": "education",
+   "premium": false
+  },
+  {
+   "id": "education-science-lab",
+   "name": "Science Lab",
+   "tagline": "Lab-book blueprint grid for experiments and findings",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-storybook",
+   "name": "Storybook",
+   "tagline": "Soft, rounded shapes for younger learners",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-lecture-notes",
+   "name": "Lecture Notes",
+   "tagline": "Quiet serif lecture slides with editorial brackets",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-study-guide",
+   "name": "Study Guide",
+   "tagline": "Flash-card style revision with taped paper cards",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-workshop",
+   "name": "Workshop",
+   "tagline": "Hands-on workshop with progress chevrons and bold bands",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-bootcamp",
+   "name": "Bootcamp",
+   "tagline": "Intense bootcamp in bold type, built for momentum",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-thesis-defense",
+   "name": "Thesis Defense",
+   "tagline": "Dignified academic defense deck",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-webinar",
+   "name": "Webinar",
+   "tagline": "Presenter-led webinar with app-window chrome",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-academy",
+   "name": "Academy",
+   "tagline": "Premium corporate academy with graduated rings",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-recitation",
+   "name": "Recitation",
+   "tagline": "Crisp STEM lecture deck with a crimson italic voice",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-studio-practicum",
+   "name": "Studio Practicum",
+   "tagline": "Hands-on skills training with a big editorial headline",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "education-safety-briefing",
+   "name": "Safety Briefing",
+   "tagline": "High-visibility training deck with hazard-tape edges",
+   "category": "education",
+   "premium": true
+  },
+  {
+   "id": "case-studies-client-story",
+   "name": "Client Story",
+   "tagline": "Editorial customer story with a hero metric",
+   "category": "case-studies",
+   "premium": false
+  },
+  {
+   "id": "case-studies-success-story",
+   "name": "Success Story",
+   "tagline": "Upbeat, results-first case study",
+   "category": "case-studies",
+   "premium": false
+  },
+  {
+   "id": "case-studies-impact-report",
+   "name": "Impact Report",
+   "tagline": "Impact-led narrative with big numbers",
+   "category": "case-studies",
+   "premium": false
+  },
+  {
+   "id": "case-studies-consulting-brief",
+   "name": "Consulting Brief",
+   "tagline": "Classic consulting structure: issue, analysis, answer",
+   "category": "case-studies",
+   "premium": true
+  },
+  {
+   "id": "case-studies-problem-solved",
+   "name": "Problem Solved",
+   "tagline": "Problem-solution rhythm with strong contrast",
+   "category": "case-studies",
+   "premium": true
+  },
+  {
+   "id": "case-studies-before-and-after",
+   "name": "Before & After",
+   "tagline": "Transformation story in two halves",
+   "category": "case-studies",
+   "premium": true
+  },
+  {
+   "id": "case-studies-engagement-summary",
+   "name": "Engagement Summary",
+   "tagline": "Executive summary of a client engagement",
+   "category": "case-studies",
+   "premium": true
+  },
+  {
+   "id": "case-studies-research-case",
+   "name": "Research Case",
+   "tagline": "Methodical, research-driven case",
+   "category": "case-studies",
+   "premium": true
+  },
+  {
+   "id": "case-studies-customer-win",
+   "name": "Customer Win",
+   "tagline": "Celebratory win announcement",
+   "category": "case-studies",
+   "premium": true
+  },
+  {
+   "id": "case-studies-portfolio",
+   "name": "Portfolio",
+   "tagline": "Project portfolio with airy layouts",
+   "category": "case-studies",
+   "premium": true
+  },
+  {
+   "id": "case-studies-transformation",
+   "name": "Transformation",
+   "tagline": "Dark, cinematic transformation journey",
+   "category": "case-studies",
+   "premium": true
+  },
+  {
+   "id": "case-studies-findings-deck",
+   "name": "Findings Deck",
+   "tagline": "Clear findings and recommendations",
+   "category": "case-studies",
+   "premium": true
+  },
+  {
+   "id": "team-welcome-aboard",
+   "name": "Welcome Aboard",
+   "tagline": "A warm welcome for new hires",
+   "category": "team",
+   "premium": false
+  },
+  {
+   "id": "team-all-hands",
+   "name": "All Hands",
+   "tagline": "Company-wide update with energy",
+   "category": "team",
+   "premium": false
+  },
+  {
+   "id": "team-culture-deck",
+   "name": "Culture Deck",
+   "tagline": "Values and culture, told with warmth",
+   "category": "team",
+   "premium": false
+  },
+  {
+   "id": "team-team-intro",
+   "name": "Team Intro",
+   "tagline": "Meet-the-team deck with friendly cards",
+   "category": "team",
+   "premium": true
+  },
+  {
+   "id": "team-performance-cycle",
+   "name": "Performance Cycle",
+   "tagline": "Calm, fair performance-review framework",
+   "category": "team",
+   "premium": true
+  },
+  {
+   "id": "team-hiring-plan",
+   "name": "Hiring Plan",
+   "tagline": "Headcount and hiring roadmap",
+   "category": "team",
+   "premium": true
+  },
+  {
+   "id": "team-benefits-guide",
+   "name": "Benefits Guide",
+   "tagline": "Approachable guide to benefits and perks",
+   "category": "team",
+   "premium": true
+  },
+  {
+   "id": "team-offsite",
+   "name": "Offsite",
+   "tagline": "Retreat-style deck with adventurous colours",
+   "category": "team",
+   "premium": true
+  },
+  {
+   "id": "team-recognition",
+   "name": "Recognition",
+   "tagline": "Celebrate wins and great work",
+   "category": "team",
+   "premium": true
+  },
+  {
+   "id": "team-policy-update",
+   "name": "Policy Update",
+   "tagline": "Clear, calm policy communication",
+   "category": "team",
+   "premium": true
+  },
+  {
+   "id": "team-org-update",
+   "name": "Org Update",
+   "tagline": "Reorg communication with clarity",
+   "category": "team",
+   "premium": true
+  },
+  {
+   "id": "team-values",
+   "name": "Values",
+   "tagline": "Bold, typographic values statement",
+   "category": "team",
+   "premium": true
+  }
+ ]
+}

@@ -11,6 +11,7 @@ export const LEGAL_PAGES = [
   { href: '/privacy', label: 'Privacy Policy' },
   { href: '/cookies', label: 'Cookie notice' },
   { href: '/refunds', label: 'Cancellation and refunds' },
+  { href: '/shipping', label: 'Shipping and delivery' },
 ] as const
 
 /** An owner-supplied value (legal name, address…). While it is still TODO it is printed as a visible, marked placeholder; a production build refuses to ship it (lib/legal.ts). */

@@ -16,6 +16,13 @@
 - USD checkout is refused (`CURRENCY_UNAVAILABLE`) unless `RAZORPAY_INTERNATIONAL=true`.
 - Production boot fails if keys/mode don't match `APP_ENV` (live keys ⇔ production) or the webhook secret is missing.
 
+## Dollars through PayPal: plans paid once (built 2026-12-10, not live yet)
+The owner is not a registered business, and Razorpay sends unregistered sellers to **PayPal** for international payments. Razorpay subscriptions cannot charge PayPal (only cards, UPI and Indian bank mandates recur), so customers paying in **US dollars buy a month or a year once** instead of subscribing.
+* One rule, shared by the server, the editor and the website: `ONE_TIME_CURRENCIES = ['USD']` / `soldOnce()` in `packages/validation/src/plans.ts`. `POST /billing/checkout` answers `mode: 'once'` (a Razorpay ORDER, which Razorpay Checkout lets PayPal pay for a non-rupee currency) or `mode: 'subscription'`. The browser verifies at `POST /billing/purchase/verify`; the webhook (`order.paid` / `payment.captured`) applies the same order independently (`billing/once.ts grantPurchase`, idempotent).
+* While it runs, `subscription.provider = 'razorpay_once'` with the paid end; credits renew every month of it (`entitlements.ts periodFor`). The same plan bought again adds time after the end; another plan starts now. Nothing to cancel (409 `NOTHING_TO_CANCEL`). A rupee subscription that renews by itself blocks a purchase (409). A full refund or dispute takes back exactly the time that payment bought (`revokePurchaseForPayment`). Owners are e-mailed 5 days before the end (`remindEndingPlans`, hourly with the worker). Table `plan_purchase` (migration 0070).
+* Proof: `services/api/src/billing/once.test.ts` (14), `packages/api-client/src/plans.test.ts` (labels), `e2e/suites/150-pay-once.mjs` (browser, needs `PAYMENTS_SIMULATOR=true RAZORPAY_INTERNATIONAL=true BILLING_FORCE_CURRENCY=USD`), and `48-test-payments` still passes for rupees.
+* **Go live (in this order):** 1) the owner links PayPal in Razorpay (Live mode → Account & Settings → International payments → PayPal → Link Account) and it shows Active; 2) production env: `RAZORPAY_INTERNATIONAL=true` and remove `BILLING_FORCE_CURRENCY` (the visitor's country then picks ₹ or $: `src/lib/geo.ts`); 3) `apps/web/lib/payments.ts` `SELLS_USD = true` (FAQ wording) in the same release; 4) the webhook already listens to `order.paid`, `refund.processed` and `payment.dispute.created` (check in the dashboard); 5) one real $10 payment with PayPal and a refund, checked on the billing page and in the owner dashboard.
+
 ## Local setup (test mode)
 ```
 # services/api/.env

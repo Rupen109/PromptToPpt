@@ -205,6 +205,8 @@ The site already has a head-term page (`/ai-ppt-maker`), free tool pages that ta
 | 12 | 03-02 | 41 | Teachers: lesson slides with AI | C | Educators | ai ppt maker for teachers | I/C | Educators | Medium | lesson-deck screenshots | Files and links to deck |
 | 13 | 03-09 | 43 | Free AI presentation makers: watermarks, limits, logins | D | All | ai ppt maker without watermark | C | Tools | Medium | plan-comparison graphic (from live pricing) | Free account vs paid, free PDF tools |
 
+**Status 2026-12-10:** articles 1 (PDF), 2 (prompt) and topic 20 (design principles, moved up from week 6 in place of the ChatGPT article, which needs a dated test first) are built as drafts in `services/api/src/content/blog/` and arrive in Owner → Content on deploy (`content/seed-blog.ts`, insert-only, never published by the seed). To add an article: add a module there, register it in `blog/index.ts`, put its pictures in `apps/web/public/blog-media/<slug>/` (cover = `cover.jpg`), and run the API tests (`seed-blog.test.ts` checks the claims register, links and pictures).
+
 Row numbers are the topic numbers in section 4. Days 30, 60 and 90 are review points (section 7).
 
 **Dependencies.** Article 4 (the pillar) is published after 1-3 so that it links to real pages, and is then edited when later articles go live. Article 11 (vs PowerPoint) and article 3 (ChatGPT) must be checked against the current products on the day of writing.

@@ -93,7 +93,7 @@ export default async function () {
       await p.getByLabel('Choose a PDF').setInputFiles({ name: 'report.pdf', mimeType: 'application/pdf', buffer: await textPdf(REPORT, 2) })
       await p.getByRole('button', { name: 'Create from PDF' }).click()
       await p.getByRole('button', { name: /Make this a designed, editable presentation/ }).waitFor({ timeout: 90_000 })
-      expect(await p.getByText('Key points').count() === 1 && await p.getByRole('button', { name: 'Edit outline' }).count() === 1, 'summary or editing missing')
+      expect(await p.getByRole('heading', { name: 'Key points', exact: true }).count() === 1 && await p.getByRole('button', { name: 'Edit outline' }).count() === 1, 'summary or editing missing')
       const scan = await PDFDocument.create(); scan.addPage([595, 842])
       const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
       scan.getPage(0).drawImage(await scan.embedPng(png), { x: 40, y: 40, width: 515, height: 760 })

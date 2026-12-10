@@ -9,6 +9,7 @@ import { buyCredits, checkoutErrorMessage, setSimulatorMode, subscribe, testMode
 import { useEntitlements } from '@/lib/entitlements'
 import { WEB_URL } from '@/lib/env'
 import { SlideLoader } from '../components/SlideLoader'
+import { ONCE_PROVIDER } from '@prompttoppt/validation'
 
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -100,13 +101,15 @@ export function BillingPage() {
               <div className="font-heading font-bold text-2xl flex items-center gap-2">{ent?.plan.name ?? '…'} {ent && <span className="text-[11px] font-bold text-primary bg-primary/10 rounded-full px-2 py-0.5 align-middle">ACTIVE</span>}</div>
               {sub ? (
                 <div className="text-sm text-slate-600 mt-1">
-                  {sub.interval === 'year' ? 'Billed yearly' : 'Billed monthly'} · {sub.cancelAtPeriodEnd ? <span className="text-amber-700">Ends {when(sub.currentPeriodEnd)} (not renewing)</span> : <>Renews {when(sub.currentPeriodEnd)}</>}
+                  {sub.provider === ONCE_PROVIDER
+                    ? <>Paid once · <span className="text-slate-800 font-semibold">paid until {when(sub.currentPeriodEnd)}</span> (does not renew by itself; we e-mail you before it ends)</>
+                    : <>{sub.interval === 'year' ? 'Billed yearly' : 'Billed monthly'} · {sub.cancelAtPeriodEnd ? <span className="text-amber-700">Ends {when(sub.currentPeriodEnd)} (not renewing)</span> : <>Renews {when(sub.currentPeriodEnd)}</>}</>}
                   {sub.status === 'past_due' && <span className="text-red-700"> · last payment failed — update your payment method with Razorpay or it will not renew</span>}
                 </div>
               ) : ent && <div className="text-sm text-slate-600 mt-1">Free plan · credits renew on {when(ent.credits.resetsAt)}</div>}
             </div>
             <div className="flex flex-col gap-2 items-end shrink-0">
-              {ent?.plan.id !== 'premium' && <button onClick={() => upgrade.show()} className="bg-primary text-white rounded-lg px-4 py-2 text-sm font-semibold">{sub ? 'Change plan' : 'Upgrade'}</button>}
+              {(ent?.plan.id !== 'premium' || sub?.provider === ONCE_PROVIDER) && <button onClick={() => upgrade.show()} className="bg-primary text-white rounded-lg px-4 py-2 text-sm font-semibold">{sub?.provider === ONCE_PROVIDER ? 'Add time or change plan' : sub ? 'Change plan' : 'Upgrade'}</button>}
               {sub && !sub.cancelAtPeriodEnd && (
                 <button
                   disabled={busy}
@@ -119,7 +122,7 @@ export function BillingPage() {
             </div>
           </div>
           {data && !data.billingEnabled && <p className="text-xs text-amber-700 mt-3">Payments are not configured on this server yet.</p>}
-          <p className="text-xs text-slate-600 mt-3">Paid plans renew automatically until you cancel; credits do not roll over. See the <a href={`${WEB_URL}/refunds`} className="underline">cancellation and refund policy</a> and the <a href={`${WEB_URL}/terms`} className="underline">Terms</a>.</p>
+          <p className="text-xs text-slate-600 mt-3">{sub?.provider === ONCE_PROVIDER ? 'Your plan was paid once and ends on its date unless you add time; credits renew every month of it and do not roll over.' : 'Paid plans renew automatically until you cancel; credits do not roll over.'} See the <a href={`${WEB_URL}/refunds`} className="underline">cancellation and refund policy</a> and the <a href={`${WEB_URL}/terms`} className="underline">Terms</a>.</p>
         </section>
 
         {data?.simulator && (

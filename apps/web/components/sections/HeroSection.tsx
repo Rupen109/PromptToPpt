@@ -2,7 +2,7 @@
 
 import { LanguageSelect } from '@/components/layout/LanguageSelect'
 import { AlertTriangle, BarChart3, Clapperboard, FileSpreadsheet, FileText, Link2, Loader2, Mail, NotebookPen, Paperclip, Presentation, Rocket, Send, Sparkles, Table, Wrench, X, type LucideIcon } from '@prompttoppt/ui/icons'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState, type RefObject } from 'react'
 import { ApiError } from '@prompttoppt/api-client'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/Button'
@@ -38,34 +38,36 @@ const EXAMPLES = [
 ]
 
 /**
- * The empty prompt box "types" example prompts one after another, so a first-time visitor sees what to write. The server renders the plain
- * description (no hydration mismatch); typing starts after the page loads and stops as soon as the person writes something. Not animated for
- * people who prefer reduced motion.
+ * The empty prompt box "types" example prompts one after another, so a first-time visitor sees what to write. The server renders the plain description (no hydration mismatch); typing
+ * starts after the page loads and stops as soon as the person writes something. It writes the placeholder straight into the box and does NOT use component state: it used to set state on
+ * every letter, which re-drew the whole hero about 26 times a second for as long as the box was empty (measured 2026-12-10: 1.4 s of processor time in every 3 idle seconds on a phone
+ * with a 4x slower processor, against 1 ms with it off). Not animated for people who prefer reduced motion, and not on touch phones (nothing to look at while holding the phone, and
+ * a timer that never stops costs battery): they see the plain description.
  */
-function useTypedExamples(active: boolean): string | null {
-  const [text, setText] = useState<string | null>(null)
+function useTypedExamples(box: RefObject<HTMLTextAreaElement | null>, active: boolean) {
   useEffect(() => {
-    if (!active || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const el = box.current
+    if (!el || !active) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || window.matchMedia?.('(pointer: coarse)').matches) return
     let i = 0, n = 0, dir = 1
     let t: ReturnType<typeof setTimeout>
     const tick = () => {
       const full = EXAMPLES[i]!
       n += dir
-      setText(full.slice(0, n))
+      el.placeholder = `${full.slice(0, n)}|`
       if (dir === 1 && n >= full.length) { dir = -1; t = setTimeout(tick, 1800) }
       else if (dir === -1 && n <= 0) { dir = 1; i = (i + 1) % EXAMPLES.length; t = setTimeout(tick, 450) }
       else t = setTimeout(tick, dir === 1 ? 38 : 14)
     }
     t = setTimeout(tick, 900)
-    return () => { clearTimeout(t); setText(null) }
-  }, [active])
-  return text
+    return () => { clearTimeout(t); el.placeholder = STATIC_PLACEHOLDER }
+  }, [box, active])
 }
 
-export function HeroSection() {
+/** `freeLine`: what the free plan includes, built from the plan data on the server (null: no line is shown). */
+export function HeroSection({ freeLine = null }: { freeLine?: string | null } = {}) {
   const [prompt, setPrompt] = useState('')
   const [focused, setFocused] = useState(false)
-  const typed = useTypedExamples(prompt === '' && !focused) // while the person is in the box their own cursor is the only one
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [atts, setAtts] = useState<Attachment[]>([])
@@ -75,6 +77,7 @@ export function HeroSection() {
   const fileInput = useRef<HTMLInputElement>(null)
   const linkInput = useRef<HTMLInputElement>(null)
   const promptInput = useRef<HTMLTextAreaElement>(null)
+  useTypedExamples(promptInput, prompt === '' && !focused) // while the person is in the box their own cursor is the only one
   const uploading = atts.some((a) => a.status === 'uploading')
   const patch = (key: string, p: Partial<Attachment>) => setAtts((cur) => cur.map((a) => (a.key === key ? { ...a, ...p } : a)))
   const room = () => MAX_ATTACHMENTS - atts.length
@@ -135,20 +138,22 @@ export function HeroSection() {
   }
 
   return (
-    <section className="bg-gradient-to-b from-[#f8f9fc] to-[#f0f4f8] py-12 sm:py-16 md:py-20 px-4 sm:px-6 text-center relative overflow-hidden z-0">
+    <section className="bg-gradient-to-b from-[#f8f9fc] to-[#f0f4f8] pt-7 pb-10 sm:py-16 md:py-20 px-4 sm:px-6 text-center relative overflow-hidden z-0">
       {/* Blurred blobs */}
       <div className="absolute rounded-full blur-[100px] -z-10 w-[300px] h-[300px] bg-[rgba(255,223,0,0.4)] -top-[50px] -left-[100px]"></div>
       <div className="absolute rounded-full blur-[100px] -z-10 w-[400px] h-[400px] bg-[rgba(255,87,34,0.3)] top-[100px] -right-[100px]"></div>
 
-      <h1 className="text-[1.9rem] min-[400px]:text-[2.15rem] sm:text-5xl lg:text-6xl leading-[1.18] sm:leading-tight mb-5 sm:mb-6 max-w-[900px] mx-auto font-heading font-extrabold text-balance">
-        {/* the page's search phrase is part of the H1 (a small first line), so the headline below stays as designed */}
-        <span className="block font-heading font-extrabold text-sm sm:text-base uppercase tracking-wide text-primary mb-3 sm:mb-4">SlidesDone · AI Presentation Maker</span>
+      <h1 className="text-[1.7rem] min-[400px]:text-[2.15rem] sm:text-5xl lg:text-6xl leading-[1.18] sm:leading-tight mb-3 sm:mb-6 max-w-[900px] mx-auto font-heading font-extrabold text-balance">
+        {/* the page's search phrase is part of the H1 (a small first line), so the headline below stays as designed. A space follows the first line, and another where a
+            <br/> replaces one: readers that take the text without the layout (search and answer engines, screen readers, copy and paste) got "MakerTurn" and
+            "Boardroom-ReadyPresentations". Nothing is hidden: the heading reads "SlidesDone · AI Presentation Maker Turn Messy Documents into Boardroom-Ready Presentations in Seconds." */}
+        <span className="block font-heading font-extrabold text-sm sm:text-base uppercase tracking-wide text-primary mb-2 sm:mb-4">SlidesDone · AI Presentation Maker</span>{' '}
         Turn Messy Documents into <br/>
-        <span className="bg-secondary px-2 rounded-sm inline-block max-w-full shadow-solid border-2 border-foreground my-1">Boardroom-Ready</span><br/>
+        <span className="bg-secondary px-2 rounded-sm inline-block max-w-full shadow-solid border-2 border-foreground my-1">Boardroom-Ready</span>{' '}<br/>
         Presentations in Seconds.
       </h1>
       
-      <p className="text-base sm:text-lg md:text-xl max-w-[700px] mx-auto mb-8 sm:mb-12 text-slate-600">
+      <p className="text-base sm:text-lg md:text-xl max-w-[700px] mx-auto mb-5 sm:mb-12 text-slate-600">
         SlidesDone is an AI presentation maker and slide generator: type a prompt, drop in a PDF or PowerPoint, or paste a website link, and it builds a designed, editable deck for you in seconds.
       </p>
 
@@ -158,9 +163,9 @@ export function HeroSection() {
         </div>
         
         <div className="bg-white border-[3px] sm:border-4 border-foreground rounded-2xl sm:rounded-3xl shadow-[5px_5px_0px_0px_var(--color-text-primary)] sm:shadow-[8px_8px_0px_0px_var(--color-text-primary)] text-left overflow-hidden">
-          <div className="flex gap-2 p-3 sm:p-4 sm:px-6 pt-5 sm:pt-4 bg-slate-50 border-b border-border flex-wrap" role="group" aria-label="Ways to start">
-            <Button pill size="sm" variant="softActive" onClick={() => promptInput.current?.focus()}><Sparkles aria-hidden size={14} />Prompt to deck</Button>
-            <Button pill size="sm" variant="soft" onClick={() => fileInput.current?.click()}><FileText aria-hidden size={14} />PDF, PPT &amp; TXT files</Button>
+          <div className="flex gap-2 p-3 sm:p-4 sm:px-6 pt-4 sm:pt-4 bg-slate-50 border-b border-border flex-wrap" role="group" aria-label="Ways to start">
+            <Button pill size="sm" variant="softActive" onClick={() => promptInput.current?.focus()}><Sparkles aria-hidden size={14} /><span className="sm:hidden">Prompt</span><span className="hidden sm:inline">Prompt to deck</span></Button>
+            <Button pill size="sm" variant="soft" onClick={() => fileInput.current?.click()}><FileText aria-hidden size={14} /><span className="sm:hidden">PDF, PPT, TXT</span><span className="hidden sm:inline">PDF, PPT &amp; TXT files</span></Button>
           </div>
 
           <div
@@ -206,24 +211,27 @@ export function HeroSection() {
                 maxLength={4000}
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
-                placeholder={typed === null ? STATIC_PLACEHOLDER : `${typed}|`}
+                placeholder={STATIC_PLACEHOLDER}
                 aria-label="Presentation prompt"
               />
               {/* tools bottom-left, primary action bottom-right */}
               <div className="mt-3 flex items-center justify-between gap-3 flex-wrap">
-                <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+                <div className="flex items-center gap-2 flex-wrap max-sm:flex-nowrap w-full sm:w-auto">
                   <input ref={fileInput} type="file" multiple accept={ACCEPT} className="hidden" aria-label="Attach files" onChange={(e) => { void addFiles([...(e.target.files ?? [])]); e.target.value = '' }} />
-                  <Button size="sm" variant="white" onClick={() => fileInput.current?.click()} disabled={room() <= 0} title="PDF, Word, PowerPoint, Excel, CSV, email (.eml), text or Markdown"><Paperclip aria-hidden size={14} />Attach files</Button>
-                  <Button size="sm" variant="white" onClick={() => { setLinkOpen((v) => !v); setTimeout(() => linkInput.current?.focus(), 0) }} disabled={room() <= 0}><Link2 aria-hidden size={14} />Add website link</Button>
+                  <Button size="sm" variant="white" onClick={() => fileInput.current?.click()} disabled={room() <= 0} title="PDF, Word, PowerPoint, Excel, CSV, email (.eml), text or Markdown" className="max-sm:!px-3 max-sm:min-w-11 max-sm:justify-center"><Paperclip aria-hidden size={14} /><span className="sr-only sm:not-sr-only">Attach files</span></Button>
+                  <Button size="sm" variant="white" onClick={() => { setLinkOpen((v) => !v); setTimeout(() => linkInput.current?.focus(), 0) }} disabled={room() <= 0} className="max-sm:!px-3 max-sm:min-w-11 max-sm:justify-center"><Link2 aria-hidden size={14} /><span className="sr-only sm:not-sr-only">Add website link</span></Button>
                   <LanguageSelect variant="chip" />
                 </div>
-                <button type="button" onClick={generate} disabled={uploading || busy} aria-label="Generate Presentation" title={uploading ? 'Reading your files…' : 'Generate presentation'} className="ml-auto grid h-12 w-12 shrink-0 place-items-center rounded-full border-2 border-foreground bg-primary text-white shadow-[3px_4px_0_0_#181b25] transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-[4px_6px_0_0_#181b25] hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 active:translate-y-0.5 disabled:opacity-60 disabled:pointer-events-none">
+                <button type="button" onClick={generate} disabled={uploading || busy} aria-label="Generate Presentation" title={uploading ? 'Reading your files…' : 'Generate presentation'} className="ml-auto max-sm:inline-flex max-sm:w-auto max-sm:gap-2 max-sm:px-5 sm:grid h-12 sm:w-12 shrink-0 items-center place-items-center rounded-full border-2 border-foreground bg-primary text-white shadow-[3px_4px_0_0_#181b25] transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-[4px_6px_0_0_#181b25] hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 active:translate-y-0.5 disabled:opacity-60 disabled:pointer-events-none">
+                  <span aria-hidden className="sm:hidden font-heading font-extrabold text-sm uppercase tracking-wide">Create deck</span>
                   {busy || uploading ? <Loader2 aria-hidden size={20} className="animate-spin" /> : <Send aria-hidden size={20} className="-ml-0.5 mt-0.5" />}
                 </button>
               </div>
             </div>
 
             {error && <p role="alert" className="mt-4 text-sm font-bold text-red-700">{error}</p>}
+
+            {freeLine && <p data-testid="free-plan-line" className="mt-4 flex items-start gap-2 text-sm font-bold text-slate-700"><Sparkles aria-hidden size={16} className="mt-0.5 shrink-0 text-primary" />{freeLine}</p>}
 
             <div className="mt-5 sm:mt-6 flex gap-2 sm:gap-3 items-center flex-wrap">
               <span className="font-heading text-xs font-extrabold text-slate-500 w-full sm:w-auto">QUICK TEMPLATES:</span>

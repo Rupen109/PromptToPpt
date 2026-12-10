@@ -11,11 +11,13 @@ import { JsonLd } from '@/components/seo/JsonLd'
 import { SITE_URL } from '@/lib/env'
 import { MORPH_CATEGORIES, categoryById } from '@/lib/morph-categories'
 import { MORPH_FAQS, MORPH_POINTS, MORPH_STEPS } from '@/lib/morph-page'
-import { SITE_NAME, breadcrumbLd, withShare } from '@/lib/seo'
+import { ORG_REF, SITE_NAME, SITE_REF, breadcrumbLd, withShare } from '@/lib/seo'
+import { loadPlans } from '@/lib/plans'
+import { morphPlansPhrase } from '@prompttoppt/api-client'
 
 const PATH = '/morph-animation-templates'
 const TITLE = 'PowerPoint Morph Templates & Morph Animations'
-const DESCRIPTION = 'PowerPoint Morph templates where every slide change is one smooth movement. Business, pitch deck, marketing, launch, tech and education templates, built with AI.'
+const DESCRIPTION = 'PowerPoint Morph templates where every slide change is one smooth movement. Business, pitch, marketing, launch, tech and education templates built with AI.'
 
 export const metadata: Metadata = withShare({
   title: TITLE,
@@ -23,12 +25,15 @@ export const metadata: Metadata = withShare({
   alternates: { canonical: PATH },
 })
 
-export default function MorphTemplatesPage() {
+export default async function MorphTemplatesPage() {
+  // which plans include AI-built Morph decks and how many a month, from the live plan data (null when the API cannot be reached: the answer then names no numbers)
+  const plans = await loadPlans()
+  const morphPlans = plans ? morphPlansPhrase(plans.plans) : null
   const ld = [
     breadcrumbLd([['Home', '/'], ['Morph animation templates', PATH]]),
     {
       '@context': 'https://schema.org', '@type': 'CollectionPage', '@id': `${SITE_URL}${PATH}#page`, ...modified(PATH), name: TITLE, description: DESCRIPTION, url: `${SITE_URL}${PATH}`, inLanguage: 'en',
-      isPartOf: { '@id': `${SITE_URL}/#website` }, about: { '@type': 'Thing', name: 'Morph transition' }, publisher: { '@id': `${SITE_URL}/#organization` },
+      isPartOf: SITE_REF, about: { '@type': 'Thing', name: 'Morph transition' }, publisher: ORG_REF,
       mainEntity: { '@type': 'ItemList', name: 'Morph animation templates', numberOfItems: MORPH_TEMPLATES.length, itemListElement: MORPH_TEMPLATES.map((t, i) => ({ '@type': 'ListItem', position: i + 1, item: { '@type': 'CreativeWork', '@id': `${SITE_URL}${PATH}/${categoryById(t.category!).slug}#${t.id}`, name: `${t.name} Morph template`, description: t.description, url: `${SITE_URL}${PATH}/${categoryById(t.category!).slug}#${t.id}`, keywords: t.topics.join(', ') } })) },
     },
   ]
@@ -51,6 +56,24 @@ export default function MorphTemplatesPage() {
               <Link href="/pricing" className="inline-flex items-center gap-2 bg-white text-foreground font-heading font-extrabold px-6 py-3 rounded-lg border-2 border-foreground">See plans</Link>
             </div>
             <p className="mt-4 text-sm font-medium text-[#475569]">Morph templates are included with the Gold and Premium plans.</p>
+          </div>
+        </section>
+
+        {/* The quotable answer (GEO analysis 2026-12-11, docs/seo/GEO-ANALYSIS-2026-12-11.md): answer engines asked for an "AI Morph animation generator" said they
+            found none. Every fact here is from the product: plan data (morphPlansPhrase), the template data, the Latin-script rule in services/api generation/morph-match.ts,
+            and the PowerPoint export behaviour stated in the FAQ (lib/morph-page.ts). */}
+        <section aria-labelledby="ai-h" className="px-5 md:px-10 pt-14 md:pt-20">
+          <div className="max-w-[820px] mx-auto rounded-2xl border-2 border-foreground bg-white p-6 md:p-8">
+            <h2 id="ai-h" className="font-heading font-extrabold text-2xl md:text-3xl text-foreground">Can AI make a PowerPoint Morph presentation?</h2>
+            <p className="mt-4 text-base md:text-lg leading-7 text-[#475569]">
+              Yes. {SITE_NAME}&apos;s AI builds a Morph presentation from your topic or a document: describe what it is about, switch on Morph animation, and the AI writes your
+              slides into one of {MORPH_TEMPLATES.length} designed Morph templates in {MORPH_CATEGORIES.length} families, choosing the one that fits your subject, or builds a
+              custom Morph deck. Every slide change then plays as one smooth movement, in the presenter view and in shared links. Exported to PowerPoint, the Morph is written
+              as PowerPoint&apos;s own Morph transition, which plays in PowerPoint 2019 and Microsoft 365.{' '}
+              {morphPlans ? <>Morph decks are part of {morphPlans}.</> : <>Morph decks are part of the plans shown on the <Link href="/pricing" className="text-primary font-semibold underline">pricing page</Link>.</>}{' '}
+              The designed templates use fonts for languages written in the Latin alphabet, such as English, Spanish or French; for other languages, such as Hindi or Arabic,
+              the AI builds a custom Morph deck in fonts made for that script.
+            </p>
           </div>
         </section>
 

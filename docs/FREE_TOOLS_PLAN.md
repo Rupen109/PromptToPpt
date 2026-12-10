@@ -208,3 +208,34 @@ PPT-specific keywords could not be verified from public pages — confirm in Goo
 - Still limited: the text finder misses light text inside small circles, dark text on a white card on a dark slide (e.g. a "Conversion" label), single big numbers and chevron labels (about 12 of 110 items in the generated deck); a local-contrast third reading was tried and removed (no gain, extra junk). Thumbnails show the original page plus a dot for edited pages, not the edits. A bullet symbol is a drawing, not text, so deleting a bullet's words leaves the symbol. Bold inside a mixed line cannot be kept (one weight per text box). Links of the original are kept (web links as they are; links to another page of the file are re-pointed at that page in the saved file, or dropped when that page was deleted; suite Q6); bookmarks/outline and form fields are not carried over (the booking fixture made by Chromium has none, so those two are untested here).
 
 **2026-11-12 (real owner files).** Run on the owner's real PDFs (Booking Widget 21 p, Zomato deck 13 slides, Master Technical Specification 29 p): suite 62 checks O1-O3 read them from E2E_OWNER_PDF_DIR (skipped when unset; the PDFs are never committed). Fixes from that run: a list marker that starts a line is not part of the editable run (hanging bullets are one block, the marker stays); short text-finder readings need >= 80 % confidence (photo texture no longer makes junk blocks); a title touching a photo is read as one block with a clean cover; a found photo must sit on the slide background (no fragments of dark photos); checkbox "Drag a box to pick up a picture" for photos the search misses. Superseded by "part A" below (dark photos are now found; labels, digits and chevrons are read). Earlier note: the text finder missed white labels in small circles, dark labels on white cards on a dark slide, single large digits and chevron labels; a picked rounded photo is saved as a PNG with see-through corners (about +1.3 MB each).
+
+## Production readiness QA (2026-12-11): PRODUCTION READY
+
+Owner asked: "do QA test end to end, then mark it done as production ready". Every one of the 13 free tools was used end to end in a real browser against a
+**production build** of the website (`next build` + `next start`) and the real API, on a computer and on a phone, including wrong input. Results are opened
+again after download (PDFs with pdf-lib/pdf.js, PowerPoint files unzipped, JPEG zips, sitemap XML). AI tools used the real model.
+
+| Suite | What it proves | Result |
+|---|---|---|
+| 151-free-tools-production (new) | all 13 pages on computer + phone (load, one H1, tool present, no script errors, no sideways scroll, pictures, titles, structured data, every link); hub lists 13; PDF to PPT end to end (text PDF on both, OCR, scan without OCR, not-a-PDF, the rebuilt page); **sitemap generator** on a real site (valid sitemap.xml, count, own pages only, no duplicates, 25-page limit) and refusals (private address, localhost, non-address) | 35/35 |
+| 19-free-tools | outline, PDF to presentation, PDF to PPT, template landings | 33/33 |
+| 141-free-tools-pass | outline editing/copy/download/deck, outline language, PDF to presentation editing + scans, compress, PDF to JPG, editor tick/cross/date, credit claims | 7/7 |
+| 38-script-to-slides | script → outline keeps beats and numbers; too-long refused | 4/4 |
+| 37-media-to-deck | real transcription (digits, names, Hindi), spoken orders not obeyed, silence refused and refunded, wrong files refused, deck cites transcript, free visitor flow | 8/8 |
+| 107-pdf-tools | merge (order, pages, text; non-PDF left out), split (every page, ranges, extract, bad range), organize (move, rotate, delete), compress | 7/7 |
+| 40-pdf-to-jpg | all pages / chosen pages as real JPEGs in a zip; refusals; phone | 5/5 |
+| 62-pdf-editor + 67-pdf-editor-qa | every editing tool, page operations, forms, passwords, Arabic/Hindi, pixel and text checks on the downloaded file | 64/64 + 17/17 |
+| 104-pdf-editor-real | real-world PDFs: US W-9 fillable (signed) form, 15-page research paper, printed web article (set `E2E_REAL_PDF_DIR`; third-party files are not committed) | 15/15 |
+| 106-pdf-to-ppt-big | 300 pages → valid 300-slide file; 301 refused; limits stated | 5/5 |
+| 117-upload-edge-cases | odd and wrong uploads across the tools | 34/34 |
+| 36-reviews-and-tools | YouTube transcript tool (clean, time stamps, copy, download, bad input) passed; 2 review checks fail only because the local database has reviews | 6/8 (tools all pass) |
+
+**234 tool checks passed, 0 tool failures.**
+
+Found while testing (all test-side; no product bug):
+- Tests that read text loosely matched the new guide sections (Playwright text search ignores capitals): 19 and 141 now look for the result's own heading.
+- Suite 37's refusals check reached into the page before the editor's first-visit question was answered (fixed: waits through a locator).
+- Suite 151's first version missed text boxes with no `type` attribute (fixed).
+- Observed once: the outline took 78 s because Google answered UNAVAILABLE and the next attempt hit the 60 s timeout before a third succeeded (local free key). The tool recovered by itself; suite 19 now waits 90 s like the PDF tool. Production runs on the paid key with the OpenRouter backup. Possible later improvement: a shorter per-attempt timeout for the free tools so the backup is tried sooner.
+
+Not covered here: the live site (this batch is not deployed yet). After the push, run `E2E_WEB=https://slidesdone.app node e2e/run.mjs 151-free-tools-production` (makes one sitemap crawl and no AI calls).

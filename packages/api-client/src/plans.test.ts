@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { brandKitLimit, collaboratorLimit, type PlanView } from '@prompttoppt/validation'
-import { currentPlanNote, formatMoney, planActionLabel, planHighlights, planStanding, priceFor } from './plans'
+import { currentPlanNote, formatMoney, freePlanLine, morphPlansPhrase, planActionLabel, planHighlights, planStanding, priceFor } from './plans'
 
 // the v5 plans (docs/PLANS_AND_FEATURES_V5.md), as the server sends them
 const base = { watermark: false, exportFormats: ['pdf', 'pptx', 'jpg'], aiEdits: true, advancedEditor: false, premiumTemplates: true, advancedSharing: true, modelTiers: ['starter'], brandKit: false, knowledgeBase: false, support: 'whatsapp', speed: 'fast', projects: true, askDeck: true, webData: 'wikipedia', livePreview: true, modelChoice: false, fixedModels: ['a'] } as unknown as PlanView['features']
@@ -53,9 +53,12 @@ describe('pricing copy is derived from plan data', () => {
     expect(formatMoney(624000, 'INR')).toBe('₹6,240')
   })
   it('monthly vs annual: annual shows the per-month equivalent and the saving computed from the two prices', () => {
-    expect(priceFor(pro, 'month')).toEqual({ text: '$15', billed: 'Billed monthly', saving: null })
-    expect(priceFor(pro, 'year')).toEqual({ text: '$12', billed: 'Billed annually ($144/yr)', saving: 'Save 20%' })
-    expect(priceFor(gold, 'year')).toEqual({ text: '$24', billed: 'Billed annually ($288/yr)', saving: 'Save 20%' })
+    // rupees are subscriptions ("billed"); dollars are paid once (tested below)
+    const inr = (p: PlanView): PlanView => ({ ...p, prices: p.prices.map((x) => ({ ...x, currency: 'INR' as const })) })
+    expect(priceFor(inr(pro), 'month')).toEqual({ text: '₹15', billed: 'Billed monthly', saving: null })
+    expect(priceFor(inr(pro), 'year')).toEqual({ text: '₹12', billed: 'Billed annually (₹144/yr)', saving: 'Save 20%' })
+    expect(priceFor(inr(gold), 'year')).toEqual({ text: '₹24', billed: 'Billed annually (₹288/yr)', saving: 'Save 20%' })
+    expect(priceFor(pro, 'year')!.saving).toBe('Save 20%')
     expect(priceFor(starter, 'year')?.billed).toBe('Free forever')
   })
   it('falls back to whichever interval exists', () => {
@@ -87,5 +90,41 @@ describe('plan cards know the plan the person already has', () => {
     expect(currentPlanNote({ interval: 'month', provider: 'razorpay', currentPeriodEnd: end, cancelAtPeriodEnd: false })).toBe('Renews 12 Dec 2026')
     expect(currentPlanNote({ interval: 'year', provider: 'razorpay', currentPeriodEnd: end, cancelAtPeriodEnd: true })).toBe('Ends 12 Dec 2026 (not renewing)')
     expect(currentPlanNote({ interval: 'month', provider: 'grant', currentPeriodEnd: end, cancelAtPeriodEnd: true })).toBe('Granted until 12 Dec 2026')
+  })
+  it('the free-plan line lists only what the free plan has, from its data', () => {
+    expect(freePlanLine([starter, pro, gold])).toBe('Free to start: 150 credits a month · 5 decks of up to 10 slides · 100+ languages')
+    const withEdit = { ...starter, features: { ...starter.features, aiEdits: true, advancedEditor: true } }
+    expect(freePlanLine([withEdit, pro])).toBe('Free to start: 150 credits a month · 5 decks of up to 10 slides · the full editor · Edit with AI · 100+ languages')
+    expect(freePlanLine([{ ...withEdit, maxPresentationsPerMonth: null as unknown as number }])).toContain('decks of up to 10 slides')
+  })
+  it('no free plan (or an empty list) gives no line', () => {
+    expect(freePlanLine([pro, gold])).toBeNull()
+    expect(freePlanLine([])).toBeNull()
+  })
+})
+
+describe('plans paid once (US dollars through PayPal: no subscription)', () => {
+  const usd = (p: PlanView): PlanView => ({ ...p, prices: [{ interval: 'month', amountMinor: 1000, currency: 'USD' }, { interval: 'year', amountMinor: 9600, currency: 'USD' }] as PlanView['prices'] })
+  it('a dollar price says it is paid once, never "billed"', () => {
+    expect(priceFor(usd(pro), 'month')!.billed).toBe('Paid once for 1 month, no auto-renewal')
+    expect(priceFor(usd(pro), 'year')!.billed).toBe('Paid once: $96 for 1 year, no auto-renewal')
+    expect(priceFor({ ...pro, prices: pro.prices.map((x) => ({ ...x, currency: 'INR' as const })) }, 'month')!.billed).toBe('Billed monthly') // rupees stay a subscription
+  })
+  it('the plan the person bought once can be extended, a month or a year at a time', () => {
+    const sub = { planId: 'pro' as const, interval: 'month' as const, provider: 'razorpay_once' }
+    expect(planStanding('pro', 'month', sub)).toBe('extend')
+    expect(planStanding('pro', 'year', sub)).toBe('extend')
+    expect(planStanding('gold', 'month', sub)).toBe('upgrade')
+    expect(planActionLabel({ name: 'Pro' }, 'extend', 'year')).toBe('Add a year of Pro')
+    expect(currentPlanNote({ interval: 'month', provider: 'razorpay_once', currentPeriodEnd: '2027-01-10T00:00:00Z', cancelAtPeriodEnd: true })).toBe('Paid until 10 Jan 2027 (does not renew by itself)')
+  })
+})
+
+describe('the Morph plans phrase (the quotable answer on /morph-animation-templates)', () => {
+  it('names the plans that include Morph and their monthly decks, from the plan data', () => {
+    const m = (p: PlanView, n: number): PlanView => ({ ...p, features: { ...p.features, morph: n > 0, morphDecksPerMonth: n } })
+    expect(morphPlansPhrase([m(starter, 0), m(pro, 0), m(gold, 10), m({ ...gold, id: 'premium', name: 'Premium' }, 30)])).toBe('the Gold plan (10 AI-built Morph decks a month) and the Premium plan (30 a month)')
+    expect(morphPlansPhrase([m(gold, 10)])).toBe('the Gold plan (10 AI-built Morph decks a month)')
+    expect(morphPlansPhrase([m(starter, 0), m(pro, 0)])).toBeNull()
   })
 })

@@ -3,6 +3,7 @@ export { DESIGNS, DESIGNS_NEWEST_FIRST, FREE_PER_CATEGORY, designById, galleryOr
 export { FONT_PAIRS, MAX_WEIGHT, MOTIONS, type FontKey, type MotionKey } from './kits'
 export { SKELETONS } from './skeletons'
 export { AVAILABLE_PHOTOS } from './photos.generated'
-export { ALL_SAMPLE_DECKS, TEMPLATE_PHOTO_COUNT, composeDeck, pickDesign, templateContents, templatePhotoKey, templateSlides } from './deck'
+export { ALL_SAMPLE_DECKS, TEMPLATE_PHOTO_COUNT, composeDeck, pickDesign, templateContents, templateDeckSource, templatePhotoKey, templateSlides } from './deck'
 export { TEMPLATE_SAMPLES } from './template-samples'
 export * from './lab/index'
+export { THUMB_SIZE, THUMB_VERSION, thumbKey } from './thumb'

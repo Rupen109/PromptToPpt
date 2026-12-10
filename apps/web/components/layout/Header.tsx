@@ -16,7 +16,7 @@ export function Header() {
     designs: DESIGNS_NEWEST_FIRST.filter((d) => d.category === l.category).slice(0, 6).map((d) => ({ id: d.id, name: d.name, tagline: d.tagline })),
   }))
   return (
-    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b-2 border-foreground">
+    <header className="sticky top-0 z-50 bg-white/95 md:backdrop-blur-md border-b-2 border-foreground">
       <div className="relative max-w-[1280px] mx-auto h-16 sm:h-20 px-4 sm:px-5 md:px-10 flex items-center justify-between gap-3 sm:gap-6">
         <Link href="/" aria-label="SlidesDone home" translate="no" className="shrink-0"><Logo size={38} /></Link>
 

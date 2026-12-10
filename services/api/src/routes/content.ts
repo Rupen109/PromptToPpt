@@ -50,10 +50,10 @@ content.get('/tags', zValidator('query', z.object({ kind: kindQ })), async (c) =
   return c.json({ success: true, data: (rows.rows as { tag: string; n: number }[]).map((r) => ({ tag: r.tag, count: r.n })) })
 })
 
-/** everything public, for the sitemap */
+/** everything public, for the sitemap and llms.txt (the title is the link text there) */
 content.get('/index', async (c) => {
-  const rows = await db.select({ kind: post.kind, slug: post.slug, updatedAt: post.updatedAt, publishedAt: post.publishedAt }).from(post).where(and(eq(post.status, 'published'), lte(post.publishedAt, sql`now()`))).orderBy(desc(post.publishedAt)).limit(5000)
-  return c.json({ success: true, data: rows.map((r) => ({ kind: r.kind, slug: r.slug, updatedAt: r.updatedAt.toISOString(), publishedAt: r.publishedAt?.toISOString() ?? null })) })
+  const rows = await db.select({ kind: post.kind, slug: post.slug, title: post.title, updatedAt: post.updatedAt, publishedAt: post.publishedAt }).from(post).where(and(eq(post.status, 'published'), lte(post.publishedAt, sql`now()`))).orderBy(desc(post.publishedAt)).limit(5000)
+  return c.json({ success: true, data: rows.map((r) => ({ kind: r.kind, slug: r.slug, title: r.title, updatedAt: r.updatedAt.toISOString(), publishedAt: r.publishedAt?.toISOString() ?? null })) })
 })
 
 content.get('/posts/:kind/:slug', async (c) => {

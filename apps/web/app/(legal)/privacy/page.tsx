@@ -7,7 +7,7 @@ import { LEGAL } from '@/lib/legal'
 
 export const metadata: Metadata = withShare({
   title: 'Privacy Policy',
-  description: 'What personal data SlidesDone collects, how your content is processed by AI providers, who else receives it, how long we keep it, and how to export or delete your data.',
+  description: 'What personal data SlidesDone collects, how AI providers process your content, who else receives it, how long we keep it, and how to export or delete your data.',
   alternates: { canonical: '/privacy' },
 })
 
@@ -38,9 +38,9 @@ export default function Page() {
         <li><strong>Your content.</strong> The prompts you write; the sources you add (we read uploaded files, links, pictures and recordings and keep the <em>text</em> we extract as a source; the original uploaded file is read and not kept as a file, and a big video or audio file is kept only while it is being processed); presentations, versions and comments; assistant chats; brand kits; pictures you upload to the editor; designs you upload from PowerPoint or PDF files; and the people you invite to collaborate (their e-mail addresses).</li>
         <li><strong>Pictures made for you.</strong> Stock pictures you use and AI-made pictures are copied to our private storage so your slides keep working.</li>
         <li><strong>Use of the service.</strong> A ledger of credits and AI use (which model, how much work, the cost to us), generation jobs, and plan limits.</li>
-        <li><strong>Payments.</strong> Your plan, amounts, currency, payment and subscription ids and status from Razorpay. We choose Indian rupees or US dollars from the country your request appears to come from. We do not store card or UPI details.</li>
+        <li><strong>Payments.</strong> Your plan, amounts, currency, payment and subscription ids and status from Razorpay. Plans are charged in Indian rupees today; when we also sell in US dollars, the currency will follow the country your request appears to come from. We do not store card or UPI details.</li>
         <li><strong>Support.</strong> Messages and attachments you send us, with your e-mail and, if you were signed in, your account.</li>
-        <li><strong>Technical data.</strong> Your IP address and browser details are used to limit abuse (rate limits, sign-up and sign-in attempt limits, admin audit records, support messages) and appear in server logs. Your IP address is also used to show prices in your country&apos;s currency (Indian rupees in India, US dollars elsewhere): the country is looked up on our own server in a copy of DB-IP&apos;s database, and the address is not sent anywhere for this.</li>
+        <li><strong>Technical data.</strong> Your IP address and browser details are used to limit abuse (rate limits, sign-up and sign-in attempt limits, admin audit records, support messages) and appear in server logs. Your IP address is also used to work out your country for pricing (Indian rupees in India; US dollars elsewhere once we sell in dollars): the country is looked up on our own server in a copy of DB-IP&apos;s database, and the address is not sent anywhere for this.</li>
         <li><strong>Viewers of shared presentations.</strong> If you share a link, we count visits to it for you (see section 6). We do not store viewers’ IP addresses or browser text.</li>
         <li><strong>Website analytics.</strong> Only if you accept analytics cookies (see the <Link href="/cookies">Cookie notice</Link>).</li>
       </ul>

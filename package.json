@@ -18,7 +18,8 @@
     "test:legal": "node --test scripts/check-legal.test.mjs",
     "e2e": "node e2e/run.mjs",
     "prepush": "bash scripts/prepush.sh",
-    "qa:auth": "E2E_WEB=${E2E_WEB:-http://localhost:3100} node e2e/run.mjs 02-auth 143-auth-qa"
+    "qa:auth": "E2E_WEB=${E2E_WEB:-http://localhost:3100} node e2e/run.mjs 02-auth 143-auth-qa",
+    "templates:thumbs": "pnpm --filter @prompttoppt/web thumbs"
   },
   "devDependencies": {
     "axe-core": "^4.13.0",

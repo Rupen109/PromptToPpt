@@ -223,7 +223,7 @@ export default function PostEdit() {
           {(
             <section className="bg-white border border-border rounded-xl p-5" aria-label="Picture">
               <h2 className="font-semibold mb-3">{kind === 'news' ? 'Picture (optional)' : 'Cover picture'}</h2>
-              {form.coverUrl && <img src={`${API_URL}${form.coverUrl}`} alt={form.coverAlt || 'Cover'} className="w-full rounded-lg border border-border mb-3" />}
+              {form.coverUrl && <img src={`${form.coverUrl.startsWith('/blog-media/') ? WEB_URL : API_URL}${form.coverUrl}`} alt={form.coverAlt || 'Cover'} className="w-full rounded-lg border border-border mb-3" />}
               <div className="flex gap-2">
                 <button type="button" onClick={() => coverInput.current?.click()} className="h-9 px-3 rounded-lg border border-border bg-white text-sm font-semibold">{form.coverUrl ? 'Replace' : 'Upload picture'}</button>
                 {form.coverUrl && <button type="button" onClick={() => set('coverUrl', '')} className="h-9 px-3 rounded-lg text-sm font-semibold text-red-700 inline-flex items-center gap-1"><Trash2 aria-hidden size={14} />Remove</button>}

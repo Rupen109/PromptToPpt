@@ -4,7 +4,7 @@ import { ScriptTool } from '@/components/free-tools/ScriptTool'
 import { ToolShell } from '@/components/free-tools/ToolShell'
 
 export const metadata: Metadata = withShare({
-  title: 'Free Script to Slides: Turn a Script into a Deck',
+  title: 'Free Script to Slides: Turn Scripts into Decks',
   description: 'Paste the script of your Reel, video, talk or podcast and get a slide-by-slide outline, then open it as an editable presentation. Free.',
   alternates: { canonical: '/free-tools/script-to-slides' },
 })

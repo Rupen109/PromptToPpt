@@ -32,6 +32,7 @@ export default function Page() {
       <h2 id="cancel">2. Cancelling your plan</h2>
       <ul>
         <li>Paid plans renew automatically each month or year. You can cancel the renewal at any time from <strong>Plan and billing</strong> in the editor. There is no cancellation fee.</li>
+        <li><strong>Plans paid once</strong> (paid in US dollars through PayPal, for one month or one year) do not renew, so there is nothing to cancel: the plan simply ends on its date. The refund rules above apply to them in the same way.</li>
         <li>After you cancel, you keep your plan and its features until the end of the period you already paid for. Your account then moves to the Free plan and is not charged again.</li>
         <li>Cancel before your renewal date to avoid the next charge. A renewal that has already been charged is not refunded because cancelling was forgotten.</li>
         <li>Switching to a different paid plan ends the old subscription at once and starts the new one; the unused part of the old plan is not credited.</li>
@@ -46,8 +47,9 @@ export default function Page() {
 
       <h2 id="process">4. How refunds are paid</h2>
       <ul>
-        <li>Approved refunds are sent through our payment provider, <strong>Razorpay</strong>, back to the <strong>original payment method</strong> (card, UPI or net banking). We never refund to a different account.</li>
+        <li>Approved refunds are sent through our payment provider, <strong>Razorpay</strong>, back to the <strong>original payment method</strong> (card, UPI or net banking; a PayPal payment goes back to your PayPal account). We never refund to a different account.</li>
         <li>Banks and card networks usually take <strong>5 to 7 working days</strong> to show the refund on your statement, and some take up to 10 (UPI is often faster). Any tax charged on the payment is refunded with it.</li>
+        <li><strong>Cards from outside India:</strong> we refund the full amount you were charged, in the currency of the payment. If your bank converted it into another currency, it converts the refund back at its own rate on the day, so the amount on your statement can differ slightly; we do not control exchange rates or the fees your bank charges.</li>
         <li>When a plan payment is refunded, the plan ends and your account moves to the Free plan; the unused credits that payment gave you are removed. When a top-up is refunded, only its credits are removed — your plan stays.</li>
         <li><strong>Your presentations stay yours:</strong> after a refund they remain in your account on the Free plan, ready for you if you subscribe again.</li>
       </ul>

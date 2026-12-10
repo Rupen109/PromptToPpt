@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { ORG_ID, SUPPORT_MAIL, breadcrumbLd, withShare } from '@/lib/seo'
+import { ORG_REF, SUPPORT_MAIL, breadcrumbLd, withShare } from '@/lib/seo'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { SITE_URL } from '@/lib/env'
 import { modified } from '@/lib/page-dates'
@@ -19,7 +19,7 @@ export default function Page() {
     <div className="flex flex-col min-h-screen bg-background">
       <Header />
       <JsonLd data={{ '@context': 'https://schema.org', '@graph': [
-        { '@type': 'ContactPage', '@id': `${SITE_URL}/support#page`, url: `${SITE_URL}/support`, name: 'Contact SlidesDone', about: { '@id': ORG_ID }, mainEntity: { '@type': 'ContactPoint', contactType: 'customer support', email: SUPPORT_MAIL, availableLanguage: 'English', url: `${SITE_URL}/support` }, ...modified('/support') },
+        { '@type': 'ContactPage', '@id': `${SITE_URL}/support#page`, url: `${SITE_URL}/support`, name: 'Contact SlidesDone', about: ORG_REF, mainEntity: { '@type': 'ContactPoint', contactType: 'customer support', email: SUPPORT_MAIL, availableLanguage: 'English', url: `${SITE_URL}/support` }, ...modified('/support') },
         { ...breadcrumbLd([['Home', '/'], ['Support', '/support']]), '@context': undefined },
       ] }} />
       <main className="px-5 md:px-10 py-12 md:py-16">

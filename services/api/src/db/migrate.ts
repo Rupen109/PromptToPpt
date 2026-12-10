@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { seedBilling } from '../billing/seed.ts'
-import { seedGuides } from '../content/seed-guides.ts'
+import { seedBlogDrafts } from '../content/seed-blog.ts'
+import { seedGuides, upgradeGuideDescriptions, upgradeGuideText } from '../content/seed-guides.ts'
 import { db, pool } from './index.ts'
 
 // from source (src/db/migrate.ts) the folder is two levels up; from the built image (dist/migrate.js) it sits next to dist/
@@ -11,5 +12,6 @@ await migrate(db, { migrationsFolder: folder.pathname })
 console.log('Migrations applied')
 await seedBilling()
 console.log('Plan catalogue seeded')
-console.log(`Guides: ${await seedGuides()} added`) // the shipped guides, only those not there yet (content/seed-guides.ts)
+console.log(`Guides: ${await seedGuides()} added, ${await upgradeGuideDescriptions()} descriptions refreshed, ${await upgradeGuideText()} corrected sentences`) // the shipped guides, only those not there yet; untouched old descriptions moved to the rewritten ones (content/seed-guides.ts)
+console.log(`Blog: ${await seedBlogDrafts()} article drafts added`) // the shipped articles as drafts for the owner to publish; never published or overwritten here (content/seed-blog.ts)
 await pool.end()

@@ -217,9 +217,11 @@ export function shareLink(o: { senderName: string; deckTitle: string; url: strin
 }
 
 // ── payments ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-export function paymentSuccess(o: { name: string; planId: string | null; interval: string | null; amountMinor: number; currency: string; paymentId: string; paidAt: Date; periodEnd: Date | null }): Rendered {
+export function paymentSuccess(o: { name: string; planId: string | null; interval: string | null; amountMinor: number; currency: string; paymentId: string; paidAt: Date; periodEnd: Date | null; oneTime?: boolean }): Rendered {
   const hi = first(o.name), plan = planName(o.planId)
-  const cycle = o.interval === 'year' ? 'Yearly' : o.interval === 'month' ? 'Monthly' : null
+  // a plan bought once (billing/once.ts) is not a subscription: say what was bought and that nothing renews by itself
+  const cycle = o.oneTime ? (o.interval === 'year' ? '1 year, paid once (does not renew by itself)' : '1 month, paid once (does not renew by itself)')
+    : o.interval === 'year' ? 'Yearly' : o.interval === 'month' ? 'Monthly' : null
   const amount = money(o.amountMinor, o.currency)
   const items: [string, string][] = [['Plan', plan], ...(cycle ? ([['Billing', cycle]] as [string, string][]) : []), ['Amount paid', amount], ['Date', day(o.paidAt)], ...(o.periodEnd ? ([['Covers you until', day(o.periodEnd)]] as [string, string][]) : []), ['Payment reference', o.paymentId]]
   const url = `${app()}/billing`
@@ -282,6 +284,20 @@ export function creditsToppedUp(o: { name: string; credits: number; amountMinor:
   }
 }
 
+/** A plan bought once (billing/once.ts) ends in a few days: it does not renew by itself, so the person is told in time and given one button to extend it. */
+export function planEndingSoon(o: { name: string; planId: string | null; endsOn: Date }): Rendered {
+  const hi = first(o.name), plan = planName(o.planId), until = day(o.endsOn)
+  const url = `${app()}/billing`
+  return {
+    subject: `Your SlidesDone ${plan} plan ends on ${until}`,
+    text: `Hi ${hi},\n\nYour ${plan} plan was paid once, so it does not renew by itself. It ends on ${until}; after that your account moves to the free Starter plan and your presentations stay in your account.\n\nTo keep ${plan}, extend it for another month or year (the new time is added after ${until}, so nothing is lost):\n${url}${sign}`,
+    html: shell({
+      preheader: `Your ${plan} plan ends on ${until}. Extend it in one click.`,
+      body: h1(`Your plan ends on ${until}`) + p(`Hi ${esc(hi)}, your <strong>${esc(plan)}</strong> plan was paid once, so it does not renew by itself. It ends on <strong>${esc(until)}</strong>; after that your account moves to the free Starter plan, and your presentations stay in your account.`) + button(`Extend my ${plan} plan`, url) + note(`The new time starts after ${until}, so you lose nothing by extending early.`),
+    }),
+  }
+}
+
 export function subscriptionEnding(o: { name: string; planId: string | null; endsOn: Date }): Rendered {
   const hi = first(o.name), plan = planName(o.planId), until = day(o.endsOn)
   const url = `${app()}/billing`
@@ -319,6 +335,7 @@ export const SAMPLES: Record<string, () => Rendered> = {
   'share-link': () => shareLink({ senderName: 'Priya Nair', deckTitle: 'Northwind: Seed round pitch', url: `${app()}/s/sample`, message: 'Here is the latest version, tell me what you think.', protectedByPassword: true }),
   'payment-success': () => paymentSuccess({ name: 'Priya Nair', planId: 'pro', interval: 'month', amountMinor: 79900, currency: 'INR', paymentId: 'pay_Qx12AbCdEf3456', paidAt: new Date('2026-10-30T09:30:00Z'), periodEnd: new Date('2026-11-30T09:30:00Z') }),
   'payment-failed': () => paymentFailed({ name: 'Priya Nair', planId: 'pro', amountMinor: 79900, currency: 'INR', reason: 'Your bank declined the payment: insufficient funds.' }),
+  'plan-ending-soon': () => planEndingSoon({ name: 'Priya Nair', planId: 'pro', endsOn: new Date('2026-11-30T09:30:00Z') }),
   'subscription-ending': () => subscriptionEnding({ name: 'Priya Nair', planId: 'pro', endsOn: new Date('2026-11-30T09:30:00Z') }),
   'refund-processed': () => refundProcessed({ name: 'Priya Nair', planId: 'pro', amountMinor: 79900, currency: 'INR' }),
 }

@@ -6,6 +6,7 @@ import { api } from '@/lib/api'
 import { buyCredits, checkoutErrorMessage, setSimulatorMode, subscribe, testModeHint } from '@/lib/checkout'
 import { useDialog } from '@/lib/useDialog'
 import { useEntitlements } from '@/lib/entitlements'
+import { soldOnce } from '@prompttoppt/validation'
 
 /** Shown whenever the server answers UPGRADE_REQUIRED / INSUFFICIENT_CREDITS / LIMIT_REACHED. */
 export function UpgradeModal() {
@@ -140,19 +141,20 @@ export function UpgradeModal() {
                 const h = planHighlights(p, p.id === 'gold' ? plans?.plans.find((x) => x.id === 'pro') : p.id === 'premium' ? plans?.plans.find((x) => x.id === 'gold') : undefined)
                 const standing = planStanding(p.id, interval, sub)
                 const current = standing === 'current'
+                const mine = current || standing === 'extend' // a plan paid once is theirs and can be extended (validation soldOnce)
                 return (
                   <div key={p.id} data-plan={p.id} data-standing={standing} className="relative rounded-xl border border-border p-4 flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
                       <div className="font-heading font-bold text-lg">{p.name}</div>
-                      {current && <span className="rounded-full bg-green-700 px-2.5 py-0.5 text-xs font-bold text-white">Current plan</span>}
+                      {mine && <span className="rounded-full bg-green-700 px-2.5 py-0.5 text-xs font-bold text-white">Current plan</span>}
                     </div>
                     {price && <div><span className="text-3xl font-extrabold">{price.text}</span><span className="text-slate-500"> /mo</span><div className="text-xs text-slate-500">{price.billed}</div></div>}
-                    {current && sub && <p className="text-xs font-semibold text-green-800">{currentPlanNote(sub)}</p>}
+                    {mine && sub && <p className="text-xs font-semibold text-green-800">{currentPlanNote(sub)}</p>}
                     {standing === 'other-interval' && sub && <p className="text-xs font-semibold text-slate-600">Your plan, billed {sub.interval === 'year' ? 'annually' : 'monthly'} now</p>}
                     {h.lead && <p className="mt-2 text-sm font-semibold text-slate-800">{h.lead}</p>}
                     <ul className="text-sm text-slate-700 space-y-1 my-2">{h.items.slice(0, 7).map((x) => <li key={x} className="flex items-start gap-1.5"><Check aria-hidden size={16} className="mt-0.5 shrink-0 text-primary" />{x}</li>)}</ul>
                     <button onClick={() => void pay(p.id as PaidPlanId)} disabled={busy !== null || current} className={`mt-auto text-center rounded-lg py-2 text-sm font-semibold ${current ? 'bg-white border border-green-700 text-green-800 cursor-default' : 'bg-primary text-white disabled:opacity-50'}`}>
-                      {busy === p.id ? 'Opening secure checkout…' : standing === 'none' ? `Subscribe to ${p.name}` : planActionLabel(p, standing, interval)}
+                      {busy === p.id ? 'Opening secure checkout…' : standing === 'none' ? (plans && soldOnce(plans.currency) ? `Get ${p.name}` : `Subscribe to ${p.name}`) : planActionLabel(p, standing, interval)}
                     </button>
                   </div>
                 )
@@ -161,7 +163,9 @@ export function UpgradeModal() {
             {testHint && <p className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-2 mt-4">{testModeHint()}</p>}
             {error && <p className="text-sm text-red-600 mt-4" role="alert">{error}</p>}
             <p className="text-xs text-slate-500 mt-4">
-              Secure payments by Razorpay{plans?.currency === 'INR' ? ': UPI (UPI AutoPay renews plans from your UPI app), cards or net banking' : ': any major international card'}. Cancel any time — you keep your plan until the period ends.
+              {plans && soldOnce(plans.currency)
+                ? <>Secure payment by Razorpay with PayPal. Paid once for a month or a year: nothing renews by itself, and we e-mail you before your plan ends.</>
+                : <>Secure payments by Razorpay{plans?.currency === 'INR' ? ': UPI (UPI AutoPay renews plans from your UPI app), cards or net banking' : ': any major international card'}. Cancel any time — you keep your plan until the period ends.</>}
               {plans?.currency === 'INR' && ' Prices include applicable taxes.'}
             </p>
           </>

@@ -26,7 +26,7 @@ export function SectionHeader({ title, subtitle, size = 36, align = 'center', ma
   const head = (
     <Reveal className={`flex flex-col gap-3 ${align === 'center' ? `items-center text-center mx-auto ${max}` : `items-start text-left ${max}`}`}>
       <Tag2 className={`font-heading font-extrabold text-foreground ${size === 48 ? 'text-4xl md:text-5xl leading-[1.05]' : 'text-3xl md:text-4xl leading-[1.1]'}`}>{title}</Tag2>
-      {subtitle && <p className="font-sans text-lg leading-7 text-[#475569]">{subtitle}</p>}
+      {subtitle && <p className="font-sans text-base md:text-lg leading-6 md:leading-7 text-[#475569]">{subtitle}</p>}
     </Reveal>
   )
   return aside ? <div className="flex flex-col xl:flex-row xl:items-end xl:justify-between gap-6 xl:gap-8">{head}{aside}</div> : head

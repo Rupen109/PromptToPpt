@@ -7,6 +7,8 @@ export type Kind = (typeof KINDS)[number]
 export const SUMMARY_MAX: Record<Kind, number> = { blog: 320, news: 500, guide: 240 }
 export const BODY_MAX: Record<Kind, number> = { blog: 120_000, news: 20_000, guide: 120_000 }
 export const IMAGE_PATH = /^\/api\/v1\/content\/images\/post-[A-Za-z0-9_-]{16,40}\.(?:png|jpg|webp)$/
+/** a picture that ships with the website (apps/web/public/blog-media/<article>/<name>): the shipped blog articles' covers. Only this one folder, one level deep, so it can never point at an arbitrary address. */
+export const SHIPPED_IMAGE_PATH = /^\/blog-media\/[a-z0-9-]{3,80}\/[a-z0-9-]{3,60}\.(?:png|jpg|webp)$/
 
 export function slugify(text: string): string {
   return text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '')
@@ -40,7 +42,7 @@ export function headings(body: string): { level: 2 | 3; text: string; id: string
 }
 
 const httpUrl = z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), 'Use a link that starts with http:// or https://')
-const imagePath = z.string().trim().max(200).refine((u) => IMAGE_PATH.test(u), 'Upload the picture with the Upload button')
+const imagePath = z.string().trim().max(200).refine((u) => IMAGE_PATH.test(u) || SHIPPED_IMAGE_PATH.test(u), 'Upload the picture with the Upload button')
 
 export const postFields = z.object({
   title: z.string().trim().min(3, 'Give it a title (at least 3 characters)').max(160),

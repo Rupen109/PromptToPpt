@@ -10,7 +10,7 @@ const plain = (n: ReactNode): string => (typeof n === 'string' ? n : Array.isArr
  * The owner's Markdown (blog, news, guides) as safe HTML: raw HTML in the text is NOT rendered (it shows as text), links open safely,
  * pictures uploaded in the dashboard (/api/v1/content/images/…) are loaded from the API. Styled by prose.css (class "sd-prose").
  */
-export function Markdown({ children, assetBase = '', siteBase = '' }: { children: string; assetBase?: string; /** where the website is: guide pictures and videos ship with it (/guide-media/…); '' on the website itself */ siteBase?: string }) {
+export function Markdown({ children, assetBase = '', siteBase = '' }: { children: string; assetBase?: string; /** where the website is: guide and blog pictures and videos ship with it (/guide-media/…, /blog-media/…); '' on the website itself */ siteBase?: string }) {
   const external = (href?: string) => !!href && /^https?:\/\//i.test(href)
   return (
     <div className="sd-prose">
@@ -22,7 +22,7 @@ export function Markdown({ children, assetBase = '', siteBase = '' }: { children
           a: ({ href, children: c }: ComponentProps<'a'>) => (external(href) ? <a href={href} target="_blank" rel="noopener noreferrer nofollow">{c}</a> : <a href={href}>{c}</a>),
           img: ({ src, alt, title }: ComponentProps<'img'>) => {
             const s = typeof src === 'string' ? src : ''
-            const url = s.startsWith('/api/v1/content/images/') ? `${assetBase}${s}` : /^\/guide-media\/[\w./-]+$/.test(s) && !s.includes('..') ? `${siteBase}${s}` : /^https:\/\//i.test(s) ? s : ''
+            const url = s.startsWith('/api/v1/content/images/') ? `${assetBase}${s}` : /^\/(?:guide-media|blog-media)\/[\w./-]+$/.test(s) && !s.includes('..') ? `${siteBase}${s}` : /^https:\/\//i.test(s) ? s : ''
             if (!url) return null
             // a video (.mp4 / .webm): its poster (the same name, .jpg) shows first and nothing loads until it is played, so a guide with videos stays fast
             const media = /\.(mp4|webm)$/i.test(url)

@@ -356,6 +356,8 @@ export interface SourceSummary {
 
 export type { Entitlements, PlanView, SubscriptionSummary, TopUpOffer }
 export interface CheckoutSession {
+  /** a subscription that renews by itself (rupees) */
+  mode?: 'subscription'
   /** public Razorpay key id (the secret never leaves the server) */
   keyId: string
   subscriptionId: string
@@ -365,6 +367,20 @@ export interface CheckoutSession {
   interval: 'month' | 'year'
   testMode: boolean
   /** true = show OUR test payment window instead of Razorpay's (the server runs with PAYMENTS_SIMULATOR) */
+  simulated?: boolean
+  prefill: { name: string; email: string }
+}
+/** A plan paid ONCE for a month or a year (US dollars, PayPal through Razorpay): a one-off order, no renewal (services/api billing/once.ts). */
+export interface PurchaseSession {
+  mode: 'once'
+  keyId: string
+  orderId: string
+  purchaseId: string
+  planName: string
+  interval: 'month' | 'year'
+  amountMinor: number
+  currency: 'INR' | 'USD'
+  testMode: boolean
   simulated?: boolean
   prefill: { name: string; email: string }
 }
@@ -963,7 +979,8 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     /** Browser-rendered exports report their outcome for the owner's Exports section (best effort). */
     reportExport: (eventId: string, body: { ok: boolean; durationMs?: number; bytes?: number; slideCount?: number; error?: string }) => request<{ updated: boolean }>(`/api/v1/exports/events/${encodeURIComponent(eventId)}`, { method: 'PATCH', body: JSON.stringify(body) }).catch(() => null),
     /** Server picks price + currency; the browser then opens Razorpay Checkout with the returned subscription. */
-    startCheckout: (planId: PaidPlanId, interval: 'month' | 'year') => request<CheckoutSession>('/api/v1/billing/checkout', { method: 'POST', body: JSON.stringify({ planId, interval }) }),
+    /** the server decides how the plan is sold: `mode` 'once' (a one-off order) or a subscription */
+    startCheckout: (planId: PaidPlanId, interval: 'month' | 'year') => request<CheckoutSession | PurchaseSession>('/api/v1/billing/checkout', { method: 'POST', body: JSON.stringify({ planId, interval }) }),
     /** Send Razorpay's success payload; the server verifies the signature before activating the plan. */
     verifyPayment: (r: RazorpayResult) => request<Entitlements>('/api/v1/billing/verify', { method: 'POST', body: JSON.stringify(r) }),
     billing: () => request<BillingOverview>('/api/v1/billing/subscription'),
@@ -972,6 +989,7 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     /** Server decides the credits and the price; the browser then pays the returned one-off order. */
     startTopUp: () => request<TopUpSession>('/api/v1/billing/top-up/checkout', { method: 'POST', body: '{}' }),
     /** Send the success payload; the server verifies the signature before adding the credits. */
+    verifyPurchase: (r: RazorpayOrderResult) => request<Entitlements>('/api/v1/billing/purchase/verify', { method: 'POST', body: JSON.stringify(r) }),
     verifyTopUp: (r: RazorpayOrderResult) => request<Entitlements>('/api/v1/billing/top-up/verify', { method: 'POST', body: JSON.stringify(r) }),
     simulatorPayOrder: (orderId: string, outcome: 'success' | 'failure') => request<SimulatorOrderResult>('/api/v1/billing/simulator/pay-order', { method: 'POST', body: JSON.stringify({ orderId, outcome }) }),
     /** test payments only (the server answers 404 unless PAYMENTS_SIMULATOR is on) */

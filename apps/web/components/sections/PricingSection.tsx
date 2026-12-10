@@ -1,21 +1,9 @@
 import Link from 'next/link'
-import type { PlansResponse } from '@prompttoppt/api-client'
-import { API_URL } from '@/lib/env'
+import { loadPlans } from '@/lib/plans'
 import { PricingCards } from './PricingCards'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { SITE_URL } from '@/lib/env'
 import { Section, SectionHeader } from './ui'
-
-/** Server-side fetch for SEO (default currency). Falls back to client-side loading if the API is unreachable at render time. */
-async function loadPlans(): Promise<PlansResponse | null> {
-  try {
-    const res = await fetch(`${API_URL}/api/v1/plans`, { next: { revalidate: 300 } })
-    if (!res.ok) return null
-    return ((await res.json()) as { data: PlansResponse }).data
-  } catch {
-    return null
-  }
-}
 
 export async function PricingSection({ heading = 'h2' }: { heading?: 'h1' | 'h2' } = {}) {
   const initial = await loadPlans()
@@ -25,8 +13,8 @@ export async function PricingSection({ heading = 'h2' }: { heading?: 'h1' | 'h2'
     priceSpecification: { '@type': 'UnitPriceSpecification', price: (x.amountMinor / 100).toFixed(2), priceCurrency: x.currency, billingDuration: 1, unitCode: x.interval === 'year' ? 'ANN' : 'MON' },
   })))
   return (
-    <Section id="pricing">
-      {offers.length > 0 && <JsonLd data={{ '@context': 'https://schema.org', '@type': 'SoftwareApplication', '@id': `${SITE_URL}/#software`, name: 'SlidesDone', applicationCategory: 'BusinessApplication', operatingSystem: 'Web', offers }} />}
+    <Section id="pricing" className={heading === 'h1' ? 'max-md:!pt-8' : ''}>
+      {offers.length > 0 && <JsonLd data={{ '@context': 'https://schema.org', '@type': 'SoftwareApplication', '@id': `${SITE_URL}/#software`, name: 'SlidesDone', url: SITE_URL, applicationCategory: 'BusinessApplication', operatingSystem: 'Web', offers }} />}
       <SectionHeader
         as={heading}
         size={48}

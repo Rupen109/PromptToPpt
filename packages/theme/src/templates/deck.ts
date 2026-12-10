@@ -6,16 +6,19 @@ import { DESIGNS, designById, type TemplateDesign } from './build'
 import { AVAILABLE_PHOTOS } from './photos.generated'
 import { SKELETONS } from './skeletons'
 import { TEMPLATE_SAMPLES } from './template-samples'
+import { TOPIC_SAMPLES } from './topic-samples'
 
-/** A design's sample deck: its own when it has one (template-samples.ts), else its category's (skeletons.ts). */
-const contentsOf = (d: TemplateDesign): SlideContent[] => (d.ownSample ? TEMPLATE_SAMPLES[d.id] : undefined) ?? SKELETONS[d.category]
+/** A design's sample deck: its own when it has one (template-samples.ts), else its topic's (topic-samples.ts), else its category's (skeletons.ts). */
+const contentsOf = (d: TemplateDesign): SlideContent[] => (d.ownSample ? TEMPLATE_SAMPLES[d.id] : undefined) ?? TOPIC_SAMPLES[d.id] ?? SKELETONS[d.category]
+/** Where a design's sample deck comes from: its own, its topic's, or its category's generic one (the template page describes the first two by their real slides, not by the category). */
+export const templateDeckSource = (designId: string): 'own' | 'topic' | 'category' => { const d = designById(designId); return !d ? 'category' : d.ownSample && TEMPLATE_SAMPLES[d.id] ? 'own' : TOPIC_SAMPLES[d.id] ? 'topic' : 'category' }
 /** The starter slide contents for a design. */
 export const templateContents = (designId: string): SlideContent[] | null => {
   const d = designById(designId)
   return d ? contentsOf(d) : null
 }
 /** Every sample deck the catalogue ships (category decks and templates' own): its words must never end up in a person's deck. */
-export const ALL_SAMPLE_DECKS: SlideContent[][] = [...Object.values(SKELETONS), ...Object.values(TEMPLATE_SAMPLES)]
+export const ALL_SAMPLE_DECKS: SlideContent[][] = [...Object.values(SKELETONS), ...Object.values(TEMPLATE_SAMPLES), ...Object.values(TOPIC_SAMPLES)]
 
 /**
  * Shared photography: sixteen pictures per category (`<category>-1…16.jpg`). Each slide kind draws from the pictures that fit its

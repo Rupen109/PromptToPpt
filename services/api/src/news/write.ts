@@ -5,6 +5,7 @@ import { keywords } from './signals.ts'
 import { similarity } from './rank.ts'
 
 export const newsOutput = z.object({
+  /** about 45-62 characters is what the prompt asks for (a search result shows about 60); problemWith sends back anything over HEADLINE_MAX, this only stops nonsense */
   headline: z.string().min(15).max(110),
   summary: z.string().min(150).max(480),
   /** the story's own facts as 3-4 short points, for readers who scan */
@@ -33,12 +34,12 @@ Be specific, not vague: name the company, the product, the people and the place 
 Attribute it: the summary says who reported it ("TechCrunch reports", "The Hindu says"), and an analysis or opinion piece is described as the publisher's view ("TechCrunch argues"), never stated as established fact. Keep the certainty of the data: if it says something is expected, planned or claimed, so do you.
 Never copy a phrase of more than five words from the story, and never quote it: say it differently. No link, no emoji, no hashtags, no exclamation marks.
 The item has these parts, all in your own words:
-- "summary": 2-3 sentences, 200-440 characters: what happened, to whom, who reported it.
+- "summary": 2-3 sentences, 200-440 characters: what happened, to whom, who reported it. The FIRST sentence is at most 150 characters and makes sense alone: search engines show it as the description of the page.
 - "keyPoints": 3 or 4 short points (each 40-200 characters) that restate the story's own facts, one fact each, for a reader who scans. Only facts from the story data; do not repeat the summary sentence by sentence.
 - "background": 3 paragraphs (each 300-550 characters) of GENERAL background that gives the reader real understanding of the ideas this story rests on: how the technology, product or practice works, why it was designed or done this way, what the usual trade-offs and common misunderstandings are, and why people in the field care. Choose the one or two most interesting ideas of the story and explain them properly, like a good technology explainer. Do NOT define everyday words (a phone, a tablet, a company, an app) and do not give a tour of dictionary definitions. This is timeless, well-established knowledge, NOT news: it must say nothing about this event beyond the story data, and contain no figure, date, price, ranking, quote, name or claim that is not in the story data or that you are not sure is widely established. If you are unsure of something, leave it out. Do not speculate about what will happen next.
 - "terms": 1 to 3 terms from the story that a general reader may not know, each with a plain-words meaning of one or two sentences (the same rule: well-established, nothing about this event). [] if none.
 - "why": one sentence, at most 220 characters, on why this story matters to a general reader who follows technology. Only from the facts given; no predictions, no speculation about the future; do not mention presentations, SlidesDone or what readers will do with it. "" if there is nothing honest to say.
-- "headline": what happened, 60-100 characters, not the original headline. "tags": 2-4 lower-case topic words such as "ai", "chips", "startups", "gadgets".
+- "headline": what happened, 45-62 characters (a search result shows about 60 and cuts the rest), not the original headline. "tags": 2-4 lower-case topic words such as "ai", "chips", "startups", "gadgets".
 Return JSON with exactly these fields: {"headline", "summary", "keyPoints": string[], "background": string[], "terms": [{"term", "meaning"}], "why", "tags": string[]}.`
 
 export const newsPrompt = (item: Pick<FeedItem, 'title' | 'excerpt' | 'sourceName' | 'category' | 'publishedAt'>, retryReason?: string) => ({
@@ -46,7 +47,8 @@ export const newsPrompt = (item: Pick<FeedItem, 'title' | 'excerpt' | 'sourceNam
   prompt: `<story>\n${neutralise(JSON.stringify({ publisher: item.sourceName, publishedAt: item.publishedAt.toISOString(), category: item.category, originalHeadline: item.title, excerpt: item.excerpt }))}\n</story>`,
 })
 
-const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9$%.\s]/g, ' ').split(/\s+/).filter(Boolean)
+// a full stop or comma at the end of a word is punctuation, not part of the word: a phrase that ends a sentence is still the same phrase ("3.5" keeps its dot)
+const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9$%.\s]/g, ' ').split(/\s+/).map((w) => w.replace(/^\.+|\.+$/g, '')).filter(Boolean)
 /** the longest run of words that two texts share */
 export function longestSharedRun(a: string, b: string): number {
   const x = words(a), y = words(b)
@@ -71,10 +73,16 @@ const numbersOf = (s: string) => (s.match(/\d[\d,.]*/g) ?? []).map((n) => n.repl
  * The rules the prompt asks for, checked in code (a model is asked, the code makes sure): nothing copied, no number or link that the story does not contain.
  * Returns the reason in words, or null when the item is fine.
  */
+/** a headline longer than this is sent back to be shortened; the first sentence of the summary becomes the page description, so it has its own limit */
+export const HEADLINE_MAX = 70
+export const FIRST_SENTENCE_MAX = 160
 export function problemWith(out: NewsOutput, item: Pick<FeedItem, 'title' | 'excerpt'>): string | null {
   const source = `${item.title} ${item.excerpt}`
   const mine = `${out.headline} ${out.summary} ${out.keyPoints.join(' ')} ${out.background.join(' ')} ${out.terms.map((t) => `${t.term} ${t.meaning}`).join(' ')} ${out.why}`
   if (/https?:|www\.|@\w/.test(mine)) return 'it contains a link or a handle.'
+  if (out.headline.trim().length > HEADLINE_MAX) return `the headline is ${out.headline.trim().length} characters; it must be at most 62 (search results cut longer ones).`
+  const first = /^[^.!?]+[.!?]/.exec(out.summary.trim())?.[0] ?? out.summary.trim()
+  if (first.length > FIRST_SENTENCE_MAX) return `the first sentence of the summary is ${first.length} characters; it must be at most 150 and stand alone (it is shown as the page description).`
   if (similarity(out.headline, item.title) >= 0.75 || out.headline.trim().toLowerCase() === item.title.trim().toLowerCase()) return 'the headline repeats the original headline.'
   const maskedSource = maskNames(source)
   if (longestSharedRun(maskNames(out.headline), maskedSource) > 5) return 'the headline copies more than five words of the original.'

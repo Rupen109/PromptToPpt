@@ -95,13 +95,19 @@ export default async function () {
       await v.getByRole('navigation', { name: 'Topics' }).getByRole('link', { name: run }).click()
       await v.waitForURL(new RegExp(`tag=${run}`))
       expect(await v.getByRole('heading', { name: T.blog }).count() === 1, 'tag filter lost the post')
-      await v.goto(WEB + '/blog?tag=nothing-here-' + run, { waitUntil: 'networkidle' })
-      await v.getByText(/No articles about/).waitFor()
+      // a topic no article carries is a 404 (not an empty page that says 200: SEO audit 2026-12-10, suite 145), and a real one is kept out of search
+      const gone = await v.goto(WEB + '/blog?tag=nothing-here-' + run, { waitUntil: 'networkidle' })
+      expect(gone?.status() === 404, `an unknown topic answered ${gone?.status()}, expected 404`)
+      const real = await v.request.get(WEB + '/blog?tag=' + run)
+      expect(real.status() === 200 && /<meta name="robots" content="noindex/.test(await real.text()), 'a real topic view is not noindex')
       const rss = await (await v.request.get(WEB + '/blog/rss.xml')).text(); expect(rss.includes('<rss') && rss.includes(T.blog), 'RSS feed lacks the post')
-      const sm = await (await v.request.get(WEB + '/sitemap.xml')).text(); expect(sm.includes(`/blog/${ids.blogSlug}`) && sm.includes('/blog<') , 'sitemap lacks the post / blog page')
+      const sm = await (await v.request.get(WEB + '/sitemap.xml')).text(); // the blog's list page is in the sitemap only once it has enough articles (MIN_BLOG_POSTS_LISTED = 3); the article itself always is
+      const total = (await (await v.request.get(`${API}/api/v1/content/posts?kind=blog&pageSize=1`)).json()).data.total
+      expect(sm.includes(`/blog/${ids.blogSlug}`), 'sitemap lacks the post')
+      expect(sm.includes('/blog<') === total >= 3, `the blog page is ${sm.includes('/blog<') ? 'in' : 'missing from'} the sitemap with ${total} article(s)`)
     })
 
-    await s.check('A5 Trending: pick the type → news fields; headline + short text + source link + trending → /trending shows the Trending strip and a Source link', o, async () => {
+    await s.check('A5 Trending: pick the type → news fields; headline + short text + source name + trending → /trending shows the Trending strip with the publisher named and not linked', o, async () => {
       await startPost('Trending')
       await o.getByText('Source name').waitFor()
       expect(await o.getByLabel('Article text').count() === 1, 'optional write-up missing')
@@ -117,9 +123,19 @@ export default async function () {
       await v.getByRole('heading', { name: 'Trending now' }).waitFor({ timeout: 15000 })
       const card = v.locator('article', { hasText: T.news }).first()
       await card.waitFor()
-      expect((await card.getByRole('link', { name: /Source/ }).getAttribute('href')) === 'https://example.com/story', 'source link')
-      expect((await card.getByRole('link', { name: /Source/ }).getAttribute('rel')).includes('noopener'), 'source rel')
+      // decided 2026-12-09: news is read on our pages, so no link out anywhere: the publisher is named in plain text, never linked
+      expect(await card.getByRole('link', { name: /Source/ }).count() === 0, 'a Source link is shown on the card')
+      expect(await card.locator('a[href^="https://example.com"]').count() === 0, 'the card links to the publisher')
       expect(await card.getByText('The Daily Wire').count() === 1, 'source name')
+      // decided 2026-12-10 (SEO audit #17): every news item says it is AI-written and links to the page that explains how
+      const itemHref = await card.locator('a[href^="/trending/"]').first().getAttribute('href')
+      await v.goto(WEB + itemHref, { waitUntil: 'networkidle' })
+      const note = v.getByTestId('ai-disclosure')
+      await note.waitFor({ timeout: 15000 })
+      expect(/AI-written from The Daily Wire/.test(await note.innerText()), 'the item does not say it is AI-written from its publisher')
+      expect((await note.getByRole('link', { name: 'How we write the news' }).getAttribute('href')) === '/how-we-write-the-news', 'the disclosure does not link to how we write the news')
+      expect((await v.content()).includes('"publishingPrinciples"'), 'the news item data has no publishingPrinciples')
+      await v.goto(WEB + '/trending', { waitUntil: 'networkidle' })
       await v.screenshot({ path: join(SHOTS, '41-news.png') })
     })
 

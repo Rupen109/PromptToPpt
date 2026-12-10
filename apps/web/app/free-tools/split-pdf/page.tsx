@@ -5,7 +5,7 @@ import { ToolShell } from '@/components/free-tools/ToolShell'
 import { TOOL_LIMITS, mb } from '@/lib/pdf-tools'
 
 export const metadata: Metadata = withShare({
-  title: 'Free Split PDF — Separate or Extract PDF Pages Online',
+  title: 'Free Split PDF: Extract Pages Online',
   description: 'Split a PDF free: every page as its own PDF, custom page ranges, or extract the pages you pick into one file. In your browser; nothing is uploaded.',
   alternates: { canonical: '/free-tools/split-pdf' },
 })

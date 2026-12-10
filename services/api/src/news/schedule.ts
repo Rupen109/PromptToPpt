@@ -3,8 +3,8 @@ import { db } from '../db/index.ts'
 import { newsRun } from '../db/schema.ts'
 import { runNewsDesk } from './desk.ts'
 
-/** 10:00 in India = 04:30 UTC: the news item of the day goes out from then on (a server that starts later in the day posts it at once) */
-export const POST_AT_UTC_MINUTES = 4 * 60 + 30
+/** 8:00 am in India = 02:30 UTC (owner's choice, 2026-12-10; it was 10:00): the news item of the day goes out from then on (a server that starts later in the day posts it at once) */
+export const POST_AT_UTC_MINUTES = 2 * 60 + 30
 export const isTime = (d: Date) => d.getUTCHours() * 60 + d.getUTCMinutes() >= POST_AT_UTC_MINUTES
 
 /** Checks every 10 minutes; the desk itself decides (by the day's row in news_run) whether today's item is still to do, so this can run on every start without double posting. */

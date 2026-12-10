@@ -12,7 +12,7 @@ import { JsonLd } from '@/components/seo/JsonLd'
 import { SITE_URL } from '@/lib/env'
 import { MORPH_CATEGORIES, categoryBySlug } from '@/lib/morph-categories'
 import { MORPH_FAQS } from '@/lib/morph-page'
-import { SITE_NAME, breadcrumbLd, withShare } from '@/lib/seo'
+import { ORG_REF, SITE_NAME, breadcrumbLd, withShare } from '@/lib/seo'
 
 const HUB = '/morph-animation-templates'
 export const dynamicParams = false
@@ -36,7 +36,7 @@ export default async function MorphCategoryPage({ params }: { params: Promise<{ 
     breadcrumbLd([['Home', '/'], ['Morph animation templates', HUB], [c.name, path]]),
     {
       '@context': 'https://schema.org', '@type': 'CollectionPage', '@id': `${SITE_URL}${path}#page`, ...modified(path), name: c.title, description: c.description, url: `${SITE_URL}${path}`, inLanguage: 'en',
-      isPartOf: { '@id': `${SITE_URL}${HUB}#page` }, publisher: { '@id': `${SITE_URL}/#organization` },
+      isPartOf: { '@type': 'CollectionPage', '@id': `${SITE_URL}${HUB}#page`, name: 'PowerPoint Morph Templates & Morph Animations', url: `${SITE_URL}${HUB}` }, publisher: ORG_REF,
       mainEntity: { '@type': 'ItemList', name: c.title, numberOfItems: templates.length, itemListElement: templates.map((t, i) => ({ '@type': 'ListItem', position: i + 1, item: { '@type': 'CreativeWork', '@id': `${SITE_URL}${path}#${t.id}`, name: `${t.name} Morph template`, description: t.description, url: `${SITE_URL}${path}#${t.id}` } })) },
     },
   ]

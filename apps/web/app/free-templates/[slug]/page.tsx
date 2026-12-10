@@ -2,7 +2,7 @@ import { ArrowRight } from '@prompttoppt/ui/icons'
 import { modified } from '@/lib/page-dates'
 import { HoverLink } from '@/components/ui/HoverLink'
 import type { Metadata } from 'next'
-import { fit, firstFit, withShare } from '@/lib/seo'
+import { ORG_REF, SITE_REF, breadcrumbLd, firstFit, sentenceCase, withShare } from '@/lib/seo'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { CATEGORIES, DESIGNS, DESIGNS_NEWEST_FIRST, templateContents } from '@prompttoppt/theme'
@@ -21,11 +21,26 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params
   const l = landingBySlug(slug)
   if (!l) return {}
-  const n = DESIGNS.filter((d) => d.category === l.category).length
+  const inCat = DESIGNS.filter((d) => d.category === l.category)
+  const n = inCat.length
+  const free = inCat.filter((d) => !d.premium).length
+  // "Free" leads only while the category really has free designs, and the description says how many are free and how many need Pro (SEO audit #23: the old
+  // "Free pitch deck templates: 30 designed pitch decks" read as if all 30 were free, when most are Pro)
+  const lead = free > 0 ? `Free ${l.keyword}` : l.keyword
   return withShare({
     // the page's own search phrase in the title, the H1 and the first words of the description
-    title: firstFit([`Free ${l.keyword}`, l.keyword], 47),
-    description: fit(`Free ${l.keyword.toLowerCase()}: ${n} designed ${l.noun.toLowerCase()} decks to edit in your browser, with AI that fills them in for your topic. Also ${l.also[0]}.`, 155),
+    title: firstFit([lead, l.keyword], 47),
+    // whole sentences only, longest wording that fits (no cut-off "…"); "HR" keeps its capitals, and a noun that already ends in "deck" is not given a second one
+    description: (() => {
+      const kw = sentenceCase(l.keyword)
+      const noun = sentenceCase(l.noun)
+      const decks = /\bdecks?$/i.test(noun) ? noun.replace(/decks?$/i, 'decks') : `${noun} decks`
+      const split = free === n ? `${n} free designed ${decks}` : free > 0 ? `${free} free designed ${decks} and ${n - free} more with Pro` : `${n} designed ${decks} with Pro`
+      const head = free > 0 ? `Free ${kw}` : kw
+      const core = `${head}: ${split}, to edit in your browser with AI that fills them in for your topic.`
+      const short = free === n ? `${n} free designs` : free > 0 ? `${free} free designs and ${n - free} more with Pro` : `${n} designs with Pro`
+      return firstFit([`${core} Also ${l.also[0]}.`, core, `${head}: ${short}, to edit in your browser with AI that fills them in for your topic.`, `${head}: ${short}, to edit in your browser with AI.`], 158)
+    })(),
     alternates: { canonical: `/free-templates/${l.slug}` },
   })
 }
@@ -42,7 +57,13 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const slides = Math.min(...counts) === Math.max(...counts) ? String(counts[0]) : `${Math.min(...counts)}–${Math.max(...counts)}`
   const others = LANDINGS.filter((x) => x.slug !== l.slug)
   const ld = [
-    { '@context': 'https://schema.org', '@type': 'ItemList', name: `${l.keyword}`, ...modified(`/free-templates/${l.slug}`), alternateName: l.also, itemListElement: designs.map((d, i) => ({ '@type': 'ListItem', position: i + 1, name: d.name, url: `${SITE_URL}/templates/${d.id}` })) },
+    // the list sits inside a CollectionPage: the page's own date belongs to the page (an ItemList has no dateModified), and the breadcrumb matches the one on the page
+    {
+      '@context': 'https://schema.org', '@type': 'CollectionPage', '@id': `${SITE_URL}/free-templates/${l.slug}#page`, url: `${SITE_URL}/free-templates/${l.slug}`, name: free > 0 ? `Free ${l.keyword}` : l.keyword,
+      ...modified(`/free-templates/${l.slug}`), inLanguage: 'en', isPartOf: SITE_REF, publisher: ORG_REF,
+      mainEntity: { '@type': 'ItemList', name: `${l.keyword}`, alternateName: l.also, numberOfItems: designs.length, itemListElement: designs.map((d, i) => ({ '@type': 'ListItem', position: i + 1, name: d.name, url: `${SITE_URL}/templates/${d.id}` })) },
+    },
+    breadcrumbLd([['Home', '/'], ['Templates', '/templates'], [cat.name, `/free-templates/${l.slug}`]]),
     { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: l.faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
   ]
   return (
@@ -52,7 +73,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
         <section className="px-5 md:px-10 pt-10 md:pt-14 pb-8">
           <div className="max-w-[1280px] mx-auto">
             <nav aria-label="Breadcrumb" className="tap-pad text-sm text-slate-600 mb-5"><Link href="/templates" className="text-primary underline underline-offset-2 hover:no-underline">Templates</Link> <span aria-hidden>/</span> {cat.name}</nav>
-            <h1 className="font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground max-w-[860px]">Free {l.keyword}</h1>
+            <h1 className="font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground max-w-[860px]">{free > 0 ? `Free ${l.keyword}` : l.keyword}</h1>
             <div className="mt-5 max-w-[760px] flex flex-col gap-3 text-lg leading-7 font-medium text-[#475569]">{l.intro.map((p) => <p key={p}>{p}</p>)}</div>
             <div className="mt-7 flex flex-wrap items-center gap-4">
               <Button href="#templates" variant="accent" size="lg" arrow>Browse templates</Button>
@@ -113,6 +134,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
 
         <section className="px-5 md:px-10 py-12" aria-labelledby="more-h">
           <div className="max-w-[1280px] mx-auto">
+            {l.category === 'pitch' && <p className="mb-8 font-medium text-[#475569]">Want the AI to write the deck for you? Try the <Link href="/ai-pitch-deck-generator" className="text-primary font-semibold underline">AI pitch deck generator</Link>.</p>}
             <h2 id="more-h" className="font-heading font-extrabold text-xl text-foreground">More template collections</h2>
             <ul className="mt-4 flex flex-wrap gap-3">{others.map((o) => <li key={o.slug}><Link href={`/free-templates/${o.slug}`} className="inline-block rounded-full border-2 border-foreground bg-white px-4 py-2 text-sm font-bold text-foreground hover:bg-secondary">Free {o.keyword}</Link></li>)}</ul>
           </div>

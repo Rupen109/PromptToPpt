@@ -39,10 +39,7 @@ USD prices did not change ($10 / $19 / $35).
 
 **Live today, nobody sees the dollar prices.** Production runs with `BILLING_FORCE_CURRENCY=INR`, so the live `/plans` answers `currency: INR`, `country: null`. Two things have to happen before dollar plans work:
 1. **The owner** turns on International Payments in the Razorpay dashboard (Razorpay reviews it). Then the server gets `RAZORPAY_INTERNATIONAL=true` and the forced INR is removed.
-2. **The visitor's country has to be known.**
-   - The code reads it only from a CDN header (`CloudFront-Viewer-Country` or `CF-IPCountry`), and we have no CDN, so today everyone would get USD, Indians included.
-   - Proposed fix: look the country up in the API from the visitor's IP with a local country database (DB-IP Lite, free, CC BY 4.0, updated monthly; no outside call per request). Caddy terminates TLS itself, so the IP it forwards is the real one.
-   - This is not built; it needs the owner's approval.
+2. **The visitor's country is known (built, commit c2e2860):** `services/api/src/lib/geo.ts` looks the IP up in a local DB-IP Lite database (CC BY 4.0, fetched at image build by `scripts/fetch-geoip.mjs`; credit shown under the pricing cards), so India gets rupees and everyone else dollars without a CDN. Once the forced INR is removed, also set `SELLS_USD = true` in `apps/web/lib/payments.ts` (FAQ wording) and create the dollar plans in Razorpay (`provider_price_id` per currency).
 
 ## How margin is measured (re-check whenever a price, a model or a plan changes)
 

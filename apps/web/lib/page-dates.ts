@@ -12,3 +12,15 @@ export function pageDate(path: string): Date | undefined {
 }
 /** `{ dateModified }` to spread into a page's JSON-LD (nothing when the date is unknown) */
 export const modified = (path: string): { dateModified?: string } => { const d = pageDate(path); return d ? { dateModified: d.toISOString() } : {} }
+
+/**
+ * A template page's date: when the code that draws templates last changed, or the day this template joined the catalogue if that is later (`added`; the original
+ * catalogue has none). A new round of templates therefore dates only its own pages. `added` is a calendar day, read as the start of that day in UTC.
+ */
+export function templateDate(id: string, added: string): Date | undefined {
+  const shared = pageDate(`/templates/${id}`)
+  const own = added ? new Date(`${added}T00:00:00Z`) : undefined
+  return own && (!shared || own > shared) ? own : shared
+}
+/** `{ dateModified }` for a template page's JSON-LD */
+export const templateModified = (id: string, added: string): { dateModified?: string } => { const d = templateDate(id, added); return d ? { dateModified: d.toISOString() } : {} }

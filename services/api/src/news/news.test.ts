@@ -74,9 +74,9 @@ describe('what makes a story strong', () => {
     expect(repeatsRecent('Nvidia earnings beat estimates', ['Apple unveils the M6 MacBook Pro'])).toBe(false)
     expect(keywords('The new iPhone’s battery says Apple')).toEqual(['iphone', 'battery', 'apple'])
   })
-  it('the item goes out from 10:00 India time (04:30 UTC)', () => {
-    expect(isTime(new Date('2026-12-09T04:29:00Z'))).toBe(false)
-    expect(isTime(new Date('2026-12-09T04:30:00Z'))).toBe(true)
+  it('the item goes out from 8:00 am India time (02:30 UTC)', () => {
+    expect(isTime(new Date('2026-12-09T02:29:00Z'))).toBe(false)
+    expect(isTime(new Date('2026-12-09T02:30:00Z'))).toBe(true)
     expect(indiaDay(new Date('2026-12-09T20:00:00Z'))).toBe('2026-12-10')
   })
 })
@@ -112,10 +112,19 @@ describe('the written item is checked in code, not only asked for', () => {
   })
   it('a long product name repeated as it is does not count as copying, an ordinary copied sentence still does', () => {
     const phone = { title: 'Motorola launches Signature 27 with Snapdragon 8 Elite Extreme Gen 6 in India', excerpt: 'The flagship phone brings a bright display and a new camera system for photographers and gamers.' }
-    const named: NewsOutput = { ...good, headline: 'Motorola Signature 27 arrives in India with Snapdragon 8 Elite Extreme Gen 6 chip', summary: 'The Hindu reports that the Motorola Signature 27 has gone on sale in India, powered by the Snapdragon 8 Elite Extreme Gen 6 processor, and aimed at people who care about phone photography and games.' }
+    const named: NewsOutput = { ...good, headline: 'Motorola Signature 27 arrives in India with Snapdragon 8 Elite', summary: 'The Hindu reports that the Motorola Signature 27 has gone on sale in India. It is powered by the Snapdragon 8 Elite Extreme Gen 6 processor and aimed at people who care about phone photography and games.' }
     expect(problemWith(named, phone)).toBeNull()
     expect(problemWith({ ...named, summary: `${named.summary} The flagship phone brings a bright display and a new camera system for photographers and gamers.` }, phone)).toMatch(/copies more than five words/)
     expect(maskNames('Snapdragon 8 Elite Extreme Gen 6 is fast')).toBe(' NAME is fast')
+  })
+  it('a headline a search result would cut, or a first summary sentence too long to be the page description, is sent back with the reason', () => {
+    const long = 'Motorola Signature 27 arrives in India with the Snapdragon 8 Elite Extreme Gen 6 chip and a very bright display'
+    expect(long.length).toBeGreaterThan(70)
+    expect(problemWith({ ...good, headline: long }, src)).toMatch(/headline is \d+ characters; it must be at most 62/)
+    const run = 'The report says that a startup has built a reactor that reached a record temperature after years of work, with many partners involved, and that more tests are planned for next year in several countries across the world.'
+    expect(problemWith({ ...good, summary: `${run} It was first covered by TechCrunch and later by others.` }, src)).toMatch(/first sentence of the summary is \d+ characters; it must be at most 150/)
+    // two short sentences are fine, and so is a headline of 62 characters
+    expect(problemWith({ ...good, headline: 'Fusion startup reaches a record reactor temperature milestone' }, src)).toBeNull()
   })
   it('the page text: key points, background, why it matters and words to know, as Markdown', async () => {
     const { renderBody } = await import('./write.ts')

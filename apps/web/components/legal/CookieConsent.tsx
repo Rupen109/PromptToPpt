@@ -61,6 +61,8 @@ function decide(v: 'granted' | 'denied') {
 }
 
 const btn = 'rounded-md border-2 border-foreground px-4 py-2 font-heading text-sm font-bold'
+/** the two banner buttons share the row on a phone (each half the width) so the bar stays slim */
+const bannerBtn = 'flex-1 sm:flex-none rounded-md border-2 border-foreground px-3 py-2 font-heading text-xs font-bold sm:px-4 sm:text-sm'
 
 /** The pages where someone is in the middle of signing in or up: the banner stays away from them (it sat on top of the form on small screens, and these pages use only the essential cookies). They get it on any other page. */
 export const NO_BANNER_PATHS = /^\/(login|signup|forgot-password|reset-password|verify-email)(\/|$)/
@@ -71,11 +73,12 @@ export function CookieConsent() {
   useEffect(() => { if (choice === 'granted') loadAnalytics() }, [choice])
   if (!GA_MEASUREMENT_ID || !ready || choice || NO_BANNER_PATHS.test(path)) return null
   return (
-    <div role="region" aria-label="Cookie choice" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-[760px] rounded-2xl border-2 border-foreground bg-white p-4 shadow-[4px_4px_0px_0px_var(--color-text-primary)] sm:flex sm:items-center sm:gap-4">
-      <p className="text-sm leading-6 text-[#1e293b] sm:flex-1">We use essential cookies to keep you signed in. With your OK we also use Google Analytics cookies to count visits. Your prompts, files and slides are never sent to it. <Link href="/cookies" className="font-bold text-primary underline">Cookie notice</Link></p>
-      <div className="mt-3 flex gap-3 sm:mt-0">
-        <button type="button" onClick={() => decide('denied')} className={`${btn} bg-white text-foreground`}>Refuse</button>
-        <button type="button" onClick={() => decide('granted')} className={`${btn} bg-primary text-white`}>Accept cookies</button>
+    // slim on a phone (about 13% of the screen; it used to cover the hero prompt box, the first plan card and the main buttons), roomier from the sm breakpoint up
+    <div role="region" aria-label="Cookie choice" className="fixed inset-x-2 bottom-2 z-50 mx-auto max-w-[760px] rounded-xl border-2 border-foreground bg-white p-3 shadow-[3px_3px_0px_0px_var(--color-text-primary)] sm:inset-x-3 sm:bottom-3 sm:flex sm:items-center sm:gap-4 sm:rounded-2xl sm:p-4 sm:shadow-[4px_4px_0px_0px_var(--color-text-primary)]">
+      <p className="text-xs leading-[18px] text-[#1e293b] sm:flex-1 sm:text-sm sm:leading-6">Essential cookies keep you signed in. With your OK, Google Analytics counts visits; your prompts, files and slides are never sent to it. <Link href="/cookies" className="font-bold text-primary underline">Cookie notice</Link></p>
+      <div className="mt-2 flex gap-2 sm:mt-0 sm:gap-3">
+        <button type="button" onClick={() => decide('denied')} className={`${bannerBtn} bg-white text-foreground`}>Refuse</button>
+        <button type="button" onClick={() => decide('granted')} className={`${bannerBtn} bg-primary text-white`}>Accept cookies</button>
       </div>
     </div>
   )

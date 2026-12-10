@@ -1,5 +1,5 @@
 import type { PaidPlanId } from '@prompttoppt/validation'
-import { ApiError, type CheckoutSession, type Entitlements, type RazorpayOrderResult, type RazorpayResult, type TopUpSession } from '@prompttoppt/api-client'
+import { ApiError, type CheckoutSession, type Entitlements, type PurchaseSession, type RazorpayOrderResult, type RazorpayResult, type TopUpSession } from '@prompttoppt/api-client'
 import { api } from './api'
 
 interface RazorpayInstance {
@@ -61,14 +61,32 @@ function openCheckout(s: CheckoutSession): Promise<RazorpayResult> {
  * the signed result and activates the plan. Resolves with the new entitlements; rejects with CheckoutDismissed if the
  * user closed the window.
  */
-export async function subscribe(planId: PaidPlanId, interval: 'month' | 'year', onSession?: (s: CheckoutSession) => void): Promise<Entitlements> {
+export async function subscribe(planId: PaidPlanId, interval: 'month' | 'year', onSession?: (s: CheckoutSession | PurchaseSession) => void): Promise<Entitlements> {
   const session = await api.startCheckout(planId, interval)
   simulatorMode = !!session.simulated
   onSession?.(session)
-  // test payments: our own window (no Razorpay account, card or internet); its result goes through the same /billing/verify as a real one
+  // test payments: our own window (no Razorpay account, card or internet); its result goes through the same verify route as a real one
   if (!session.simulated) await loadCheckoutScript()
+  // US dollars: a month or a year paid ONCE (an order, which PayPal can pay); rupees: a subscription that renews by itself
+  if (session.mode === 'once') {
+    const once = session.simulated ? await openTestPurchase(session) : await openOrderCheckout({ keyId: session.keyId, orderId: session.orderId, amountMinor: session.amountMinor, currency: session.currency, description: `${session.planName} · 1 ${session.interval}, paid once (no auto-renewal)`, testMode: session.testMode, prefill: session.prefill })
+    return api.verifyPurchase(once)
+  }
   const result = session.simulated ? await openTestPayment(session) : await openCheckout(session)
   return api.verifyPayment(result)
+}
+
+/** The test payment window for a plan paid once (PAYMENTS_SIMULATOR). */
+function openTestPurchase(s: PurchaseSession): Promise<RazorpayOrderResult> {
+  return testWindow<RazorpayOrderResult>({
+    title: `${s.planName} · 1 ${s.interval}, paid once`,
+    amount: money(s.amountMinor, s.currency),
+    explain: "This is SlidesDone's own test checkout (the server is in test-payment mode). Pressing Pay starts the plan exactly as a real payment would, without any card. It does not renew by itself.",
+    pay: async (outcome) => {
+      const r = await api.simulatorPayOrder(s.orderId, outcome)
+      return r.outcome === 'paid' ? { ok: { razorpay_order_id: r.razorpay_order_id, razorpay_payment_id: r.razorpay_payment_id, razorpay_signature: r.razorpay_signature } } : { error: r.message }
+    },
+  })
 }
 
 /**
@@ -80,11 +98,12 @@ export async function buyCredits(onSession?: (s: TopUpSession) => void): Promise
   simulatorMode = !!session.simulated
   onSession?.(session)
   if (!session.simulated) await loadCheckoutScript()
-  const result = session.simulated ? await openTestOrderPayment(session) : await openOrderCheckout(session)
+  const result = session.simulated ? await openTestOrderPayment(session) : await openOrderCheckout({ keyId: session.keyId, orderId: session.orderId, amountMinor: session.amountMinor, currency: session.currency, description: `${session.credits.toLocaleString()} credits (${session.planName})`, testMode: session.testMode, prefill: session.prefill })
   return api.verifyTopUp(result)
 }
 
-function openOrderCheckout(s: TopUpSession): Promise<RazorpayOrderResult> {
+/** Razorpay's window for a one-off ORDER (a credit top-up, or a plan paid once). For a currency other than rupees Razorpay also offers PayPal here. */
+function openOrderCheckout(s: { keyId: string; orderId: string; amountMinor: number; currency: string; description: string; testMode: boolean; prefill: { name: string; email: string } }): Promise<RazorpayOrderResult> {
   return new Promise((resolve, reject) => {
     const rzp = new window.Razorpay!({
       key: s.keyId,
@@ -92,7 +111,7 @@ function openOrderCheckout(s: TopUpSession): Promise<RazorpayOrderResult> {
       amount: s.amountMinor,
       currency: s.currency,
       name: 'SlidesDone',
-      description: `${s.credits.toLocaleString()} credits (${s.planName})${s.testMode ? ' — TEST: use card 4111 1111 1111 1111' : ''}`,
+      description: `${s.description}${s.testMode ? ' — TEST: use card 4111 1111 1111 1111' : ''}`,
       prefill: s.prefill,
       theme: { color: '#4f46e5' },
       handler: (r: RazorpayOrderResult) => resolve(r),

@@ -121,7 +121,7 @@ export function CardCarousel({ children, label, from, gridClassName = '', classN
           {items.length <= MAX_DOTS ? (
             <div role="group" aria-label="Choose a card" className="flex items-center">
               {items.map((_, i) => (
-                <button key={i} type="button" aria-label={`Show card ${i + 1} of ${items.length}`} aria-current={i === active ? 'true' : undefined} onClick={() => go(i)} className="grid h-6 pointer-coarse:h-11 place-items-center rounded-full px-[3px] pointer-coarse:px-1.5 focus-visible:outline-2 focus-visible:outline-primary">
+                <button key={i} type="button" aria-label={`Show card ${i + 1} of ${items.length}`} aria-current={i === active ? 'true' : undefined} onClick={() => go(i)} className="grid h-6 pointer-coarse:h-11 place-items-center rounded-full px-2 focus-visible:outline-2 focus-visible:outline-primary">
                   <span className={cn('block h-2 rounded-full border border-foreground transition-all duration-300', i === active ? 'w-6 bg-foreground' : 'w-2 bg-white')} />
                 </button>
               ))}

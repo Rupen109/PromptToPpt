@@ -4,7 +4,7 @@ import { SitemapTool } from '@/components/free-tools/SitemapTool'
 import { ToolShell } from '@/components/free-tools/ToolShell'
 
 export const metadata: Metadata = withShare({
-  title: 'Free Sitemap Generator — Create sitemap.xml Online',
+  title: 'Free Sitemap Generator: Create sitemap.xml',
   description: 'Generate a sitemap.xml for your website free. We crawl your pages like a search bot, respect robots.txt and noindex, and give you a file ready for Google.',
   alternates: { canonical: '/free-tools/sitemap-generator' },
 })

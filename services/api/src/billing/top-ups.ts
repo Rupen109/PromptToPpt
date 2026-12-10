@@ -119,7 +119,7 @@ export async function grantTopUp(order: RzpOrder, payment: RzpPayment | null, op
   // The grant is keyed on OUR row, not on the payment: the browser's confirmation and the webhook may know the payment by different
   // names (or not at all, when the provider cannot be reached for the payment), and this one key still grants exactly once.
   await grantExtraCredits(row.userId, row.credits, row.id)
-  if (payment) await recordPayment(payment, { userId: row.userId, planId: row.planId })
+  if (payment) await recordPayment(payment, { userId: row.userId, planId: row.planId, receipt: false }) // the top-up's own e-mail below is the receipt
   if (won) {
     void audit(row.userId, 'billing.credits_topped_up', { topUpId: row.id, credits: row.credits, amountMinor: row.amountMinor, currency: row.currency, planId: row.planId })
     await mailTopUp(row.userId, row).catch((e) => console.error('[billing mail]', (e as Error).message))

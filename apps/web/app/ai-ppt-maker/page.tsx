@@ -6,7 +6,7 @@ import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { JsonLd } from '@/components/seo/JsonLd'
 import FaqSection from '@/components/sections/FaqSection'
-import { SITE_NAME, breadcrumbLd, withShare } from '@/lib/seo'
+import { APP_REF, SITE_NAME, SITE_REF, breadcrumbLd, withShare } from '@/lib/seo'
 import { SITE_URL } from '@/lib/env'
 
 export const metadata: Metadata = withShare({
@@ -32,7 +32,7 @@ export default function AIPPTMakerPage() {
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <JsonLd data={breadcrumbLd([['Home', '/'], ['AI PPT maker', '/ai-ppt-maker']])} />
-      <JsonLd data={{ '@context': 'https://schema.org', '@type': 'WebPage', name: 'AI PPT Maker', url: `${SITE_URL}/ai-ppt-maker`, ...modified('/ai-ppt-maker'), isPartOf: { '@id': `${SITE_URL}/#website` }, about: { '@id': `${SITE_URL}/#software` } }} />
+      <JsonLd data={{ '@context': 'https://schema.org', '@type': 'WebPage', name: 'AI PPT Maker', url: `${SITE_URL}/ai-ppt-maker`, ...modified('/ai-ppt-maker'), isPartOf: SITE_REF, about: APP_REF }} />
       <Header />
       <main>
         <section className="bg-gradient-to-b from-[#f8f9fc] to-[#f0f4f8] border-b-2 border-foreground px-5 md:px-10 py-14 md:py-20">
@@ -77,7 +77,7 @@ export default function AIPPTMakerPage() {
               ))}
             </ul>
             <p className="mt-8 text-center text-[#475569]">
-              Also see the <Link href="/free-tools" className="text-primary font-semibold underline">free presentation tools</Link>, <Link href="/pricing" className="text-primary font-semibold underline">pricing</Link> and the <Link href="/guides" className="text-primary font-semibold underline">how-to guides</Link>.
+              Raising money? Try the <Link href="/ai-pitch-deck-generator" className="text-primary font-semibold underline">AI pitch deck generator</Link>. Comparing tools? See how SlidesDone <Link href="/alternatives" className="text-primary font-semibold underline">compares with other AI presentation makers</Link>. Also see the <Link href="/free-tools" className="text-primary font-semibold underline">free presentation tools</Link>, <Link href="/pricing" className="text-primary font-semibold underline">pricing</Link> and the <Link href="/guides" className="text-primary font-semibold underline">how-to guides</Link>.
             </p>
           </div>
         </section>

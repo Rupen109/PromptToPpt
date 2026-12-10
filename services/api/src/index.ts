@@ -11,6 +11,7 @@ import { reclaimRefunded, settleStaleRequests } from './assistant/settle.ts'
 import { sweepStuckOperations, sweepStuckPictures } from './assistant/operations.ts'
 import { startOwnerWatch } from './alerts/watch.ts'
 import { startNewsDesk } from './news/schedule.ts'
+import { startPlanReminders } from './billing/once.ts'
 
 await seedBilling() // idempotent: inserts the default plan catalogue only if missing
 // A key with no models to serve (AI_PROVIDER names a backend the catalogue has no rows for) would otherwise show up only as "the AI service is busy" on every request: say it at startup
@@ -34,6 +35,8 @@ sweepAi.unref()
 const stopOwnerWatch = env.RUN_WORKER ? startOwnerWatch() : () => {}
 // the daily trending-news item (src/news): read the sources, pick what people are covering and searching for, write it, publish it
 const stopNewsDesk = env.RUN_WORKER && env.NEWS_DESK ? startNewsDesk() : () => {}
+// plans paid once do not renew by themselves: their owners are e-mailed a few days before the end (billing/once.ts)
+const stopPlanReminders = env.RUN_WORKER ? startPlanReminders() : () => {}
 const purgeViews = setInterval(() => void purgeOldShareViews().catch((e) => console.error('[purge views]', e)), 6 * 3600_000)
 purgeViews.unref()
 

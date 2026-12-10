@@ -47,6 +47,16 @@ describe('plan catalogue (matches the owner\'s spec, docs/PLANS_AND_FEATURES_V5.
     const spoof = await json(await app_get('/plans?currency=INR'))
     expect(spoof.data.currency).toBe('USD')
   })
+  it('/plans/inr lists the rupee prices whoever asks (for the India pricing page), and the plain list is unaffected', async () => {
+    const asAnyone = await json(await app_get('/plans/inr')) // no country at all: the plain list would say USD
+    expect(asAnyone.data.currency).toBe('INR')
+    expect(asAnyone.data.plans.map((p: { id: string }) => p.id)).toEqual(['starter', 'pro', 'gold', 'premium'])
+    expect(asAnyone.data.plans[1].prices).toEqual([{ interval: 'month', amountMinor: 30000, currency: 'INR' }, { interval: 'year', amountMinor: 288000, currency: 'INR' }])
+    expect(asAnyone.data.plans[2].prices[0]).toEqual({ interval: 'month', amountMinor: 70000, currency: 'INR' })
+    expect(asAnyone.data.plans[3].prices[0]).toEqual({ interval: 'month', amountMinor: 130000, currency: 'INR' })
+    const fromAbroad = await json(await app_get('/plans', { 'x-forwarded-for': '8.8.8.8' }))
+    expect(fromAbroad.data.currency).toBe('USD') // the explicit rupee list does not change what the plain list shows a visitor from abroad
+  })
 })
 
 describe('entitlements & gates', () => {

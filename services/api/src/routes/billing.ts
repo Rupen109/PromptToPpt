@@ -19,6 +19,8 @@ import { visitorCountry } from '../lib/country.ts'
 import { alertOwner } from '../alerts/owner-alerts.ts'
 import { byUser, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
+import { confirmPurchase, startPurchase } from '../billing/once.ts'
+import { soldOnce } from '../billing/providers.ts'
 
 export const billing = new Hono<AppEnv>()
 
@@ -32,17 +34,32 @@ export function detectCurrency(headers: Headers): { country: string | null; curr
   return { country, currency: env.BILLING_FORCE_CURRENCY ?? (country === 'IN' ? 'INR' : 'USD') }
 }
 
-billing.get('/plans', async (c) => {
-  const { currency, country } = detectCurrency(c.req.raw.headers)
+/** The public plan list with the prices of ONE currency (what a page displays; checkout always re-derives the currency from the real visitor). */
+async function plansIn(currency: Currency): Promise<PlanView[]> {
   const [plans, prices] = await Promise.all([db.select().from(plan).where(eq(plan.isActive, true)).orderBy(plan.sortOrder), db.select().from(planPrice).where(eq(planPrice.isActive, true))])
-  const data: PlanView[] = plans.map((p) => ({
+  return plans.map((p) => ({
     id: p.id as PlanView['id'], name: p.name, monthlyCredits: p.monthlyCredits, maxSlides: p.maxSlides,
     maxPresentationsPerMonth: p.maxPresentationsPerMonth, maxImagesPerPresentation: p.maxImagesPerPresentation, maxImagesPerMonth: p.maxImagesPerMonth, features: p.features,
     prices: prices.filter((x) => x.planId === p.id && x.currency === currency).sort((a, b) => (a.interval === 'month' ? -1 : 1) - (b.interval === 'month' ? -1 : 1)).map((x) => ({ interval: x.interval as 'month' | 'year', amountMinor: x.amountMinor, currency })),
   }))
+}
+
+billing.get('/plans', async (c) => {
+  const { currency, country } = detectCurrency(c.req.raw.headers)
+  const data = await plansIn(currency)
   c.header('Cache-Control', 'public, max-age=60, s-maxage=300')
   c.header('Vary', 'CloudFront-Viewer-Country, CF-IPCountry')
   return c.json({ success: true, data: { currency, country, plans: data } })
+})
+
+/**
+ * The same list in Indian rupees whoever asks, for the website's "pricing in India" page (search engines and visitors from elsewhere read it too). It is a fixed path, not a
+ * query option: the answer never varies by who asks, so it caches cleanly, and the plain /plans keeps ignoring any currency a client sends. It only DISPLAYS rupees: what a
+ * person is charged is decided at checkout from where they really are.
+ */
+billing.get('/plans/inr', async (c) => {
+  c.header('Cache-Control', 'public, max-age=60, s-maxage=300')
+  return c.json({ success: true, data: { currency: 'INR' as const, country: null, plans: await plansIn('INR') } })
 })
 
 billing.get('/me/entitlements', requireAuth, async (c) => {
@@ -56,9 +73,24 @@ billing.get('/me/entitlements', requireAuth, async (c) => {
 billing.post('/billing/checkout', requireAuth, rateLimit({ windowMs: 60_000, max: 10, key: byUser('checkout') }), zValidator('json', z.object({ planId: paidPlanIdSchema, interval: z.enum(['month', 'year']) })), async (c) => {
   const { user } = c.get('session')!
   const { planId, interval } = c.req.valid('json')
-  const session = await startCheckout(user.id, planId, interval, detectCurrency(c.req.raw.headers).currency)
+  const { currency } = detectCurrency(c.req.raw.headers)
+  // the server decides how the plan is sold: a subscription that renews by itself (rupees), or a month/year paid once (US dollars, paid through PayPal: billing/once.ts)
+  const session = soldOnce(currency) ? await startPurchase(user.id, planId, interval, currency) : { mode: 'subscription' as const, ...(await startCheckout(user.id, planId, interval, currency)) }
   return c.json({ success: true, data: { ...session, prefill: { name: user.name ?? '', email: user.email } } })
 })
+
+/** A plan paid once finished in the browser: verify the signature, then start (or extend) the plan. (The webhook does the same independently.) */
+billing.post(
+  '/billing/purchase/verify', requireAuth, rateLimit({ windowMs: 60_000, max: 20, key: byUser('purchase-verify') }),
+  zValidator('json', z.object({ razorpay_order_id: z.string().min(5).max(64), razorpay_payment_id: z.string().min(5).max(64), razorpay_signature: z.string().min(32).max(128) })),
+  async (c) => {
+    const b = c.req.valid('json')
+    const userId = c.get('session')!.user.id
+    await confirmPurchase(userId, { orderId: b.razorpay_order_id, paymentId: b.razorpay_payment_id, signature: b.razorpay_signature })
+    const { period: _p, ...ent } = await getEntitlements(userId)
+    return c.json({ success: true, data: ent })
+  },
+)
 
 /** Checkout finished in the browser: verify Razorpay's signature, then activate. (The webhook does the same independently.) */
 billing.post(

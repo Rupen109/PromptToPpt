@@ -62,6 +62,21 @@ describe('writing and publishing', () => {
     expect((await pub(`/posts/blog/${p.slug}`)).status).toBe(404)
   })
 
+  it('the public index (for the sitemap and llms.txt) lists only published posts, each with its title, and nothing private', async () => {
+    const a = await admin()
+    const title = `Index check ${rid()}`
+    const mk = await adm(a.cookie, 'POST', '', { kind: 'blog', title, summary: 'A short excerpt.', body: `## Intro\n${'word '.repeat(450)}`, tags: [] })
+    const p = (await json(mk)).data
+    const find = async () => (await json(await pub('/index'))).data.find((x: { slug: string }) => x.slug === p.slug)
+    expect(await find()).toBeUndefined() // a draft is not listed
+    await adm(a.cookie, 'POST', `/${p.id}/publish`, {})
+    const row = await find()
+    expect(row).toMatchObject({ kind: 'blog', slug: p.slug, title }) // the title is what llms.txt shows as the link text
+    expect(Object.keys(row).sort()).toEqual(['kind', 'publishedAt', 'slug', 'title', 'updatedAt']) // no body, no source address, no author
+    await adm(a.cookie, 'POST', `/${p.id}/unpublish`)
+    expect(await find()).toBeUndefined()
+  })
+
   it('publishing is refused until the post is complete, in plain words', async () => {
     const a = await admin()
     const mk = (await json(await adm(a.cookie, 'POST', '', { kind: 'blog', title: 'Half done post' }))).data

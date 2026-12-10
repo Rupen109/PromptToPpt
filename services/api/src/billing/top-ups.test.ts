@@ -121,6 +121,8 @@ describe('buying credits', () => {
     const [row] = await db.select().from(creditTopUp).where(eq(creditTopUp.providerOrderId, s.orderId))
     expect(row!.status).toBe('paid')
     expect(mailOutbox.some((m) => /credits added/i.test(m.subject))).toBe(true)
+    // one receipt: the top-up's own (a second "Payment received: your plan is active" e-mail was also sent before 2026-12-10)
+    expect(mailOutbox.filter((m) => /Payment received/i.test(m.subject))).toHaveLength(0)
     // it is a payment like any other, so it shows in the history
     const [pRow] = await db.select().from(payment).where(eq(payment.providerPaymentId, paid.payment.id))
     expect(pRow).toMatchObject({ userId: u.id, status: 'captured', amountMinor: 30000 })

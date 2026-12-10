@@ -121,9 +121,10 @@ input, textarea, select { font-family: inherit; font-size: inherit; }
 }
 
 /* ─── Scroll-reveal (components/ui/Reveal.tsx) ──────────────────────────────
- * Hidden only when JavaScript is available AND the visitor hasn't asked for reduced motion; otherwise content is just visible. */
+ * Content is visible as the server sends it. Only an element that Reveal found BELOW the screen once the page was running is hidden (data-armed) until it scrolls in, and only when
+ * the visitor hasn't asked for reduced motion. (It used to be hidden from the first paint until the scripts had run: a heading at the top of a page appeared 1.3 s late on a slow phone.) */
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  [data-reveal]:not([data-visible]) { opacity: 0; transform: translateY(28px); }
+  [data-reveal][data-armed]:not([data-visible]) { opacity: 0; transform: translateY(28px); }
   [data-reveal] {
     transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0ms), transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0ms);
   }

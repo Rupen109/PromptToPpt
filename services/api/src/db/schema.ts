@@ -447,6 +447,38 @@ export const subscription = pgTable(
 )
 
 /**
+ * A paid plan bought ONCE for a month or a year, with no automatic renewal (billing/once.ts). Sold where recurring payments are not possible: customers paying in
+ * US dollars pay through PayPal on Razorpay, and PayPal cannot be charged again automatically. While it runs, the person's `subscription` row is provider
+ * 'razorpay_once' with the end date this row (and any later extension) paid for; every plan gate already reads that row.
+ */
+export const planPurchase = pgTable(
+  'plan_purchase',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    planId: text('plan_id').notNull(),
+    /** month | year: how much time this payment buys */
+    interval: text('interval').notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    currency: text('currency').notNull(),
+    provider: text('provider').notNull(),
+    /** the provider's one-off order; unique, so one order can only ever be applied once */
+    providerOrderId: text('provider_order_id').notNull(),
+    providerPaymentId: text('provider_payment_id'),
+    /** created | paid | refunded | disputed */
+    status: text('status').notNull().default('created'),
+    /** the time this payment paid for (set when it is paid: from now, or from the end of the plan it extends) */
+    coversFrom: timestamp('covers_from'),
+    coversTo: timestamp('covers_to'),
+    /** when the "your plan ends soon" e-mail went out for the time this purchase ends */
+    reminderSentAt: timestamp('reminder_sent_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    paidAt: timestamp('paid_at'),
+  },
+  (t) => [uniqueIndex('plan_purchase_order_uq').on(t.provider, t.providerOrderId), index('plan_purchase_user_idx').on(t.userId, t.createdAt)],
+)
+
+/**
  * The payment session most recently opened for a person and exact terms. Clicking "Upgrade" again within the window hands back the same
  * provider subscription instead of creating another one, so a double click (or a script) cannot pile up provider subscriptions.
  */

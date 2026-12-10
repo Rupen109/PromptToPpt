@@ -1,4 +1,5 @@
 import type { Faq } from './seo'
+import { PAY_FAQ_ANSWER } from './payments'
 
 /**
  * The questions people (and AI assistants) ask about SlidesDone. Each answer starts with the direct answer, then adds detail, and only states what the product does today.
@@ -7,7 +8,7 @@ import type { Faq } from './seo'
 export const GENERAL_FAQS: readonly Faq[] = [
   {
     q: 'What is SlidesDone?',
-    a: 'SlidesDone is an AI presentation maker (an AI PPT maker and AI deck generator). You describe a topic, or add a PDF, Word, Excel, PowerPoint, email, web link, Google Doc or YouTube video, and it builds a designed, editable slide deck in seconds. You can then edit every slide in your browser, ask the AI to change slides, share the deck, and export it on paid plans.',
+    a: 'SlidesDone (slidesdone.app) is an AI presentation maker (an AI PPT maker and AI deck generator). You describe a topic, or add a PDF, Word, Excel, PowerPoint, email, web link, Google Doc or YouTube video, and it builds a designed, editable slide deck in seconds. You can then edit every slide in your browser, ask the AI to change slides, share the deck, and export it on paid plans.',
   },
   {
     q: 'How do I make a presentation with AI?',
@@ -15,7 +16,7 @@ export const GENERAL_FAQS: readonly Faq[] = [
   },
   {
     q: 'Is SlidesDone free?',
-    a: 'Yes, you can start for free with monthly credits and no card. Paid plans add export, presenting and share links, AI edits, more credits and longer decks; Premium also lets you choose the AI model. The pricing page always shows the current plans and limits.',
+    a: 'Yes, you can start for free with monthly credits and no card. Edit with AI is included on the free plan too. Paid plans add export, presenting and share links, more credits and longer decks; Premium also lets you choose the AI model. The pricing page always shows the current plans and limits.',
   },
   {
     q: 'Which files and sources can I turn into a presentation?',
@@ -70,6 +71,6 @@ export const PRICING_FAQS: readonly Faq[] = [
   },
   {
     q: 'Which payment methods can I use?',
-    a: 'Payments are handled securely by Razorpay: cards, UPI and net banking. We never see or store your card details.',
+    a: PAY_FAQ_ANSWER, // lib/payments.ts: the same wording as the pricing cards and /pricing/india
   },
 ]

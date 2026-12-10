@@ -13,6 +13,7 @@ import { TemplatesSection } from '@/components/sections/TemplatesSection'
 import { PricingSection } from '@/components/sections/PricingSection'
 import FaqSection from '@/components/sections/FaqSection'
 import { ReviewsSection } from '@/components/sections/ReviewsSection'
+import { loadFreePlanLine } from '@/lib/plans'
 
 export const metadata: Metadata = withShare({
   title: 'SlidesDone: AI Presentation Maker | Slides in Seconds',
@@ -22,19 +23,20 @@ export const metadata: Metadata = withShare({
   },
 })
 
-export default function HomePage() {
+export default async function HomePage() {
+  const freeLine = await loadFreePlanLine()
   return (
     <div className="flex flex-col min-h-screen bg-background font-sans text-foreground selection:bg-highlight selection:text-foreground">
       {/* ─── Top Promo Banner ─── */}
-      <div className="bg-secondary text-foreground border-b-2 border-foreground text-center min-h-[38px] py-2 px-4 font-heading text-xs sm:text-sm font-extrabold flex flex-wrap justify-center items-center gap-x-3 gap-y-2 relative z-50">
-        <span className="inline-flex items-center gap-1.5"><Zap aria-hidden size={14} />New: make a deck from a PDF, Word, Excel or PowerPoint file, an email, a shared Google Doc, a web page, your own recording or a YouTube transcript</span>
-        <Link href="/signup" className="inline-flex items-center bg-foreground text-white py-1 px-3 pointer-coarse:min-h-11 pointer-coarse:px-4 rounded-sm text-xs font-bold uppercase hover:bg-slate-800 transition-colors">Try Free</Link>
+      <div className="bg-secondary text-foreground border-b-2 border-foreground text-center min-h-[38px] py-1.5 sm:py-2 px-4 font-heading text-xs sm:text-sm font-extrabold flex flex-nowrap sm:flex-wrap justify-center items-center gap-x-3 gap-y-2 relative z-50">
+        <span className="inline-flex items-center gap-1.5 min-w-0"><Zap aria-hidden size={14} className="shrink-0" /><span className="sm:hidden">New: make a deck from any file or link</span><span className="hidden sm:inline">New: make a deck from a PDF, Word, Excel or PowerPoint file, an email, a shared Google Doc, a web page, your own recording or a YouTube transcript</span></span>
+        <Link href="/signup" className="inline-flex shrink-0 items-center bg-foreground text-white py-1 px-3 pointer-coarse:min-h-11 pointer-coarse:px-4 rounded-sm text-xs font-bold uppercase hover:bg-slate-800 transition-colors">Try Free</Link>
       </div>
 
       <Header />
       
       <main>
-        <HeroSection />
+        <HeroSection freeLine={freeLine} />
         <LiveSimulatorSection />
         {/* "Trusted by" logos are left out until there are real customers to show (components/sections/TrustedBySection.tsx is kept for then) */}
         <ModalitiesSection />

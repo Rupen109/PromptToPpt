@@ -19,6 +19,7 @@ describe('Markdown pictures and videos (guides)', () => {
 
   it('keeps uploaded pictures on the API and refuses other addresses', () => {
     expect(html('![a](/api/v1/content/images/x.png)', { assetBase: 'https://api.example' })).toContain('src="https://api.example/api/v1/content/images/x.png"')
-    for (const bad of ['/guide-media/../secret.jpg', 'http://plain.example/a.jpg', 'javascript:alert(1)', '/other/a.jpg']) expect(html(`![a](${bad})`), bad).not.toMatch(/<img|<video/)
+    expect(html('![A cover](/blog-media/my-article/cover.jpg "Caption")', { siteBase: 'https://slidesdone.app' })).toContain('<img src="https://slidesdone.app/blog-media/my-article/cover.jpg"')
+    for (const bad of ['/blog-media/../secret.jpg', '/blog-media-x/a.jpg', '/guide-media/../secret.jpg', 'http://plain.example/a.jpg', 'javascript:alert(1)', '/other/a.jpg']) expect(html(`![a](${bad})`), bad).not.toMatch(/<img|<video/)
   })
 })

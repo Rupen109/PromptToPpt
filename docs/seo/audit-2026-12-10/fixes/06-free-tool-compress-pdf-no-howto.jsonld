@@ -1,0 +1,88 @@
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebApplication",
+      "@id": "https://slidesdone.app/free-tools/compress-pdf#tool",
+      "name": "Free Compress PDF",
+      "url": "https://slidesdone.app/free-tools/compress-pdf",
+      "description": "Make a PDF smaller for email, forms and sharing. Text stays sharp; only the photos are made smaller. Free, no sign-up, and nothing is uploaded.",
+      "dateModified": "2026-12-05T06:51:20.000Z",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Any (runs in the browser)",
+      "browserRequirements": "Requires JavaScript",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "provider": {
+        "@id": "https://slidesdone.app/#organization"
+      },
+      "isPartOf": {
+        "@id": "https://slidesdone.app/#website"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://slidesdone.app/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Free tools",
+          "item": "https://slidesdone.app/free-tools"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Free Compress PDF",
+          "item": "https://slidesdone.app/free-tools/compress-pdf"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Is compressing a PDF free?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. No sign-up, no watermark and no daily limit."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is my PDF uploaded?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Compression happens in your browser."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Will the text get blurry?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Only photos are made smaller; text and drawings are kept as they are."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Why did my PDF not get smaller?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "It has no large photos to shrink: text-only PDFs are usually already compact. Try Strong, or remove pages you do not need with Split PDF."
+          }
+        }
+      ]
+    }
+  ]
+}

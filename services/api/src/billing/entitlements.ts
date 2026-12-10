@@ -3,6 +3,7 @@ import type { AccessTier, Entitlements, ExportFormat, PlanId } from '@prompttopp
 import { db } from '../db/index.ts'
 import { generatedAsset, generationJob, plan, presentation, subscription } from '../db/schema.ts'
 import { GateError } from './errors.ts'
+import { ONCE_PROVIDER } from './providers.ts'
 
 /** A picture counts once it exists — or while its model call is still running (a reserved slot), but not forever if the server died mid-call. */
 export const PENDING_SLOT_MS = 5 * 60_000
@@ -34,10 +35,11 @@ export function addMonthsUtc(start: Date, n: number): Date {
  *   ends) is still the whole year (`livePlanFor` compares against `currentPeriodEnd`).
  */
 export function periodFor(sub: { currentPeriodStart: Date; currentPeriodEnd: Date; interval?: string; provider?: string } | null, now = new Date()): Period {
-  // a yearly plan, and an owner grant of several months (billing/grants.ts), renew their credits every month
-  if (sub && (sub.interval === 'year' || sub.provider === 'grant')) {
+  // a yearly plan, an owner grant of several months (billing/grants.ts) and a plan paid once (billing/once.ts, which a second purchase extends) renew their credits
+  // every month of the time paid for. The count is bounded by the paid end, not by a fixed 12: an extended one-time plan can run longer than a year.
+  if (sub && (sub.interval === 'year' || sub.provider === 'grant' || sub.provider === ONCE_PROVIDER)) {
     let n = 0
-    while (n < 11 && addMonthsUtc(sub.currentPeriodStart, n + 1) <= now) n++
+    while (n < 240 && addMonthsUtc(sub.currentPeriodStart, n + 1) <= now && addMonthsUtc(sub.currentPeriodStart, n + 1) < sub.currentPeriodEnd) n++
     const start = addMonthsUtc(sub.currentPeriodStart, n)
     const next = addMonthsUtc(sub.currentPeriodStart, n + 1)
     return { key: n === 0 ? sub.currentPeriodStart.toISOString() : `${sub.currentPeriodStart.toISOString()}#${n}`, start, end: next < sub.currentPeriodEnd ? next : sub.currentPeriodEnd }

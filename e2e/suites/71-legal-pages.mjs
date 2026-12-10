@@ -11,6 +11,7 @@ const PAGES = [
   ['/privacy', 'Privacy Policy', 'Privacy Policy'],
   ['/cookies', 'Cookie notice', 'Cookie notice'],
   ['/refunds', 'Cancellation and refund policy', 'Cancellation & refunds'],
+  ['/shipping', 'Shipping and delivery policy', 'Shipping & delivery'], // asked for by Razorpay's international payments review (2026-12-10)
 ]
 
 export default async function () {
@@ -29,7 +30,9 @@ export default async function () {
         expect((await p.getByRole('heading', { level: 1 }).innerText()).trim() === h1, `h1 is not "${h1}"`)
         expect(await p.locator('main h2').count() >= (path === '/legal' ? 2 : 4), 'too few sections')
         expect((await p.locator('link[rel=canonical]').getAttribute('href')).endsWith(path), 'canonical')
-        expect(await p.locator('meta[name=robots][content*=noindex]').count() === 0, 'noindex is set')
+        // only the real site is indexable; a local or test build is noindex on every page on purpose (apps/web lib/env.ts IS_PUBLIC_SITE, as suite 102 does for robots.txt)
+        const noindex = await p.locator('meta[name=robots][content*=noindex]').count() > 0
+        expect(WEB.startsWith('https://slidesdone.app') ? !noindex : noindex, WEB.startsWith('https://slidesdone.app') ? 'noindex is set on the live site' : 'a non-public build must be noindex')
         expect(await p.locator('main').innerText().then((t) => !/\bTODO\b/.test(t)), 'a raw TODO is on the page (owner fields must read "[Owner to add: …]")')
         expect(errs.length === 0, errs.join(' | '))
         if (shot) await p.screenshot({ path: join(RESULTS, `71${path.replace('/', '-')}-desktop.png`), fullPage: false })

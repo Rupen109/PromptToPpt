@@ -5,7 +5,7 @@ import { JsonLd } from '@/components/seo/JsonLd'
 import { SITE_URL } from '@/lib/env'
 import { FREE_TOOLS } from '@/lib/free-tool-list'
 import { modified } from '@/lib/page-dates'
-import { FEATURES, ORG_ID, SITE_DESCRIPTION, SUPPORT_MAIL, breadcrumbLd, withShare } from '@/lib/seo'
+import { BRAND_FULL, FEATURES, ORG_REF, SITE_DESCRIPTION, SUPPORT_MAIL, breadcrumbLd, withShare } from '@/lib/seo'
 
 export const metadata: Metadata = withShare({
   title: 'About SlidesDone',
@@ -19,11 +19,11 @@ export const metadata: Metadata = withShare({
  */
 export default function Page() {
   return (
-    <ContentPage eyebrow="About" title="About SlidesDone" intro={`SlidesDone is an ${SITE_DESCRIPTION}`}>
+    <ContentPage eyebrow="About" title="About SlidesDone" intro={`${BRAND_FULL} is an ${SITE_DESCRIPTION}`}>
       <JsonLd data={{
         '@context': 'https://schema.org',
         '@graph': [
-          { '@type': 'AboutPage', '@id': `${SITE_URL}/about#page`, url: `${SITE_URL}/about`, name: 'About SlidesDone', mainEntity: { '@id': ORG_ID }, ...modified('/about') },
+          { '@type': 'AboutPage', '@id': `${SITE_URL}/about#page`, url: `${SITE_URL}/about`, name: 'About SlidesDone', mainEntity: ORG_REF, ...modified('/about') },
           { ...breadcrumbLd([['Home', '/'], ['About', '/about']]), '@context': undefined },
         ],
       }} />

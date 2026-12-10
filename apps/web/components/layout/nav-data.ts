@@ -9,6 +9,7 @@ export const FEATURE_GROUPS: { title: string; items: { href: string; label: stri
     title: 'Create with AI',
     items: [
       { href: '/ai-ppt-maker', label: 'Topic to PPT', text: 'Describe a topic and get an editable PowerPoint deck' },
+      { href: '/ai-pitch-deck-generator', label: 'Pitch deck generator', text: 'An investor deck in the order investors expect' },
       { href: '/free-tools/pdf-to-presentation', label: 'PDF to presentation', text: 'Turn a PDF into a designed, editable deck' },
       { href: '/#modalities', label: 'Word, notes and website links', text: 'Build a deck from a document, your notes or a web page' },
       { href: '/free-tools/video-to-slides', label: 'Video to slides', text: 'Make slides from a recording you upload' },

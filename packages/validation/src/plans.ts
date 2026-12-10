@@ -71,6 +71,16 @@ export const CURRENCIES = ['INR', 'USD'] as const
 export const currencySchema = z.enum(CURRENCIES)
 export type Currency = z.infer<typeof currencySchema>
 
+/**
+ * Currencies sold as a month or a year PAID ONCE instead of a subscription that renews by itself (services/api billing/once.ts). US dollars: international payments go
+ * through PayPal on Razorpay (the owner is not a registered business), and Razorpay subscriptions cannot charge PayPal again. One rule for the server, the editor and
+ * the website (owner decision 2026-12-10).
+ */
+export const ONE_TIME_CURRENCIES: readonly Currency[] = ['USD']
+export const soldOnce = (currency: Currency | string) => (ONE_TIME_CURRENCIES as readonly string[]).includes(currency)
+/** how a plan held this way is written in `subscription.provider` */
+export const ONCE_PROVIDER = 'razorpay_once'
+
 export const planViewSchema = z.object({
   id: planIdSchema,
   name: z.string(),
