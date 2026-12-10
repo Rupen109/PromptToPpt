@@ -22,7 +22,7 @@
     "templates:thumbs": "pnpm --filter @prompttoppt/web thumbs"
   },
   "devDependencies": {
-    "axe-core": "^4.13.0",
+    "axe-core": "^4.14.1",
     "fflate": "^0.8.3",
     "playwright-core": "^1.63.0",
     "prettier": "^3.3.0",
