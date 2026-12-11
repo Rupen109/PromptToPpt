@@ -86,6 +86,24 @@ Pass. The home page HTML fetched as GPTBot is about 490 KB with the H1, intro an
 - Add later: `VideoObject` for each embedded demo; `Person` for the blog author when the drafts are published (name only, no invented credentials).
 - Do not add: review or rating markup (no real reviews to show).
 
+## 10b. Post-deploy check (2026-12-11, same day, after 11bfb48 went live)
+On the live site, as the crawlers see it:
+- robots.txt: `Content-Signal: search=yes, ai-input=yes, ai-train=yes`; 15 AI crawlers are named.
+- Seven crawlers (OAI-SearchBot, GPTBot, Claude-SearchBot, ClaudeBot, PerplexityBot, Googlebot, Bingbot) get HTTP 200 and the full server-rendered home page, about 512 KB.
+- llms.txt: 200, 13.5 KB, includes the AI-use note.
+- Home page: Organization `sameAs` lists 5 profiles.
+- /morph-animation-templates: the answer "Can AI make a PowerPoint Morph presentation?" is in the raw HTML, with live plan numbers (Gold 10 a month, Premium 30 a month).
+- /alternatives, /free-tools/pdf-to-ppt and /shipping: 200. The sitemap lists 295 URLs.
+
+The same six queries, plus `site:slidesdone.app` and `"slidesdone.app"`: **still 0/6 appearances and no indexed page in the search layer.**
+- This is expected: the deploy is hours old, and the search indexes these assistants use have not crawled the new pages yet.
+- Query 6 still reads "no dedicated tool that automates Morph." That is the answer the new section targets once it is indexed.
+
+Recheck on 2027-01-09 is unchanged. What speeds it up:
+- Search Console: submit the sitemap and request indexing for /, /morph-animation-templates, /free-tools/pdf-to-ppt and /alternatives (owner, #24).
+- Bing Webmaster Tools + IndexNow (Copilot and ChatGPT search lean on Bing).
+- The off-site profiles.
+
 ## 11. Content reformatting suggestions
 - Home: the first lines already define the product ("SlidesDone is an AI presentation maker…"); keep it. Two home H2s are slogans; a question form ("How does SlidesDone make a presentation?") is easier to quote.
 - /morph-animation-templates: add the answer block from point 4 right after the intro, before the family grid.
