@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { revalidatePath, revalidateTag } from 'next/cache'
 
-const PATH = /^\/(?:blog|news|guides)(?:\/[a-z0-9-]{1,80}|\/rss\.xml)?$|^\/sitemap\.xml$/
+const PATH = /^\/(?:blog|news|trending|guides)(?:\/[a-z0-9-]{1,80}|\/rss\.xml)?$|^\/sitemap\.xml$/
 
 /**
  * Called by our API when a post is published, changed, unpublished or deleted: drops the cached blog / news / guides pages, then loads the pages that

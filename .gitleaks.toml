@@ -22,4 +22,6 @@ paths = [
   # template id -> a short fingerprint of its design (apps/web/scripts/make-template-thumbs.mts, packages/theme thumbKey), used so browsers fetch a changed cover picture.
   # Generated, no credential: "product-launch-keynote": "82fy4nhak3m9" read as a key because the template name contains "key". Checked 2026-12-11.
   '''^apps/web/lib/template-thumbs\.generated\.json$''',
+  # the IndexNow key: PUBLIC by design (the protocol serves it at https://slidesdone.app/<key>.txt to prove we own the site); it unlocks nothing. Checked 2026-12-11.
+  '''^packages/validation/src/indexnow\.ts$''',
 ]

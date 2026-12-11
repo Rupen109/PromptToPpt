@@ -6,8 +6,8 @@ import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { db } from '../../db/index.ts'
 import { post } from '../../db/schema.ts'
-import { KINDS, type Kind, type PostRow, adminRow, cleanTags, createPost, publishProblem, readingMinutes, RESERVED_SLUGS, slugify, SUMMARY_MAX, updatePost } from '../../content/posts.ts'
-import { notifyWebsite, pathsFor } from '../../content/revalidate.ts'
+import { KINDS, type Kind, type PostRow, adminRow, cleanTags, createPost, publishProblem, readingMinutes, RESERVED_SLUGS, slugify, stateOf, SUMMARY_MAX, updatePost } from '../../content/posts.ts'
+import { announceContent, pathsFor } from '../../content/revalidate.ts'
 import { freeSlug } from '../../content/slug.ts'
 import { audit, ipOf } from '../../lib/audit.ts'
 import { sniffImage } from '../../lib/image-sniff.ts'
@@ -63,7 +63,7 @@ postsRoutes.patch('/:id', bodyLimit({ maxSize: 1024 * 1024, onError: (c) => err(
   try {
     const [row] = (await db.update(post).set({ ...i, ...(i.tags ? { tags: next.tags } : {}), ...(i.body !== undefined ? { readingMinutes: readingMinutes(i.body) } : {}), updatedAt: new Date() }).where(eq(post.id, id)).returning()) as PostRow[]
     await audit(actor(c), 'post.update', { id, fields: Object.keys(i) }, ipOf(c.req.raw.headers))
-    if (cur.status === 'published') await notifyWebsite([...pathsFor(row!.kind, row!.slug), ...(row!.slug !== cur.slug ? pathsFor(cur.kind, cur.slug) : [])])
+    if (cur.status === 'published') await announceContent([...pathsFor(row!.kind, row!.slug), ...(row!.slug !== cur.slug ? pathsFor(cur.kind, cur.slug) : [])], { scheduled: stateOf(row!) === 'scheduled' })
     return c.json({ success: true, data: adminRow(row!) })
   } catch (e) { if (isUnique(e)) return err(c, 409, 'SLUG_TAKEN', TAKEN); throw e }
 })
@@ -79,7 +79,7 @@ postsRoutes.post('/:id/publish', zValidator('json', z.object({ publishedAt: z.st
   if (when.getTime() > Date.now() + 366 * 24 * 3600_000) return err(c, 422, 'INVALID_REQUEST', 'Choose a date within the next year.')
   const [row] = (await db.update(post).set({ status: 'published', publishedAt: when, updatedAt: new Date() }).where(eq(post.id, id)).returning()) as PostRow[]
   await audit(actor(c), 'post.publish', { id, at: when.toISOString() }, ipOf(c.req.raw.headers))
-  await notifyWebsite(pathsFor(row!.kind, row!.slug))
+  await announceContent(pathsFor(row!.kind, row!.slug), { scheduled: stateOf(row!) === 'scheduled' })
   return c.json({ success: true, data: adminRow(row!) })
 })
 
@@ -87,7 +87,7 @@ postsRoutes.post('/:id/unpublish', async (c) => {
   const [row] = (await db.update(post).set({ status: 'draft', updatedAt: new Date() }).where(eq(post.id, c.req.param('id'))).returning()) as PostRow[]
   if (!row) return err(c, 404, 'NOT_FOUND', 'Post not found')
   await audit(actor(c), 'post.unpublish', { id: row.id }, ipOf(c.req.raw.headers))
-  await notifyWebsite(pathsFor(row.kind, row.slug))
+  await announceContent(pathsFor(row.kind, row.slug))
   return c.json({ success: true, data: adminRow(row) })
 })
 
@@ -95,7 +95,7 @@ postsRoutes.delete('/:id', async (c) => {
   const gone = await db.delete(post).where(eq(post.id, c.req.param('id'))).returning({ id: post.id, kind: post.kind, slug: post.slug })
   if (!gone.length) return err(c, 404, 'NOT_FOUND', 'Post not found')
   await audit(actor(c), 'post.delete', { id: gone[0]!.id }, ipOf(c.req.raw.headers))
-  await notifyWebsite(pathsFor(gone[0]!.kind, gone[0]!.slug))
+  await announceContent(pathsFor(gone[0]!.kind, gone[0]!.slug))
   return c.json({ success: true, data: null })
 })
 

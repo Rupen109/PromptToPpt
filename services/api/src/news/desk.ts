@@ -6,7 +6,7 @@ import { gateway } from '../ai/gateway.ts'
 import { alertOwner, ownerAddress } from '../alerts/owner-alerts.ts'
 import { freeSlug } from '../content/slug.ts'
 import { readingMinutes } from '../content/posts.ts'
-import { notifyWebsite, pathsFor } from '../content/revalidate.ts'
+import { announceContent, pathsFor } from '../content/revalidate.ts'
 import { sendMail } from '../lib/mailer.ts'
 import { getText, type Getter } from './fetch.ts'
 import { NOT_NEWS, hoursOld, preScore, repeatsRecent, similarity, weigh, type Weighed } from './rank.ts'
@@ -83,7 +83,7 @@ export async function runNewsDesk(opts: { replace?: boolean; deps?: Partial<Desk
     attempts = prev + 1
     if (opts.replace && cur.postId) { // "post another one": the earlier one of the day is taken down first
       const [old] = await db.update(post).set({ status: 'draft', updatedAt: new Date() }).where(eq(post.id, cur.postId)).returning({ kind: post.kind, slug: post.slug })
-      if (old) await notifyWebsite(pathsFor(old.kind, old.slug))
+      if (old) await announceContent(pathsFor(old.kind, old.slug))
     }
   }
 
@@ -157,7 +157,7 @@ export async function runNewsDesk(opts: { replace?: boolean; deps?: Partial<Desk
       sourceName: chosen.item.sourceName, sourceUrl: chosen.item.url, trending: true, featured: false, authorName: 'SlidesDone team', readingMinutes: readingMinutes(body),
       status: 'published', publishedAt: now, createdAt: now, updatedAt: now,
     })
-    await notifyWebsite([...pathsFor('news', slug), '/trending'])
+    await announceContent([...pathsFor('news', slug), '/trending'])
     await finish('published', { postId: id, log: { ...log, refused, chosen: brief(chosen, now), picture: !!preview.image, video: !!preview.video } })
 
     const c = chosen

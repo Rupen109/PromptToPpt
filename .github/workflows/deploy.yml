@@ -86,3 +86,9 @@ jobs:
             for _ in $(seq 1 30); do code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "$u" || true); [ "$code" = 200 ] && break; sleep 10; done
             echo "$u -> $code"; [ "$code" = 200 ] || exit 1
           done
+      # tell Bing (IndexNow; ChatGPT search and Copilot answer from Bing) which pages this release changed: sitemap dates newer than the previous release.
+      # Only after a website deploy; never fails the deploy (scripts/indexnow-deploy.mjs). Blog/news/guides are announced by the API when published.
+      - name: Tell search engines what changed
+        if: contains(inputs.what || 'api web editor', 'web')
+        continue-on-error: true
+        run: node scripts/indexnow-deploy.mjs "${{ github.event.before }}"
