@@ -39,6 +39,8 @@ export default async function () {
   const pub = async (token, headers = {}) => { const r = await anonCtx.request.get(`http://localhost:4000/api/v1/public/share/${token}`, { headers }); return { status: r.status(), headers: r.headers(), json: await r.json().catch(() => null) } }
 
   const deck = await newDeck()
+  // the template's sample deck decides how many slides the shared deck has (it changed when every template got its own deck, 2026-12-10): read it, never assume it
+  const N = (await call(o, 'GET', `/presentations/${deck}`)).json.data.document.slides.length
   qa('qa-grant-plan', email(), 'starter')
   await open(deck)
   let token = ''
@@ -70,11 +72,11 @@ export default async function () {
   await s.check('visitor with no account: opens the link, sees the deck read-only (title, slide counter, next/previous, keyboard Home/End), no editor or share controls', v, async () => {
     await view(token)
     await v.getByLabel('Next slide').waitFor({ timeout: 10000 })
-    expect(await v.getByText('1 / 11').count() === 1, 'counter is not 1 / 11')
-    await v.getByLabel('Next slide').click(); expect(await v.getByText('2 / 11').count() === 1, 'next did not move')
-    await v.keyboard.press('End'); expect(await v.getByText('11 / 11').count() === 1, 'End did not go to the last slide')
+    expect(await v.getByText(`1 / ${N}`).count() === 1, `counter is not 1 / ${N}`)
+    await v.getByLabel('Next slide').click(); expect(await v.getByText(`2 / ${N}`).count() === 1, 'next did not move')
+    await v.keyboard.press('End'); expect(await v.getByText(`${N} / ${N}`).count() === 1, 'End did not go to the last slide')
     expect(await v.getByLabel('Next slide').isDisabled(), 'Next is enabled on the last slide')
-    await v.keyboard.press('Home'); expect(await v.getByText('1 / 11').count() === 1, 'Home did not go to the first slide')
+    await v.keyboard.press('Home'); expect(await v.getByText(`1 / ${N}`).count() === 1, 'Home did not go to the first slide')
     expect(await v.getByLabel('Previous slide').isDisabled(), 'Previous is enabled on the first slide')
     const body = await v.locator('body').innerText()
     expect(!/Share|Export|Edit with AI|Insert|Style|Speaker notes|Undo/.test(body.replace(/Made with SlidesDone/, '')), `editor controls leaked: ${body.slice(0, 200)}`)
@@ -161,7 +163,7 @@ export default async function () {
     expect(m.canvas > 0 && m.canvas <= 390, `slide is ${m.canvas}px wide`)
     const next = await v.getByLabel('Next slide').boundingBox()
     expect(next && next.width >= 40 && next.height >= 40 && next.x + next.width <= 390, `next button ${JSON.stringify(next)}`)
-    await v.getByLabel('Next slide').click(); expect(await v.getByText('2 / 11').count() === 1, 'tapping next did not move')
+    await v.getByLabel('Next slide').click(); expect(await v.getByText(`2 / ${N}`).count() === 1, 'tapping next did not move')
     await v.setViewportSize({ width: 1280, height: 800 })
   })
 
