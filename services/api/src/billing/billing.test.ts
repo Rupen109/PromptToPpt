@@ -59,6 +59,15 @@ describe('plan catalogue (matches the owner\'s spec, docs/PLANS_AND_FEATURES_V5.
   })
 })
 
+describe('/plans/usd', () => {
+  it('lists the dollar prices whoever asks, even from India (for the website to carry both prices), and the plain list is unaffected', async () => {
+    const fromIndia = await json(await app_get('/plans/usd', { 'x-debug-country': 'IN' }))
+    expect(fromIndia.data.currency).toBe('USD')
+    expect(fromIndia.data.plans[1].prices).toEqual([{ interval: 'month', amountMinor: 1000, currency: 'USD' }, { interval: 'year', amountMinor: 9600, currency: 'USD' }])
+    expect((await json(await app_get('/plans', { 'x-debug-country': 'IN' }))).data.currency).toBe('INR')
+  })
+})
+
 describe('entitlements & gates', () => {
   it('new users are Starter with 150 credits, granted exactly once', async () => {
     const u = await signUp('ent')

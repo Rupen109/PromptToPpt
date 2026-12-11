@@ -13,6 +13,12 @@ base="$(git rev-parse --verify -q origin/master || git rev-parse HEAD~1)"
 hits="$( { git diff "$base"..HEAD; git diff --cached; git diff; } | grep -cE 'figd_[A-Za-z0-9]|AQ[.]Ab8[A-Za-z0-9]|GOCSP[X]-|sk-or-v[1]-[a-z0-9]{20}|AIza[A-Za-z0-9_-]{30}' || true)"
 [ "${hits:-0}" = "0" ] || fail "secret scan ($hits matches)"
 [ -z "$(git ls-files | grep -E '(^|/)\.env($|\.local)')" ] || fail "an .env file is tracked"
+# the same scanner CI runs (gitleaks, .gitleaks.toml), over the commits about to be pushed: CI found a false alarm on 2026-12-11 that the pattern check above missed
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --config .gitleaks.toml --log-opts="$base..HEAD" --redact --no-banner >/dev/null 2>&1 || fail "gitleaks (run: gitleaks git --config .gitleaks.toml --log-opts=\"$base..HEAD\" --redact)"
+else
+  printf '  (gitleaks is not installed here: CI will run it; brew install gitleaks to check before pushing)\n'
+fi
 
 step "legal pages"
 pnpm test:legal >/dev/null 2>&1 || fail "legal tests"

@@ -7,6 +7,7 @@ import { JsonLd } from '@/components/seo/JsonLd'
 import { CookieConsent } from '@/components/legal/CookieConsent'
 import { IS_PUBLIC_SITE, SITE_URL } from '@/lib/env'
 import { SITE_DESCRIPTION, siteGraph } from '@/lib/seo'
+import { CURRENCY_PICK_SCRIPT } from '@/lib/currency-pick'
 
 // ─── Fonts ────────────────────────────────────────────────────────────────
 
@@ -120,7 +121,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      // data-auth is set by the script below before React loads (the API's sd_signed_in marker), so it differs from the server HTML on purpose
+      // data-auth and data-cur are set by the scripts below before React loads (sign-in marker, currency), so they differ from the server HTML on purpose
       suppressHydrationWarning
       className={`${inter.variable} ${plusJakartaSans.variable} ${caveat.variable} ${sora.variable}`}
     >
@@ -128,6 +129,8 @@ export default function RootLayout({
         {/* Signed in or not, BEFORE the first paint: the API keeps a readable marker next to the login cookie (services/api security/signed-in-marker.ts), so the
             header shows the right buttons at once instead of waiting for a session request (components/layout/AuthActions.tsx corrects it if the session is gone). */}
         <script dangerouslySetInnerHTML={{ __html: "try{document.documentElement.dataset.auth=/(?:^|;\\s*)sd_signed_in=1/.test(document.cookie)?'in':'out'}catch(e){}" }} />
+        {/* Rupees or dollars, BEFORE the first paint: prices are in the page in both currencies and this picks one (lib/currency-pick.ts), so pricing never jumps */}
+        <script dangerouslySetInnerHTML={{ __html: CURRENCY_PICK_SCRIPT }} />
         {/* Preconnect to Google Fonts for performance */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />

@@ -62,6 +62,15 @@ billing.get('/plans/inr', async (c) => {
   return c.json({ success: true, data: { currency: 'INR' as const, country: null, plans: await plansIn('INR') } })
 })
 
+/**
+ * The same list in US dollars whoever asks. With /plans/inr it lets the website put BOTH prices in its pages at build time, so the browser shows the visitor's
+ * currency from the first frame instead of drawing dollars (the server's own country, Sydney) and then switching to rupees (components/sections/PricingCards.tsx).
+ */
+billing.get('/plans/usd', async (c) => {
+  c.header('Cache-Control', 'public, max-age=60, s-maxage=300')
+  return c.json({ success: true, data: { currency: 'USD' as const, country: null, plans: await plansIn('USD') } })
+})
+
 billing.get('/me/entitlements', requireAuth, async (c) => {
   const { period: _period, ...ent } = await getEntitlements(c.get('session')!.user.id)
   return c.json({ success: true, data: ent })

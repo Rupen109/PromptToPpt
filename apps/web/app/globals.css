@@ -147,3 +147,8 @@ html:not([data-auth='in']) .auth-in { display: none !important; }
 @media (pointer: coarse) and (max-width: 767px) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea { font-size: max(16px, 1em) !important; }
 }
+
+/* Prices are in the page in both currencies; <html data-cur> (set before the first paint, lib/currency-pick.ts) shows one. Without the script (no JavaScript,
+   crawlers) dollars show, the same as before. */
+html[data-cur='INR'] [data-show-cur='USD'],
+html:not([data-cur='INR']) [data-show-cur='INR'] { display: none !important; }

@@ -1,7 +1,7 @@
 'use client'
 
 import { X } from '@prompttoppt/ui/icons'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { currentPlanNote, planActionLabel, planHighlights, planStanding, priceFor, type BillingInterval, type PlansResponse, type SubscriptionSummary } from '@prompttoppt/api-client'
 import { api } from '@/lib/api'
 import { EDITOR_URL } from '@/lib/env'
@@ -12,6 +12,7 @@ import { CardCarousel } from '@/components/ui/Carousel'
 import { HARD } from './ui'
 import { payLine } from '@/lib/payments'
 import { soldOnce } from '@prompttoppt/validation'
+import { confirmCurrency, type ShownCurrency } from '@/lib/currency-pick'
 
 const Tick = () => (
   <span className="w-5 h-5 rounded-full grid place-items-center shrink-0 bg-highlight border border-foreground" aria-hidden>
@@ -28,16 +29,24 @@ const CARD: Record<'starter' | 'pro' | 'gold' | 'premium', { label: string; tone
 }
 
 /**
- * Renders plans from the API (single source: the `plan`/`plan_price` tables) in the Figma card design. The server renders the
- * default (USD) for SEO; the browser then re-fetches so the API can localise to INR from its own country signal (never ours).
+ * Renders plans from the API (single source: the `plan`/`plan_price` tables) in the Figma card design. Every price and every line that depends on the currency
+ * is in the page TWICE (rupees and dollars, from /plans/inr and /plans/usd): <html data-cur>, set before the first paint (lib/currency-pick.ts), shows one,
+ * so the price never jumps from dollars to rupees while the page loads. The browser then asks the API which currency is really this visitor's
+ * (its own country signal) and confirms or switches once, and remembers it for the next visit.
  * A signed-in person sees their own plan marked "Current plan" (with when it renews or ends) and the other cards as upgrade / switch, the same rule as the
  * editor's upgrade window (planStanding in packages/api-client src/plans.ts). Nothing is decided here: buying still goes through the server.
  */
-/** the currency shown is the one the visitor's country gives (India: rupees, elsewhere: dollars), not one fixed for everyone */
-const byLocation = (d: PlansResponse) => !!d.country && (d.country === 'IN') === (d.currency === 'INR')
+type Both = Record<ShownCurrency, PlansResponse | null>
+const CURRENCIES: ShownCurrency[] = ['INR', 'USD']
+/** one piece of text per currency, both in the page; CSS shows the one <html data-cur> names (globals.css) */
+function PerCurrency({ render }: { render: (c: ShownCurrency) => ReactNode }) {
+  return <>{CURRENCIES.map((c) => <span key={c} data-show-cur={c}>{render(c)}</span>)}</>
+}
 
-export function PricingCards({ initial }: { initial: PlansResponse | null }) {
-  const [data, setData] = useState<PlansResponse | null>(initial)
+export function PricingCards({ initial }: { initial: Both }) {
+  const [both, setBoth] = useState<Both>(initial)
+  /** the plans as one list (names, credits and features are the same in both currencies): whichever list is there */
+  const data = both.USD ?? both.INR
   const [failed, setFailed] = useState(false)
   const [interval, setInterval] = useState<BillingInterval>('month')
   const viewer = useViewer()
@@ -45,8 +54,16 @@ export function PricingCards({ initial }: { initial: PlansResponse | null }) {
   const [sub, setSub] = useState<SubscriptionSummary | null>(null)
 
   useEffect(() => {
-    api.plans().then(setData).catch(() => !initial && setFailed(true))
+    // the API decides this visitor's currency from its own country signal: confirm it (or switch once) and remember it for the next visit
+    api.plans().then((d) => {
+      const c: ShownCurrency = d.currency === 'INR' ? 'INR' : 'USD'
+      setBoth((b) => ({ ...b, [c]: d }))
+      confirmCurrency(c)
+    }).catch(() => !initial.INR && !initial.USD && setFailed(true))
   }, [initial])
+  /** a plan's list in one currency, or the other when that one could not be loaded */
+  const planIn = (c: ShownCurrency, id: string) => (both[c] ?? both[c === 'INR' ? 'USD' : 'INR'])?.plans.find((p) => p.id === id)
+  const currencyOf = (c: ShownCurrency) => (both[c] ? c : c === 'INR' ? 'USD' : 'INR')
   useEffect(() => {
     if (!viewer) return
     let on = true
@@ -76,7 +93,7 @@ export function PricingCards({ initial }: { initial: PlansResponse | null }) {
         {order.map((plan, i) => {
           const c = CARD[plan.id]
           const popular = plan.id === 'gold' // the plan we point people at
-          const price = priceFor(plan, interval)
+          const priceIn = (c: ShownCurrency) => { const p = planIn(c, plan.id); return p ? priceFor(p, interval) : null }
           const h = planHighlights(plan, i > 0 ? order[i - 1] : undefined)
           const items = h.items.slice(0, 10)
           const standing = planStanding(plan.id, interval, sub)
@@ -92,13 +109,16 @@ export function PricingCards({ initial }: { initial: PlansResponse | null }) {
               <h3 className={`font-heading font-extrabold mt-2 text-foreground ${popular ? 'text-3xl leading-9' : 'text-2xl leading-8'}`}>{plan.name}</h3>
               <p className="text-sm leading-5 mt-3 min-h-10 text-[#475569]">{c.desc}</p>
               <div className="mt-4 sm:mt-6">
-                {price ? (
-                  <>
-                    <span className="font-heading font-extrabold text-5xl leading-none text-foreground">{price.text}</span>
-                    <span className="text-sm font-bold text-[#475569]">{free ? ' / month forever' : ' / month'}</span>
-                    {!free && <div className="text-xs mt-2 text-[#475569]">{price.billed}</div>}
-                  </>
-                ) : <span className="text-sm opacity-70">Not available in your currency yet</span>}
+                <PerCurrency render={(cur) => {
+                  const price = priceIn(cur)
+                  return price ? (
+                    <>
+                      <span className="font-heading font-extrabold text-5xl leading-none text-foreground">{price.text}</span>
+                      <span className="text-sm font-bold text-[#475569]">{free ? ' / month forever' : ' / month'}</span>
+                      {!free && <span className="block text-xs mt-2 text-[#475569]">{price.billed}</span>}
+                    </>
+                  ) : <span className="text-sm opacity-70">Not available in your currency yet</span>
+                }} />
                 {mine && sub && <p className="mt-3 text-sm font-bold text-[#15803d]">{currentPlanNote(sub)}</p>}
                 {standing === 'other-interval' && sub && <p className="mt-3 text-sm font-bold text-[#475569]">Your plan, billed {sub.interval === 'year' ? 'annually' : 'monthly'} now</p>}
               </div>
@@ -117,11 +137,11 @@ export function PricingCards({ initial }: { initial: PlansResponse | null }) {
         })}
       </CardCarousel>
       <p className="mt-6 lg:mt-10 text-center text-sm text-[#475569]">New here? <a href="/signup" className="font-bold underline">Start free with 150 credits</a>. Free decks carry a watermark and cannot be exported or presented.</p>
-      <p className="mt-3 text-center text-sm text-[#475569]">{soldOnce(data.currency) ? <>Paid once for {interval === 'year' ? 'a year' : 'a month'}: nothing renews by itself, and we e-mail you before your plan ends.</> : <>Prices are billed {interval === 'year' ? 'annually' : 'monthly'}. Cancel any time.</>} {payLine(data.currency)}</p>
-      {/* the currency follows the visitor's country, looked up on our own server (services/api src/lib/geo.ts); DB-IP's licence (CC BY 4.0) asks for this credit.
-          "for your location" only when the currency really came from it: when a server forces one currency for everyone (BILLING_FORCE_CURRENCY), a visitor abroad
-          also sees rupees, and saying "for your location" would be untrue */}
-      <p className="mt-2 text-center text-xs text-[#64748b]">{byLocation(data) ? <>Prices are shown in {data.currency === 'INR' ? 'Indian rupees' : 'US dollars'} for your location (<a href="https://db-ip.com" className="underline" rel="noopener">IP geolocation by DB-IP</a>).</> : <>Prices are in {data.currency === 'INR' ? 'Indian rupees' : 'US dollars'}.</>}</p>
+      <p className="mt-3 text-center text-sm text-[#475569]"><PerCurrency render={(cur) => soldOnce(currencyOf(cur))
+        ? <>Paid once for {interval === 'year' ? 'a year' : 'a month'}: nothing renews by itself, and we e-mail you before your plan ends. {payLine(currencyOf(cur))}</>
+        : <>Prices are billed {interval === 'year' ? 'annually' : 'monthly'}. Cancel any time. {payLine(currencyOf(cur))}</>} /></p>
+      {/* the currency follows the visitor's country, looked up on our own server (services/api src/lib/geo.ts); DB-IP's licence (CC BY 4.0) asks for this credit */}
+      <p className="mt-2 text-center text-xs text-[#64748b]"><PerCurrency render={(cur) => <>Prices are shown in {currencyOf(cur) === 'INR' ? 'Indian rupees' : 'US dollars'} for your location (<a href="https://db-ip.com" className="underline" rel="noopener">IP geolocation by DB-IP</a>).</>} /></p>
     </>
   )
 }
