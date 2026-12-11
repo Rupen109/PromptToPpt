@@ -402,7 +402,12 @@ export default async function () {
       const paid = plans.filter((p) => p.prices.some((x) => x.amountMinor > 0))
       for (const p of paid) {
         const m = p.prices.find((x) => x.interval === 'month')
-        expect(text.includes(`${p.name} ${money(m.amountMinor, currency)} (${p.monthlyCredits.toLocaleString('en-US')} credits)`), `our ${p.name} price or credits on the page do not match the plan data`)
+        const credits = p.monthlyCredits.toLocaleString('en-US')
+        // The page is drawn by the website's server, and the API prices it in the SERVER's country (Sydney: dollars); this machine may be priced in another
+        // currency (India: rupees). The exact amount can only be compared when both sides got the same currency; the credits always.
+        const shown = new RegExp(`${p.name} ([₹$])[\\d,.]+ \\(${credits} credits\\)`).exec(text)
+        expect(shown, `our ${p.name} price or credits on the page do not match the plan data (${credits} credits)`)
+        if ((shown[1] === '₹') === (currency === 'INR')) expect(text.includes(`${p.name} ${money(m.amountMinor, currency)} (${credits} credits)`), `our ${p.name} price on the page does not match the plan data`)
         expect(p.features.exportFormats.includes('pptx') && p.features.exportFormats.includes('pdf'), `${p.name} does not export PowerPoint and PDF, but the page says every paid plan does`)
       }
       const free = plans.find((x) => x.prices.every((y) => y.amountMinor === 0))
