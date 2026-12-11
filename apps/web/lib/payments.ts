@@ -8,8 +8,9 @@ export const PAY_METHODS_INR = 'UPI (including UPI AutoPay for plans), cards or 
 export const PAY_METHODS_INTL = 'PayPal'
 
 /**
- * Whether dollar prices are sold today. NO on 2026-12-10: production runs with BILLING_FORCE_CURRENCY=INR until the owner's PayPal account is linked in Razorpay
- * (docs/BILLING.md "Dollars through PayPal"). Set it to true in the same release that removes the forced INR, so the FAQ starts naming PayPal and one-time plans.
+ * Whether dollar prices can be PAID today. NO on 2026-12-11: production prices visitors by country (India ₹, elsewhere $: services/api lib/geo.ts; checked live), but a
+ * dollar checkout is refused until RAZORPAY_INTERNATIONAL=true, which waits for the owner's PayPal link in Razorpay (docs/BILLING.md "Dollars through PayPal"). Set this
+ * to true in the same release that turns that on, so the FAQ starts naming PayPal and one-time plans.
  */
 export const SELLS_USD = false
 

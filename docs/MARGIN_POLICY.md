@@ -37,8 +37,8 @@ USD prices did not change ($10 / $19 / $35).
 
 **Market:** Gamma, the main US rival, charges $12 / $25 / $100 a month (Plus / Pro / Ultra), or $9 / $18 / $90 billed yearly (Oct–Nov 2026 listings). Our monthly prices are below Gamma's at every level, with the margins above. Raising them would cost competitiveness for no margin need.
 
-**Live today, nobody sees the dollar prices.** Production runs with `BILLING_FORCE_CURRENCY=INR`, so the live `/plans` answers `currency: INR`, `country: null`. Two things have to happen before dollar plans work:
-1. **The owner** turns on International Payments in the Razorpay dashboard (Razorpay reviews it). Then the server gets `RAZORPAY_INTERNATIONAL=true` and the forced INR is removed.
+**Live today (checked 2026-12-11): prices follow the visitor's country, but dollars cannot be paid yet.** The live `/plans` answers India with rupees and everyone else (including the website's own server in Sydney) with dollars; `BILLING_FORCE_CURRENCY` is not set in production. A dollar checkout is refused (`CURRENCY_UNAVAILABLE`) until:
+1. **The owner** links PayPal in Razorpay (an unregistered seller: Razorpay sends those to PayPal for international payments; see docs/BILLING.md "Dollars through PayPal"). Then the server gets `RAZORPAY_INTERNATIONAL=true` and dollar customers buy a month or a year once.
 2. **The visitor's country is known (built, commit c2e2860):** `services/api/src/lib/geo.ts` looks the IP up in a local DB-IP Lite database (CC BY 4.0, fetched at image build by `scripts/fetch-geoip.mjs`; credit shown under the pricing cards), so India gets rupees and everyone else dollars without a CDN. Once the forced INR is removed, also set `SELLS_USD = true` in `apps/web/lib/payments.ts` (FAQ wording) and create the dollar plans in Razorpay (`provider_price_id` per currency).
 
 ## How margin is measured (re-check whenever a price, a model or a plan changes)

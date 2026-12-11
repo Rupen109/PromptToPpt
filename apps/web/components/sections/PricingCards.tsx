@@ -119,7 +119,7 @@ export function PricingCards({ initial }: { initial: PlansResponse | null }) {
       <p className="mt-6 lg:mt-10 text-center text-sm text-[#475569]">New here? <a href="/signup" className="font-bold underline">Start free with 150 credits</a>. Free decks carry a watermark and cannot be exported or presented.</p>
       <p className="mt-3 text-center text-sm text-[#475569]">{soldOnce(data.currency) ? <>Paid once for {interval === 'year' ? 'a year' : 'a month'}: nothing renews by itself, and we e-mail you before your plan ends.</> : <>Prices are billed {interval === 'year' ? 'annually' : 'monthly'}. Cancel any time.</>} {payLine(data.currency)}</p>
       {/* the currency follows the visitor's country, looked up on our own server (services/api src/lib/geo.ts); DB-IP's licence (CC BY 4.0) asks for this credit.
-          "for your location" only when the currency really came from it: while production forces rupees for everyone (BILLING_FORCE_CURRENCY=INR), a visitor abroad
+          "for your location" only when the currency really came from it: when a server forces one currency for everyone (BILLING_FORCE_CURRENCY), a visitor abroad
           also sees rupees, and saying "for your location" would be untrue */}
       <p className="mt-2 text-center text-xs text-[#64748b]">{byLocation(data) ? <>Prices are shown in {data.currency === 'INR' ? 'Indian rupees' : 'US dollars'} for your location (<a href="https://db-ip.com" className="underline" rel="noopener">IP geolocation by DB-IP</a>).</> : <>Prices are in {data.currency === 'INR' ? 'Indian rupees' : 'US dollars'}.</>}</p>
     </>
