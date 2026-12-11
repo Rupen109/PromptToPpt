@@ -61,9 +61,9 @@ export function PricingCards({ initial }: { initial: Both }) {
       confirmCurrency(c)
     }).catch(() => !initial.INR && !initial.USD && setFailed(true))
   }, [initial])
-  /** a plan's list in one currency, or the other when that one could not be loaded */
-  const planIn = (c: ShownCurrency, id: string) => (both[c] ?? both[c === 'INR' ? 'USD' : 'INR'])?.plans.find((p) => p.id === id)
-  const currencyOf = (c: ShownCurrency) => (both[c] ? c : c === 'INR' ? 'USD' : 'INR')
+  /** a plan in ONE currency's list. Never the other currency in its place: a list missing when the page was built (the API was unreachable, or older than the
+   *  page; seen on 2026-12-11 right after a deploy) shows an empty price box until the visitor's own list arrives from the API, not a wrong currency */
+  const planIn = (c: ShownCurrency, id: string) => both[c]?.plans.find((p) => p.id === id)
   useEffect(() => {
     if (!viewer) return
     let on = true
@@ -111,6 +111,7 @@ export function PricingCards({ initial }: { initial: Both }) {
               <div className="mt-4 sm:mt-6">
                 <PerCurrency render={(cur) => {
                   const price = priceIn(cur)
+                  if (!both[cur]) return <><span aria-hidden className="inline-block h-12 w-32 rounded-lg bg-slate-200/70 align-bottom" /><span className="sr-only">Loading the price</span></>
                   return price ? (
                     <>
                       <span className="font-heading font-extrabold text-5xl leading-none text-foreground">{price.text}</span>
@@ -137,11 +138,11 @@ export function PricingCards({ initial }: { initial: Both }) {
         })}
       </CardCarousel>
       <p className="mt-6 lg:mt-10 text-center text-sm text-[#475569]">New here? <a href="/signup" className="font-bold underline">Start free with 150 credits</a>. Free decks carry a watermark and cannot be exported or presented.</p>
-      <p className="mt-3 text-center text-sm text-[#475569]"><PerCurrency render={(cur) => soldOnce(currencyOf(cur))
-        ? <>Paid once for {interval === 'year' ? 'a year' : 'a month'}: nothing renews by itself, and we e-mail you before your plan ends. {payLine(currencyOf(cur))}</>
-        : <>Prices are billed {interval === 'year' ? 'annually' : 'monthly'}. Cancel any time. {payLine(currencyOf(cur))}</>} /></p>
+      <p className="mt-3 text-center text-sm text-[#475569]"><PerCurrency render={(cur) => soldOnce(cur)
+        ? <>Paid once for {interval === 'year' ? 'a year' : 'a month'}: nothing renews by itself, and we e-mail you before your plan ends. {payLine(cur)}</>
+        : <>Prices are billed {interval === 'year' ? 'annually' : 'monthly'}. Cancel any time. {payLine(cur)}</>} /></p>
       {/* the currency follows the visitor's country, looked up on our own server (services/api src/lib/geo.ts); DB-IP's licence (CC BY 4.0) asks for this credit */}
-      <p className="mt-2 text-center text-xs text-[#64748b]"><PerCurrency render={(cur) => <>Prices are shown in {currencyOf(cur) === 'INR' ? 'Indian rupees' : 'US dollars'} for your location (<a href="https://db-ip.com" className="underline" rel="noopener">IP geolocation by DB-IP</a>).</>} /></p>
+      <p className="mt-2 text-center text-xs text-[#64748b]"><PerCurrency render={(cur) => <>Prices are shown in {cur === 'INR' ? 'Indian rupees' : 'US dollars'} for your location (<a href="https://db-ip.com" className="underline" rel="noopener">IP geolocation by DB-IP</a>).</>} /></p>
     </>
   )
 }
