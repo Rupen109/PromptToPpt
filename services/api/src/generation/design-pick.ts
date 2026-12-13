@@ -16,9 +16,11 @@ export function candidateDesigns(category: string | undefined, premiumAllowed: b
  * Picks the template that FITS the topic. The model reads the topic, audience and tone against each template's tagline, mode and fonts and names one;
  * anything wrong (no answer, an id that is not on the list, the call failing) falls back to the stable hash of the request, so a deck is never held up by this step.
  */
-export async function chooseDesign(o: { analysis: PromptAnalysis; prompt: string; premiumAllowed: boolean; ctx: { userId: string; jobId: string }; model?: string | undefined; ask?: typeof ask }): Promise<TemplateDesign> {
-  const fallback = pickDesign(o.analysis.category, o.premiumAllowed, o.prompt)
-  const pool = candidateDesigns(o.analysis.category, o.premiumAllowed)
+export async function chooseDesign(o: { analysis: PromptAnalysis; prompt: string; premiumAllowed: boolean; ctx: { userId: string; jobId: string }; model?: string | undefined; ask?: typeof ask; /** a look that is already light or dark (a website's or a picture's: generation/attachments.ts): only templates made for it, when the category has any */ preferMode?: 'light' | 'dark' | undefined }): Promise<TemplateDesign> {
+  const all = candidateDesigns(o.analysis.category, o.premiumAllowed)
+  const moded = o.preferMode ? all.filter((d) => d.look.mode === o.preferMode) : []
+  const pool = moded.length ? moded : all
+  const fallback = moded.length ? moded[0]! : pickDesign(o.analysis.category, o.premiumAllowed, o.prompt)
   if (pool.length <= 1) return pool[0] ?? fallback
   try {
     const id = await (o.ask ?? ask)(o.analysis, o.prompt, pool, o.ctx)

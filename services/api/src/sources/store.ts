@@ -17,7 +17,7 @@ export const SOURCE_KINDS = ['text', 'url', 'pdf', 'pptx', 'docx', 'xlsx', 'csv'
 export type SourceType = (typeof SOURCE_KINDS)[number]
 
 /** Persists extracted text as a private source (+ chunks with citation locators). Shared by the sources API and draft hand-off. */
-export async function saveSource(userId: string, type: SourceType, ex: Extracted, url?: string, how?: { readMode?: 'static' | 'browser'; limitations?: string[]; fileHash?: string }) {
+export async function saveSource(userId: string, type: SourceType, ex: Extracted, url?: string, how?: { readMode?: 'static' | 'browser'; limitations?: string[]; fileHash?: string; pictureKind?: string }) {
   const chunks = chunkText(ex.parts)
   if (chunks.length === 0) throw new Error('No readable text found')
   const id = nanoid()
@@ -35,9 +35,9 @@ export async function saveSource(userId: string, type: SourceType, ex: Extracted
 
 const isUniqueViolation = (e: unknown) => { const x = e as { code?: string; cause?: { code?: string } }; return x?.code === '23505' || x?.cause?.code === '23505' }
 
-async function insertSource(id: string, userId: string, type: SourceType, ex: Extracted, chunks: ReturnType<typeof chunkText>, url: string | undefined, how: { readMode?: 'static' | 'browser'; limitations?: string[]; fileHash?: string } | undefined) {
+async function insertSource(id: string, userId: string, type: SourceType, ex: Extracted, chunks: ReturnType<typeof chunkText>, url: string | undefined, how: { readMode?: 'static' | 'browser'; limitations?: string[]; fileHash?: string; pictureKind?: string } | undefined) {
   await db.transaction(async (tx) => {
-    await tx.insert(sourceDocument).values({ id, userId, type, title: ex.title, url: url ?? null, tablesVersion: 1, rootId: id, readMode: how?.readMode ?? 'static', ...(how?.limitations?.length ? { limitations: how.limitations.slice(0, 12) } : {}), contentHash: contentHashOf(ex), ...(how?.fileHash ? { fileHash: how.fileHash } : {}), parts: ex.parts.length, retrievedAt: new Date(), ...(ex.coverage ? { pagesTotal: ex.coverage.total, pagesRead: ex.coverage.read, truncated: ex.coverage.truncated } : {}) })
+    await tx.insert(sourceDocument).values({ id, userId, type, title: ex.title, url: url ?? null, tablesVersion: 1, rootId: id, readMode: how?.readMode ?? 'static', ...(how?.pictureKind ? { pictureKind: how.pictureKind } : {}), ...(how?.limitations?.length ? { limitations: how.limitations.slice(0, 12) } : {}), contentHash: contentHashOf(ex), ...(how?.fileHash ? { fileHash: how.fileHash } : {}), parts: ex.parts.length, retrievedAt: new Date(), ...(ex.coverage ? { pagesTotal: ex.coverage.total, pagesRead: ex.coverage.read, truncated: ex.coverage.truncated } : {}) })
     await tx.insert(sourceChunk).values(chunks.map((ch, i) => ({ id: nanoid(), sourceId: id, ordinal: i, locator: ch.locator, text: ch.text })))
     if (ex.tables?.length) await tx.insert(sourceTable).values(tableRows(id, ex.tables, type === 'image' ? 'picture' : how?.readMode === 'browser' ? 'render' : 'file'))
   })

@@ -17,6 +17,47 @@ export interface BrandDraft {
   fonts: { heading: string | null; body: string | null; detected: string[] }
   /** absolute URLs, best first (structured data, header images called "logo", touch icons) */
   logoCandidates: string[]
+  /** the site's look, where its CSS says it: page background dark or light, and how round its buttons are (px) */
+  look: SiteLook
+}
+
+export interface SiteLook { mode: 'light' | 'dark' | null; radius: number | null }
+
+const PAGE_SELECTOR = /(^|[\s,>])(html|body|:root|main)(?=$|[\s,.:#\[>{])/i
+const BUTTON_SELECTOR = /(^|[\s,>])(button|\.btn[\w-]*|\.button[\w-]*|\[type=["']?(submit|button)["']?\]|a\.cta[\w-]*|\.cta[\w-]*)(?=$|[\s,.:#\[>{])/i
+const PAGE_BG_VAR = /^--(color-)?(bg|background|page-bg|body-bg|background-color|surface|canvas)(-color|-default|-primary)?$/i
+const relLum = (hex: string) => { const ch = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }); return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]! }
+
+/**
+ * The page's own look from its CSS (no rendering): the BACKGROUND of html / body / :root (or their background variables, or `color-scheme: dark`) decides dark or light,
+ * and the corner radius most used on buttons is the brand's roundness (a pill button is "999px": capped at 40). Null where the CSS does not say. Pure (tested).
+ */
+export function detectSiteLook(css: string, html: string): SiteLook {
+  const allCss = (css + '\n' + [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const grounds: string[] = []
+  let darkScheme = false
+  const radii: number[] = []
+  for (const rule of allCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const sel = rule[1]!.trim()
+    if (/@media[^{]*prefers-color-scheme:\s*dark/i.test(sel) || /\.dark\b|\[data-theme=["']?dark/i.test(sel)) continue // the site's optional dark mode is not its default look
+    const page = PAGE_SELECTOR.test(sel), button = BUTTON_SELECTOR.test(sel)
+    for (const decl of rule[2]!.split(';')) {
+      const i = decl.indexOf(':'); if (i < 0) continue
+      const prop = decl.slice(0, i).trim().toLowerCase(), val = decl.slice(i + 1).trim()
+      if (page && (prop === 'background' || prop === 'background-color' || PAGE_BG_VAR.test(prop))) { const c = (val.match(COLOR_TOKEN) ?? []).map(parseColor).find(Boolean); if (c) grounds.push(c) }
+      if (page && prop === 'color-scheme' && /^dark\b/i.test(val)) darkScheme = true
+      if (button && prop === 'border-radius') { const m = /^(\d*\.?\d+)(px|rem|em)?/.exec(val) /* (".5rem" is written without the zero) */; if (m) radii.push(Math.min(40, Number(m[1]) * (m[2] === 'rem' || m[2] === 'em' ? 16 : 1))) }
+    }
+  }
+  for (const m of html.matchAll(/<(?:body|html)[^>]+style=["'][^"']*background(?:-color)?:\s*([^;"']+)/gi)) { const c = parseColor(m[1]!.trim()); if (c) grounds.push(c) }
+  const ground = grounds[0] ?? null // (the first rule is the base stylesheet's; later ones are usually sections and overrides)
+  // the page's root element can say it in the HTML itself: <html class="dark">, data-theme="dark", style="color-scheme: dark"
+  const rootDark = /<html[^>]*(\bclass=["'][^"']*\bdark\b|data-(?:theme|mode|color-mode|bs-theme)=["']dark["']|color-scheme:\s*dark)/i.test(html)
+  const mode = ground ? (relLum(ground) < 0.2 ? 'dark' : 'light') : darkScheme || rootDark ? 'dark' : null
+  // a reset stylesheet sets "button { border-radius: 0 }" on every site: only when the site has no rounded buttons at all are its corners square
+  const round = radii.filter((r) => r > 0)
+  const sorted = (round.length ? round : radii).sort((a, b) => a - b)
+  return { mode, radius: sorted.length ? sorted[Math.floor(sorted.length / 2)]! : null }
 }
 
 // ─── colours ─────────────────────────────────────────────────────────────────
@@ -248,5 +289,5 @@ export function extractBrand(html: string, css: string, baseUrl: string): BrandD
   const palette = scoreColors(css, html).slice(0, 8)
   const { primary, accent, derived } = pickPrimaryAccent(palette)
   const { name, logos } = findLogoCandidates(html, baseUrl)
-  return { name, palette, primary, accent, accentDerived: derived, fonts: detectFonts(css, html), logoCandidates: logos }
+  return { name, palette, primary, accent, accentDerived: derived, fonts: detectFonts(css, html), logoCandidates: logos, look: detectSiteLook(css, html) }
 }

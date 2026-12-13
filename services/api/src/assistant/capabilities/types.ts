@@ -138,6 +138,10 @@ export interface RunCtx {
   selection: { slideIds: string[]; elementIds: string[] }
   /** the person's own uploaded pictures, newest first */
   uploads: { id: string; url: string; name: string }[]
+  /** what was attached to THIS message (attachments/roles.ts): the pictures a picture task places, the picture a palette takes its colours from, the logo */
+  attached: import('../../attachments/roles.ts').AttachmentItem[]
+  /** the colours of one of the person's own pictures, read from its pixels (brand/picture-palette.ts); absent = cannot be read here */
+  pictureColors?: ((url: string) => Promise<import('../../brand/picture-palette.ts').PicturePalette | null>) | undefined
   /** the person's saved (default) brand kit, if they have one */
   brand: { name: string | null; primary: string | null; accent: string | null; headingFont: string | null; bodyFont: string | null; logo: { url: string; aspect: number } | null } | null
   /** page texts and deck sources a text task may use as facts */

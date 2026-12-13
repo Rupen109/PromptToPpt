@@ -1,7 +1,7 @@
 import { imageSize } from '../export/png.ts'
 import { assertPublicUrl, BlockedUrlError, safeFetch } from '../sources/ssrf.ts'
 import { assetUrl, storeWebsiteLogo } from './assets.ts'
-import { extractBrand, findStylesheets, pickPrimaryAccent, type BrandDraft } from './extract.ts'
+import { extractBrand, findStylesheets, pickPrimaryAccent, type BrandDraft, type SiteLook } from './extract.ts'
 import { mapFont, type MappedFont } from './fonts.ts'
 import { logoDominantColor, svgDominantColor } from './logo-color.ts'
 
@@ -14,6 +14,8 @@ export interface BrandProfile {
   logo: { url: string; aspect: number } | null
   /** low = few brand signals on the static page (often a script-rendered site): the user should check the result */
   confidence: 'high' | 'low'
+  /** the site's look where its CSS says it (dark or light page, button roundness): steers a new deck's light/dark and corners */
+  look: SiteLook
 }
 
 type FetchLike = (url: string, init: { redirect: 'manual'; signal: AbortSignal; headers: Record<string, string> }) => Promise<Response>
@@ -192,5 +194,6 @@ export async function findBrand(userId: string, rawUrl: string, fetchImpl?: Fetc
     fonts: mapSiteFonts(draft.fonts),
     logo: logo && logoUrl ? { url: logoUrl, aspect: logo.aspect } : null,
     confidence: primary && top >= 6 && (logoAgrees || !logoHex) ? 'high' : 'low',
+    look: draft.look,
   }
 }

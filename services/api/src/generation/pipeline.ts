@@ -25,6 +25,8 @@ import { env } from '../env.ts'
 import { publishRevision } from '../live/bus.ts'
 import { condense, hasNumbers, resolveSlideCount, sanitizeContent, sanitizeOutline } from './policy.ts'
 import { loadSources, productPictures } from './sources.ts'
+import { analysisWithLook, ownPictureNotes, preferredMode, prepareAttachments, themeWithSite, type DeckAttachments } from './attachments.ts'
+import { describeItem, loadAttachmentItems } from '../attachments/roles.ts'
 import { chooseDesign } from './design-pick.ts'
 import { DeckWriteCancelled, placeholderSlide, stableElementIds, writeDeck } from './progress.ts'
 import { morphContents, sanitizeMorphPlan } from './morph-plan.ts'
@@ -81,7 +83,7 @@ const optionsSchema = z.object({
   templateMode: z.enum(['ai', 'manual']).default('ai'),
 })
 /** `slideIds`: the ids of the deck's slides, fixed when the deck is created so every write addresses the same slide. `marks`: milliseconds from job creation to each visible milestone (the numbers the speed targets are measured on). */
-type Checkpoint = { slideIds?: string[]; marks?: Record<string, number>; analysis?: PromptAnalysis; outline?: Outline; morph?: MorphPlan; templateFill?: TemplateFill; fileFill?: UploadedFill; contents?: SlideContent[]; repaired?: boolean; designId?: string; report?: Record<string, unknown> }
+type Checkpoint = { /** what the attachments are for and the look they give (generation/attachments.ts), worked out once */ attach?: DeckAttachments; slideIds?: string[]; marks?: Record<string, number>; analysis?: PromptAnalysis; outline?: Outline; morph?: MorphPlan; templateFill?: TemplateFill; fileFill?: UploadedFill; contents?: SlideContent[]; repaired?: boolean; designId?: string; report?: Record<string, unknown> }
 
 /** Moves the job to a stage, extends the lease, and aborts if the user cancelled in the meantime. */
 async function stage(jobId: string, status: JobStatus, progress: number) {
@@ -183,7 +185,7 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
   const settleDesign = async (analysis: PromptAnalysis) => {
     const keepsLook = !!(existingDoc?.theme || remixDoc?.theme)
     if (!opts.designId && !keepsLook && !cp.designId) {
-      cp.designId = (await chooseDesign({ analysis, prompt, premiumAllowed: opts.premiumTemplates, ctx })).id
+      cp.designId = (await chooseDesign({ analysis, prompt, premiumAllowed: opts.premiumTemplates, ctx, preferMode: preferredMode(analysis, cp.attach) })).id
       await saveCheckpoint(jobId, cp)
     }
     let design = (opts.designId ? designById(opts.designId) : undefined) ?? (cp.designId ? designById(cp.designId) : undefined) ?? pickDesign(analysis.category, opts.premiumTemplates, prompt)
@@ -195,6 +197,8 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
     // a NEW deck can be built in the user's brand kit (its own colours, fonts and logo replace the topic palette); a rewrite keeps the deck's look
     // a NEW deck in one of the person's brand themes: that design, mode and kit exactly (worked out from the kit as it is now), not the topic's colours
     if (!existingDoc?.theme && !remixDoc?.theme && opts.brandThemeId) { const t = await getBrandTheme(job.userId, opts.brandThemeId); const d = t ? designById(t.designId) : undefined; if (t && d) return { ...d, theme: t.theme } }
+    // a website's brand asked for in the request is the look of this deck (its colours, fonts, logo and corners), also over the default brand kit the create screen sends
+    if (!existingDoc?.theme && !remixDoc?.theme && cp.attach?.site) return { ...design, theme: themeWithSite(design.theme, cp.attach.site) }
     if (!existingDoc?.theme && !remixDoc?.theme && opts.brandKitId) { const kit = await getKit(job.userId, opts.brandKitId); if (kit) design = { ...design, theme: themeWithKit(design.theme, kit) } }
     return design
   }
@@ -226,11 +230,18 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
     await stage(jobId, 'analyzing', 5)
     if (!cp.analysis) {
       const chosen = deckLanguage(opts.language)
-      const found = opts.analysis ?? (await gateway.run({ priority: job.lane, route: 'fast', requestType: 'prompt_analysis', ...analyzePrompt(prompt, chosen), schema: promptAnalysisSchema, ctx }))
+      const attached = opts.analysis ? [] : (await loadAttachmentItems(job.userId, opts.sourceIds)).map((i) => ({ ref: i.ref, line: describeItem(i) })) // (what each attachment is for is read with the request: no extra call)
+      const found = opts.analysis ?? (await gateway.run({ priority: job.lane, route: 'fast', requestType: 'prompt_analysis', ...analyzePrompt(prompt, chosen, attached), schema: promptAnalysisSchema, ctx }))
       cp.analysis = chosen ? { ...found, language: chosen.code } : found
       await saveCheckpoint(jobId, cp)
     }
     analysis = cp.analysis
+    // a NEW deck: what its attachments are for (own photos to show, a picture's colours, a website's brand), once; the design step then sees the look in place of the topic's colours
+    if (!existingDoc && !remixDoc && !opts.remixFile && !cp.attach) {
+      cp.attach = await prepareAttachments(job.userId, prompt, analysis, opts.sourceIds, new Map(sources.map((x) => [x.id, x.text])))
+      await saveCheckpoint(jobId, cp)
+    }
+    analysis = analysisWithLook(analysis, cp.attach)
     const tpl = opts.morphTemplate ? getMorphTemplate(opts.morphTemplate) : undefined
     if (opts.morphTemplate && !tpl) throw new Error(`unknown Morph template "${opts.morphTemplate}"`)
     // a template deck shows the scenes chosen when the job started (a list in the template's own order that keeps its first and last scene); anything else means all of them
@@ -316,7 +327,7 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
       const theme0 = (await designing!).theme
       if (cp.marks?.['titles'] === undefined) { current = skeleton(theme0, plan.title, plan.scenes.map((sc) => sc.title)); await write(current); mark('titles'); await saveCheckpoint(jobId, cp) }
       // the deck's one picture is looked up while the slides are laid out; until it arrives a colour block stands in for it
-      hold.pictures = await openPictureSession({ userId: job.userId, jobId })
+      hold.pictures = await openPictureSession({ userId: job.userId, jobId, own: cp.attach?.own })
       hold.pictures.warm(heroRequest(plan, analysis))
       contents = morphContents(plan, null)
       await stage(jobId, 'generating', 50)
@@ -328,7 +339,7 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
       // 2 ─ outline
       await stage(jobId, 'outlining', 15)
       if (!cp.outline) {
-        const raw = await gateway.run({ priority: job.lane, route: tierRoute, model: opts.model, requestType: 'outline_generation', ...outlinePrompt({ analysis, direction: opts.direction, slideCount, allowNumericLayouts: allowNumeric, sources, userPrompt: prompt }), schema: outlineSchema, ctx })
+        const raw = await gateway.run({ priority: job.lane, route: tierRoute, model: opts.model, requestType: 'outline_generation', ...outlinePrompt({ analysis, direction: opts.direction, slideCount, allowNumericLayouts: allowNumeric, sources, userPrompt: prompt, ownPictures: cp.attach?.own.map((o) => o.alt) }), schema: outlineSchema, ctx })
         cp.outline = sanitizeOutline(raw, slideCount, allowNumeric)
         await saveCheckpoint(jobId, cp)
       }
@@ -343,7 +354,7 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
 
       // Pictures are looked up ALONGSIDE the writing, not after it. The outline already says what each picture should show, so the main stock search and the first
       // photo downloads start now; each slide's own lookup (with its vision check) starts the moment its text exists.
-      hold.pictures = await openPictureSession({ userId: job.userId, jobId })
+      hold.pictures = await openPictureSession({ userId: job.userId, jobId, own: cp.attach?.own })
       const early = outline.slides.map((e) => ({ layout: e.layout, title: e.title }) as unknown as SlideContent)
       for (const w of pictureRequests(early, outline, analysis)) if (outline.slides[w.index]?.imageIntent || outline.slides[w.index]?.imageQuery) hold.pictures.warm(w.req)
 
@@ -433,10 +444,11 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
   let picks: (Photo | null | undefined)[] = contents.map(() => undefined)
   if (opts.morph && deckId && cp.morph) {
     // a Morph deck has ONE picture (its hero, on every slide that has one); a missing picture leaves the colour block
-    hold.pictures ??= await openPictureSession({ userId: job.userId, jobId })
+    hold.pictures ??= await openPictureSession({ userId: job.userId, jobId, own: cp.attach?.own })
     hold.pictures.add(heroRequest(cp.morph, analysis))
     const hero = await hold.pictures.result(0)
     contents = morphContents(cp.morph, hero ? { url: hero.src, alt: hero.alt, ...(hero.attribution ? { attribution: hero.attribution } : {}) } : null)
+    if (cp.attach) cp.report = { ...(cp.report as object), attachments: [...cp.attach.notes, ...ownPictureNotes(cp.attach.own, new Map(hero?.source === 'own' ? [[hero.src, [1]]] : []), "the deck's picture (a Morph deck shows one picture)")] }
     cp.report = { ...(cp.report as object), pictures: { slots: 1, placed: hero ? 1 : 0, stockBlocked: hold.pictures.blocked() } }
   } else {
     const wanted = pictureRequests(contents, outline, analysis)
@@ -444,7 +456,7 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
     const showing = opts.picturesOnly && existingDoc ? existingDoc.slides.filter((sl) => sl.content && !sl.manual).map(existingPicture) : []
     for (const w of wanted) { const old = showing[w.index]; if (old) w.req.avoid = [old.src] }
     // pictures-only jobs have no writing phase, so their session opens here; for new decks it has been running since the outline
-    hold.pictures ??= await openPictureSession({ userId: job.userId, jobId })
+    hold.pictures ??= await openPictureSession({ userId: job.userId, jobId, own: cp.attach?.own })
     // A slide whose text did not change since its lookup started keeps that lookup (nothing is repeated); one the repair pass rewrote is looked up again against its new text.
     for (const w of wanted) hold.pictures.add(w.req)
     const picked = await Promise.all(wanted.map((w) => hold.pictures!.result(w.index)))
@@ -478,6 +490,28 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
   }
   await stage(jobId, 'validating', 92)
   let { doc, report } = applyValidation(build(contents))
+  // EVERY photo the person attached to be shown is drawn on a slide: a photo handed to a slide whose design draws no picture there (some title styles) takes the place of a
+  // stock photo on a picture + text slide, else a plain text slide becomes a picture + text slide for it. Then the notes say where each one IS (from the drawn deck, not the plan).
+  if (cp.attach?.own.length && !opts.morph) {
+    const drawn = (d: Presentation) => new Set(d.slides.flatMap((sl) => sl.elements.flatMap((e) => (e.type === 'image' && e.src ? [e.src] : []))))
+    const ownUrls = new Set(cp.attach.own.map((o) => o.url))
+    const missing = cp.attach.own.filter((o) => !drawn(doc).has(o.url))
+    if (missing.length) {
+      for (const o of missing) {
+        const shown = drawn(doc)
+        let i = contents.findIndex((c, k) => c.layout === 'split-image-text' && !!picks[k] && !ownUrls.has(picks[k]!.src) && shown.has(picks[k]!.src))
+        if (i < 0) {
+          i = contents.findIndex((c, k) => c.layout === 'title-body' && k > 0 && k < contents.length - 1)
+          if (i >= 0) { const c = contents[i] as Extract<SlideContent, { layout: 'title-body' }>; contents[i] = { layout: 'split-image-text', title: c.title, bullets: c.bullets.slice(0, 4), imagePrompt: o.alt.slice(0, 200), imageAlt: o.alt.slice(0, 140), speakerNotes: c.speakerNotes, sources: c.sources } as SlideContent }
+        }
+        if (i >= 0) picks[i] = { src: o.url, alt: o.alt.slice(0, 200) }
+        ;({ doc, report } = applyValidation(build(contents)))
+      }
+    }
+    const placedOn = new Map<string, number[]>()
+    doc.slides.forEach((sl, k) => { for (const e of sl.elements) if (e.type === 'image' && e.src && ownUrls.has(e.src) && !placedOn.get(e.src)?.includes(k + 1)) placedOn.set(e.src, [...(placedOn.get(e.src) ?? []), k + 1]) })
+    cp.report = { ...(cp.report as object), attachments: [...cp.attach.notes, ...ownPictureNotes(cp.attach.own, placedOn)] }
+  } else if (cp.attach && !opts.morph) cp.report = { ...(cp.report as object), attachments: cp.attach.notes }
   // a slide whose text overflowed, or could only be fitted in type smaller than 11 pt, gets its words shortened (one pass) instead of shipping tiny type
   // (a Morph deck's cards are small on some scenes by design and must stay identical on every slide, so only a real overflow shortens a Morph slide's words)
   const tooSmall = (i: { code: string }) => i.code === 'small_text' && !opts.morph

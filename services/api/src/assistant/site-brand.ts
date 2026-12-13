@@ -1,5 +1,6 @@
 import { BlockedUrlError } from '../sources/ssrf.ts'
 import { BrandReadError, findBrand } from '../brand/find.ts'
+import type { SiteLook } from '../brand/extract.ts'
 
 /** What the assistant gets back from reading a company website: only what was really found, or the reason nothing was. */
 export interface SiteBrand {
@@ -14,6 +15,8 @@ export interface SiteBrand {
   logo: { url: string; aspect: number } | null
   /** few brand signals on the static page (often a script-rendered site) */
   confidence: 'high' | 'low'
+  /** the site's look where its CSS says it: dark or light page, button roundness (px) */
+  look?: SiteLook | undefined
 }
 export type SiteBrandResult = { ok: true; brand: SiteBrand } | { ok: false; say: string }
 type Finder = typeof findBrand
@@ -37,7 +40,7 @@ export async function readSiteBrandForAssist(userId: string, raw: string, find: 
   if (!takeSlot(userId)) return { ok: false, say: 'You have looked up a lot of websites in the last hour. Please wait a little while and try again.' }
   try {
     const p = await find(userId, url)
-    return { ok: true, brand: { host: new URL(p.sourceUrl).hostname.replace(/^www\./, ''), name: p.name, primary: p.colors.primary, accent: p.colors.accent, accentDerived: p.colors.accentDerived, heading: p.fonts.heading, body: p.fonts.body, logo: p.logo, confidence: p.confidence } }
+    return { ok: true, brand: { host: new URL(p.sourceUrl).hostname.replace(/^www\./, ''), name: p.name, primary: p.colors.primary, accent: p.colors.accent, accentDerived: p.colors.accentDerived, heading: p.fonts.heading, body: p.fonts.body, logo: p.logo, confidence: p.confidence, look: p.look ?? { mode: null, radius: null } } }
   } catch (e) {
     if (e instanceof BlockedUrlError) return { ok: false, say: e.message }
     const msg = (e as Error).message

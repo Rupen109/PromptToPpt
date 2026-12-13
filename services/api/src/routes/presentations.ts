@@ -13,7 +13,7 @@ import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { AIUnavailableError } from '@prompttoppt/ai'
 import { PREMIUM_THEME_IDS, composeSlide, describeElement, designById, expectationsFromChanges, getTheme, slideTitle, templateSlides } from '@prompttoppt/theme'
-import { aspectRatioSchema, compactSlides, findUrls, presentationSchema, profileColumns, LAYOUTS_BEFORE_DATA_SLIDES, type AccessTier, type Presentation, type PhotoCredit, type SlideContent, ASSIST_LIMITS, clip } from '@prompttoppt/validation'
+import { SOURCE_TYPES, aspectRatioSchema, compactSlides, findUrls, presentationSchema, profileColumns, LAYOUTS_BEFORE_DATA_SLIDES, type AccessTier, type Presentation, type PhotoCredit, type SlideContent, ASSIST_LIMITS, clip } from '@prompttoppt/validation'
 import { aiAssistInput, aiAssistOutput, aiAssistPrompt, compileAssist, isSmallTalk, smallTalkReply, CHAT_REPLY, LIST_SHORTFALL, morePointsAsked, aimsAtOneSlide, namesOneSlide, needsSlideChoice, photoApplied } from '../ai/ai-assist.ts'
 import { resolvePhoto } from '../ai/photo-resolve.ts'
 import { readLinkedPages, type LinkedPage } from '../ai/linked-pages.ts'
@@ -65,6 +65,8 @@ import { continuationView } from '../assistant/capabilities/extract-all.ts'
 import { runAssistant } from '../assistant/pipeline.ts'
 import { readLogo } from '../media/logo-colours.ts'
 import { pictureBytes } from '../media/cutout-picture.ts'
+import { picturePalette } from '../brand/picture-palette.ts'
+import { loadAttachmentItems } from '../attachments/roles.ts'
 import { storedPicture } from '../media/deck-picture.ts'
 import { addThread, deckThreads, resolveThreads } from './comments.ts'
 import { cleanBox, subjectBoxOutput, subjectBoxPrompt } from '../assistant/vision.ts'
@@ -656,7 +658,8 @@ presentations.post('/:id/ai-assist', rateLimit({ windowMs: 60_000, max: 15, key:
     // The deck's own sources (attached when it was created, plus any attached to this message) stay in context for the whole journey
     const deckIds = (doc.sources ?? []).map((x) => x.id)
     const sources = await loadSources(userId, [...new Set([...deckIds, ...input.sourceIds])])
-    const added = sources.filter((x) => !deckIds.includes(x.id)).map((x) => ({ id: x.id, type: (['pdf', 'url', 'text'].includes(x.type) ? x.type : 'text') as 'pdf' | 'url' | 'text', title: x.title.slice(0, 300), ...(x.url ? { url: x.url } : {}) }))
+    const added = sources.filter((x) => !deckIds.includes(x.id)).map((x) => ({ id: x.id, type: ((SOURCE_TYPES as readonly string[]).includes(x.type) ? x.type : 'text') as (typeof SOURCE_TYPES)[number], // (a picture is recorded as a picture, not as text)
+      title: x.title.slice(0, 300), ...(x.url ? { url: x.url } : {}) }))
     const promptSources = trimSources(sources, 30_000)
     const runModel = (instruction: string) => gateway.run({
       route: 'quality', model: picked.id, requestType: 'ai_assist',
@@ -780,7 +783,8 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     return c.json({ success: true, data: { ...empty, model: picked.id, reply: 'The next part is still being added. It will appear in a moment; then you can continue.', notes: [] } })
   }
   try {
-    const added = sources.filter((x) => !deckIds.includes(x.id)).map((x) => ({ id: x.id, type: (['pdf', 'url', 'text'].includes(x.type) ? x.type : 'text') as 'pdf' | 'url' | 'text', title: x.title.slice(0, 300), ...(x.url ? { url: x.url } : {}) }))
+    const added = sources.filter((x) => !deckIds.includes(x.id)).map((x) => ({ id: x.id, type: ((SOURCE_TYPES as readonly string[]).includes(x.type) ? x.type : 'text') as (typeof SOURCE_TYPES)[number], // (a picture is recorded as a picture, not as text)
+      title: x.title.slice(0, 300), ...(x.url ? { url: x.url } : {}) }))
     const material = trimSources(sources, 10_000).map((x) => ({ id: x.id, title: `DECK SOURCE: ${x.title}`, text: x.text }))
     const pagesMaterial = async () => (await pagesNow()).filter((p) => p.status === 'read').map((p) => ({ id: p.id, title: p.title, text: p.text }))
     const ctx = { userId, presentationId: id, requestId: input.requestId }
@@ -837,12 +841,13 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     }
     // what the assistant may need to know about this person, looked up at once (not one after another)
     const branded = brandAllowed(ent)
-    const [versions, uploads, brand, brandKits, brandThemeList, bgRemoval, imageGen] = await Promise.all([
+    const [versions, uploads, brand, brandKits, brandThemeList, bgRemoval, imageGen, attached] = await Promise.all([
       versionInfo(userId, [...deckIds, ...input.sourceIds]), loadUploads(userId), branded ? loadBrand(userId) : null, branded ? loadBrandKits(userId) : [], branded ? listBrandThemes(userId) : [],
       isFlagOn('background_removal', { userId }), isFlagOn('image_generation', { userId }),
+      loadAttachmentItems(userId, input.sourceIds), // what was sent WITH this message, and what each item is (assistant/attachments.ts)
     ])
     const outcome = await runAssistant(
-      { dataTables, dataTexts, earlierData, sourcePieces, maxSlides: ent.limits.maxSlides, sourceBrief: buildSourceBrief(doc, sources, deckIds, input.sourceIds, versions), doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, materialLater: linked.length ? pagesMaterial : undefined, hasSources: sources.length > 0, selection: input.selection, uploads, confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand, brandKits, brandThemeList, comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: bgRemoval, image_generation: imageGen } },
+      { dataTables, dataTexts, earlierData, sourcePieces, maxSlides: ent.limits.maxSlides, sourceBrief: buildSourceBrief(doc, sources, deckIds, input.sourceIds, versions), doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, materialLater: linked.length ? pagesMaterial : undefined, hasSources: sources.length > 0, selection: input.selection, uploads, confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand, brandKits, brandThemeList, comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, attached, pictureColors: async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? picturePalette(bytes) : null }, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: bgRemoval, image_generation: imageGen } },
       {
         read: (p) => gateway.run({ route: 'fast', requestType: 'assist_read', ...p, schema: readingSchema, ctx, maxOutputTokens: 300, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.read, signal: AbortSignal.any([AbortSignal.timeout(ASSIST_TIMEOUT_MS.readTotal), run.signal]) }), // (only helps: past its cap the message is understood on its own)
         understand: (p, o) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: intentSchema, ctx, maxOutputTokens: Math.min(3000, 900 + 250 * (o?.parts ?? 0)), thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }), // (a long message, read into many parts, needs a longer answer)

@@ -51,8 +51,17 @@ export const getPendingJob = (): string | null => {
     return null
   }
 }
+/**
+ * The PowerPoint and PDF files attached on the Home screen, by source id, kept in memory only (a File cannot be stored, and the file's bytes never leave this tab):
+ * when the person's words ask for a file's DESIGN ("in the design of this PowerPoint"), the create screen sends that file to "Use a file's design" (lost on a reload: then only its words are used).
+ */
+let designFiles = new Map<string, File>()
+export const setPendingDesignFiles = (files: Map<string, File>) => { designFiles = new Map(files) }
+export const getPendingDesignFile = (sourceId: string): File | undefined => designFiles.get(sourceId)
+
 export const clearPending = () => {
   setPendingJob(null)
+  designFiles = new Map()
   try {
     sessionStorage.removeItem(MORPH_TPL_KEY)
     sessionStorage.removeItem('prompttoppt:pending-file-template')

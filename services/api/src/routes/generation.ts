@@ -15,6 +15,7 @@ import { createJob, err, languageField, promptField, sourceIds, startDeckJob } f
 import { jobView as view } from '../generation/view.ts'
 import { chooseModel } from './models.ts'
 import { analyzePrompt, directionsPrompt } from '../ai/prompts.ts'
+import { describeItem, loadAttachmentItems, resolveAttachmentUses } from '../attachments/roles.ts'
 import { db } from '../db/index.ts'
 import { GateError } from '../billing/errors.ts'
 import { creditPrice, estimateGeneration, refundCredits, reserveCredits } from '../billing/credits.ts'
@@ -57,12 +58,16 @@ generation.post('/analyze', rateLimit({ windowMs: 60_000, max: 6, key: byUser('a
   const [{ n: analyses } = { n: 0 }] = await db.select({ n: count() }).from(aiUsageEvent).where(and(eq(aiUsageEvent.userId, userId), eq(aiUsageEvent.requestType, 'prompt_analysis'), gte(aiUsageEvent.createdAt, new Date(Date.now() - 24 * 3600_000))))
   if (analyses >= ANALYZE_DAILY_LIMIT) return c.json(err('LIMIT_REACHED', 'You have reached today\'s limit for starting new presentations. Please try again tomorrow.'), 429)
   try {
-    const found = await gateway.run({ route: 'fast', requestType: 'prompt_analysis', ...analyzePrompt(prompt, chosen), schema: promptAnalysisSchema, ctx: { userId } })
+    // what each attachment is for is read with the request itself (attachments/roles.ts): no extra call
+    const items = await loadAttachmentItems(userId, srcIds)
+    const found = await gateway.run({ route: 'fast', requestType: 'prompt_analysis', ...analyzePrompt(prompt, chosen, items.map((i) => ({ ref: i.ref, line: describeItem(i) }))), schema: promptAnalysisSchema, ctx: { userId } })
     const analysis = chosen ? { ...found, language: chosen.code } : found
     const mode = decideMode(prompt, analysis, srcIds.length > 0)
     const directions = mode === 'broad' ? (await gateway.run({ route: 'fast', requestType: 'direction_suggestion', ...directionsPrompt(analysis), schema: directionsSchema, ctx: { userId } })).directions : undefined
     const ent = await getEntitlements(userId)
-    return c.json({ success: true, data: { mode, analysis, directions, suggestedSlideCount: resolveSlideCount(analysis, undefined, undefined, ent.limits.maxSlides), maxSlides: ent.limits.maxSlides, creditBalance: ent.credits.balance } })
+    // a PowerPoint or PDF whose DESIGN the words ask for: the create screen sends that file to "Use a file's design" (the file itself stays in the person's browser)
+    const designSourceId = resolveAttachmentUses(analysis.attachmentUses, items).look.find((i) => i.type === 'pptx' || i.type === 'pdf')?.id
+    return c.json({ success: true, data: { mode, analysis, directions, ...(designSourceId ? { designSourceId } : {}), suggestedSlideCount: resolveSlideCount(analysis, undefined, undefined, ent.limits.maxSlides), maxSlides: ent.limits.maxSlides, creditBalance: ent.credits.balance } })
   } catch (e) {
     return unavailable(c, e)
   }

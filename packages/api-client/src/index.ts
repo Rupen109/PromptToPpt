@@ -76,9 +76,11 @@ export interface JobView {
   presentationId: string | null
   error: string | null
   /** what the generation quality gate found (present once the deck is composed) */
-  quality?: { pictureSlots: number; picturesPlaced: number; openIssues: number; /** a pictures-only refresh: the slides (numbers) that kept their own picture because no DIFFERENT match was found */ picturesKept?: number[] } | null
+  quality?: { pictureSlots: number; picturesPlaced: number; openIssues: number; /** a pictures-only refresh: the slides (numbers) that kept their own picture because no DIFFERENT match was found */ picturesKept?: number[]; /** what the deck did with the attachments and the look asked for, in plain words (generation/attachments.ts) */ notes?: string[] } | null
 }
 export interface AnalyzeResult {
+  /** an attached PowerPoint or PDF whose design the words ask for (the create screen sends it to "Use a file's design") */
+  designSourceId?: string
   mode: 'broad' | 'detailed'
   analysis: PromptAnalysis
   directions?: Direction[]

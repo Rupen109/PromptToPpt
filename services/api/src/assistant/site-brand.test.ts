@@ -3,7 +3,7 @@ import { BlockedUrlError } from '../sources/ssrf.ts'
 import { BrandReadError, type BrandProfile } from '../brand/find.ts'
 import { readSiteBrandForAssist, resetSiteBrandLimit } from './site-brand.ts'
 
-const profile: BrandProfile = { sourceUrl: 'https://www.acme.com/', name: 'Acme', colors: { primary: '#0A7D5A', accent: '#F59E0B', accentDerived: false, palette: [] }, fonts: { heading: { family: 'Poppins', original: 'Poppins', exact: true }, body: null, detected: [] }, logo: null, confidence: 'high' }
+const profile: BrandProfile = { sourceUrl: 'https://www.acme.com/', name: 'Acme', colors: { primary: '#0A7D5A', accent: '#F59E0B', accentDerived: false, palette: [] }, fonts: { heading: { family: 'Poppins', original: 'Poppins', exact: true }, body: null, detected: [] }, logo: null, confidence: 'high', look: { mode: null, radius: null } }
 beforeEach(() => resetSiteBrandLimit())
 
 describe('readSiteBrandForAssist: every outcome is data or a sentence, never an exception', () => {
@@ -11,7 +11,7 @@ describe('readSiteBrandForAssist: every outcome is data or a sentence, never an 
     const find = vi.fn(async () => profile)
     const r = await readSiteBrandForAssist('u1', 'acme.com', find)
     expect(find).toHaveBeenCalledWith('u1', 'https://acme.com')
-    expect(r).toEqual({ ok: true, brand: { host: 'acme.com', name: 'Acme', primary: '#0A7D5A', accent: '#F59E0B', accentDerived: false, heading: profile.fonts.heading, body: null, logo: null, confidence: 'high' } })
+    expect(r).toEqual({ ok: true, brand: { host: 'acme.com', name: 'Acme', primary: '#0A7D5A', accent: '#F59E0B', accentDerived: false, heading: profile.fonts.heading, body: null, logo: null, confidence: 'high', look: { mode: null, radius: null } } })
   })
   it('not an address (empty, words) is refused without any lookup', async () => {
     const find = vi.fn(async () => profile)

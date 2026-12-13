@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { addressIsInMessage } from '../../attachments/roles.ts'
 import { lockedSlides } from './preflight.ts'
 import { DESIGNS, PREMIUM_THEME_IDS, THEMES, applyBrandToTheme, backgroundRefusal, backgroundState, isDark, makeColors, slideTitle, type BrandInput, type BrandPick } from '@prompttoppt/theme'
 import { describeSlides, parseSlideRange, type BackgroundOp, type SlideBrand, type SlideContent } from '@prompttoppt/validation'
@@ -18,6 +19,16 @@ import type { Capability, RunCtx, Step } from './types.ts'
 export const palette: Capability<z.infer<typeof VALUES.palette>> = {
   family: 'palette', values: VALUES.palette, scope: 'deck', cost: 'action', deckWide: true,
   async run(ctx, _ids, v) {
+    // colours FROM an attached picture: read from its pixels (brand/picture-palette.ts), exactly; never colours the model picked for the topic
+    let fromNote: string | null = null
+    if (v.fromPicture) {
+      const pic = ctx.attached.find((a) => a.id === v.fromPicture && a.type === 'image' && !!a.url)
+      const p = pic && ctx.pictureColors ? await ctx.pictureColors(pic.url!) : null
+      if (!pic || !p) return { ops: [], refused: ['I could not read the colours of the picture you attached, so the colours stay as they are.'] }
+      if (!p.primary) return { ops: [], refused: [`${pic.title} has no colours to take (it is black and white), so the colours stay as they are.`] }
+      v = { primary: p.primary, accent: p.accent!, mode: v.mode ?? p.mode }
+      fromNote = `Took the colours from ${pic.title}: ${p.primary} and ${p.accent}${p.accentDerived ? ' (it has one colour family, so the second is a shade of it)' : ''}, ${v.mode} like the picture.`
+    }
     if (!v.primary && !v.accent && !v.mode && !v.background) return { ops: [], refused: ['Tell me which colours you would like (for example "navy and gold").'] }
     const c = ctx.virtual.theme.colors
     const now = isDark(c.background) ? 'dark' : 'light'
@@ -31,7 +42,7 @@ export const palette: Capability<z.infer<typeof VALUES.palette>> = {
     const sceneNote = colourSceneNote(ctx.virtual)
     const mode = v.background ? (isDark(v.background) ? 'dark' : 'light') : v.mode ?? now
     const primary = v.primary ?? c.primary, accent = v.accent ?? c.accent
-    const notes: string[] = sceneNote ? [sceneNote] : []
+    const notes: string[] = [...(fromNote ? [fromNote] : []), ...(sceneNote ? [sceneNote] : [])]
     // said, not silent: a colour that had to be changed to stay readable, and slides whose own background colour keeps hiding the deck's
     if (v.primary) {
       const got = makeColors({ primary, accent, mode, ...(v.background ? { ground: v.background } : {}) }).primary
@@ -199,6 +210,7 @@ export const picture: Capability<z.infer<typeof VALUES.picture>> = {
   family: 'picture', values: VALUES.picture, scope: 'slides', cost: 'action',
   preflight: lockedSlides,
   async run(ctx, ids, v) {
+    if (v.attached?.length) return placeAttached(ctx, ids, v)
     // one of the person's OWN uploads only when their own words say so ("my photo", "our logo", "the one I uploaded"); "replace this image with a better one" is a new free photo, whatever the model wrote
     if (v.replace !== undefined && !/\b(my|mine|our|ours|uploaded|upload|uploads)\b/i.test(ctx.instruction)) v = { ...v, replace: undefined }
     // taking the pictures off THREE or more slides is shown first and confirmed (Ctrl+Z puts them back right after)
@@ -279,6 +291,45 @@ export const picture: Capability<z.infer<typeof VALUES.picture>> = {
   },
 }
 
+/**
+ * The pictures the person ATTACHED to this message, put on the slides (assistant/attachments.ts decided they are to be shown): one picture per slide, on the slides the task names
+ * and, when there are more pictures than slides, on the next slides after them. A slide that already shows a picture gets it REPLACED (the selected one, else its main picture);
+ * a slide with none gets it added where the slide can take it. Never a stock photo or an AI picture in their place.
+ */
+function placeAttached(ctx: RunCtx, ids: string[], v: z.infer<typeof VALUES.picture>): Step {
+  const pics = (v.attached ?? []).map((id) => ctx.attached.find((a) => a.id === id)).filter((a): a is NonNullable<typeof a> => !!a && a.type === 'image' && !!a.url)
+  if (!pics.length) return { ops: [], refused: ['I could not find the pictures you attached, so nothing was changed. Attach them again and ask once more.'] }
+  const slides = ctx.virtual.slides
+  const open = (id: string) => { const s = slides.find((x) => x.id === id); return !!s && !s.locked }
+  const order = ids.filter(open)
+  // more pictures than named slides: the following slides take the rest (in deck order after the last named one, then from the start)
+  if (order.length < pics.length) {
+    const last = order.length ? slides.findIndex((x) => x.id === order.at(-1)) : -1
+    for (const s of [...slides.slice(last + 1), ...slides.slice(0, Math.max(0, last + 1))]) { if (order.length >= pics.length) break; if (!order.includes(s.id) && open(s.id)) order.push(s.id) }
+  }
+  const applied: string[] = [], notes: string[] = [], refused: string[] = []
+  const uploads: { slideId: string; placement: 'background' | 'beside' | 'floating'; url: string; alt: string }[] = [], swaps: { slideId: string; elementId: string; url: string; alt: string }[] = []
+  pics.slice(0, order.length).forEach((pic, k) => {
+    const id = order[k]!, s = slides.find((x) => x.id === id)!
+    const n = numberOf(ctx.state, id) || slides.indexOf(s) + 1
+    const shown = s.elements.filter((e) => e.type === 'image' && !e.decorative && !e.brand && !!e.src && !e.locked)
+    const target = shown.find((e) => ctx.selection.elementIds.includes(e.id)) ?? [...shown].sort((a, b) => b.width * b.height - a.width * a.height)[0]
+    if (target) {
+      swaps.push({ slideId: id, elementId: target.id, url: pic.url!, alt: pic.title.slice(0, 140) })
+      applied.push(`Replaced the picture on slide ${n} with your picture ${pic.title}`)
+      const scenes = templatePictureScenes(ctx.virtual, id, target.id)
+      if (scenes && scenes.total > 1) notes.push(`The picture on slide ${n} is part of the template's animation, so it changed on all ${scenes.total - scenes.locked} slides that show it.`)
+      return
+    }
+    const can = allowedPlacements(s)
+    const placement = can.includes(v.placement) ? v.placement : can.includes('beside') ? 'beside' : 'floating'
+    uploads.push({ slideId: id, placement, url: pic.url!, alt: pic.title.slice(0, 140) })
+    applied.push(`Put your picture ${pic.title} on slide ${n}`)
+  })
+  if (pics.length > order.length) refused.push(`${pics.length - order.length} of your pictures had no free slide (${pics.slice(order.length).map((p) => p.title).join(', ')}): name a slide for ${pics.length - order.length === 1 ? 'it' : 'them'} and ask again.`)
+  return { ops: [], applied, notes, refused, slideOps: { uploads, swaps } }
+}
+
 export const refreshPictures: Capability<z.infer<typeof VALUES.refresh_pictures>> = {
   family: 'refresh_pictures', values: VALUES.refresh_pictures, scope: 'deck', cost: 'action', deckWide: true,
   async run(ctx) {
@@ -298,6 +349,7 @@ export const brand: Capability<z.infer<typeof VALUES.brand>> = {
     if (ctx.state.onlySlideId && !v.slides) v = { ...v, slides: String(numberOf(ctx.state, ctx.state.onlySlideId)) } // (only this slide is open to change: the brand goes on it)
     if (v.remove) return takeSlideBrandOff(ctx, v)
     if (v.site) return siteBrand(ctx, v)
+    if (v.logoFrom) { const a = ctx.attached.find((x) => x.id === v.logoFrom && x.type === 'image' && !!x.url); if (a) return logoFileBrand(ctx, v, { url: a.url!, name: a.title }) }
     if (v.logoFile) return logoFileBrand(ctx, v)
     let b = ctx.brand
     if (v.kit) {
@@ -365,14 +417,14 @@ function takeSlideBrandOff(ctx: RunCtx, v: z.infer<typeof VALUES.brand>): Step {
  * "Use my uploaded logo": the logo is one of the person's OWN uploaded pictures (named, or the newest), its shape and brand colours are read from its pixels in code, and ONLY what was found is applied:
  * the logo always, the colours when the picture has any (a black and white logo has none: the deck's colours stay, and that is said).
  */
-async function logoFileBrand(ctx: RunCtx, v: z.infer<typeof VALUES.brand>): Promise<Step> {
+async function logoFileBrand(ctx: RunCtx, v: z.infer<typeof VALUES.brand>, given?: { url: string; name: string }): Promise<Step> {
   if (!ctx.logoBrand) return { ops: [], refused: ['I cannot read uploaded logos right now, so nothing was changed.'] }
-  if (!ctx.uploads.length) return { ops: [], refused: ['You have no uploaded pictures yet. Add your logo with Media > Upload, then ask again.'] }
+  if (!given && !ctx.uploads.length) return { ops: [], refused: ['You have no uploaded pictures yet. Add your logo with Media > Upload, then ask again.'] }
   const want = (v.logoFile ?? '').trim().toLowerCase()
   const words = want.split(/\s+/).filter((w) => w.length > 1 && !['latest', 'last', 'uploaded', 'upload', 'my', 'logo', 'file', 'picture', 'image'].includes(w))
   const said = new Set(norm(ctx.instruction).split(' '))
   const named = ctx.uploads.filter((u) => norm(u.name).split(' ').some((w) => w.length > 2 && said.has(w) && w !== 'logo'))
-  const pick = !words.length ? (named.length === 1 ? named[0] : ctx.uploads[0]) : ctx.uploads.find((u) => words.every((w) => u.name.toLowerCase().includes(w))) ?? ctx.uploads.find((u) => words.some((w) => u.name.toLowerCase().includes(w)))
+  const pick = given ?? (!words.length ? (named.length === 1 ? named[0] : ctx.uploads[0]) : ctx.uploads.find((u) => words.every((w) => u.name.toLowerCase().includes(w))) ?? ctx.uploads.find((u) => words.some((w) => u.name.toLowerCase().includes(w))))
   if (!pick) return { ops: [], refused: [`I couldn't find an upload called "${v.logoFile}". Your latest uploads: ${ctx.uploads.slice(0, 5).map((u) => u.name).join(', ')}.`] }
   const r = await ctx.logoBrand(pick.url)
   if (!r.ok) return { ops: [], refused: [r.say] }
@@ -388,19 +440,12 @@ async function logoFileBrand(ctx: RunCtx, v: z.infer<typeof VALUES.brand>): Prom
  * "Match the brand of acme.com": the site is read now (its own page and stylesheets, no model), and ONLY what was found is applied: colours when the page has brand colours, fonts when it names fonts
  * (a font we do not have is replaced by the closest one, and that is said), the logo when a usable PNG or JPEG was found. Everything it could not find is listed, so a request is never "done" on a guess.
  */
-/** whether the address the model passed is written in the person's message (scheme, "www." and a trailing slash do not matter) */
-export function addressIsInMessage(site: string, message: string): boolean {
-  const host = (t: string) => t.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/^www\./, '').split(/[/?#]/)[0] ?? ''
-  const h = host(site)
-  if (!h || !h.includes('.')) return false
-  const text = message.toLowerCase().replace(/https?:\/\/(www\.)?/g, '').replace(/\bwww\./g, '')
-  return new RegExp(`(^|[^a-z0-9-])${h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9-])`).test(text) // a whole address, not the end of another one ("notacme.com")
-}
+export { addressIsInMessage } // (lives in attachments/roles.ts: new decks check a brand website the same way)
 
 async function siteBrand(ctx: RunCtx, v: z.infer<typeof VALUES.brand>): Promise<Step> {
   if (!ctx.siteBrand) return { ops: [], refused: ['I cannot read websites right now, so nothing was changed.'] }
   // the address must be the person's OWN: a model that fills in a plausible domain for "my company website" is never acted on
-  if (!addressIsInMessage(v.site!, ctx.instruction)) return { ops: [], refused: ['I could not find a website address in your message, and I do not guess one, so I read nothing. Tell me the address (like example.com) and I will match its brand.'] }
+  if (!addressIsInMessage(v.site!, ctx.instruction) && !ctx.attached.some((a) => a.type === 'url' && a.url === v.site)) return { ops: [], refused: ['I could not find a website address in your message, and I do not guess one, so I read nothing. Tell me the address (like example.com) and I will match its brand.'] }
   const r = await ctx.siteBrand(v.site!)
   if (!r.ok) return { ops: [], refused: [r.say] }
   const s = r.brand

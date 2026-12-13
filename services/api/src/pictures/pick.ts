@@ -40,7 +40,8 @@ const avoided = (req: PictureRequest, src: string) => (req.avoid ?? []).some((x)
 export interface PickedPicture {
   src: string
   alt: string
-  source: 'stock' | 'library'
+  /** own = one of the person's attached pictures (attachments/roles.ts "show"), handed out before any stock search */
+  source: 'stock' | 'library' | 'own'
   attribution?: { source: string; license: string; url?: string }
   score?: number
 }
@@ -101,6 +102,18 @@ async function resolveDeps(over: Partial<PickerDeps> = {}): Promise<PickerDeps> 
 interface Ctx {
   userId: string
   jobId?: string | undefined
+  /** the person's own pictures to show (attached to the request): every slide that wants a picture gets one of these FIRST, best match first; stock only for the slides left */
+  own?: OwnPicture[] | undefined
+}
+export interface OwnPicture { url: string; alt: string }
+
+const words = (t: string) => new Set(t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2))
+/** the own picture (of those not handed out yet) whose description shares the most words with what the slide wants to show; ties go to the one attached first. Pure (tested). */
+export function bestOwnPicture(req: Pick<PictureRequest, 'intent' | 'title' | 'text'>, left: OwnPicture[]): OwnPicture | undefined {
+  const want = words(`${req.intent} ${req.title} ${req.text}`)
+  let best: OwnPicture | undefined, score = -1
+  for (const p of left) { const s = [...words(p.alt)].filter((w) => want.has(w)).length; if (s > score) { best = p; score = s } }
+  return best
 }
 interface State {
   deps: PickerDeps
@@ -347,7 +360,20 @@ export interface PictureSession {
 export async function openPictureSession(ctx: Ctx, deps?: Partial<PickerDeps>): Promise<PictureSession> {
   let d: PickerDeps | null = null
   try { d = await resolveDeps(deps) } catch { d = null }
-  if (!d) return { warm() {}, add() {}, result: async () => null, blocked: () => [], stats: () => ({ unsplashSearches: 0, unsplashPings: 0 }), close() {} }
+  // the person's own pictures: handed out once each, in slide order, best match first (they need no search, no download and no stock key)
+  const ownLeft = [...(ctx.own ?? [])]
+  const ownGiven = new Map<number, PickedPicture>()
+  const ownFor = (req: PictureRequest): PickedPicture | undefined => {
+    const had = ownGiven.get(req.slideIndex)
+    if (had) return had // a slide keeps the own picture it was given, also when its text is written again
+    const p = ownLeft.length ? bestOwnPicture(req, ownLeft) : undefined
+    if (!p) return undefined
+    ownLeft.splice(ownLeft.indexOf(p), 1)
+    const picked: PickedPicture = { src: p.url, alt: p.alt.slice(0, 200), source: 'own' }
+    ownGiven.set(req.slideIndex, picked)
+    return picked
+  }
+  if (!d) return { warm() {}, add(req) { ownFor(req) }, result: async (i) => ownGiven.get(i) ?? null, blocked: () => [], stats: () => ({ unsplashSearches: 0, unsplashPings: 0 }), close() {} }
   const root = new AbortController()
   let timer: NodeJS.Timeout | undefined
   const start = () => { timer ??= setTimeout(() => root.abort(), d!.timeoutMs) } // the clock starts with the first lookup, not when the session is opened
@@ -356,6 +382,7 @@ export async function openPictureSession(ctx: Ctx, deps?: Partial<PickerDeps>): 
 
   return {
     warm(req) {
+      if (ownLeft.length || ownGiven.has(req.slideIndex)) return // own pictures are still to be handed out: no stock search ahead of time (it may not be needed)
       if (!st.deps.config.unsplashKey && !st.deps.config.pexelsKey) return
       if (!req.query && looksNonEnglish(`${req.intent} ${req.title}`)) return // those search words would be written by a model: not predictable here
       start()
@@ -364,6 +391,8 @@ export async function openPictureSession(ctx: Ctx, deps?: Partial<PickerDeps>): 
       if (query) void searchOnce(provider, query, req.aspect, st)
     },
     add(req) {
+      const own = ownFor(req)
+      if (own) { tasks.set(req.slideIndex, { fp: `own:${own.src}`, promise: Promise.resolve(own) }); return }
       const fp = fingerprint(req)
       const cur = tasks.get(req.slideIndex)
       if (cur?.fp === fp) return // nothing changed: keep the lookup that is already done or running

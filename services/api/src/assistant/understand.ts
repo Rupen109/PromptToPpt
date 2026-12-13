@@ -12,6 +12,7 @@ import { slideIndexText, type DeckState } from './state.ts'
 import { examplesFor } from './catalogue.ts'
 import { readingBlock, type Reading } from './reading.ts'
 import { sourceBriefBlock } from './context.ts'
+import { attachmentUsesSchema, attachmentsBlock, type AttachmentItem } from '../attachments/roles.ts'
 
 /**
  * STAGE 2 (the cheapest model, ~1,000 tokens): what the person wants, as data. It never writes slide content and never sees the slides'
@@ -159,9 +160,9 @@ export const VALUES = {
     direction: z.enum(['left_to_right', 'right_to_left', 'top_to_bottom', 'bottom_to_top', 'diagonal']).optional(), angle: z.number().int().min(0).max(359).optional(), fit: z.enum(['fill', 'whole']).optional(), position: z.enum(['top', 'center', 'bottom', 'left', 'right']).optional(), reset: z.boolean().optional() }),
   readability: z.object({}),
   polish: z.object({}),
-  picture: z.object({ source: z.enum(['photo', 'ai']).default('photo'), placement: z.enum(['background', 'beside', 'floating']).default('floating'), subject: z.string().max(120).optional(), remove: z.boolean().optional(), cutout: z.boolean().optional(), /** put one of the person's own uploaded pictures where a picture is: the upload's name, or "latest" */ replace: z.string().max(80).optional() }),
+  picture: z.object({ /** set by CODE from the attachments (assistant/attachments.ts): the person's attached pictures to place, by source id; never a stock photo or an AI picture instead */ attached: z.array(z.string().max(64)).max(10).optional(), source: z.enum(['photo', 'ai']).default('photo'), placement: z.enum(['background', 'beside', 'floating']).default('floating'), subject: z.string().max(120).optional(), remove: z.boolean().optional(), cutout: z.boolean().optional(), /** put one of the person's own uploaded pictures where a picture is: the upload's name, or "latest" */ replace: z.string().max(80).optional() }),
   refresh_pictures: z.object({}),
-  palette: z.object({ primary: hex.optional(), accent: hex.optional(), mode: z.enum(['light', 'dark']).optional(), /** the EXACT background colour of every slide */ background: hex.optional() }),
+  palette: z.object({ /** set by CODE: take the colours from this attached picture (its pixels), not from the model */ fromPicture: z.string().max(64).optional(), primary: hex.optional(), accent: hex.optional(), mode: z.enum(['light', 'dark']).optional(), /** the EXACT background colour of every slide */ background: hex.optional() }),
   template: z.object({ name: z.string().max(80).optional(), mood: z.string().max(200).optional() }),
   fonts: z.object({ pair: z.enum(FONT_KEYS) }),
   motion: z.object({ preset: z.enum(MOTION_KEYS, { error: `motion needs preset to be exactly one of ${MOTION_KEYS.join(', ')}. When the person did not name a style ("animate every slide"), use "rise"; "turn animation off" is "none"` }) }),
@@ -177,7 +178,7 @@ export const VALUES = {
   /** the EXACT words of a source (capabilities/source-text.ts): a page or slide number, or a section by name; `from` and `sourceId` are set by the button / the question, never guessed */
   source_text: z.object({ page: z.number().int().min(1).max(1000).optional(), about: z.string().max(200).optional(), sourceId: z.string().max(64).optional(), from: z.number().int().min(0).max(100000).optional(), after: refSchema.optional() }),
   workflow: z.object({ action: z.enum(['present', 'export', 'share', 'invite']), format: z.enum(['pptx', 'pdf', 'png', 'jpg', 'html']).optional(), fromSlide: z.union([z.number().int().min(1).max(500), z.literal('current')]).optional(), /** export: only these slides, as said ("3", "1-3, 5", "current") */ slides: z.string().max(60).optional(), email: z.string().email().max(200).optional(), /** invite: they may only view and comment ("as a viewer", "view only") */ viewOnly: z.boolean().optional() }),
-  brand: z.object({ colors: z.boolean().default(true), fonts: z.boolean().default(true), logo: z.boolean().default(true), site: z.string().max(200).optional(), /** the name of one of THEIR uploaded pictures (or "latest") to use as the company logo, and take the deck's colours from */ logoFile: z.string().max(80).optional(), /** one of their saved kits, by its name ("my Acme kit") */ kit: z.string().max(60).optional(), /** only these slides, AS SAID ("1-5", "2, 4"); absent = the whole deck */ slides: z.string().max(60).optional(), /** take the brand OFF those slides (back to the deck's own look) */ remove: z.boolean().optional() }),
+  brand: z.object({ /** set by CODE: the attached picture (source id) that is the logo */ logoFrom: z.string().max(64).optional(), colors: z.boolean().default(true), fonts: z.boolean().default(true), logo: z.boolean().default(true), site: z.string().max(200).optional(), /** the name of one of THEIR uploaded pictures (or "latest") to use as the company logo, and take the deck's colours from */ logoFile: z.string().max(80).optional(), /** one of their saved kits, by its name ("my Acme kit") */ kit: z.string().max(60).optional(), /** only these slides, AS SAID ("1-5", "2, 4"); absent = the whole deck */ slides: z.string().max(60).optional(), /** take the brand OFF those slides (back to the deck's own look) */ remove: z.boolean().optional() }),
 } satisfies Record<Family, z.ZodTypeAny>
 
 /** models write `null` for an optional field they do not use: that means "absent" */
@@ -243,6 +244,8 @@ export const intentSchema = z.preprocess(dropNulls, z.object({
   answer: z.string().max(800).optional(),
   /** parts of the message about the presentation that no task can do (export, share, payments…) */
   unsupported: z.array(z.string().max(200)).max(4).default([]),
+  /** what the person wants done with each item attached to THIS message (attachments/roles.ts checks it; assistant/attachments.ts turns it into tasks) */
+  attachments: attachmentUsesSchema,
 }))
 export type Intent = z.output<typeof intentSchema>
 
@@ -329,7 +332,12 @@ const ELEMENT_RULES = `10a. WHAT THE REQUEST IS ABOUT, in this order: (1) a slid
 const READING_RULE = `<reading> (when present) is the same message read before you, with the conversation: typos fixed, "it"/"that" resolved, follow-ups and corrections made whole, and the defaults chosen for what was left open. Follow it for WHAT the person means and act on its defaults (do not ask about them). Take exact words, names, numbers and colours from <message>. When <reading> lists separate requests, give EVERY one its own task (or its own "unsupported" entry), in that order, with "phrase" = that request's words: never fold two requests into one task, never drop one.`
 
 /** `except` leaves one catalogue entry out of the examples (the evaluation never shows a phrasing its own answer); `examples: false` sends none (to measure what they add) */
-export function understandPrompt(s: DeckState, instruction: string, conversation: ConversationTurn[] = [], opts: { except?: string; examples?: boolean; reading?: Reading | null } = {}) {
+/** the attachments worth asking about: those that can be used for more than their words (a kept picture, a PowerPoint, a link). A document or table file is only ever read, so it is not listed and the prompt stays as it was */
+const listed = (a: AttachmentItem[] | undefined) => (a ?? []).filter((i) => (i.type === 'image' && !!i.url) || i.type === 'pptx' || i.type === 'url')
+/** added only when the message carries attachments (so every other message keeps its short prompt) */
+const ATTACHED_RULE = `13. <attached> lists what the person sent WITH this message (A1, A2…). Add "attachments": [{"ref":"A1","use":"show"|"look"|"logo"|"read"}] saying what they want done with each: "show" = put that picture on slides ("use this picture", "add these photos"); "look" = take its colours, theme or style; "logo" = it is their logo; "read" = use its words or figures. Leave out an item the message says nothing about. Using attached pictures is a picture task (it places THEIR pictures); colours from an attached picture is a palette task with no colours of your own.
+`
+export function understandPrompt(s: DeckState, instruction: string, conversation: ConversationTurn[] = [], opts: { except?: string; examples?: boolean; reading?: Reading | null; attached?: AttachmentItem[] | undefined } = {}) {
   // the examples are matched on the reading too: a typo or casual wording ("pafe", "at lat") must not pick the wrong examples
   const examples = opts.examples === false ? '' : examplesFor(opts.reading ? `${instruction}\n${opts.reading.request}` : instruction, 5, opts.except)
   const focus = {
@@ -373,7 +381,7 @@ HOW TO DECIDE
 10b. A saved brand ("use my brand", "apply my brand colours") is family brand. "Use my uploaded/own picture" is family picture with values.replace.
 10. What no family can do goes in "unsupported", one short phrase each (for a listed item give only its id): payments, ${unsupportedLabels('deck')}. An OBJECT change no family offers still goes to family element (the next step refuses it). NEVER do a nearby task instead. Everything in the TASK FAMILIES CAN be done; never list what you return a task for.
 ${s.onlySlideId ? '11. The panel is limited to ONE slide (<focus>.onlyThisSlide): every task is about that slide; whole-deck requests go in "unsupported".\n' : ''}${chartInFocus(s) ? `12. A CHART ${chartInFocus(s) === 'selected' ? 'is selected' : 'made from data is on the slide on screen'}: its LOOK (its colours, highlighting a bar, the legend, its type, sorting) is family element, NEVER palette; its FIGURES ("add the expenses too", "only the top 3", other figures from the data) are family visual with where "update".\n` : ''}
-Reply with ONLY JSON: {"kind":"edit"|"question"|"chat"|"off_topic"|"help","help":"all"|"slide"|"plan"|null,"review":"all"|"text"|"design"|"story"|"brand"|null,"tasks":[{"family":"...","targets":[...],"values":{...},"phrase":"<the part of the message this task is about, a few words>"}],"clarity":"act"|"ask","question":string|null,"answer":string|null,"unsupported":[string]}`,
+${listed(opts.attached).length ? ATTACHED_RULE : ''}Reply with ONLY JSON: {"kind":"edit"|"question"|"chat"|"off_topic"|"help","help":"all"|"slide"|"plan"|null,"review":"all"|"text"|"design"|"story"|"brand"|null,"tasks":[{"family":"...","targets":[...],"values":{...},"phrase":"<the part of the message this task is about, a few words>"}],"clarity":"act"|"ask","question":string|null,"answer":string|null,"unsupported":[string]}`,
     prompt: [
       `<slides>\n${neutralise(slideIndexText(s))}\n</slides>`,
       `<look>${JSON.stringify(s.look)}</look>`,
@@ -383,6 +391,7 @@ Reply with ONLY JSON: {"kind":"edit"|"question"|"chat"|"off_topic"|"help","help"
       // the closest real phrasings from the catalogue and how they are read (catalogue.ts): chosen per message, so the static guide stays short
       ...(examples ? [examples] : []),
       ...(opts.reading ? [readingBlock(opts.reading)] : []),
+      ...(listed(opts.attached).length ? [attachmentsBlock(listed(opts.attached))] : []),
       `<message>\n${neutralise(instruction)}\n</message>`,
     ].join('\n'),
   }

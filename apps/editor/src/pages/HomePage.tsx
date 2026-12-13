@@ -14,7 +14,7 @@ import { MaintenanceBanner } from '@/lib/flags'
 import { uploadProblem, uploadRoute, uploadSource } from '@/lib/source-upload'
 import { DeckThumb } from '@/components/DeckThumb'
 import { Sidebar } from '@/components/Sidebar'
-import { clearPending, setPendingFileTemplate, setPendingLanguage, setPendingMorphTemplate, setPendingPrompt, setPendingSources, type PendingFileTemplate } from '@/lib/pending-prompt'
+import { clearPending, setPendingDesignFiles, setPendingFileTemplate, setPendingLanguage, setPendingMorphTemplate, setPendingPrompt, setPendingSources, type PendingFileTemplate } from '@/lib/pending-prompt'
 
 const MAX_SOURCES = 10
 const FILE_TYPES = /\.(pdf|pptx|docx|docm|xlsx|xlsm|csv|tsv|eml|txt|md|markdown|jpe?g|png|webp|srt|vtt|mp3|m4a|wav|ogg|flac|aac|mp4|mov|webm)$/i
@@ -130,6 +130,7 @@ export function HomePage() {
     attach(f.name, icon, async (note, signal) => {
       const s = await uploadSource(f, { onNote: note, signal })
       if (/\.pptx$/i.test(f.name)) { pptxFiles.current.set(s.id, f); setPptxIds((x) => [...x, s.id]) }
+      if (/\.pdf$/i.test(f.name)) pptxFiles.current.set(s.id, f) // (a PDF's design can be asked for in words too: the create screen sends it to "Use a file's design")
       return s
     })
   }
@@ -180,6 +181,7 @@ export function HomePage() {
       setPendingPrompt(text || `New presentation in the design of ${fileTpl!.name}`)
       setPendingFileTemplate(fileTpl ? { ...fileTpl, preferManual: !text } : null)
       setPendingSources(list.map((s) => s.id))
+      setPendingDesignFiles(new Map(list.flatMap((s) => { const f = pptxFiles.current.get(s.id); return f ? [[s.id, f] as const] : [] })))
       setPendingLanguage(language)
       setPendingMorphTemplate(morphTpl?.id ?? null) // picked on the website's template pages: the creation screen starts on it
       navigate(morphTpl ? `/create?morphTemplate=${encodeURIComponent(morphTpl.id)}` : '/create')

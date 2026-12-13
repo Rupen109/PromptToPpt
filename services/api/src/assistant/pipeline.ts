@@ -21,6 +21,8 @@ import { writePrompt, type WriteRequest } from './planner.ts'
 import { CONFLICT_RULES, checkedConflicts, conflictQuestion, withConflicts, type Conflict } from './conflicts.ts'
 import { needsObjects, resolveElements, resolveTargets, type Question } from './resolve.ts'
 import { buildState, numberOf, type DeckState } from './state.ts'
+import { applyAttachmentUses } from './attachments.ts'
+import type { AttachmentItem } from '../attachments/roles.ts'
 import { readingPrompt, type Reading } from './reading.ts'
 import { transformPlanSchema, transformWrites } from './transform-plan.ts'
 import { intentSchema, objectsPrompt, understandPrompt, type ElementOpsAnswer, type Family, type Intent, type Ref, type Task } from './understand.ts'
@@ -64,6 +66,9 @@ export interface AssistantInput {
   selection?: { slideIds?: string[] | undefined; elementIds?: string[] | undefined } | undefined
   /** the person's own uploaded pictures (newest first) and saved brand kit, loaded by the route */
   uploads?: { id: string; url: string; name: string }[] | undefined
+  /** what was attached to THIS message, in the order attached (attachments/roles.ts) */
+  attached?: AttachmentItem[] | undefined
+  pictureColors?: RunCtx['pictureColors']
   brand?: RunCtx['brand'] | undefined
   siteBrand?: RunCtx['siteBrand']
   picture?: RunCtx['picture']
@@ -222,12 +227,12 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   } else {
     deps.progress?.('Reading your request')
     reading = await readFirst(deps, state, input)
-    intent = await deps.understand(understandPrompt(state, input.instruction, input.conversation ?? [], { reading }), { parts: reading?.parts.length ?? 0 })
+    intent = await deps.understand(understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached }), { parts: reading?.parts.length ?? 0 })
   }
   // "I can't do that yet" must never be a mistake: when the model said ANY part cannot be done (alone, or beside tasks it will do), it gets one second look at the list of what can
   // really be done for this person now (made by code from the registry). A mixed answer is replaced only when the second look keeps every task and refuses fewer parts.
   if (!input.confirm && intent.kind === 'edit' && intent.unsupported.length > 0) {
-    const first = understandPrompt(state, input.instruction, input.conversation ?? [], { reading })
+    const first = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached })
     const can = capabilityViews(capCtx).filter((v) => v.availability.available).map((v) => `- ${v.label}`).join('\n')
     const again = await deps.understand({ ...first, prompt: `${first.prompt}\n\n<second look>\nYou said these parts cannot be done: ${JSON.stringify(intent.unsupported)}.\nCheck each against this list of what CAN be done for this person right now. If one fits EXACTLY, answer with that task. Keep a part as unsupported only if nothing in the list does it.\n${can}\n</second look>` })
     if (intent.tasks.length === 0 ? again.kind !== 'edit' || again.tasks.length > 0 : again.kind === 'edit' && again.tasks.length >= intent.tasks.length && again.unsupported.length < intent.unsupported.length) intent = again
@@ -238,7 +243,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (!input.confirm && reading && reading.parts.length >= 2 && intent.kind === 'edit' && intent.clarity === 'act') {
     const covers = (x: Intent) => x.tasks.length + x.unsupported.length
     if (covers(intent) < reading.parts.length) {
-      const base = understandPrompt(state, input.instruction, input.conversation ?? [], { reading })
+      const base = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached })
       const list = reading.parts.map((p, i) => `${i + 1}. ${p}`).join('\n')
       const again = await deps.understand({ ...base, prompt: `${base.prompt}\n\n<every part>\nThe message has ${reading.parts.length} separate requests:\n${list}\nYour answer covered only ${covers(intent)} of them. Answer again with one task (or one "unsupported" entry) for EVERY request, in this order, each with "phrase" = that request's words.\n</every part>` }, { parts: reading.parts.length })
       if (again.kind === 'edit' && covers(again) > covers(intent)) intent = again
@@ -265,6 +270,9 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   }
   // what is SELECTED decides where a words change lands (see retargetToSelection): never the whole slide when one of its text boxes is selected
   if (!input.confirm) intent = retargetToSelection(intent, state, input.instruction)
+  // what was sent WITH this message: the tasks that use it are decided here, in code, from what the person wants each one for (assistant/attachments.ts)
+  let attachRefusals: string[] = []
+  if (!input.confirm) ({ intent, notes: attachRefusals } = applyAttachmentUses(intent, input.attached ?? []))
   if (!input.confirm) intent = foldVisualSlides(retargetVisualToSelection(intent, state, input.instruction))
   if (intent.kind === 'help') return { kind: 'answer', text: describeCapabilities(capCtx, intent.help ?? 'all') } // generated from the registry, the plan and the flags: never the model's words
   if (intent.kind === 'edit' && intent.review && intent.tasks.length === 0) intent = { ...intent, kind: 'review' } // a review focus and nothing to change IS a review, whatever kind the model wrote
@@ -289,6 +297,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   const kinds: Kinds = { refused: [], already: [] }
   const refuse = (t: string) => { notes.push(t); kinds.refused.push(t) }
   intent.unsupported.map(refusalNote).forEach(refuse)
+  attachRefusals.forEach(refuse)
   if (missedParts.length) refuse(`I didn't do this part of your message: ${missedParts.join('; ')}. Ask for it on its own and I will.`)
   else if (shortBy > 0) refuse(`Your message had ${reading!.parts.length} parts and I could act on ${reading!.parts.length - shortBy}; tell me the part I missed on its own.`)
   if (later.length) notes.push(`That is a lot for one message, so I am doing it step by step: the first ${MAX_STEP} parts are done here. Still to do: ${later.join('; ')}.`)
@@ -339,7 +348,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     return rest as T
   }
   const ctxFor = (found?: Conflict[]): RunCtx => ({
-    state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, earlierData: input.earlierData, sourcePieces: input.sourcePieces, maxSlides: input.maxSlides, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, confirm: input.confirm,
+    state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, earlierData: input.earlierData, sourcePieces: input.sourcePieces, maxSlides: input.maxSlides, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], attached: input.attached ?? [], pictureColors: input.pictureColors, brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, confirm: input.confirm,
     resolveAnchor: (refs) => resolveTargets(state, refs, { instruction: input.instruction, addedByTask, anchor: true }),
     write: writeWith(found),
     ...(deps.progress ? { progress: deps.progress } : {}),

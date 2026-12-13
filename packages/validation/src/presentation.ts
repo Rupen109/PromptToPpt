@@ -893,6 +893,10 @@ export const promptAnalysisSchema = z.object({
   darkMode: z.boolean().optional().catch(undefined),
   specificity: z.enum(['broad_topic', 'detailed']),
   missing: z.array(z.enum(['audience', 'objective', 'slideCount', 'duration', 'tone', 'sections'])).default([]),
+  /** what each attachment is FOR, by the reference it was shown (A1, A2…): read its words, show it on the slides, take its look, use it as the logo (services/api attachments/roles.ts checks it); tolerant */
+  attachmentUses: z.array(z.object({ ref: z.string().max(8), use: z.enum(['read', 'show', 'look', 'logo']) })).max(40).optional().catch(undefined),
+  /** a website whose BRAND / look the deck should take ("in the brand of stripe.com"), exactly as written in the request; tolerant */
+  lookSite: z.string().max(200).optional().catch(undefined),
 })
 export type PromptAnalysis = z.infer<typeof promptAnalysisSchema>
 

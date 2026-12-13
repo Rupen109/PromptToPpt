@@ -11,7 +11,9 @@ import { MorphTemplatePicker } from '@/components/MorphTemplatePicker'
 import { MORPH_TEMPLATES } from '@prompttoppt/theme/morph-templates'
 import { api } from '@/lib/api'
 import { useEntitlements } from '@/lib/entitlements'
-import { clearPending, getPendingFileTemplate, getPendingJob, getPendingLanguage, getPendingMorphTemplate, getPendingPrompt, getPendingSources, setPendingJob, type PendingFileTemplate } from '@/lib/pending-prompt'
+import { notify } from '@/lib/notify'
+import { asPending, uploadDesign } from '@/components/FileTemplatePicker'
+import { clearPending, getPendingDesignFile, getPendingFileTemplate, getPendingJob, getPendingLanguage, getPendingMorphTemplate, getPendingPrompt, getPendingSources, setPendingJob, type PendingFileTemplate } from '@/lib/pending-prompt'
 
 type Retry = { type: 'analyze' } | { type: 'start'; result: AnalyzeResult; slideCount: number; direction?: Direction | undefined } | { type: 'home' }
 
@@ -171,7 +173,7 @@ export function CreatePage() {
   const [modelId, setModelId] = useState<string | null>(null)
   const [choice, setChoice] = useState(false)
   const prompt = getPendingPrompt()
-  const [fileTpl] = useState(getPendingFileTemplate)
+  const [fileTpl, setFileTpl] = useState(getPendingFileTemplate)
   const [phase, setPhase] = useState<Phase>(getPendingJob() ? { kind: 'generating', job: null } : fileTpl ? { kind: 'template' } : { kind: 'analyzing' })
   /** how many slides of the deck being built are written (reported by the progress list): the editor can be opened early once there is one */
   const [written, setWritten] = useState(0)
@@ -218,12 +220,22 @@ export function CreatePage() {
     try {
       const result = await api.analyze(prompt, getPendingSources(), getPendingLanguage())
       setThought({ startedAt, tookMs: Date.now() - startedAt, analysis: result.analysis })
+      // the words ask for an attached PowerPoint's or PDF's DESIGN: that file goes to "Use a file's design" (the same path as the Home screen's button), then the template choices show
+      const designFile = result.designSourceId ? getPendingDesignFile(result.designSourceId) : undefined
+      if (designFile) {
+        if (ent && !ent.features.templateFromFile) upgrade.show("Building a presentation in your own file's design is available on Pro, Gold and Premium.")
+        else {
+          const r = await uploadDesign(designFile, upgrade.show)
+          if (r.ok) { setFileTpl(asPending(r.summary)); setPhase({ kind: 'template' }); return }
+          notify(`${designFile.name}: ${r.message} The presentation is made in a design chosen for its topic.`, { tone: 'error' })
+        }
+      }
       setPhase(result.mode === 'broad' && result.directions ? { kind: 'pick-direction', result } : { kind: 'pick-length', result })
     } catch (e) {
       setThought(null)
       setPhase({ kind: 'error', message: errMessage(e), retry: { type: 'analyze' } })
     }
-  }, [prompt])
+  }, [prompt, ent, upgrade])
 
   useEffect(() => {
     if (started.current || getPendingJob() || fileTpl) return // StrictMode runs effects twice in dev (a deck in your own design needs no analysis step)
@@ -314,6 +326,7 @@ export function CreatePage() {
         const job = await api.getJob(jobId)
         if (stop) return
         if (job.status === 'completed' && job.presentationId) { // the whole deck is written (also after a page refresh mid-generation): open it
+          for (const n of job.quality?.notes ?? []) notify(n, { key: `deck-note:${n}` }) // what was done with the attachments and the look asked for, said when the deck opens
           openDeck(job.presentationId)
         } else if (job.status === 'failed' || job.status === 'cancelled') {
           // slides written before a failure are kept: open them rather than losing the work. (A cancel, or a deck with nothing written, is gone: the person is told.)

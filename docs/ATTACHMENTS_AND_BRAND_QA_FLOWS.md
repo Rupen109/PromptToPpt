@@ -72,7 +72,7 @@ Status: ✅ pass · ❌ fail · ⚠️ works with a gap (described).
 2. **Keyboard users could not reach "Apply" in the Brand tab, or any download in Export.** Tabbing through the "Slides" range box switched the choice to "Slides" just by focusing it, which disabled the button. Now the choice switches when a range is typed (BrandTab.tsx, ExportMenu.tsx).
 3. **A refused oversize upload broke the next request on the same connection** ("socket hang up"). The server now answers every 413 with `Connection: close` (app.ts, test in app-body-limit.test.ts).
 
-## Proposed structure (needs the owner's OK before building)
+## The structure (owner approved 2026-12-13: "yes build it, use paid key for testing"; BUILT the same day)
 
 **The cause, in one line:** every attachment is treated as *something to read*. Nothing records what the person wants done with it (show it, copy its look, use it as the logo), so the picture step, the design step and the brand step never get the attachment.
 
@@ -94,3 +94,30 @@ Status: ✅ pass · ❌ fail · ⚠️ works with a gap (described).
 **Cost:** no new AI calls. Roles ride in calls that already run; picture colours and website reading are code.
 **Plans:** `read` and `show` on every plan. Picture colours on every plan (the same as choosing colours). Website and file brand stay Gold and Premium (as the Brand tab today). Copying a full layout from a picture is the separate pass H (Gold/Premium, already decided) and is not part of this.
 **Proof:** eval cases for the role decision; unit tests for picture colours and photo placement; a new real-AI browser suite running exactly P1-P6, E1-E3 and B4-B6 above.
+
+## What was built (2026-12-13)
+
+| Piece | Where |
+|---|---|
+| What each attachment is for: the uses, the checks, the defaults from facts, the line the model sees | `services/api/src/attachments/roles.ts` |
+| The picture reader's verdict stored with each picture (photo, table, chart…) | column `source_document.picture_kind` (migration 0071), written by `POST /sources/image` |
+| New decks: uses read with the request (no extra call), website named for its brand (`lookSite`) | `analyzePrompt` + `promptAnalysisSchema.attachmentUses / lookSite`; `/generation/analyze` and the pipeline pass the attachments |
+| New decks: own photos first, picture colours, website brand (colours faithful, fonts, logo, dark/light, corners), notes | `generation/attachments.ts`, `pictures/pick.ts` (own pictures handed out before any stock search), outline told about the photos, `design-pick.ts` (`preferMode`), job `quality.notes` shown as toasts when the deck opens |
+| Colours of a picture, from its pixels | `brand/picture-palette.ts` (sharp, no model) |
+| A website's look: page background dark/light, root marked dark, button roundness | `brand/extract.ts detectSiteLook` → `BrandProfile.look` → `SiteBrand.look` |
+| A PowerPoint's / PDF's design asked in words | `/analyze` returns `designSourceId`; the Home screen keeps the file in memory (`pending-prompt.ts`), the create screen sends it to "Use a file's design" (the existing path) |
+| Edit with AI: attached photos placed (replace or add, one per slide, more slides when needed), colours from an attached picture, an attached picture as the logo, an attached link's brand | `assistant/attachments.ts` (code decides the task), `understand.ts` (`attachments` answer, rule only when something is attached), `capabilities/look.ts` (`placeAttached`, palette `fromPicture`, brand `logoFrom`) |
+| A picture attached in the chat is recorded on the deck as a picture (was "text") | `routes/presentations.ts` |
+
+**Cost:** no new AI calls (the uses ride in the analysis and the understanding the request already runs; picture colours and website reading are code).
+**Plans:** own photos and picture colours on every plan; a website's brand on a new deck is Gold and Premium (as the Brand tab), said plainly otherwise; a file's design keeps its own gate (`templateFromFile`).
+
+**Proof:** unit tests `attachments/roles.test.ts`, `brand/picture-palette.test.ts`, `brand/site-look.test.ts`, `pictures/own-pictures.test.ts`, `generation/attachments.test.ts`, `assistant/attachments.test.ts`; real-AI browser suite `e2e/suites/154-attachments-brand.mjs` (flows P1, P2, P5, P6, E1-E3, B4-B6).
+
+## Results after the build (2026-12-13, paid key, real AI, real photos and websites)
+
+Suite 154: **11/11** (P1 3 photos all drawn + "Used your 3 photos on slides …" when the deck opens; P2 an unmentioned photo shown; P5 sunset colours (orange + teal) with a note, the photo not shown; B5 stripe.com → #533AFD exact, Plus Jakarta Sans for "sohne-var" said, logo, layouts limit said; B6 raycast.com → dark deck, radius 10; P6 a PowerPoint attached as a source + "in the design of this PowerPoint" → its design, no button; E1 the AI panel puts the attached photo on slide 2 after saving; E2 3 photos placed on 3 slides, no "at most 2", no AI picture; E3 colours from the photo; B4 the chat's stripe.com brand).
+
+Found by the real runs and fixed: a photo handed to a slide whose design draws no picture there was lost (now every attached photo is checked on the drawn deck and moved onto a picture slide); the model splitting "use these images" into one task per slide asked for a confirm and placed one photo (now one task places all); a pasted document listed as an attachment changed the prompt of ordinary source chats (now only pictures, PowerPoints and links are listed); `.5rem` radii; a CSS reset's `border-radius:0`.
+
+Neighbouring suites: 34 13/13, 27 4/4, 69 15/15, 25 11/11, 23 18/18, 24 23/23, 70 12/12. Suite 12: 5/7: on "add more content using the document I attached" the model now offers to rewrite all 10 slides and asks first, where the suite expects detail added without a question (the prompt for that message is unchanged by this work: a pasted document is not listed; follow-up). API tests 2128/2128, editor 915/915.

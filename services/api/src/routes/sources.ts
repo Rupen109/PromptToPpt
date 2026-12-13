@@ -326,7 +326,7 @@ sources.post('/image', uploadGate, rateLimit({ windowMs: 60_000, max: 8, key: by
     if (info.mime !== 'image/webp') { try { pictureUrl = assetUrl(await storeAsset(userId, 'brand', Buffer.from(bytes), info.mime, title, { upload: true })) } catch (e) { console.error('[image-keep]', (e as Error).message) } }
     // a table the picture shows is written out by the reader as "a | b | c" lines (image-read.ts): kept as a table too, marked as read off a picture
     const pictureTables = capTables(tablesFromPipes(out.text, 'picture', title))
-    const saved = await saveSource(userId, 'image', { ...fromText(title, out.text), ...(pictureTables.length ? { tables: pictureTables } : {}) }, pictureUrl, { fileHash })
+    const saved = await saveSource(userId, 'image', { ...fromText(title, out.text), ...(pictureTables.length ? { tables: pictureTables } : {}) }, pictureUrl, { fileHash, pictureKind: out.legible ? out.kind : 'photo' })
     return c.json({ success: true, data: { ...saved, creditsCharged: price } }, 201)
   } catch (e) {
     await refundCredits(userId, 'read_image', ref)

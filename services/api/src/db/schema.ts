@@ -342,6 +342,8 @@ export const sourceDocument = pgTable(
     /** what changed from the previous version, counted when the version was made: { added, modified, removed, tablesAdded, tablesRemoved, tablesChanged } */
     /** how the content was read: 'static' (the page as fetched, or a file) or 'browser' (a page that ran its script in a headless browser: sources/render.ts) */
     readMode: text('read_mode').notNull().default('static'),
+    /** a picture only: what the picture reader saw in it (photo, document, table, chart, screenshot…; sources/image-read.ts). Decides what an attached picture is for when the person's words do not say (attachments/roles.ts): a photo is shown on the slides, a picture of text is read. Null = not a picture, or added before 2026-12-13 */
+    pictureKind: text('picture_kind'),
     /** what could NOT be read, in plain sentences (a canvas chart that exposes no data, requests refused, the time limit): shown to the person and told to the assistant */
     limitations: jsonb('limitations').$type<string[]>(),
     changeSummary: jsonb('change_summary').$type<{ added: number; modified: number; removed: number; tablesAdded: number; tablesRemoved: number; tablesChanged: number }>(),
