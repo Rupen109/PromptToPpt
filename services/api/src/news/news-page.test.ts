@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { WRITE_TRIES } from './desk.ts'
-import { isTime, POST_AT_UTC_MINUTES } from './schedule.ts'
+import { isTime, POST_AT_INDIA_MINUTES } from './schedule.ts'
 import { NEWS_SOURCES } from './sources.ts'
 import { problemWith, type NewsOutput } from './write.ts'
 
@@ -19,9 +19,9 @@ describe('the page that says how the news is made', () => {
 
   it('says the day\'s item goes out from 8:00 am India time, which is when the desk starts', () => {
     expect(PAGE).toContain('from 8:00 am India time')
-    expect(POST_AT_UTC_MINUTES).toBe(2 * 60 + 30) // 8:00 am in India (UTC+5:30) is 02:30 UTC
-    expect(isTime(new Date('2026-12-09T02:29:00Z'))).toBe(false)
-    expect(isTime(new Date('2026-12-09T02:30:00Z'))).toBe(true)
+    expect(POST_AT_INDIA_MINUTES).toBe(8 * 60)
+    expect(isTime(new Date('2026-12-09T02:29:00Z'))).toBe(false) // 7:59 am India
+    expect(isTime(new Date('2026-12-09T02:30:00Z'))).toBe(true) // 8:00 am India
   })
 
   it('says how many stories are tried before giving up', () => {

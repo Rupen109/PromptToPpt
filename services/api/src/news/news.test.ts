@@ -79,13 +79,21 @@ describe('what makes a story strong', () => {
     expect(isTime(new Date('2026-12-09T02:30:00Z'))).toBe(true)
     expect(indiaDay(new Date('2026-12-09T20:00:00Z'))).toBe('2026-12-10')
   })
+  it('a new India day does NOT start the item at midnight: the time check and the day are both India\'s (bug seen live: items went out at ~00:10 India time)', () => {
+    // 00:08 India time on 13 Dec = 18:38 UTC on 12 Dec, when the live desk used to post
+    expect(indiaDay(new Date('2026-12-12T18:38:00Z'))).toBe('2026-12-13')
+    expect(isTime(new Date('2026-12-12T18:38:00Z'))).toBe(false)
+    expect(isTime(new Date('2026-12-13T02:00:00Z'))).toBe(false) // 7:30 am India
+    expect(isTime(new Date('2026-12-13T02:30:00Z'))).toBe(true) // 8:00 am India
+    expect(isTime(new Date('2026-12-13T18:29:00Z'))).toBe(true) // 11:59 pm India: a server started late still posts that day's item
+  })
 })
 
 describe('the written item is checked in code, not only asked for', () => {
   const src = { title: 'Realta Fusion clears a key heat threshold on the road to a power plant', excerpt: 'Heat is everything in fusion power, and Realta Fusion recently hit a milestone that will make hotter temperatures easier to attain.' }
   const good: NewsOutput = {
     headline: 'Fusion startup reaches a temperature milestone for its reactor',
-    summary: 'Realta Fusion says it has passed a temperature mark that matters for fusion, a step its team believes makes higher temperatures easier to reach later. The report is brief, so details such as the exact figures are left out.',
+    summary: 'TechCrunch reports that Realta Fusion has passed a temperature mark that matters for fusion power. Its team believes the step makes higher temperatures easier to reach later. The report is brief, so details such as the exact figures are left out.',
     keyPoints: ['Realta Fusion reached a new temperature milestone.', 'The company says higher temperatures should now be easier to reach.', 'The report gives few technical details.'],
     background: [
       'Fusion power tries to release energy by forcing light atomic nuclei together, the same process that powers the sun. To make that happen on Earth, the fuel has to be heated until it becomes a plasma, a gas so hot that its atoms are torn apart into charged particles.',
@@ -97,6 +105,12 @@ describe('the written item is checked in code, not only asked for', () => {
     tags: ['fusion', 'energy'],
   }
   it('accepts clean text', () => expect(problemWith(good, src)).toBeNull())
+  it('the summary must name the publisher (the only credit left on the page since 2026-12-13)', () => {
+    const unnamed = { ...good, summary: good.summary.replace('TechCrunch reports that Realta', 'Realta') }
+    expect(problemWith(unnamed, { ...src, sourceName: 'TechCrunch' })).toMatch(/does not say who reported it: name TechCrunch/)
+    expect(problemWith(good, { ...src, sourceName: 'TechCrunch' })).toBeNull()
+    expect(problemWith(unnamed, { ...src, sourceName: 'The Hindu' })).toMatch(/name The Hindu/)
+  })
   it('refuses a copied headline, a long copied run, an invented number and a link', () => {
     expect(problemWith({ ...good, headline: src.title }, src)).toMatch(/repeats the original/)
     expect(problemWith({ ...good, summary: `${good.summary} Heat is everything in fusion power, and Realta Fusion recently hit a milestone.` }, src)).toMatch(/copies more than five words/)

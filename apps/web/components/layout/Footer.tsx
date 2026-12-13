@@ -1,5 +1,14 @@
 import Link from 'next/link'
+import type { ReactNode } from 'react'
 import { Logo } from '@prompttoppt/ui/logo'
+import { Instagram, Linkedin, Youtube } from '@prompttoppt/ui/icons'
+import { SOCIAL_LINKS } from '@/lib/seo'
+
+/** X's own mark (the lucide set only has the old bird) */
+const XMark = () => <svg aria-hidden viewBox="0 0 24 24" width={16} height={16} fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg>
+const ICON: Record<(typeof SOCIAL_LINKS)[number]['name'], ReactNode> = {
+  LinkedIn: <Linkedin aria-hidden size={16} />, Instagram: <Instagram aria-hidden size={16} />, YouTube: <Youtube aria-hidden size={16} />, X: <XMark />,
+}
 
 const COLS = [
   { title: 'Product', links: [['Ingestion Modes', '/#modalities'], ['Interactive Studio', '/#studio'], ['Curated Templates', '/templates'], ['Morph animation templates', '/morph-animation-templates'], ['AI PPT maker', '/ai-ppt-maker'], ['AI pitch deck generator', '/ai-pitch-deck-generator'], ['Alternatives', '/alternatives'], ['SaaS Pricing', '/pricing']] },
@@ -18,6 +27,18 @@ export function Footer() {
           <div className="flex flex-col gap-4 items-start col-span-2 lg:col-span-1">
             <Link href="/" aria-label="SlidesDone home" className="pointer-coarse:py-1"><Logo size={32} /></Link>
             <p className="text-xs leading-5 text-[#475569] max-w-[270px]">Vibrant AI presentation maker for venture decks, executive board reviews and fast product storytelling.</p>
+            <nav aria-label="SlidesDone on social media">
+              <ul className="flex gap-2">
+                {SOCIAL_LINKS.map((l) => (
+                  <li key={l.name}>
+                    <a href={l.url} target="_blank" rel="me noopener noreferrer" aria-label={`SlidesDone on ${l.name}`} title={`SlidesDone on ${l.name}`}
+                      className="flex h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-xl border-2 border-foreground bg-white text-foreground hover:bg-[#f8f9fc] hover:text-primary transition-colors">
+                      {ICON[l.name]}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
           </div>
           {COLS.map((c) => (
             <nav key={c.title} aria-label={c.title}>

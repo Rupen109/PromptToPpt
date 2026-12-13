@@ -57,14 +57,18 @@ export const breadcrumbLd = (trail: readonly (readonly [string, string])[]) => (
  * The brand's own pages on other sites (company page, video channel, product listing…), as the full address of each. They tie the name "SlidesDone" to this site for search and
  * answer engines (`sameAs` on the organisation). ONLY pages that really exist and that we run belong here: a made-up or someone else's page would point the brand at a stranger.
  * The owner's own pages (LinkedIn, Instagram, YouTube, X: given by the owner 2026-12-10); Reddit is added when it exists (docs/seo/audit-2026-12-10/PROFILES-KIT.md). With none, no `sameAs` is written at all.
+ * SOCIAL_LINKS are also shown in the footer of every page, one link each (owner, 2026-12-13).
  */
+export const SOCIAL_LINKS = [
+  { name: 'LinkedIn', url: 'https://www.linkedin.com/company/slidesdone' },
+  { name: 'Instagram', url: 'https://www.instagram.com/slidesdone/' },
+  { name: 'YouTube', url: 'https://www.youtube.com/@SlidesDoneAI' },
+  { name: 'X', url: 'https://x.com/slidesdone' },
+] as const
 export const SOCIAL_PROFILES: readonly string[] = [
-  'https://www.linkedin.com/company/slidesdone',
-  'https://www.instagram.com/slidesdone/',
-  // the one YouTube channel, by its handle and by its permanent channel address (the handle can be renamed, the channel id cannot)
-  'https://www.youtube.com/@SlidesDoneAI',
+  ...SOCIAL_LINKS.map((l) => l.url),
+  // the same YouTube channel by its permanent address too (the handle can be renamed, the channel id cannot); structured data only
   'https://www.youtube.com/channel/UCspGlxJLq8JsGE9LiKMepNw',
-  'https://x.com/slidesdone',
 ]
 export const ORG_ID = `${SITE_URL}/#organization`
 export const SITE_ID = `${SITE_URL}/#website`

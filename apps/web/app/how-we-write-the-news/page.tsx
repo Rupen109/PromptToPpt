@@ -103,7 +103,7 @@ export default function HowWeWriteTheNewsPage() {
           </Block>
 
           <Block id="who" title="Who is responsible">
-            <p>SlidesDone publishes Trending, and items are signed “SlidesDone team”. There is no named editor who reviews them before they go out. The same <Link href="/about" className="text-primary font-semibold underline">team that makes SlidesDone</Link> answers for what is published here.</p>
+            <p>SlidesDone publishes Trending, and items carry no personal byline. There is no named editor who reviews them before they go out. The same <Link href="/about" className="text-primary font-semibold underline">team that makes SlidesDone</Link> answers for what is published here.</p>
           </Block>
 
           <section aria-labelledby="faq-h" className="mt-12">

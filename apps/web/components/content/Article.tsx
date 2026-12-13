@@ -4,7 +4,7 @@ import { Markdown } from '@prompttoppt/ui/markdown'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { API_URL } from '@/lib/env'
-import { ORG_ID, OG_IMAGE, authorLd } from '@/lib/seo'
+import { HOUSE_BYLINE, ORG_ID, OG_IMAGE, authorLd } from '@/lib/seo'
 import { BASE_PATH, type Full, dateLabel, hrefOf, imageSrc, shareImage, siteUrl, youtubeIdOf } from '@/lib/content'
 import { CopyLink } from './ShareLinks'
 import { Related, TryCta } from './parts'
@@ -56,13 +56,16 @@ export function Article({ p }: { p: Full }) {
             </nav>
             <h1 className="font-heading font-extrabold text-3xl md:text-5xl leading-[1.1] text-foreground">{p.title}</h1>
             <p className="mt-4 text-lg leading-8 font-medium text-[#475569]">{p.summary}</p>
+            {/* date and reading time only (owner, 2026-12-13): the house byline "SlidesDone team" and "Reported by …" are not shown; a real author's name still is.
+                A news item names its publisher in its summary (checked in code: services/api/src/news/write.ts problemWith); search engines still get the author (the organisation) from the structured data. */}
             <p className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 font-heading font-bold text-xs text-[#64748b]">
-              <span>{p.authorName}</span>
-              {p.kind === 'news' && p.sourceName && <><span aria-hidden>·</span><span>Reported by {p.sourceName}</span></>}
-              {p.publishedAt && <><span aria-hidden>·</span><time dateTime={p.publishedAt}>{dateLabel(p.publishedAt)}</time></>}
-              {p.body.trim() && <><span aria-hidden>·</span><span className="inline-flex items-center gap-1"><Clock aria-hidden size={12} />{p.readingMinutes} min read</span></>}
+              {[
+                p.authorName.trim() && p.authorName.trim() !== HOUSE_BYLINE ? <span key="by">{p.authorName}</span> : null,
+                p.publishedAt ? <time key="at" dateTime={p.publishedAt}>{dateLabel(p.publishedAt)}</time> : null,
+                p.body.trim() ? <span key="read" className="inline-flex items-center gap-1"><Clock aria-hidden size={12} />{p.readingMinutes} min read</span> : null,
+              ].filter(Boolean).flatMap((el, i) => (i ? [<span key={`dot${i}`} aria-hidden>·</span>, el] : [el]))}
             </p>
-            {p.kind === 'news' && <p data-testid="ai-disclosure" className="mt-3 font-heading font-bold text-xs text-[#64748b]">AI-written from {p.sourceName ? `${p.sourceName}’s` : 'a publisher’s'} report, checked by software and a second AI reader. <Link href="/how-we-write-the-news" className="text-primary underline">How we write the news</Link></p>}
+            {/* no AI-written note on the item (owner, 2026-12-13): how items are made is explained on /how-we-write-the-news (footer, and publishingPrinciples in the data) */}
             {p.tags.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">{p.tags.map((t) => <li key={t} className="list-none"><Link href={`${BASE_PATH[p.kind]}?tag=${encodeURIComponent(t)}`} className="rounded-full bg-[#f1f5f9] px-3 py-1 font-heading font-bold text-xs text-[#475569] hover:bg-[#e2e8f0]">{t}</Link></li>)}</ul>}
             {video ? (
               <figure className="mt-8">

@@ -9,6 +9,7 @@ import { readingMinutes } from '../content/posts.ts'
 import { announceContent, pathsFor } from '../content/revalidate.ts'
 import { sendMail } from '../lib/mailer.ts'
 import { getText, type Getter } from './fetch.ts'
+import { indiaDay } from './india-time.ts'
 import { NOT_NEWS, hoursOld, preScore, repeatsRecent, similarity, weigh, type Weighed } from './rank.ts'
 import { parseFeed, type FeedItem } from './rss.ts'
 import { hnAttention, outletsCovering, searchHit, trendingSearches } from './signals.ts'
@@ -30,7 +31,7 @@ const defaultDeps = (): DeskDeps => ({
   mailOwner: async (subject, text) => { const to = await ownerAddress(); if (to) await sendMail({ to, subject, text }).catch((e) => console.error('[news desk mail]', (e as Error).message)) },
 })
 
-export const indiaDay = (d: Date) => new Date(d.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10)
+export { indiaDay }
 /** a story must be at most this old; only when NOTHING qualifies inside it (a quiet morning) is the window widened, once, so the day is not left without a post */
 const MAX_AGE_HOURS = 12
 const WIDEST_AGE_HOURS = 24

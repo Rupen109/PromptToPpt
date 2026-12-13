@@ -76,7 +76,7 @@ const numbersOf = (s: string) => (s.match(/\d[\d,.]*/g) ?? []).map((n) => n.repl
 /** a headline longer than this is sent back to be shortened; the first sentence of the summary becomes the page description, so it has its own limit */
 export const HEADLINE_MAX = 70
 export const FIRST_SENTENCE_MAX = 160
-export function problemWith(out: NewsOutput, item: Pick<FeedItem, 'title' | 'excerpt'>): string | null {
+export function problemWith(out: NewsOutput, item: Pick<FeedItem, 'title' | 'excerpt'> & { sourceName?: string }): string | null {
   const source = `${item.title} ${item.excerpt}`
   const mine = `${out.headline} ${out.summary} ${out.keyPoints.join(' ')} ${out.background.join(' ')} ${out.terms.map((t) => `${t.term} ${t.meaning}`).join(' ')} ${out.why}`
   if (/https?:|www\.|@\w/.test(mine)) return 'it contains a link or a handle.'
@@ -91,6 +91,8 @@ export function problemWith(out: NewsOutput, item: Pick<FeedItem, 'title' | 'exc
   const spare = numbersOf(mine).find((n) => !known.has(n) && !(n.length <= 1))
   if (spare) return `it uses the number ${spare}, which the story does not contain (background must have no figures of its own).`
   if (keywords(`${out.summary}`).length < 8) return 'the summary says too little.'
+  // the summary is now the ONLY place the publisher is named on the item (owner removed the "Reported by" and AI-note lines, 2026-12-13), so it is checked, not just asked for
+  if (item.sourceName && !out.summary.toLowerCase().includes(item.sourceName.trim().toLowerCase())) return `the summary does not say who reported it: name ${item.sourceName} (for example "${item.sourceName} reports").`
   if (out.background.join(' ').length < 560) return 'the background says too little.'
   return null
 }
