@@ -8,8 +8,8 @@ import { JPEG, tsx, api, applyBox, assetOk, deleteAllKits, details, file, fillKi
 export default async function () {
   const s = suite('24-kits')
   const b = await launch()
-  const A = await person(b, 'kitsA') // Starter at first, then Pro, then Gold
-  const O = await person(b, 'kitsO', 'pro') // "someone else"
+  const A = await person(b, 'kitsA') // Starter at first, then Pro (no kits: Brand is Gold and Premium since plans v5), then Gold
+  const O = await person(b, 'kitsO', 'gold') // "someone else"
   const p = A.p
   p.on('dialog', (d) => void d.accept())
   const NAMED = (t) => `${t} ${Date.now() % 100000}`
@@ -22,21 +22,27 @@ export default async function () {
     // ───────── A: plans ─────────
     await s.check('A1 Starter: the Brand tab explains the feature and offers the upgrade; nothing can be created (UI and API)', p, async () => {
       await openBrand(p, A.id)
-      await p.getByText(/Available on Pro and Gold/).waitFor({ timeout: 8000 })
+      await p.getByText(/Available on Gold and Premium/).waitFor({ timeout: 8000 })
       expect(await p.getByRole('button', { name: 'New brand kit' }).count() === 0, 'a Starter user sees "New brand kit"')
       const r = await api.post(A, '/brand/kits', { name: 'x' }); expect(r.status === 403 && r.body.error.code === 'UPGRADE_REQUIRED', `API gave ${r.status}`)
-      await p.getByRole('button', { name: 'See plans' }).click(); await p.getByText(/Pro and Gold/).first().waitFor({ timeout: 5000 })
+      await p.getByRole('button', { name: 'See plans' }).click(); await p.getByText(/Gold/).first().waitFor({ timeout: 5000 })
     })
 
     plan(A.email, 'pro')
-    await s.check('A2 Pro: one kit; "New brand kit" is then off with the limit explained; the API refuses a second', p, async () => {
+    await s.check('A2 Pro: still the upgrade (Brand kits are Gold and Premium since plans v5); the API refuses a kit', p, async () => {
+      await openBrand(p, A.id)
+      await p.getByText(/Available on Gold and Premium/).waitFor({ timeout: 8000 })
+      expect(await p.getByRole('button', { name: 'New brand kit' }).count() === 0, 'a Pro user sees "New brand kit"')
+      const r = await api.post(A, '/brand/kits', { name: 'x' }); expect(r.status === 403 && r.body.error.code === 'UPGRADE_REQUIRED', `API gave ${r.status} ${r.body?.error?.code}`)
+    })
+
+    plan(A.email, 'gold')
+    await s.check('A2b Gold: the first kit is made from the page; the count reads "1 of 5 kits" and a second can still be started', p, async () => {
       await openBrand(p, A.id)
       await p.getByText('No brand kit yet').waitFor({ timeout: 8000 })
       await makeKit(p, { name: 'First', primary: '#e4572e', accent: '#17bebb' })
-      const btn = p.getByRole('button', { name: 'New brand kit' })
-      expect(await btn.isDisabled(), 'a second kit can be started on Pro')
-      expect(/1 brand kit/.test(await btn.getAttribute('title') ?? ''), 'the limit is not explained')
-      const r = await api.post(A, '/brand/kits', { name: 'second' }); expect(limitHit(r), `API gave ${r.status} ${r.body?.error?.code} for the second kit`)
+      await p.getByText('1 of 5 kits').waitFor({ timeout: 8000 })
+      expect(!(await p.getByRole('button', { name: 'New brand kit' }).isDisabled()), 'a second kit cannot be started on Gold')
     })
 
     // ───────── B: editing ─────────
@@ -210,13 +216,16 @@ export default async function () {
       expect((await p.getByLabel('Brand kit', { exact: true }).locator('option').allInnerTexts()).length === 5, 'the kit list does not show five')
     })
 
-    await s.check('A4 Gold → Pro with 5 kits: the kits stay and still apply, a new one is refused, nothing is deleted behind the user\'s back', p, async () => {
+    await s.check('A4 Gold → Pro with 5 kits: the kits are hidden (Pro has no Brand), a new one is refused, and back on Gold all 5 are there again: nothing is deleted behind the user\'s back', p, async () => {
       plan(A.email, 'pro')
-      const list = await kitsOf(A); expect(list.kits.length === 5 && list.limit === 1, `kits ${list.kits.length}, limit ${list.limit}`)
-      expect(limitHit(await api.post(A, '/brand/kits', { name: 'one more' })), 'a new kit was allowed over the limit')
+      const list = await kitsOf(A); expect(list.kits.length === 0 && list.limit === 0, `on Pro: kits ${list.kits.length}, limit ${list.limit}`)
+      const r = await api.post(A, '/brand/kits', { name: 'one more' }); expect(r.status === 403 && r.body?.error?.code === 'UPGRADE_REQUIRED', `a new kit on Pro gave ${r.status}`)
+      await openBrand(p, A.id); await p.getByText(/Available on Gold and Premium/).waitFor({ timeout: 8000 })
+      plan(A.email, 'gold')
+      const back = await kitsOf(A); expect(back.kits.length === 5 && back.limit === 5, `back on Gold: kits ${back.kits.length}, limit ${back.limit}`)
       await openBrand(p, A.id); await details(p).waitFor({ timeout: 8000 })
-      await applyBox(p).getByRole('button', { name: 'Apply to this presentation' }).click(); await p.getByText(/./).first().waitFor()
-      expect(await p.getByRole('alert').count() === 0, 'applying a kept kit failed after the downgrade')
+      await applyBox(p).getByRole('button', { name: 'Apply to this presentation' }).click(); await p.waitForTimeout(800)
+      expect(await p.getByRole('alert').count() === 0, 'applying a kept kit failed after coming back to Gold')
       await deleteAllKits(A)
     })
 
@@ -241,7 +250,7 @@ export default async function () {
 
     // ───────── H: security and ownership (two real accounts) ─────────
     await s.check('H1 another person cannot read, change, delete, or upload into my kit, and cannot see it in their list', p, async () => {
-      plan(A.email, 'pro'); await deleteAllKits(A)
+      plan(A.email, 'gold'); await deleteAllKits(A)
       const mine = (await api.post(A, '/brand/kits', { name: 'Private', primary: '#112233', accent: '#445566' })).data
       expect(mine?.id, 'could not create the kit')
       const up = await api.upload(A, `/brand/kits/${mine.id}/logo`, file('l.png', png(200, 80), 'image/png')); expect(up.status === 200 || up.status === 201, `own upload ${up.status}`)

@@ -50,3 +50,11 @@ describe('upload routes are not caught by the 256 KB ceiling', () => {
     }
   })
 })
+
+describe('a body refused as too large', () => {
+  it('is answered 413 with "Connection: close", so the half-read connection is never reused for the next request', async () => {
+    const r = await app.request('/api/v1/presentations', { method: 'POST', headers: { Origin: process.env['WEB_URL'] ?? 'http://localhost:3000', 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'x'.repeat(300 * 1024) }) })
+    expect(r.status).toBe(413)
+    expect(r.headers.get('connection')).toBe('close')
+  })
+})

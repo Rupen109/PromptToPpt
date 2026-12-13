@@ -33,7 +33,7 @@ function useApplyScope(doc: Presentation, slideId: string) {
         <label className="flex items-center gap-1.5"><input type="radio" name={name} checked={scope === 'current'} onChange={() => setScope('current')} />This slide</label>
       </div>
       <label className="flex items-center gap-1.5"><input type="radio" name={name} checked={scope === 'range'} onChange={() => setScope('range')} />Slides
-        <input aria-label="Slides to brand" placeholder="e.g. 1-5" value={range} onFocus={() => setScope('range')} onChange={(e) => setRange(e.target.value)}
+        <input aria-label="Slides to brand" placeholder="e.g. 1-5" value={range} onChange={(e) => { setRange(e.target.value); setScope('range') }} /* typing a range chooses "Slides"; only passing through the box with Tab must not (it turned Apply off for keyboard users) */
           className={`ml-1 flex-1 min-w-0 h-7 border rounded-md px-2 text-sm ${scope === 'range' && range && !parsed?.ok ? 'border-red-400' : 'border-border'}`} />
       </label>
       {scope === 'range' && range && parsed && !parsed.ok && <p className="text-xs text-red-700">{parsed.why}</p>}

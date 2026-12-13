@@ -64,10 +64,10 @@ export default async function () {
     // ───────── A1: Starter ─────────
     await s.check('A1 Starter: the Brand tab explains the feature and offers the upgrade; no lookup is possible', A.p, async () => {
       await open(A)
-      await A.p.getByText(/Available on Pro and Gold/).waitFor({ timeout: 8000 })
+      await A.p.getByText(/Available on Gold and Premium/).waitFor({ timeout: 8000 })
       expect(await A.p.getByText('Get brand from a website').count() === 0 && A.posts.length === 0, 'a Starter user can reach the lookup')
     })
-    plan(A.email, 'pro'); plan(B.email, 'pro')
+    plan(A.email, 'gold'); plan(B.email, 'gold') // (Brand is Gold and Premium since plans v5)
 
     // ───────── A3 + A6 (no server call) ─────────
     await s.check('A3 empty / spaces / not an address: the button is off or a clear message shows, and nothing is sent to the server', A.p, async () => {
@@ -203,7 +203,7 @@ export default async function () {
       await A.p.route('**/api/v1/brand/extract', (r) => r.abort('failed'))
       await lookup(A.p, 'dropbox.com')
       const m = await message(A.p)
-      expect(/could not reach the server|try again/i.test(m) && !LEAK.test(m), `unexpected message: "${m}"`)
+      expect(/could not reach the server|could not be reached|try again/i.test(m) && !LEAK.test(m), `unexpected message: "${m}"`)
       expect(await findBtn(A.p).isEnabled(), 'the form is stuck')
       await A.p.unroute('**/api/v1/brand/extract')
     })

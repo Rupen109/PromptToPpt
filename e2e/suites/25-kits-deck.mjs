@@ -11,8 +11,8 @@ import { api, applyBox, assetOk, deleteAllKits, details, file, kitsOf, logos, ne
 export default async function () {
   const s = suite('25-kits-deck')
   const b = await launch()
-  const P = await person(b, 'deckP', 'pro')
-  const Q = await person(b, 'deckQ', 'pro')
+  const P = await person(b, 'deckP', 'gold') // (Brand is Gold and Premium since plans v5)
+  const Q = await person(b, 'deckQ', 'gold')
   const p = P.p, q = Q.p
   for (const x of [p, q]) x.on('dialog', (d) => void d.accept())
   const PROMPT = 'A 5 slide pitch for Aroma Coffee Roasters, a small-batch coffee roastery with 4 stores, for local investors.'
@@ -159,11 +159,12 @@ export default async function () {
       expect(Object.keys(z).some((k) => /^ppt\/media\//.test(k)), 'no media in the file')
     })
 
-    await s.check('E10 switching the deck to Light mode afterwards keeps the logo and the brand colours (the brand accent is still the kit\'s)', p, async () => {
+    await s.check('E10 switching the deck to the other mode (light/dark) afterwards keeps the logo and the brand colours (the brand accent is still the kit\'s)', p, async () => {
       await openDeck(p, W)
       await p.getByRole('toolbar').getByRole('button', { name: /Style/ }).click(); await p.getByRole('tab', { name: 'Colors' }).click()
       const before = await text(P, W)
-      await p.getByRole('button', { name: /Light/ }).click(); await p.waitForTimeout(1200)
+      const modes = p.getByRole('group', { name: 'Deck mode' }) // (the generated deck may already be light: switch to the mode that is NOT pressed)
+      await modes.locator('button[aria-pressed="false"]').click(); await p.waitForTimeout(1200)
       expect(await logos(p) === 1, 'the logo disappeared after changing the mode')
       await shot(p, 'light-mode')
       await saved(p); await p.waitForTimeout(1800)

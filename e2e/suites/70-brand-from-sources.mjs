@@ -50,7 +50,7 @@ export default async function () {
   try {
     console.log(tsx(`scripts/qa-make-brand-fixtures.ts ${dir}`))
     const PPTX = join(dir, 'acme-brand.pptx'), DARKPPTX = join(dir, 'acme-dark.pptx'), PDF = join(dir, 'acme-brand.pdf'), SCAN = join(dir, 'scan.pdf'), LOCKED = join(dir, 'locked.pdf')
-    const G = await person(b, 'bsrc', 'pro')
+    const G = await person(b, 'bsrc', 'gold') // (Brand is Gold and Premium since plans v5)
     const S = await person(b, 'bsrcs')
     const { p } = G
     watch(p); watch(S.p)
@@ -165,13 +165,17 @@ export default async function () {
       await f.getByRole('img', { name: 'Logo found in the file' }).waitFor({ timeout: 8000 })
       expect(/approximation/.test(await f.getByTestId('brand-layouts').innerText()), 'no honest PDF layouts text')
       await f.getByTestId('brand-use-layouts').waitFor({ timeout: 3000 }) // a text PDF can also be kept as a design
-      const before = (await kitsOf(G)).kits[0]
-      await f.getByRole('button', { name: 'Update my kit' }).click()
+      // Gold keeps 5 kits, so with one kit saved the same button saves a SECOND kit ("Update my kit" appears only when the plan's kits are all used)
+      const before = (await kitsOf(G)).kits
+      await f.getByRole('button', { name: 'Save as brand kit' }).click()
       await p.getByText(/Saved to your brand kit/).waitFor({ timeout: 10000 })
-      const k = (await kitsOf(G)).kits[0]
-      expect(k.id === before.id && k.colors.primary === '#0A2540' && k.colors.accent === '#FF5A1F', JSON.stringify(k.colors))
-      expect(!!k.logo && k.logo.url !== before.logo.url, 'the kit kept the old logo')
+      const after = (await kitsOf(G)).kits
+      const k = after.find((x) => !before.some((y) => y.id === x.id))
+      expect(after.length === before.length + 1 && !!k, `kits ${before.length} → ${after.length}`)
+      expect(k.colors.primary === '#0A2540' && k.colors.accent === '#FF5A1F', JSON.stringify(k.colors))
+      expect(!!k.logo && k.logo.url !== before[0].logo.url, 'the new kit has no logo of its own')
       expect(k.fonts.heading === 'Helvetica' && k.sourceUrl === null, JSON.stringify(k.fonts))
+      const def = await api.patch(G, `/brand/kits/${k.id}`, { isDefault: true }); expect(def.status === 200, `make default ${def.status}`) // (T9 applies the selected kit: the default is selected first)
     })
 
     await s.check('T9 the saved kit applies to an existing deck from the kit panel, and to a brand-new deck made from a template', p, async () => {
@@ -222,7 +226,7 @@ export default async function () {
 
     await s.check('T12 isolation and cleanliness: another person cannot use this person\'s logo or see their designs; no console errors', S.p, async () => {
       const k = (await kitsOf(G)).kits[0]
-      const other = await person(b, 'bsrco', 'pro')
+      const other = await person(b, 'bsrco', 'gold')
       const r = await api.post(other, '/brand/kits', { name: 'Steal', logoUrl: k.logo.url })
       expect(r.status === 422, `another person used the logo: ${r.status}`)
       const list = (await api.get(other, '/file-templates')).data.templates

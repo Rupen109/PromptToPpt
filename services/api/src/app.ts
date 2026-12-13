@@ -71,6 +71,9 @@ app.get('/api/v1/assets/:id', async (c) => {
   })
 })
 app.use('*', secureHeaders({ crossOriginResourcePolicy: 'same-site' }))
+// A body refused as too large (413) is answered before all of it is read, so the connection is left half-read: say "close" so no client (a browser,
+// a proxy, a test client) sends its next request down that broken connection and gets a reset instead of an answer.
+app.use('*', async (c, next) => { await next(); if (c.res.status === 413) c.res.headers.set('Connection', 'close') })
 app.use(
   '*',
   cors({

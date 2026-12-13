@@ -40,7 +40,7 @@ export function ExportMenu({ total, current, initial, allowed, onExport }: {
           <label className={radio}><input type="radio" name="export-scope" checked={scope === 'current'} onChange={() => setScope('current')} />This slide <span className="text-slate-500">({current})</span></label>
           <label className={radio}>
             <input type="radio" name="export-scope" checked={scope === 'range'} onChange={() => setScope('range')} />Slides
-            <input aria-label="Slides to export" data-testid="export-range" placeholder="e.g. 1-3, 5" value={range} onFocus={() => setScope('range')} onChange={(e) => setRange(e.target.value)}
+            <input aria-label="Slides to export" data-testid="export-range" placeholder="e.g. 1-3, 5" value={range} onChange={(e) => { setRange(e.target.value); setScope('range') }} /* typing a range chooses "Slides"; passing through with Tab must not (it turned every download off for keyboard users) */
               className={`ml-1 flex-1 min-w-0 h-7 border rounded-md px-2 text-sm ${scope === 'range' && range && !parsed?.ok ? 'border-red-400' : 'border-border'}`} />
           </label>
           {scope === 'range' && range && parsed && !parsed.ok && <p role="alert" className="px-2 pt-1 text-xs text-red-700">{parsed.why}</p>}

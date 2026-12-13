@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { API, EDITOR, expect, launch, suite } from '../lib.mjs'
-import { api, person, tsx } from '../kits-lib.mjs'
+import { api, person, png, tsx } from '../kits-lib.mjs'
 
 /**
  * Image → deck with the REAL vision model (Vertex Gemini): pictures with known words and numbers are read, and a deck is built from them.
@@ -110,7 +110,7 @@ export default async function () {
     })
 
     await new Promise((r) => setTimeout(r, 61_000)) // (a person may add 8 pictures a minute: the checks above used 8, so the next one waits out the minute)
-    await s.check('A2 Pasting a screenshot (⌘V) onto the prompt bar adds a picture chip', P.p, async () => {
+    await s.check('A2 Pasting a screenshot (⌘V) onto the prompt bar adds a picture chip (the same picture as A1: it is not read or charged a second time)', P.p, async () => {
       await P.p.goto(EDITOR + '/', { waitUntil: 'load' })
       const before = balance()
       await P.p.getByLabel('Presentation prompt').focus()
@@ -123,7 +123,7 @@ export default async function () {
       await P.p.locator('form span[title]').first().waitFor({ timeout: 90000 })
       await P.p.waitForFunction(() => !document.querySelector('form .animate-spin'), null, { timeout: 5000 }).catch(() => {})
       await P.p.waitForTimeout(1500)
-      const spent = before - balance(); expect(spent === 4, `expected 4 credits spent, got ${spent}`)
+      const spent = before - balance(); expect(spent === 0, `the same picture was charged again: ${spent} credits`)
     })
 
     await s.check('C1 UI refusals: HEIC / GIF / SVG / over 8 MB get one plain sentence, nothing is charged', P.p, async () => {
@@ -172,7 +172,7 @@ export default async function () {
     await s.check('C3 out of credits: 402 with the upgrade path, nothing stored', P.p, async () => {
       tsx(`scripts/qa-remix-check.ts setbalance ${P.email} 3`)
       const n = sources().length
-      const r = await read('notes.png')
+      const r = await api.upload(P, '/sources/image', { name: 'fresh.png', mimeType: 'image/png', buffer: png(320, 200, { noise: true }) }) // (a picture this person never added: one read before is reused free, see A2)
       expect(r.status === 402 && r.body.error.code === 'INSUFFICIENT_CREDITS', `${r.status} ${JSON.stringify(r.body?.error)}`)
       expect(sources().length === n, 'a source was stored')
     })
