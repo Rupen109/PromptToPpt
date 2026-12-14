@@ -861,6 +861,8 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
     const to = s ? standIn(plain(s) as Slide, c0) : undefined
     const c: ElementChange = to && to.id !== c0.elementId ? { ...c0, elementId: to.id } : c0
     if (c.add) { if (s && !s.locked) addPlannedShape(d, c.slideId, c.elementId, c.add); return }
+    // an icon or sticker the assistant chose and placed (docs/ICONS.md): every value worked out by code
+    if (c.addIcon) { if (s && !s.locked && !s.elements.some((e) => e.id === c.elementId)) { const { x, y, width, height, ...ic } = c.addIcon; addElement(d, c.slideId, makeElement({ id: c.elementId, type: 'icon', x, y, width, height, rotation: 0, locked: false, zIndex: 0, opacity: 1, ...Object.fromEntries(Object.entries(ic).filter(([, v]) => v !== undefined)) })) } return }
     if (c.addChart) { if (s && !s.locked && !s.elements.some((e) => e.id === c.elementId)) { const a = c.addChart; addElement(d, c.slideId, makeElement({ id: c.elementId, type: 'chart', x: a.x, y: a.y, width: a.width, height: a.height, rotation: 0, locked: false, zIndex: 0, opacity: 1, chartType: a.chartType, labels: a.labels, series: a.series, ...(a.unit ? { unit: a.unit } : {}), ...(a.horizontal ? { horizontal: true } : {}), ...(a.colors?.length ? { colors: a.colors } : {}), ...(a.highlight?.length ? { highlight: a.highlight } : {}), ...(a.threeD ? { threeD: true } : {}), ...(a.datasetId ? { datasetId: a.datasetId } : {}) })) } return }
     if (c.addTable) { if (s && !s.locked && !s.elements.some((e) => e.id === c.elementId)) { const a = c.addTable; addElement(d, c.slideId, makeElement({ id: c.elementId, type: 'table', x: a.x, y: a.y, width: a.width, height: a.height, rotation: 0, locked: false, zIndex: 0, opacity: 1, header: a.header, rows: a.rows, fontSize: a.fontSize, ...(a.datasetId ? { datasetId: a.datasetId } : {}) })) } return }
     if (c.copy) {
@@ -917,6 +919,18 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
         }
       }
       return
+    }
+    // an icon shown differently: what it shows (a new icon drops the old drawing or picture), its kind, look, colour, line weight
+    if (c.icon && e.type === 'icon' && !e.locked) {
+      const ic = Object.fromEntries(Object.entries(c.icon).filter(([, v]) => v !== undefined))
+      const next = { ...plain(e), ...ic } as Record<string, unknown>
+      if (c.icon.kind === 'line' || (c.icon.draw && !c.icon.src)) { delete next['src']; delete next['look'] }
+      if (c.icon.src && !c.icon.draw) delete next['draw']
+      if (c.icon.kind === 'sticker') delete next['look']
+      const sl = findSlide(d, c.slideId)!
+      const at = sl.elements.findIndex((x) => x.id === c.elementId)
+      sl.elements[at] = makeElement(next)
+      sl.manual = true
     }
     const own: Record<string, unknown> = { ...(c.patch ?? {}) }
     for (const k of ['locked', 'hidden', 'label'] as const) delete own[k] // (applied above with their own commands)

@@ -38,6 +38,12 @@ const DONE: Record<string, (rows: Row[], num: (r: Row) => number, doc: Presentat
   'edit:notes': (rows, num) => `Wrote the speaker notes of ${listOf(rows.map(num))}`,
   speaker_notes: (rows, num) => `Wrote the speaker notes of ${listOf(rows.map(num))}`,
   'edit:layout': (rows, num) => `Changed the layout of ${listOf(rows.map(num))}`,
+  'edit:icons': (rows, num) => {
+    const on = rows.filter((r) => r.e.kind === 'edit' && r.e.content.icons?.items.some(Boolean)), off = rows.filter((r) => !on.includes(r))
+    const kind = on.map((r) => (r.e.kind === 'edit' ? r.e.content.icons?.items.find(Boolean)?.kind : undefined)).find(Boolean)
+    const what = kind === 'sticker' ? 'a sticker' : kind === '3d' ? 'a 3D icon' : 'an icon'
+    return [on.length ? `Put ${what} on each point of ${listOf(on.map(num))}` : '', off.length ? `Took the icons off ${listOf(off.map(num))}` : ''].filter(Boolean).join('; ')
+  },
   'edit:picture_off': (rows, num) => `Removed the picture from ${listOf(rows.map(num))} (the words stay, in a text layout)`,
   addition: (rows, num) => `Added ${rows.length === 1 ? 'a slide' : `${rows.length} slides`} (${listOf(rows.map(num))})`,
   background: (rows, num) => `Changed the background of ${listOf(rows.map(num))}`,

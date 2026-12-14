@@ -56,6 +56,10 @@ export interface ElementChange {
   addTable?: { header: string[]; rows: string[][]; x: number; y: number; width: number; height: number; fontSize: number; datasetId?: string }
   /** a copy of an object of another slide (its `elementId` is the id the copy gets) */
   copy?: { fromSlideId: string; fromElementId: string }
+  /** a NEW icon or sticker (docs/ICONS.md; its `elementId` is the id it gets): the icon chosen by code from the catalogue, its place worked out by code */
+  addIcon?: { kind: 'line' | '3d' | 'sticker'; name: string; draw?: import('./presentation').IconPart[] | undefined; look?: 'color' | 'clay' | 'gradient' | 'premium' | undefined; src?: string | undefined; alt: string; color: string; strokeWidth?: number | undefined; x: number; y: number; width: number; height: number }
+  /** an icon shown differently: another icon in its place (name, drawing or picture), its kind, its 3D look, a line icon's colour or line weight */
+  icon?: { kind?: 'line' | '3d' | 'sticker' | undefined; name?: string | undefined; draw?: import('./presentation').IconPart[] | undefined; look?: 'color' | 'clay' | 'gradient' | 'premium' | undefined; src?: string | undefined; alt?: string | undefined; color?: string | undefined; strokeWidth?: number | undefined }
   /** a NEW shape to put on the slide (its `elementId` is the id it gets); every value is already worked out, none comes from a model */
   add?: { shape: ShapeKind; x: number; y: number; width: number; height: number; fill: string; stroke?: string; strokeWidth?: number; radius?: number; opacity?: number; zIndex?: number }
   bold?: boolean
@@ -74,7 +78,7 @@ export interface ElementChange {
 
 export type Expectation = { key: string } & (
   | { kind: 'theme'; to: Theme; parts: ThemePart[]; mode?: 'light' | 'dark' }
-  | { kind: 'edit'; slideId: string; content: SlideContent; /** picture_off: a picture layout switched to one without a picture ("remove the image"): said as that, not as a layout change */ change: 'text' | 'layout' | 'notes' | 'picture_off' }
+  | { kind: 'edit'; slideId: string; content: SlideContent; /** picture_off: a picture layout switched to one without a picture ("remove the image"): said as that, not as a layout change */ change: 'text' | 'layout' | 'notes' | 'picture_off' | 'icons' }
   | { kind: 'addition'; id: string; layout: string }
   | { kind: 'background'; slideId: string; color: string; was: string | null }
   | { kind: 'gradient'; slideId: string; from: string; to: string; /** from the middle out (absent = linear) */ radial?: boolean | undefined }

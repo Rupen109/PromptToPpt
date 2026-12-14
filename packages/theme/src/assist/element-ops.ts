@@ -400,9 +400,9 @@ export function standOf(slide: Slide, el: SlideElement): ElementChange['stand'] 
  * place: the same kind, role and place in reading order. Used by the editor to apply the change and by every check (editor and server) to verify it. Never for a deletion or an
  * addition (their object is meant to be gone, or new).
  */
-export function standIn(slide: Slide, c: Pick<ElementChange, 'elementId' | 'stand' | 'remove' | 'add' | 'addChart' | 'addTable' | 'copy'>): SlideElement | undefined {
+export function standIn(slide: Slide, c: Pick<ElementChange, 'elementId' | 'stand' | 'remove' | 'add' | 'addChart' | 'addTable' | 'copy' | 'addIcon'>): SlideElement | undefined {
   const own = slide.elements.find((x) => x.id === c.elementId)
-  if (own || !c.stand || c.remove || c.add || c.addChart || c.addTable || c.copy) return own
+  if (own || !c.stand || c.remove || c.add || c.addChart || c.addTable || c.copy || c.addIcon) return own
   return sameKind(slide, kindKey(c.stand))[c.stand.nth]
 }
 
@@ -974,7 +974,8 @@ function pictureLook(doc: Presentation, el: SlideElement, o: Extract<ElementOp, 
 const axisKey = (a: { category?: string | undefined; value?: string | undefined } | null | undefined) => JSON.stringify([a?.category?.trim() || '', a?.value?.trim() || ''])
 export function alreadyAsked(el: SlideElement, c: ElementChange): boolean {
   if (c.group) return false // (judged on the slide, by groupAlready)
-  if (c.remove || c.add || c.addChart || c.addTable || c.copy || c.effect || c.layer) return false
+  if (c.remove || c.add || c.addChart || c.addTable || c.copy || c.effect || c.layer || c.addIcon) return false
+  if (c.icon && !iconAlready(el, c.icon)) return false
   const p = c.patch ?? {}
   const geo = (['x', 'y', 'width', 'height'] as const).every((k) => p[k] === undefined || Math.abs((el as unknown as Record<string, number>)[k]! - p[k]!) <= 1)
   const text = el.type === 'text'
@@ -993,6 +994,13 @@ export function alreadyAsked(el: SlideElement, c: ElementChange): boolean {
   const flipped = effects && (p.flipH === undefined || !!el.flipH === p.flipH) && (p.flipV === undefined || !!el.flipV === p.flipV) && (p.strokeDash === undefined || (el.type === 'shape' && (el.strokeDash ?? null) === p.strokeDash))
   const meta = cropped && shaped && flipped && (p.locked === undefined || !!el.locked === p.locked) && (p.hidden === undefined || !!el.hidden === p.hidden) && (p.label === undefined || (el.label ?? '') === p.label)
   return geo && text && look && data && meta
+}
+
+/** an icon shows what the plan says: its name, kind, 3D look, picture, colour and line weight (only the fields the plan sets) */
+export function iconAlready(el: SlideElement, ic: NonNullable<ElementChange['icon']>): boolean {
+  if (el.type !== 'icon') return false
+  return (ic.name === undefined || el.name === ic.name) && (ic.kind === undefined || el.kind === ic.kind) && (ic.look === undefined || (el.look ?? 'color') === ic.look) && (ic.src === undefined || el.src === ic.src)
+    && (ic.color === undefined || el.color.toLowerCase() === ic.color.toLowerCase()) && (ic.strokeWidth === undefined || Math.abs((el.strokeWidth ?? 2) - ic.strokeWidth) < 0.01)
 }
 
 /** a picture's zoom, position, light and shadow are as the plan says (a missing value means the default) */

@@ -80,7 +80,12 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
       const s = slideOf(doc, e.slideId)
       if (!s) return no(e, 'missing_slide', { slideId: e.slideId })
       if (s.locked) return no(e, 'locked', { slideId: e.slideId })
-      return s.layoutId === e.content.layout && contains(e.content, s.content) ? ok(e, [`slide content is as written (${e.content.layout})`], { slideId: e.slideId }) : no(e, 'not_applied', { slideId: e.slideId })
+      if (!(s.layoutId === e.content.layout && contains(e.content, s.content))) return no(e, 'not_applied', { slideId: e.slideId })
+      // icons kept in the content are done only when the slide SHOWS them, one on each point (they are placed all or none: layout/item-icons.ts)
+      const want = e.content.icons?.items.filter(Boolean).length ?? 0
+      const shown = s.elements.filter((x) => x.type === 'icon' && !x.hidden).length
+      if (e.change === 'icons' && want > 0 && shown < want) return { ...no(e, 'not_applied', { slideId: e.slideId }), evidence: [`${shown} of ${want} icons are on the slide: there was no room for one on every point`] }
+      return ok(e, [`slide content is as written (${e.content.layout})`, ...(want ? [`${shown} icons on the slide`] : [])], { slideId: e.slideId })
     }
     case 'addition': {
       const s = slideOf(doc, e.id)
@@ -244,6 +249,13 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
         const key = (x: SlideElement) => JSON.stringify(x.type === 'text' ? x.paragraphs : x.type === 'chart' ? [x.chartType, x.labels, x.series] : x.type === 'table' ? [x.header, x.rows] : x.type === 'image' ? x.src : x.type === 'shape' ? [x.shape, x.fill] : x.type)
         const right = !src || (el.type === src.type && key(el) === key(src))
         return right ? ok(e, ['the copy is on the slide'], { slideId: c.slideId, elementId: c.elementId }) : no(e, 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: ['the copy is not like the original'] })
+      }
+      if (c.addIcon) {
+        // a new icon: an object with its id, an icon showing what was planned, where it was planned
+        const a = c.addIcon
+        if (!el) return no(e, s.locked ? 'locked' : 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: [s.locked ? 'the slide is locked' : 'the icon is not on the slide'] })
+        const right = el.type === 'icon' && el.name === a.name && el.kind === a.kind && Math.abs(el.x - a.x) <= 1 && Math.abs(el.y - a.y) <= 1 && Math.abs(el.width - a.width) <= 1
+        return right ? ok(e, [`the ${a.kind === 'sticker' ? 'sticker' : 'icon'} (${a.alt}) is on the slide`], { slideId: c.slideId, elementId: c.elementId }) : no(e, 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: ['the icon on the slide is not as planned'] })
       }
       if (c.add) {
         // a new shape is judged by what is on the slide: an object with its id, of that kind, at that place, with that fill

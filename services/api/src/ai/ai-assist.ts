@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { env } from '../env.ts'
+import { iconFields } from '@prompttoppt/icons'
 import { DESIGNS, FONT_PAIRS, MAX_WEIGHT, MOTIONS, PREMIUM_THEME_IDS, THEMES, designById, isDark, makeColors, slideTitle, validateSlide, type FontKey, type MotionKey } from '@prompttoppt/theme'
 import { QUICK_EDIT_IDS, ASSIST_LIMITS, clipConversation, clipRecent, slideContentSchema, themeSchema, type Entitlements, type Presentation, type SlideContent, type Theme, withoutIcons } from '@prompttoppt/validation'
 import { figuresNotInSources, hasNumbers, sanitizeContent } from '../generation/policy.ts'
@@ -60,6 +62,8 @@ export const assistOperation = z.discriminatedUnion('op', [
   z.object({ op: z.literal('refresh_images') }),
   /** `lists`: the point lists this edit may grow or shrink (paths such as "steps", "left.bullets": the request's goal, set by code, never by a model); every other list keeps its length */
   z.object({ op: z.literal('edit_slide'), slideId: z.string().max(64), content: slideContentSchema, lists: z.array(z.string().max(80)).max(20).optional() }),
+  /** an icon on each point of a designed slide, or none (capabilities/icons.ts; docs/ICONS.md): only the kind, name, 3D look and colour of each; the icon itself is rebuilt from OUR catalogue here */
+  z.object({ op: z.literal('set_icons'), slideId: z.string().max(64), icons: z.object({ items: z.array(z.object({ kind: z.enum(['line', '3d', 'sticker']), name: z.string().max(60), look: z.enum(['color', 'clay', 'gradient', 'premium']).optional(), color: z.string().max(20).optional() }).nullable()).max(12) }).nullable() }),
   /** the same slide in a DIFFERENT layout ("change the format / layout of slides 7-10"): the model re-fits the slide's own words into the new layout's fields, the server validates, the editor lays it out */
   /** overHand: the person confirmed a new layout for a slide they arranged by hand (set by code from that confirmation, never by a model) */
   z.object({ op: z.literal('restructure_slide'), slideId: z.string().max(64), content: slideContentSchema, overHand: z.literal(true).optional() }),
@@ -560,6 +564,20 @@ export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<
         if (inventedRe) { refuse(inventedRe); break }
         edits.set(slide.id, sanitizeContent(op.content, known, hasNumbers('', [JSON.stringify(withoutIcons(slide.content) ?? {}), ...pageTexts]), slide.content as SlideContent | null | undefined))
         applied.push(`Changed slide ${n} to the ${op.content.layout.replace(/-/g, ' ')} layout`)
+        break
+      }
+      case 'set_icons': {
+        const slide = doc.slides.find((s) => s.id === op.slideId)
+        const n = slide ? doc.slides.indexOf(slide) + 1 : 0
+        if (!slide?.content) { refuse('The icons were for a slide that is not there any more; skipped.'); break }
+        if (slide.locked) { refuse(`Slide ${n} is locked; skipped.`); break }
+        if (slide.manual) { refuse(`Slide ${n} was arranged by hand, so its icons are objects of their own; skipped.`); break }
+        // every icon rebuilt from our own catalogue (its drawing, its picture on our site): nothing in the op is taken as it is
+        const items = op.icons?.items.map((x) => { if (!x) return null; const f = iconFields(x.kind, x.name, { base: env.WEB_URL, ...(x.look ? { look: x.look } : {}) }); return f ? { ...f, ...(x.color && f.kind === 'line' ? { color: x.color } : {}) } : null }) ?? []
+        const base = (base0: SlideContent) => withoutIcons(base0)
+        const next = (items.some(Boolean) ? { ...base(edits.get(slide.id) ?? (slide.content as SlideContent)), icons: { items } } : base(edits.get(slide.id) ?? (slide.content as SlideContent))) as SlideContent
+        edits.set(slide.id, next)
+        applied.push(items.some(Boolean) ? `Put icons on slide ${n}` : `Took the icons off slide ${n}`)
         break
       }
       case 'edit_slide': {

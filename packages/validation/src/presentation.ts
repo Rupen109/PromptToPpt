@@ -435,7 +435,7 @@ export const iconElementSchema = z.object({
  */
 export const contentIconSchema = z.object({
   kind: z.enum(['line', '3d', 'sticker']), name: z.string().max(60), draw: z.array(iconPartSchema).max(40).optional(), look: z.enum(['color', 'clay', 'gradient', 'premium']).optional(),
-  src: httpUrl.optional(), alt: z.string().max(200).optional(),
+  src: httpUrl.optional(), alt: z.string().max(200).optional(), /** a line icon's own colour (a deck colour or #RRGGBB); absent = the colour of the words beside it */ color: z.string().max(20).optional(),
 })
 export type ContentIcon = z.infer<typeof contentIconSchema>
 /** a slide's content without its icons: what a model reads, measures or checks figures against (an icon's drawing is numbers and letters, never the slide's words) */

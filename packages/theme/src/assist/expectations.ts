@@ -1,4 +1,4 @@
-import type { Presentation, Slide, Theme } from '@prompttoppt/validation'
+import { withoutIcons, type Presentation, type Slide, type Theme } from '@prompttoppt/validation'
 import { contrastRatio, isDark } from '../color'
 import { effectiveBackground, resolveColor } from '../validate'
 import { backgroundOpHolds, backgroundPrint, backgroundState, backgroundTone } from '../background-state'
@@ -52,7 +52,7 @@ export function expectationsFromChanges(before: Presentation, r: AnswerChanges):
   if (r.theme) add({ key: 'theme', kind: 'theme', to: r.theme, parts: themeParts(before.theme, r.theme), mode: isDark(r.theme.colors.background) ? 'dark' : 'light' })
   ;(r.additions ?? []).forEach((a, i) => { if (a.id) add({ key: `addition:${i}`, kind: 'addition', id: a.id, layout: a.content.layout }) })
   ;(r.duplicates ?? []).forEach((d, i) => { const at = before.slides.findIndex((s) => s.id === d.slideId); add({ key: `duplicate:${i}`, kind: 'duplicate', slideId: d.slideId, newId: d.newId, ...(at >= 0 ? { from: at + 1 } : {}) }) })
-  r.edits.forEach((e, i) => { const s = slideOf(before, e.slideId); add({ key: `edit:${i}`, kind: 'edit', slideId: e.slideId, content: e.content, change: s && s.layoutId !== e.content.layout ? (hasPictureSlot(s.content) && !hasPictureSlot(e.content) ? 'picture_off' : 'layout') : s?.content && onlyNotesDiffer(s.content, e.content) ? 'notes' : 'text' }) })
+  r.edits.forEach((e, i) => { const s = slideOf(before, e.slideId); add({ key: `edit:${i}`, kind: 'edit', slideId: e.slideId, content: e.content, change: s && s.layoutId !== e.content.layout ? (hasPictureSlot(s.content) && !hasPictureSlot(e.content) ? 'picture_off' : 'layout') : s?.content && onlyIconsDiffer(s.content, e.content) ? 'icons' : s?.content && onlyNotesDiffer(s.content, e.content) ? 'notes' : 'text' }) })
   ;(r.backgrounds ?? []).forEach((b, i) => { const s = slideOf(before, b.slideId); add({ key: `background:${i}`, kind: 'background', slideId: b.slideId, color: b.color, was: s?.background?.type === 'color' ? s.background.value : null }) })
   ;(r.patterns ?? []).forEach((g, i) => add({ key: `pattern:${i}`, kind: 'background_pattern', slideId: g.slideId, pattern: g.kind }))
   ;(r.backgroundCopies ?? []).forEach((g, i) => g.slideIds.forEach((id, j) => add({ key: `background_copy:${i}:${j}`, kind: 'background_copy', slideId: id, fromSlideId: g.fromSlideId })))
@@ -107,4 +107,6 @@ const canonical = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => 
 /** a designed slide whose layout shows a picture (its content carries one) */
 const hasPictureSlot = (c: unknown) => !!c && typeof c === 'object' && typeof (c as { imageUrl?: unknown }).imageUrl === 'string' && !!(c as { imageUrl: string }).imageUrl
 const withoutNotes = (c: unknown) => canonical({ ...(c as object), speakerNotes: '' })
+/** only the slide's icons changed (docs/ICONS.md): its words, notes and everything else are the same */
+export const onlyIconsDiffer = (a: unknown, b: unknown): boolean => JSON.stringify((a as { icons?: unknown }).icons ?? null) !== JSON.stringify((b as { icons?: unknown }).icons ?? null) && JSON.stringify(withoutIcons(a)) === JSON.stringify(withoutIcons(b))
 export const onlyNotesDiffer = (a: unknown, b: unknown): boolean => withoutNotes(a) === withoutNotes(b) && JSON.stringify((a as { speakerNotes?: string }).speakerNotes ?? '') !== JSON.stringify((b as { speakerNotes?: string }).speakerNotes ?? '')

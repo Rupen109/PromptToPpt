@@ -9,7 +9,7 @@ export interface Unsupported { /** a short word the model copies (long wording i
 
 export const NEVER: Unsupported[] = [
   { id: 'video', label: 'video in a presentation', instead: 'video is not supported in SlidesDone presentations' },
-  { id: 'icons', label: 'icons and emoji stickers', instead: 'use a picture or a shape instead' },
+  // (icons and stickers are supported now: family icons, docs/ICONS.md; this line once refused every icon request)
   // (cropping a picture to a shape, a side or its subject is supported now: element op crop)
   // (a chart's colours, legend, trend line and the figures on it are supported now: element op chart_style)
 ]

@@ -137,6 +137,14 @@ export const CATALOGUE: Entry[] = [
   { say: 'use the white version of our logo on the dark slides', read: { unsupported: ['logo'] } },
   { say: 'make the logo spin on every slide', read: { unsupported: ['logo'] } },
   { say: 'use our brand font Circular Std', read: { tasks: [T('fonts', [], { font: 'Circular Std' })] } },
+  // ── icons and stickers (docs/ICONS.md): the model names what they show, code picks them
+  { say: 'add icons to each point', read: { tasks: [T('icons', [], { action: 'each' })] } },
+  { say: 'replace the numbers with 3D icons on slide 4', read: { tasks: [T('icons', [{ by: 'number', n: 4 }], { action: 'each', kind: '3d' })] } },
+  { say: 'put a rocket icon in the top right corner', read: { tasks: [T('icons', [], { action: 'add', subject: 'rocket', at: 'top-right' })] } },
+  { say: 'add a party emoji here', read: { tasks: [T('icons', [], { action: 'add', subject: 'party', kind: 'sticker' })] } },
+  { say: 'change this icon to a light bulb', read: { tasks: [T('icons', [], { action: 'change', subject: 'light bulb' })] } },
+  { say: 'make all the icons clay 3D icons', read: { tasks: [T('icons', [{ by: 'all' }], { action: 'style', kind: '3d', look: 'clay' })] } },
+  { say: 'take the icons off this slide', read: { tasks: [T('icons', [], { action: 'remove' })] } },
   { say: 'make the slide layouts look like the stripe.com website', read: { tasks: [T('brand', [], { site: 'stripe.com' })] } },
   { say: 'morph the product image to the right on the next slide', read: { tasks: [T('duplicate_slide', []), T('transition', [{ by: 'added_by_task', task: 0 }], { type: 'morph' }), T('element', [{ by: 'added_by_task', task: 0 }], {})] } },
   // ── text formatting (W1): spacing, case, lists, fit, underline, place in the box: object operations

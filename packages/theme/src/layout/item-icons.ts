@@ -87,7 +87,7 @@ export function placeItemIcons(given: readonly SlideElement[], anchors: readonly
   const opts = (t: TextElement) => metricOptsFor(t, o.theme)
   const make = (ic: ContentIcon, b: Box, z: number, color: string, anim: SlideElement['animation']): Icon => ({
     type: 'icon', id: o.idGen(), x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height), rotation: 0, locked: false, zIndex: z, opacity: 1,
-    name: ic.name, color, kind: ic.kind, ...(ic.draw ? { draw: ic.draw } : {}), ...(ic.look ? { look: ic.look } : {}), ...(ic.src ? { src: ic.src } : {}), alt: ic.alt ?? ic.name,
+    name: ic.name, color: ic.color ?? color, kind: ic.kind, ...(ic.draw ? { draw: ic.draw } : {}), ...(ic.look ? { look: ic.look } : {}), ...(ic.src ? { src: ic.src } : {}), alt: ic.alt ?? ic.name,
     ...(anim ? { animation: anim } : {}),
   } as Icon)
   /** a line icon takes the colour of the words beside it on a coloured card or disc, the deck's main colour next to plain text */

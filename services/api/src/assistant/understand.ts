@@ -24,7 +24,7 @@ export const FAMILIES = [
   'background', 'readability', 'polish', 'picture', 'refresh_pictures',
   'palette', 'template', 'fonts', 'motion', 'transition', 'restructure', 'combine', 'repair', 'footer',
   'undo', 'rewrite_deck', 'enrich', 'transform',
-  'element', 'brand', 'workflow', 'brand_kit', 'comment', 'history', 'visual', 'source_text',
+  'element', 'brand', 'workflow', 'brand_kit', 'comment', 'history', 'visual', 'source_text', 'icons',
 ] as const
 export type Family = (typeof FAMILIES)[number]
 
@@ -145,6 +145,14 @@ export const VALUES = {
   add_slide: z.object({ count: z.number().int().min(1).max(15).default(1), where: z.enum(['end', 'start', 'after', 'spread']).default('end'), after: refSchema.optional(), about: z.string().max(300).optional(), layout: layoutId.optional() }),
   /** a chart, table or figure cards made from DATA the code finds (the message, the deck's slides, attached files, linked pages): capabilities/visual.ts */
   visual: z.object({ make: z.array(z.enum(['chart', 'table', 'kpis'])).min(1).max(3).default(['chart']), chartType: z.enum(['bar', 'line', 'area', 'scatter', 'pie', 'doughnut']).optional(), threeD: z.boolean().optional(), horizontal: z.boolean().optional(), about: z.string().max(300).default(''), where: z.enum(['new_slide', 'this_slide', 'update']).default('new_slide'), after: refSchema.optional(), from: z.enum(['any', 'message', 'slides', 'sources', 'page']).default('any'), /** EVERY chart / table of the sources, in parts (capabilities/extract-all.ts) */ all: z.boolean().optional(), /** the one source an "all" continues with (set by the Part button, never guessed) */ sourceId: z.string().max(64).optional(), /** the person's colours for the chart (hex or theme words), in order; with a highlight, the second is the highlight's */ colors: z.array(z.string().min(1).max(20)).max(6).optional(), /** a bar in the second colour, worked out by code */ highlight: z.enum(['highest', 'lowest']).optional() }),
+  /** icons and stickers (docs/ICONS.md): capabilities/icons.ts picks them from the catalogue; the model only names what they SHOW */
+  icons: z.object({
+    action: z.enum(['add', 'each', 'change', 'style', 'remove']),
+    /** what the icon shows, the person's words ("a rocket", "growth"); for each: one meaning per point, in order, 1-3 words each */
+    subject: z.string().max(80).optional(), subjects: z.array(z.string().max(40)).max(12).optional(),
+    kind: z.enum(['line', '3d', 'sticker']).optional(), look: z.enum(['color', 'clay', 'gradient', 'premium']).optional(),
+    color: z.string().max(20).optional(), at: z.enum(['top-left', 'top-right', 'bottom-left', 'bottom-right', 'left', 'right', 'top', 'bottom', 'center']).optional(), size: z.enum(['small', 'medium', 'large']).optional(),
+  }),
   remove_slide: z.object({}),
   move_slide: z.object({ where: z.enum(['start', 'end', 'after', 'swap']), after: refSchema.optional() }),
   duplicate_slide: z.object({}),
@@ -258,6 +266,7 @@ move_slide     move slides. values: {"where":"start"|"end"|"after"|"swap","after
 duplicate_slide copy slides
 lock_slide     protect whole SLIDES from AI changes, or unlock (an OBJECT lock is element). values: {"locked":true|false}
 footer         the bottom of EVERY slide: slide numbers, footer text, the company LOGO (never an element). values: {"mode":"number" (slide numbers)|"brand" (deck title + numbers)|"none" (hide them)} and/or {"logo":"left"|"center"|"right"|"none" (off)} and/or {"text":"<their own words>"} ("put Confidential in the footer"; "" removes it). targets [].
+icons          ICONS/STICKERS: {"action":"add|each|change|style|remove","subject":"<what it shows>","kind":"line|3d|sticker","look","color","at","size"}; each = one per point; emoji = sticker.
 repair         FIX what a deck review finds (text too long or not fitting, hard to read): "fix the problems", "clean up my deck". values: {"focus":"all|text|design"}. targets []. It only repairs what can be fixed safely and lists the rest. Asking to CHECK or REVIEW is kind "review", not this.
 combine        MERGE several slides into ONE ("merge slides 3 and 4") or SPLIT one slide into 2 or 3. targets = the slides to merge, or the ONE to split. values: {"action":"merge|split","parts":2|3}. Merge needs TWO or more slides (one named: clarity "ask"); split ONLY when they say split, divide or break up.
 restructure    tidy the DECK (plan confirmed first): {"action":"empty"} deletes empty slides, "duplicates" deletes repeated slides, "reduce" with "target":N, "reorder" (brief = what they want), "sections" adds section divider slides. targets []. ONE named slide is remove_slide / move_slide. CHECKING or REVIEWING is kind "review", NEVER this family.
@@ -275,7 +284,7 @@ undo           put back something the assistant changed. values: {"change":<0 = 
 rewrite_deck   new content for the WHOLE deck from details the person gives about their topic. values: {"brief":"<every detail they gave, in full>"}
 transform      the WHOLE deck improved toward ONE goal ("more professional", "an investor pitch deck", "a better story", "simpler", "fit a 15-minute talk", "a stronger conclusion"). values: {"goal":"<their words>","audience","tone","structure":"pitch|story|sales|training","minutes":N,"addSlides":N,"ending":true,"design":true} (only what was said). targets []. Not one slide, nor one plain change on every slide (text, targets all).
 enrich         add detail FROM the attached documents: only when <focus>.hasSources and they point at their document
-element        change, add or animate OBJECTS on a slide (different changes on different objects = separate element tasks): size, place, alignment, text size, TEXT COLOUR (every slide = targets [{"by":"all"}]), bold/style, delete, shapes (add, colour, outline), pictures (shape, corners, zoom/crop, which part shows, brightness, contrast, black and white, shadow), tables and charts already on a slide (sort, rows, one cell, merge, one figure), copy an object from another slide, animations, layer order. targets = ONLY slides ([] = current slide; every slide = [{"by":"all"}]). values: {} (the next step picks the operations)
+element        change, add or animate OBJECTS on a slide (different changes on different objects = separate element tasks): size, place, alignment, text size, TEXT COLOUR, bold/style, delete, shapes (add, colour, outline), pictures (shape, corners, zoom/crop, which part shows, brightness, contrast, black and white, shadow), tables and charts already on a slide (sort, rows, one cell, merge, one figure), copy an object from another slide, animations, layer order. targets = ONLY slides ([] = current slide; every slide = [{"by":"all"}]). values: {} (the next step picks the operations)
 brand_kit      their SAVED brand kits and themes, never the deck ("a dark theme from my kit" = action theme): {"action":"create|update|delete|set_default|theme","design","mode":"light|dark","name","kit","newName","primary","accent" (colour word or code AS SAID),"headingFont","bodyFont","fromDeck":true}
 comment        COMMENTS: {"action":"add|summarise|unresolved|draft_replies|resolve","text":"<their words>","on":<object>}
 history        changes since the last saved version: {}

@@ -60,6 +60,7 @@ export const CONCEPTS: Concept[] = [
   c('education', 'education, learning, learn, training, train, course, courses, school, schools, student, students, teach, teaching, university, skills, knowledge, onboarding', 'graduation-cap book-open', 'notebook pencil', 'graduation-cap books'),
   c('document', 'document, documents, report, reports, policy, policies, contract, contracts, terms, paperwork, proposal, brief, file, files, notes, article', 'file-text clipboard-check', 'file-text notebook', 'page-facing-up memo'),
   c('legal', 'legal, law, laws, lawyer, regulation, regulations, regulatory, court, justice, fair, fairness, ethics', 'scale gavel', 'sheild file-text', 'balance-scale'),
+  c('product', 'product, products, our product, offering, offerings, solution, solutions, feature, features, service, services, what we sell, the app', 'package box', 'cube bag', 'package'),
   c('business', 'business, company, companies, corporate, enterprise, firm, organisation, organization, work, career, careers, job, jobs, office work', 'briefcase building-2', 'travel computer', 'briefcase office-building'),
   c('industry', 'industry, industrial, manufacturing, factory, factories, production, produce, supply chain, plant', 'factory', 'setting tool', 'factory'),
   c('retail', 'retail, shop, shopping, store, stores, ecommerce, e-commerce, purchase, purchases, buy, cart, order, orders', 'shopping-cart store', 'bag card', 'shopping-cart shopping-bags'),

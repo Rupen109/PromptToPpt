@@ -51,6 +51,10 @@ export const META: Record<Family, CapabilityMeta> = {
     parts: [{ id: 'basic', label: 'the free designs', examples: ['use a clean design'] }, { id: 'premium', label: 'premium designs', examples: ['use a premium design'], feature: 'premiumTemplates' }],
   },
   fonts: { label: 'change the fonts of the whole deck (from our font list)', description: 'Sets a heading/body font pair from the list we offer.', examples: ['use a more professional font'], scopes: ['deck'], ready: true, verifiedBy: ['theme'] },
+  icons: {
+    label: 'add icons or stickers: one at a place, or one on each point; change them, make them 3D or line icons, or take them off', description: 'Icons and stickers from our own sets (3D icons, line icons in the deck\'s colours, stickers). The icon is picked by code from what it should show, so it always exists; an icon on each point stays on its point when the design changes. A slide with no room for one on every point is left as it is, and said.',
+    examples: ['add icons to each point', 'add a rocket icon top right', 'make the icons 3D', 'replace the numbers with icons', 'add a party sticker'], scopes: ['slide', 'slides'], ready: true, verifiedBy: ['element', 'edit'],
+  },
   footer: {
     label: 'show slide numbers (and the deck title) at the bottom of every slide, or hide them', description: 'Switches the footer on or off for the whole deck: slide numbers, or the deck title and slide numbers. It looks the same on screen, in PDF and image exports and in the PowerPoint file, and it is not shown on the title slide.',
     examples: ['add slide numbers', 'remove the slide numbers'], scopes: ['deck'], ready: true, verifiedBy: ['theme'],

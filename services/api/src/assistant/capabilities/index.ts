@@ -15,6 +15,7 @@ import { commentCap, historyCap } from './comments.ts'
 import { sourceText } from './source-text.ts'
 import { visual } from './visual.ts'
 import { polish } from './polish.ts'
+import { icons } from './icons.ts'
 
 /** The registry: every task family the assistant can do, and the one capability that does it. */
 export const CAPABILITIES: Record<Family, Capability<any>> = {
@@ -23,5 +24,5 @@ export const CAPABILITIES: Record<Family, Capability<any>> = {
   background, readability, polish, picture, refresh_pictures: refreshPictures,
   palette, template, fonts, motion, transition, restructure, combine, repair, footer,
   undo, rewrite_deck: rewriteDeck, enrich, transform,
-  element, brand, workflow, brand_kit: brandKit, comment: commentCap, history: historyCap, visual, source_text: sourceText,
+  element, brand, workflow, brand_kit: brandKit, comment: commentCap, history: historyCap, visual, source_text: sourceText, icons,
 }
