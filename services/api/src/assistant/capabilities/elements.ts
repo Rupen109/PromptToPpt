@@ -259,12 +259,19 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
         }
         // "make all the animations start automatically": objects named as a set that have no animation are simply not part of it
         if (op.op === 'animate_start' && !(slide.effects ?? []).some((x) => x.elementId === el.id) && v.elements.some((x) => SET_NAMES.has(x.by))) { quietSkips++; continue }
+        // an object this same answer animates ("animate the icons one after another"): moving its animation in the order means nothing (the new ones are added in the order
+        // named), and when it starts is set on the new animation itself (below); neither is a refusal
+        const animatedHere = !(slide.effects ?? []).some((x) => x.elementId === el.id) && v.ops.some((x) => x.op === 'animate')
+        if (animatedHere && (op.op === 'animate_order' || op.op === 'animate_start')) { quietSkips++; continue }
         const fx = planEffect(slide, el, op as Extract<ElementOp, { op: 'animate' | 'animate_clear' | 'animate_order' | 'animate_start' }>, trig)
         if (!fx.ok) { refused.push(`Slide ${n}: ${fx.why}, so I left it.`); continue }
         notes.push(...fx.notes.map((t) => `Slide ${n}: ${t}`))
         if (effectAlready(slide, fx.change)) alreadyAt(fx.change.desc, 'clear' in fx.change.effect! ? 'has no animation' : 'has that animation', n)
         else elementChanges.push(fx.change)
       }
+      // "… start automatically / one after another" said with a NEW animation: the start goes on the new animation
+      const startAsked = v.ops.find((x) => x.op === 'animate_start') as { start?: 'click' | 'with' | 'after' } | undefined
+      if (startAsked?.start) for (const c of elementChanges) if (c.slideId === slideId && c.effect && 'type' in c.effect && !c.effect.start) c.effect.start = startAsked.start
       for (const op of rest.filter((o) => o.op === 'chart_from_table')) {
         const made = planChartFromTable(ctx.virtual, slide, el, op as Extract<ElementOp, { op: 'chart_from_table' }>, ctx.newId())
         if (!made.ok) refused.push(`Slide ${n}: ${made.why}, so I left it.`)

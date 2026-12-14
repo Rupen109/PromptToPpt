@@ -340,6 +340,23 @@ describe('effects survive a slide being drawn again', () => {
     expect(presentationSchema.safeParse(doc()).success).toBe(true)
     expect(lostEffects(useDoc.getState().past.at(-1)!.before, doc())).toBe(0)
   })
+  it('an icon on each point keeps its own animation through a design swap and a re-layout: the icon of the n-th point is the same object (docs/ICONS.md)', () => {
+    const c0 = doc().slides[1]!.content as SlideContent
+    const icon = (n: string) => ({ kind: 'line' as const, name: n, draw: [['circle', { cx: 12, cy: 12, r: 9 }]] as never, alt: n })
+    const items = ('bullets' in c0 ? c0.bullets : []).map((_, i) => icon(`p${i}`))
+    apply('x', (d) => { C.replaceContent(d, 's1', { ...c0, icons: { items } } as SlideContent); d.slides[1]!.manual = false })
+    const icons = () => doc().slides[1]!.elements.filter((e) => e.type === 'icon')
+    expect(icons().length).toBe(items.length)
+    const second = icons()[1]!
+    expect(second.name).toBe('p1')
+    apply('x', (d) => { E.applyEffect(d, 's1', [second.id], 'zoom-in', gen); d.slides[1]!.manual = false })
+    for (const step of [(d: C.D) => { C.applyDesign(d, 'midnight') }, (d: C.D) => { C.applyDesign(d, 'cobalt') }]) {
+      apply('x', step)
+      const sl = doc().slides[1]!
+      const fx = sl.effects!.find((e) => e.type === 'zoom-in')!
+      expect(sl.elements.find((e) => e.id === fx.elementId)).toMatchObject({ type: 'icon', name: 'p1' })
+    }
+  })
   it('a design swap and an AI rewrite keep the effects on the redrawn objects', () => {
     setup()
     apply('x', (d) => { C.applyDesign(d, 'cobalt') })

@@ -91,3 +91,16 @@ describe('one icon, and the icons already there', () => {
     expect('icons' in r.compiled.edits[0]!.content).toBe(false)
   })
 })
+
+describe('"animate the icons one after another" (found in the real-model QA, IC12)', () => {
+  it('new animations on each icon, starting one after the other; asking to move an animation that is being added now is not a refusal', async () => {
+    const doc = deck()
+    const c = { ...pillars, icons: { items: [0, 1, 2].map((i) => ({ kind: 'line', name: `p${i}`, draw: [['circle', { cx: 12, cy: 12, r: 9 }]], alt: `p${i}` })) } } as SlideContent
+    doc.slides[2] = { ...doc.slides[2]!, content: c, ...composeSlide(c, theme, '16:9', () => Math.random().toString(36).slice(2)) } as never
+    const r = done(await runAssistant({ doc, ent: starter, instruction: 'animate the icons one after another', activeSlideId: 's3', brand: null } as never, fake({ tasks: [{ family: 'element', targets: [], values: { elements: [{ by: 'type', type: 'icon' }], ops: [{ op: 'animate', effect: 'fade-in' }, { op: 'animate_order', to: 'later' }, { op: 'animate_start', start: 'after' }, { op: 'animate_sequence', order: [{ by: 'type', type: 'icon' }] }] } }] as never })))
+    const fx = r.slideOps.elementChanges.filter((x) => x.effect && 'type' in x.effect)
+    expect(fx).toHaveLength(3)
+    expect(fx.every((x) => (x.effect as { start?: string }).start === 'after')).toBe(true)
+    expect(r.refused.join(' ')).not.toMatch(/no animation to move|effect planner/)
+  })
+})

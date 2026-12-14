@@ -385,7 +385,13 @@ function mergeArea(t: TableEl, o: Extract<ElementOp, { op: 'table_merge' }>, des
 
 /** Plans one operation on one element of a slide. Refuses for a locked slide or element, and for operations that do not fit the element (a text size on a picture). */
 /** objects that keep an identity when their slide is drawn again (a shape or an icon is only its id): the same rule as the animations follow (editor effect-commands successorMap) */
-const MEANINGFUL = new Set(['text', 'image', 'chart', 'table'])
+/**
+ * The kinds of object that keep an identity when their slide is drawn again (a new design, layout or words): the same kind (and role) in the same place of reading order is the
+ * same object, so its changes and its animations follow it. An icon is one of them: the icon of a slide's n-th point (layout/item-icons.ts places them in point order). A shape
+ * has no identity beyond its id (one layout's accent bar is not another layout's). Shared by the assistant's checks and the editor's animation remap (effect-commands successorMap).
+ */
+export const IDENTITY_TYPES: ReadonlySet<string> = new Set(['text', 'image', 'chart', 'table', 'icon'])
+const MEANINGFUL = IDENTITY_TYPES
 const kindKey = (e: { type: string; role?: string | undefined }) => `${e.type}:${e.type === 'text' ? e.role ?? '' : ''}`
 const sameKind = (slide: Slide, key: string) => slide.elements.filter((x) => !x.decorative && MEANINGFUL.has(x.type) && kindKey(x as { type: string; role?: string }) === key)
 /** what an object IS on its slide, so a redraw of the slide can be followed (undefined for objects without an identity beyond their id) */

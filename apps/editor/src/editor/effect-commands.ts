@@ -1,4 +1,5 @@
 import type { Draft } from 'immer'
+import { IDENTITY_TYPES } from '@prompttoppt/theme'
 import { effectSchema, EFFECTS, type Effect, type EffectCategory, type Presentation, type Slide } from '@prompttoppt/validation'
 import { EFFECT_INFO, effectApplies, presetPath } from '@prompttoppt/ui'
 
@@ -260,7 +261,7 @@ export function successorMap(old: readonly ElementSnapshot[], fresh: readonly { 
   const used = new Set<string>()
   // objects that kept their id are their own successor and are not up for taking by another
   for (const o of old) if (freshIds.has(o.id)) { successor.set(o.id, o.id); used.add(o.id) }
-  const MEANINGFUL = new Set(['text', 'image', 'chart', 'table']) // a shape or an icon has no identity beyond its id: a layout's accent bar is not the same object as another layout's
+  const MEANINGFUL = IDENTITY_TYPES // (theme element-ops: the same rule as the assistant's checks; a shape has no identity beyond its id)
   const pools = new Map<string, string[]>()
   for (const e of fresh) { if (e.decorative || !MEANINGFUL.has(e.type) || used.has(e.id)) continue; const k = key({ type: e.type, role: (e as { role?: string }).role }); (pools.get(k) ?? pools.set(k, []).get(k)!).push(e.id) }
   const taken = new Map<string, number>()

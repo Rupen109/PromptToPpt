@@ -83,13 +83,15 @@ export function placeItemIcons(given: readonly SlideElement[], anchors: readonly
   const used = new Set<string>()
   const drop = new Set<string>()
   const add: Icon[] = []
+  /** the point each icon is for (the icons are returned in point order: the n-th icon is the n-th point's, which redraws rely on) */
+  const pointOf = new Map<string, number>()
   const texts = () => els.filter((e): e is TextElement => e.type === 'text' && !e.hidden && !drop.has(e.id))
   const opts = (t: TextElement) => metricOptsFor(t, o.theme)
-  const make = (ic: ContentIcon, b: Box, z: number, color: string, anim: SlideElement['animation']): Icon => ({
-    type: 'icon', id: o.idGen(), x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height), rotation: 0, locked: false, zIndex: z, opacity: 1,
+  const make = (ic: ContentIcon, b: Box, z: number, color: string, anim: SlideElement['animation'], index: number): Icon => { const id = o.idGen(); pointOf.set(id, index); return {
+    type: 'icon', id, x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height), rotation: 0, locked: false, zIndex: z, opacity: 1,
     name: ic.name, color: ic.color ?? color, kind: ic.kind, ...(ic.draw ? { draw: ic.draw } : {}), ...(ic.look ? { look: ic.look } : {}), ...(ic.src ? { src: ic.src } : {}), alt: ic.alt ?? ic.name,
     ...(anim ? { animation: anim } : {}),
-  } as Icon)
+  } as Icon }
   /** a line icon takes the colour of the words beside it on a coloured card or disc, the deck's main colour next to plain text */
   const colourBy = (t: TextElement) => (NEUTRAL.has(t.color) ? 'primary' : t.color)
 
@@ -150,12 +152,12 @@ export function placeItemIcons(given: readonly SlideElement[], anchors: readonly
     const colour = NEUTRAL.has(marker.color) ? 'primary' : marker.color
     if (disc) {
       const sz = Math.min(disc.width, disc.height) * (p.ic.kind === 'line' ? 0.58 : 0.92)
-      add.push(make(p.ic, { x: centre(disc).x - sz / 2, y: centre(disc).y - sz / 2, width: sz, height: sz }, marker.zIndex, colour, marker.animation ?? disc.animation))
+      add.push(make(p.ic, { x: centre(disc).x - sz / 2, y: centre(disc).y - sz / 2, width: sz, height: sz }, marker.zIndex, colour, marker.animation ?? disc.animation, p.index))
     } else {
       // a bare number: the icon where its digits were, on the side the number was aligned to
       const sz = Math.min(marker.height, Math.max(marker.fontSize * 1.4, 40))
       const x = marker.align === 'center' ? centre(marker).x - sz / 2 : marker.align === 'right' ? marker.x + marker.width - sz : marker.x
-      add.push(make(p.ic, { x, y: centre(marker).y - sz / 2, width: sz, height: sz }, marker.zIndex, colour, marker.animation))
+      add.push(make(p.ic, { x, y: centre(marker).y - sz / 2, width: sz, height: sz }, marker.zIndex, colour, marker.animation, p.index))
     }
     placed.push(p.index)
   }
@@ -214,7 +216,7 @@ export function placeItemIcons(given: readonly SlideElement[], anchors: readonly
       const op = (common ? ops.find((x) => x.way === common) : undefined) ?? ops[0]
       if (!op) { missed.push({ index: p.index, why: 'no-room' }); continue }
       op.move?.()
-      add.push(make(p.ic, op.box, p.own.zIndex, colourBy(p.own), p.own.animation))
+      add.push(make(p.ic, op.box, p.own.zIndex, colourBy(p.own), p.own.animation, p.index))
       placed.push(p.index)
     }
   }
@@ -234,7 +236,7 @@ export function placeItemIcons(given: readonly SlideElement[], anchors: readonly
     let y = list.valign === 'middle' ? list.y + (list.height - total) / 2 : list.valign === 'bottom' ? list.y + list.height - total : list.y
     paragraphs.forEach((p, i) => {
       const r = rows.find((x) => x.para === i)
-      if (r) add.push(make(r.icon, { x: list.x, y: clamp(y + lh / 2 - s / 2, 0, H - s), width: s, height: s }, list.zIndex, colourBy(list), list.animation))
+      if (r) add.push(make(r.icon, { x: list.x, y: clamp(y + lh / 2 - s / 2, 0, H - s), width: s, height: s }, list.zIndex, colourBy(list), list.animation, r.index))
       y += estimateLines(paraText(p), fs, p.list ? w - fs : w, mo) * lh + fs * (mo.paraGap ?? 0.5)
     })
     Object.assign(list, { x: list.x + s + gap, width: w, fontSize: fs, paragraphs })
@@ -244,5 +246,5 @@ export function placeItemIcons(given: readonly SlideElement[], anchors: readonly
   placed.sort((x, y) => x - y)
   // all or none on a slide: icons on three of four points look like a mistake, so a slide where one point has no room keeps its design as it was (the caller says why)
   if (missed.length && placed.length && !o.partial) return { elements: [...given], placed: [], missed: [...missed, ...placed.map((index) => ({ index, why: 'no-room' as const }))].sort((x, y) => x.index - y.index) }
-  return { elements: [...els.filter((e) => !drop.has(e.id)), ...add], placed, missed: missed.sort((x, y) => x.index - y.index) }
+  return { elements: [...els.filter((e) => !drop.has(e.id)), ...add.sort((x, y) => (pointOf.get(x.id) ?? 0) - (pointOf.get(y.id) ?? 0))], placed, missed: missed.sort((x, y) => x.index - y.index) }
 }
