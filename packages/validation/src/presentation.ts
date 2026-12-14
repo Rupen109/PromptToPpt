@@ -943,6 +943,8 @@ export const promptAnalysisSchema = z.object({
   ownColors: z.array(hex).max(2).optional().catch(undefined),
   /** fonts the USER named for the deck, as written (heading first): mapped to fonts we have, a missing one said; tolerant */
   ownFonts: z.array(z.string().min(1).max(60)).max(2).optional().catch(undefined),
+  /** the person wants icons on the points (docs/ICONS.md): line icons, 3D icons or stickers (emoji); code picks them, no extra call */
+  icons: z.enum(['line', '3d', 'sticker']).optional().catch(undefined),
 })
 export type PromptAnalysis = z.infer<typeof promptAnalysisSchema>
 

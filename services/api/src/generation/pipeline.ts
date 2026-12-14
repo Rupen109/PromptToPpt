@@ -1,4 +1,5 @@
 import { and, eq, ne, sql } from 'drizzle-orm'
+import { iconNotes, withPointIcons } from './icons.ts'
 import { existingPicture, keepExistingPictures } from './keep-pictures.ts'
 import { nanoid } from 'nanoid'
 import { applyValidation, composeDeck, composeSlide, designById, pickDesign, type Photo } from '@prompttoppt/theme'
@@ -495,6 +496,8 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
     if (opts.picturesOnly && existingDoc) { let k = 0; slides = existingDoc.slides.map((sl) => (sl.content && !sl.manual ? composed[k++]! : sl)) }
     return { schemaVersion: SCHEMA_VERSION, id: '', title: (opts.picturesOnly && existingDoc ? existingDoc.title : outline.title).slice(0, 200), aspectRatio: opts.aspectRatio, language: analysis.language, theme, sources: sourceRefs, slides }
   }
+  // a deck "with icons": an icon on each point, picked by code from what the point says (generation/icons.ts)
+  if (analysis.icons && !opts.morph && !opts.picturesOnly) contents = withPointIcons(contents, analysis.icons, env.WEB_URL)
   await stage(jobId, 'validating', 92)
   let { doc, report } = applyValidation(build(contents))
   // EVERY photo the person attached to be shown is drawn on a slide: a photo handed to a slide whose design draws no picture there (some title styles) takes the place of a
@@ -527,6 +530,8 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
     const fixed = contents.map((c, i) => (bad.has(doc.slides[i]!.id) ? condense(c) : c))
     ;({ doc, report } = applyValidation(build(fixed)))
   }
+  if (analysis.icons && !opts.morph && !opts.picturesOnly) cp.report = { ...(cp.report as object), attachments: [...(((cp.report as { attachments?: string[] } | undefined)?.attachments) ?? []), ...iconNotes(doc, analysis.icons)] }
+
 
   // 6a ─ a deck that is already open (every new deck and remix): the finished deck is written over the placeholders and drafts, keeping whatever the person changed meanwhile
   if (deckId) {
