@@ -72,7 +72,7 @@ const markerNumber = (e: SlideElement): number | null => {
 }
 
 /** the ways an icon goes beside a point's own box, in the order they are preferred */
-const WAYS = ['beside', 'inline', 'above', 'shift', 'push'] as const
+const WAYS = ['beside', 'inline', 'above', 'corner', 'shift', 'push'] as const
 type Way = (typeof WAYS)[number]
 interface Option { way: Way; box: Box; move?: () => void }
 
@@ -100,16 +100,30 @@ export function placeItemIcons(given: readonly SlideElement[], anchors: readonly
   /** the filled shape a text is read against: the topmost one under its middle (validate.ts effectiveBackground), or the slide */
   const backdrop = (t: TextElement): string => els.filter((e) => e.type === 'shape' && !drop.has(e.id) && e.fill !== 'none' && e.zIndex < t.zIndex && inside(centre(t), e)).sort((x, y) => y.zIndex - x.zIndex)[0]?.id ?? 'slide'
   /** a spot is clear: on the slide, inside the point's card, off every other word, picture, chart, table and icon, and never over PART of a shape (a chevron, a divider) */
-  const clear = (b: Box, skip: ReadonlySet<string>, card: Box | null): boolean => {
+  /** where a text's words actually are (its box can be much wider: a "42%" in a card-wide box): measured lines, placed by its alignment */
+  const ink = (t: TextElement): Box => {
+    const mo = opts(t), h = Math.min(t.height, estimateTextHeight(t.paragraphs, t.fontSize, t.width, mo))
+    const wide = t.paragraphs.some((p) => estimateLines(paraText(p), t.fontSize, t.width, mo) > 1)
+    const w = wide ? t.width : Math.min(t.width, Math.max(...t.paragraphs.map((p) => textWidth(paraText(p), t.fontSize, mo) + (p.list ? t.fontSize * 1.2 : 0))))
+    const x = t.align === 'center' ? t.x + (t.width - w) / 2 : t.align === 'right' ? t.x + t.width - w : t.x
+    const y = t.valign === 'middle' ? t.y + (t.height - h) / 2 : t.valign === 'bottom' ? t.y + t.height - h : t.y
+    return { x, y, width: w, height: h }
+  }
+  /**
+   * A spot is clear: on the slide, inside the point's card, off every other word (where the words ARE, not their whole box), picture, chart, table and icon, and never over PART
+   * of a shape (a chevron, a divider), unless the point's own words sit on that shape too (a big ornament behind the content is backdrop, not clutter).
+   */
+  const clear = (b: Box, skip: ReadonlySet<string>, card: Box | null, own?: Box): boolean => {
     if (b.x < 8 || b.y < 8 || b.x + b.width > W - 8 || b.y + b.height > H - 8) return false
     if (card && !within(b, card, 4)) return false
     for (const e of [...els, ...add]) {
       if (drop.has(e.id) || e.hidden || skip.has(e.id)) continue
-      if (e.type === 'shape') { if (e.opacity >= 0.15 && overlaps(b, e) && !within(b, e)) return false; continue }
-      if (overlaps(b, e, e.type === 'text' ? 4 : 2)) return false
+      if (e.type === 'shape') { if (e.opacity >= 0.15 && overlaps(b, e) && !within(b, e) && !(own && overlaps(own, e))) return false; continue }
+      if (overlaps(b, e.type === 'text' ? ink(e) : e, e.type === 'text' ? 6 : 2)) return false
     }
     return true
   }
+
 
   // the points and where their words are
   const nums = new Set(texts().map(markerNumber))
@@ -188,6 +202,8 @@ export function placeItemIcons(given: readonly SlideElement[], anchors: readonly
         all.push({ way: 'inline', box: { x, y: ySide, width: s, height: s }, move: () => { const bx = x + s + gap; Object.assign(own, { x: bx, width: own.x + own.width - bx, ...(side === 'center' ? { align: 'left' as const } : {}) }) } })
       }
       all.push({ way: 'above', box: { x: xAbove, y: own.y - s - gap, width: s, height: s } })
+      // the top corner of the point's card, on the side away from its words (a figure card: the icon top right, the "42%" top left)
+      if (card) { const pad = Math.max(16, Math.round(s * 0.35)); all.push({ way: 'corner', box: { x: side === 'right' ? card.x + pad : card.x + card.width - pad - s, y: card.y + pad, width: s, height: s } }) }
       if (side !== 'center' && own.width - s - gap >= Math.max(160, own.width * 0.45) && column.every((t) => fits(t, t.width - s - gap, t.height)))
         all.push({ way: 'shift', box: { x: side === 'left' ? own.x : own.x + own.width - s, y: ySide, width: s, height: s }, move: () => { for (const t of column) Object.assign(t, { x: side === 'left' ? t.x + s + gap : t.x, width: t.width - s - gap }) } })
       if (last.height - s - gap > last.fontSize && fits(last, last.width, last.height - s - gap))
@@ -195,10 +211,10 @@ export function placeItemIcons(given: readonly SlideElement[], anchors: readonly
       // keep the ones that work: clear of everything else, and words moved only where they stay on the colour they were set on
       return all.filter((op) => {
         const skip = new Set(op.move ? column.map((t) => t.id) : [])
-        if (!op.move) return clear(op.box, skip, card)
+        if (!op.move) return clear(op.box, skip, card, own)
         const before = column.map((t) => ({ t, was: { x: t.x, y: t.y, width: t.width, height: t.height, align: t.align }, on: backdrop(t) }))
         op.move()
-        const ok = before.every((b) => backdrop(b.t) === b.on) && clear(op.box, skip, card)
+        const ok = before.every((b) => backdrop(b.t) === b.on) && clear(op.box, skip, card, own)
         for (const b of before) Object.assign(b.t, b.was)
         return ok
       })

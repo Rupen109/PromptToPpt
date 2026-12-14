@@ -389,7 +389,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   // the person is asked first, with the reasons. "Yes" sends the very same tasks back (proceed); "No" changes nothing. Nothing doable at all: the run below says why, as before.
   {
     const looked = planned.map((p) => {
-      const r = targetsOf(state, p.task, p.cap, input.instruction, addedByTask)
+      const r = targetsOf(state, p.task, p.cap, input.instruction, addedByTask, personsWords(input))
       if (!r.ok) return { p, ok: false as const }
       const t = templateSplit(state, p.task.family, r.ids)
       const pf = p.cap.preflight?.(ctxFor(), t.ids, p.values)
@@ -410,7 +410,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (!proceed) {
     let blocked: Preflight['blocked'] = [], doable = 0, objects = false
     for (const p of planned) {
-      const r = targetsOf(state, p.task, p.cap, input.instruction, addedByTask)
+      const r = targetsOf(state, p.task, p.cap, input.instruction, addedByTask, personsWords(input))
       if (!r.ok) continue
       const t = templateSplit(state, p.task.family, r.ids)
       blocked = [...blocked, ...t.refused.map((id) => ({ slideId: id, why: templateWhy(state, p.task.family, id) }))]
@@ -440,7 +440,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   let continuation: Continuation | undefined
   type Prepared = { p: Planned; r: ReturnType<typeof targetsOf>; ids: string[]; tplRefused: string[] }
   const prepare = (p: Planned): Prepared => {
-    const r = targetsOf(state, p.task, p.cap, input.instruction, addedByTask)
+    const r = targetsOf(state, p.task, p.cap, input.instruction, addedByTask, personsWords(input))
     if (!r.ok) return { p, r, ids: [], tplRefused: [] }
     const t = templateSplit(state, p.task.family, r.ids) // animated-template slides a family may not touch: refused by rule, per slide, with the reason (never worked around)
     return { p, r, ids: t.ids, tplRefused: t.refused }
@@ -664,8 +664,18 @@ function admit(task: Task, ctx: CapCtx): { text: string; upgrade?: true } | null
   return null
 }
 
-function targetsOf(state: DeckState, task: Task, cap: Capability<any>, instruction: string, addedByTask: Map<number, string[]>) {
+/** a slide named BY NUMBER needs a number in the person's own words (a digit, "first", "slide two"); with none anywhere in the conversation the model made it up, and the slide
+ * meant is the one on screen (real QA 2026-12-14: "replace the numbers with 3D icons" with slide 2 on screen went to slide 3) */
+const NUMBER_WORDS = /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|half)\b/i
+export function withoutInventedNumbers(targets: Task['targets'], words: string, hasCurrent: boolean): Task['targets'] {
+  if (!hasCurrent || NUMBER_WORDS.test(words.replace(/\b(3|three)\s*-?\s*d\b/gi, ' ')) || !targets.some((t) => t.by === 'number' || t.by === 'range')) return targets
+  const rest = targets.filter((t) => t.by !== 'number' && t.by !== 'range')
+  return rest.some((t) => t.by === 'current') ? rest : [...rest, { by: 'current' as const }]
+}
+
+function targetsOf(state: DeckState, task: Task, cap: Capability<any>, instruction: string, addedByTask: Map<number, string[]>, words = instruction) {
   if (cap.scope === 'deck') return { ok: true as const, ids: [], notes: [] }
+  if (task.family === 'icons') task = { ...task, targets: withoutInventedNumbers(task.targets, words, !!state.focus.current) } // (icons first, where it was seen; every family next: docs/ICONS.md)
   if (cap.scope === 'none') return task.targets.length ? resolveTargets(state, task.targets, { instruction, addedByTask, defaultToCurrent: false }) : { ok: true as const, ids: [], notes: [] }
   return resolveTargets(state, task.targets, { instruction, addedByTask })
 }

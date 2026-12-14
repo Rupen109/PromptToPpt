@@ -117,4 +117,9 @@ Every plan, Starter included. No picture generation and no extra AI call: an ico
 
 **Open points fixed (2026-12-14, second round):** an icon on each point is now an object with an identity (the n-th point's icon: `IDENTITY_TYPES` in theme element-ops, shared with the editor's animation remap), so its animations follow it through a design change, a re-layout or rewritten words; "animate … one after another" folds "move it later" and "start after" into the new animations instead of refusing them. Proven by animation-workflow.test.ts, icons.test.ts and real-model IC12 + IC18 (add icons, animate one after another, change the design: every icon still animated).
 
-**Still true:** metrics and SWOT layouts have the least room for icons (said, never forced).
+**Production round (2026-12-14, third):**
+- Room: "clear of other words" now means clear of where the words ARE (measured lines and alignment, not the whole box: a "42%" in a card-wide box); a new spot, the top corner of the point's card; a big ornament the point's own words sit on is backdrop, not clutter. Metrics slides with an icon on every point went from 139 to 189 of 217 designs, SWOT from 166 to 209; no new checker findings, words keep their size.
+- SWOT picks: weaknesses are the problem idea (warning), strengths a strength (dumbbell), opportunities the market, threats a shield.
+- A slide number the person never said: for icons, a number nowhere in the conversation (ignoring "3D") means the slide on screen (real QA: IC02 went to slide 3). Every family next: today's tests send placeholder messages with numbered targets, so the general version needs those tests rewritten first.
+- Seen everywhere: suite 158 (no AI) proves icons in the browser's PNG and PDF downloads (pixels read where each icon is), Present, and a view-only link opened signed out on a phone.
+- Real model: IC01–IC18 all pass in one run.

@@ -104,3 +104,15 @@ describe('"animate the icons one after another" (found in the real-model QA, IC1
     expect(r.refused.join(' ')).not.toMatch(/no animation to move|effect planner/)
   })
 })
+
+describe('a slide number the person never said (real QA IC02: "replace the numbers with 3D icons" went to slide 3 with slide 2 on screen)', () => {
+  it('a number nowhere in the conversation becomes the slide on screen; a said one stands', async () => {
+    const { withoutInventedNumbers } = await import('./pipeline.ts')
+    expect(withoutInventedNumbers([{ by: 'number', n: 3 }], 'replace the numbers with 3D icons', true)).toEqual([{ by: 'current' }])
+    expect(withoutInventedNumbers([{ by: 'number', n: 3 }], 'add icons on slide 3', true)).toEqual([{ by: 'number', n: 3 }])
+    expect(withoutInventedNumbers([{ by: 'number', n: 1 }], 'icons on the first slide', true)).toEqual([{ by: 'number', n: 1 }])
+    expect(withoutInventedNumbers([{ by: 'all' }], 'add icons everywhere', true)).toEqual([{ by: 'all' }])
+    const r = done(await runAssistant({ doc: deck(), ent: starter, instruction: 'replace the numbers with 3D icons', activeSlideId: 's2', brand: null } as never, fake({ tasks: [{ family: 'icons', targets: [{ by: 'number', n: 3 }], values: { action: 'each', kind: '3d' } }] as never })))
+    expect(r.compiled.edits.map((e) => e.slideId)).toEqual(['s2'])
+  })
+})

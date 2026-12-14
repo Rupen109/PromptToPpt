@@ -53,7 +53,7 @@ export const CONCEPTS: Concept[] = [
   c('success', 'success, successful, win, wins, winning, achievement, achievements, achieve, milestone, milestones, victory, champion, results achieved', 'trophy award', 'trophy medal', 'trophy 1st-place-medal'),
   c('leadership', 'leader, leaders, leadership, management, manager, managers, ceo, executive, executives, board, vip', 'crown briefcase', 'crown boy', 'crown'),
   c('done', 'done, complete, completed, approved, approval, checklist, check, verified, yes, benefit, benefits, advantage, advantages, pros', 'circle-check list-checks', 'tick thumb-up', 'check-mark-button'),
-  c('problem', 'problem, problems, issue, issues, challenge, challenges, pain point, pain points, warning, alert, danger, cons, disadvantages, barrier, barriers', 'triangle-alert circle-alert', 'fire thumb-down', 'warning'),
+  c('problem', 'weakness, weaknesses, problem, problems, issue, issues, challenge, challenges, pain point, pain points, warning, alert, danger, cons, disadvantages, barrier, barriers', 'triangle-alert circle-alert', 'fire thumb-down', 'warning'),
   c('like', 'like, likes, satisfaction, satisfied, happy, positive, approve, recommend, nps, love it', 'thumbs-up smile', 'thumb-up heart', 'thumbs-up smiling-face'),
   c('love', 'love, care, caring, passion, wellbeing, well-being, kindness, charity, community care, empathy, values', 'heart hand-heart', 'heart', 'red-heart'),
   c('health', 'health, healthcare, medical, medicine, doctor, doctors, patient, patients, hospital, clinic, wellness, fitness', 'heart-pulse stethoscope', 'heart gym', 'stethoscope hospital'),
