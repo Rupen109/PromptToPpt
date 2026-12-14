@@ -1,0 +1,26 @@
+{
+  "name": "@prompttoppt/icons",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Icons and stickers for slides: line icons (lucide), 3D icons (3dicons, CC0) and stickers (Fluent Emoji 3D, MIT) with their search words, and the code that picks one by meaning",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build:icons": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "@prompttoppt/validation": "workspace:*"
+  },
+  "devDependencies": {
+    "lucide-static": "0.468.0",
+    "sharp": "0.35.5",
+    "typescript": "^5.5.0",
+    "vitest": "^5.0.3"
+  }
+}

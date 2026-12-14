@@ -32,6 +32,7 @@
     "@hono/zod-validator": "^0.9.1",
     "@mozilla/readability": "^0.6.0",
     "@prompttoppt/ai": "workspace:*",
+    "@prompttoppt/icons": "workspace:*",
     "@prompttoppt/theme": "workspace:*",
     "@prompttoppt/types": "workspace:*",
     "@prompttoppt/ui": "workspace:*",

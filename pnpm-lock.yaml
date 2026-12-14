@@ -44,6 +44,9 @@ importers:
       '@prompttoppt/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@prompttoppt/icons':
+        specifier: workspace:*
+        version: link:../../packages/icons
       '@prompttoppt/theme':
         specifier: workspace:*
         version: link:../../packages/theme
@@ -263,8 +266,30 @@ importers:
 
   packages/config: {}
 
+  packages/icons:
+    dependencies:
+      '@prompttoppt/validation':
+        specifier: workspace:*
+        version: link:../validation
+    devDependencies:
+      lucide-static:
+        specifier: 0.468.0
+        version: 0.468.0
+      sharp:
+        specifier: 0.35.5
+        version: 0.35.5(@types/node@22.20.5)
+      typescript:
+        specifier: ^5.5.0
+        version: 5.9.3
+      vitest:
+        specifier: ^5.0.3
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15))
+
   packages/theme:
     dependencies:
+      '@prompttoppt/icons':
+        specifier: workspace:*
+        version: link:../icons
       '@prompttoppt/validation':
         specifier: workspace:*
         version: link:../validation
@@ -349,6 +374,9 @@ importers:
       '@prompttoppt/ai':
         specifier: workspace:*
         version: link:../../packages/ai
+      '@prompttoppt/icons':
+        specifier: workspace:*
+        version: link:../../packages/icons
       '@prompttoppt/theme':
         specifier: workspace:*
         version: link:../../packages/theme
@@ -3617,6 +3645,9 @@ packages:
     resolution: {integrity: sha512-6koYRhnM2N0GGZIdXzSeiNwguv1gt/FAjZOiPl76roBi3xKEXa4WmfpxgQwTTL4KipXjefrnf3oV4IsYhi4JFA==}
     peerDependencies:
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0-rc
+
+  lucide-static@0.468.0:
+    resolution: {integrity: sha512-JvpWui2umxRyEVMoETfMzb+qKqibV/sdoqJbKmW1JLdkuhXluJKoO6NqCbvCK/vAbUuH5bTEFD4T6uECsrNcnA==}
 
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
@@ -7986,6 +8017,8 @@ snapshots:
   lucide-react@0.468.0(react@19.3.0):
     dependencies:
       react: 19.3.0
+
+  lucide-static@0.468.0: {}
 
   magic-string@0.30.21:
     dependencies:

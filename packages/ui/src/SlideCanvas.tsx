@@ -273,8 +273,23 @@ export function ElementDrawing({ el: given, theme, slide, play = false, credit =
         </div>
       )
     }
-    case 'icon': // stickers: an emoji glyph sized to its box
-      return wrap(<div role="img" aria-label="sticker" {...(el.animation && play ? { 'data-pt-anim': '' } : {})} style={{ ...base, display: 'grid', placeItems: 'center', fontSize: Math.min(el.width, el.height) * 0.78, lineHeight: 1, ...a() }}>{el.name}</div>)
+    case 'icon': {
+      const animAttr = el.animation && play ? { 'data-pt-anim': '' } : {}
+      // a line icon: its own drawing (lucide's 24 grid, validated to plain shapes) in a deck colour, so it follows the theme and the brand
+      if (el.kind === 'line' && el.draw?.length) {
+        const color = resolveColor(el.color || 'primary', theme, slide) ?? colors['primary']
+        return wrap(
+          <svg role="img" aria-label={el.alt ?? el.name} viewBox="0 0 24 24" {...animAttr} style={{ ...base, overflow: 'visible', ...a() }} fill="none" stroke={color} strokeWidth={el.strokeWidth ?? 2} strokeLinecap="round" strokeLinejoin="round">
+            {el.draw.map(([tag, attrs], i) => createElement(tag, { key: i, ...attrs }))}
+          </svg>,
+        )
+      }
+      // a 3D icon or a sticker: its picture (our own files), whole in its box
+      if ((el.kind === '3d' || el.kind === 'sticker') && el.src)
+        return wrap(<img src={el.src} alt={el.alt ?? el.name} draggable={false} {...animAttr} style={{ ...base, objectFit: 'contain', userSelect: 'none', ...a() }} />)
+      // an older emoji typed as text
+      return wrap(<div role="img" aria-label={el.alt ?? 'sticker'} {...animAttr} style={{ ...base, display: 'grid', placeItems: 'center', fontSize: Math.min(el.width, el.height) * 0.78, lineHeight: 1, ...a() }}>{el.name}</div>)
+    }
     default:
       return null // diagram element: later
   }

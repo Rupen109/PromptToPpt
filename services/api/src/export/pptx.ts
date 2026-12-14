@@ -67,6 +67,9 @@ async function readCapped(res: Response, max: number): Promise<Buffer | null> {
  *    re-validated, raster image types only, hard size cap, and at most MAX_EXPORT_IMAGES pictures per export.
  * Failures degrade to "no picture", never to a failed export.
  */
+/** our own static art on the website that the export reads directly (docs/ICONS.md; Morph templates) */
+const OWN_ART = /^\/(icons3d|stickers|morph-templates)\/[A-Za-z0-9._-]+\.(webp|png|jpe?g)$/
+
 export const fetchImageLoader = (opts: { timeoutMs?: number; maxBytes?: number; maxImages?: number } = {}): ImageLoader => {
   let loaded = 0
   const max = opts.maxBytes ?? MAX_IMAGE_BYTES
@@ -80,6 +83,12 @@ export const fetchImageLoader = (opts: { timeoutMs?: number; maxBytes?: number; 
         const [row] = await db.select().from(generatedAsset).where(and(eq(generatedAsset.id, assetId), eq(generatedAsset.status, 'ready'), isNull(generatedAsset.deletedAt)))
         const bytes = row ? await (await getStorage()).get(row.storageKey) : null
         buf = bytes ? Buffer.from(bytes) : null
+      } else if (u.origin === new URL(env.WEB_URL).origin && OWN_ART.test(u.pathname)) {
+        // our own art on the website (3D icons, stickers, Morph template pictures): WebP files, which PowerPoint cannot always show, so they go in as PNG. Only these folders and
+        // file names, from our own origin, are decoded here (never a user's WebP: exotic decoders stay off untrusted input)
+        const res = await fetch(u, { signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000), redirect: 'error' })
+        const raw = res.ok ? await readCapped(res, max) : null
+        buf = raw ? await sharp(raw, { limitInputPixels: 4096 * 4096 }).png().toBuffer() : null
       } else if (u.origin === new URL(env.WEB_URL).origin && u.pathname.startsWith('/template-assets/')) {
         const res = await fetch(u, { signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000), redirect: 'error' })
         buf = res.ok ? await readCapped(res, max) : null
@@ -247,6 +256,34 @@ async function addImageEl(pptx: PptxGenJS, slide: PptxGenJS.Slide, given: Extrac
   if (el.overlay) slide.addImage({ data: gradientPng(el.overlay.from, el.overlay.to, el.overlay.angle, el.overlay.opacity), ...pos, ...(round ? { rounding: true } : {}) })
 }
 
+/** a line icon as a picture: its drawing in its colour, sharp at twice its size on the slide (PowerPoint cannot hold the deck's colour names, so the colour is the one the slide shows) */
+export async function lineIconPng(el: Extract<SlideElement, { type: 'icon' }>, color: string): Promise<Buffer> {
+  const big = Math.max(el.width, el.height)
+  const scale = Math.min(1024, Math.max(128, Math.round(big * 2))) / big
+  const w = Math.max(16, Math.round(el.width * scale)), h = Math.max(16, Math.round(el.height * scale))
+  const attr = (v: string | number) => String(v).replace(/[^0-9a-zA-Z.,\s+-]/g, '') // the schema already allows only these
+  const parts = (el.draw ?? []).map(([tag, a]) => `<${tag} ${Object.entries(a).map(([k, v]) => `${k}="${attr(v as string | number)}"`).join(' ')}/>`).join('')
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 24 24" fill="none" stroke="#${hex6(color)}" stroke-width="${el.strokeWidth ?? 2}" stroke-linecap="round" stroke-linejoin="round">${parts}</svg>`
+  return sharp(Buffer.from(svg)).png().toBuffer()
+}
+
+/** an icon or a sticker (docs/ICONS.md): a picture in the file, the way the slide shows it; an older typed emoji stays text */
+async function addIconEl(slide: PptxGenJS.Slide, el: Extract<SlideElement, { type: 'icon' }>, load: ImageLoader, theme: Theme, sl: Slide) {
+  const pos = { ...named(el), x: inch(el.x), y: inch(el.y), w: inch(el.width), h: inch(el.height), rotate: turnPpt(el), ...flipPpt(el) }
+  const seeThrough = el.opacity < 1 ? { transparency: transparency(el.opacity) } : {}
+  if (el.kind === 'line' && el.draw?.length) {
+    const png = await lineIconPng(el, resolveColor(el.color || 'primary', theme, sl) ?? slideTheme(theme, sl).colors.primary)
+    slide.addImage({ data: `image/png;base64,${png.toString('base64')}`, ...pos, altText: el.alt ?? el.name, ...seeThrough })
+    return
+  }
+  if ((el.kind === '3d' || el.kind === 'sticker') && el.src) {
+    const img = await load(el.src)
+    if (img) slide.addImage({ data: img.data, ...pos, altText: el.alt ?? el.name, sizing: { type: 'contain', w: pos.w, h: pos.h }, ...seeThrough })
+    return // a picture that could not be read leaves no grey box: an icon is decoration, the slide reads without it
+  }
+  slide.addText(el.name, { ...named(el), x: inch(el.x), y: inch(el.y), w: inch(el.width), h: inch(el.height), fontSize: pt(el.height * 0.7), align: 'center', valign: 'middle', margin: 0, rotate: turnPpt(el) })
+}
+
 /** adds one chart (one chart file in the deck, in order); returns the trend line colours of a SCATTER with a trend line (scatter-trend.ts adds PowerPoint's own trendline to it), else null */
 function addChartEl(slide: PptxGenJS.Slide, el: Extract<SlideElement, { type: 'chart' }>, theme: Theme, on: Slide): string[] | null {
   // the slide's own colours and backdrop decide the chart's colours and words, as on the screen (chart-style.ts chartLookOn)
@@ -409,7 +446,7 @@ export async function buildPptx(doc: Presentation, load: ImageLoader, opts: { sl
         case 'image': await addImageEl(pptx, slide, el, load, doc.theme, sl, roundedNow); break
         case 'chart': { chartNo++; const trend = addChartEl(slide, el, doc.theme, sl); if (trend) scatterTrends.set(chartNo, trend); if (el.threeD && el.chartType === 'pie' && canThreeD(el)) pies.add(chartNo); break }
         case 'table': addTableEl(slide, el, slideTheme(doc.theme, sl)); break // (a table reads the slide's colours: its own brand and own look)
-        case 'icon': slide.addText(el.name, { ...named(el), x: inch(el.x), y: inch(el.y), w: inch(el.width), h: inch(el.height), fontSize: pt(el.height * 0.7), align: 'center', valign: 'middle', margin: 0, rotate: turnPpt(el) }); break
+        case 'icon': await addIconEl(slide, el, load, doc.theme, sl); break
         default: break // diagram: not generated by any layout yet
       }
     }

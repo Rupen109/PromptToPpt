@@ -405,7 +405,29 @@ export const shapeElementSchema = z.object({
   shadow: z.enum(['none', 'soft', 'strong']).optional(),
 })
 
-export const iconElementSchema = z.object({ type: z.literal('icon'), ...box, name: z.string().max(60), color: z.string().default('primary') })
+/** one part of a line icon's drawing (lucide's 24 × 24 grid): a few SVG shapes with numbers and path data only, so a drawing can never carry a script, a link or a style */
+const ICON_PART_ATTRS = ['d', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'x1', 'y1', 'x2', 'y2', 'points'] as const
+export const iconPartSchema = z.tuple([
+  z.enum(['path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse']),
+  z.partialRecord(z.enum(ICON_PART_ATTRS), z.union([z.number().finite(), z.string().max(4000).regex(/^[0-9a-zA-Z.,\s+-]*$/)])),
+])
+export type IconPart = z.infer<typeof iconPartSchema>
+/**
+ * An icon or a sticker (docs/ICONS.md). `kind`:
+ * - `line`: a drawing (`draw`, lucide) in `color` (a deck colour: primary, accent, text… or #RRGGBB), so it follows the theme and the brand; `strokeWidth` its line weight on the 24 grid.
+ * - `3d`: a 3D picture (3dicons) in one of four `look`s; `sticker`: a sticker picture (Fluent Emoji 3D). Both: `src` = the picture on our own website.
+ * - absent: an older emoji typed as text (`name` is the emoji); still drawn, no longer offered.
+ * `name` is the icon's id in its set ("rocket"), `alt` what it shows, for screen readers and the PowerPoint file.
+ */
+export const iconElementSchema = z.object({
+  type: z.literal('icon'), ...box, name: z.string().max(60), color: z.string().default('primary'),
+  kind: z.enum(['line', '3d', 'sticker']).optional(),
+  draw: z.array(iconPartSchema).max(40).optional(),
+  strokeWidth: z.number().min(0.5).max(4).optional(),
+  look: z.enum(['color', 'clay', 'gradient', 'premium']).optional(),
+  src: httpUrl.optional(),
+  alt: z.string().max(200).optional(),
+})
 
 export const chartElementSchema = z.object({
   type: z.literal('chart'),

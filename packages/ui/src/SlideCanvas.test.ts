@@ -15,6 +15,9 @@ const ELEMENTS: Record<string, object> = {
   'chart': { ...box, type: 'chart', chartType: 'bar', labels: ['a'], series: [{ name: 's', values: [1] }] },
   'table': { ...box, type: 'table', header: ['a'], rows: [['b']] },
   'sticker': { ...box, type: 'icon', name: '⭐' },
+  'line icon': { ...box, type: 'icon', kind: 'line', name: 'rocket', color: 'primary', draw: [['path', { d: 'M4 4l16 16' }], ['circle', { cx: 12, cy: 12, r: 3 }]] },
+  '3D icon': { ...box, type: 'icon', kind: '3d', name: 'rocket', look: 'clay', src: 'https://slidesdone.app/icons3d/rocket-clay.webp' },
+  'sticker picture': { ...box, type: 'icon', kind: 'sticker', name: 'party-popper', src: 'https://slidesdone.app/stickers/party-popper.webp' },
   'shape': { ...box, type: 'shape', shape: 'rect', fill: '#fff' },
   'text': { ...box, type: 'text', role: 'body', fontSize: 30, color: 'textPrimary', align: 'left', paragraphs: [{ runs: [{ text: 'hi' }] }] },
 }
@@ -122,4 +125,27 @@ describe('rotated + animated elements keep their position (present mode)', () =>
       expect(node.props.style['transform']).toBe('rotate(3deg)')
     })
   }
+})
+
+describe('icons and stickers (docs/ICONS.md)', () => {
+  const flat = { id: 'i', x: 10, y: 20, width: 120, height: 120, zIndex: 1, opacity: 1, rotation: 0 }
+  it('a line icon is its own drawing in a DECK colour (it follows the theme), at its line weight', () => {
+    const n = ElementDrawing({ el: { ...flat, type: 'icon', kind: 'line', name: 'rocket', color: 'primary', strokeWidth: 1.5, alt: 'rocket', draw: [['path', { d: 'M4 4l16 16' }], ['circle', { cx: 12, cy: 12, r: 3 }]] } as never, theme, slide }) as unknown as { type: string; props: Record<string, unknown> & { children: { type: string; props: Record<string, unknown> }[] } }
+    expect(n.type).toBe('svg')
+    expect(n.props['stroke']).toBe('#111')
+    expect(n.props['strokeWidth']).toBe(1.5)
+    expect(n.props['aria-label']).toBe('rocket')
+    expect(n.props.children.map((c) => c.type)).toEqual(['path', 'circle'])
+    expect(n.props.children[1]!.props['r']).toBe(3)
+  })
+  it('a 3D icon and a sticker are their picture, whole in the box', () => {
+    const n = ElementDrawing({ el: { ...flat, type: 'icon', kind: '3d', name: 'rocket', src: 'https://slidesdone.app/icons3d/rocket-clay.webp', alt: 'Rocket' } as never, theme, slide }) as unknown as { type: string; props: { src: string; alt: string; style: Record<string, unknown> } }
+    expect(n.type).toBe('img')
+    expect(n.props.src).toMatch(/rocket-clay\.webp$/)
+    expect(n.props.style['objectFit']).toBe('contain')
+  })
+  it('an older typed emoji is still drawn as text', () => {
+    const n = ElementDrawing({ el: { ...flat, type: 'icon', name: '⭐' } as never, theme, slide }) as unknown as { type: string; props: { children: unknown } }
+    expect(n.type).toBe('div'); expect(n.props.children).toBe('⭐')
+  })
 })

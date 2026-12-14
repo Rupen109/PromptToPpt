@@ -35,6 +35,9 @@ const nextConfig: NextConfig = {
       { source: '/:path*', headers: sec },
       // the Morph templates' own pictures: drawn into exports by the editor on another origin, so they need CORS too — the address always carries ?v=MORPH_ART_VERSION, so a year-long immutable cache is safe (a new picture bumps the version)
       { source: '/morph-templates/:path*', headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }, { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+      // 3D icons and stickers (docs/ICONS.md): the same reasons and the same rule (their address carries ?v=ICON_ART_VERSION)
+      { source: '/icons3d/:path*', headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }, { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+      { source: '/stickers/:path*', headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }, { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
       // the menu and the Morph pages' stills: same file names when a still is redone, so a day fresh and a week of instant-then-refresh (stale-while-revalidate), instead of the default "check every time"
       { source: '/morph-posters/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }] },
       { source: '/ppt/:path*', headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }, { key: 'Cache-Control', value: 'public, max-age=86400' }] }, // the old address, see rewrites

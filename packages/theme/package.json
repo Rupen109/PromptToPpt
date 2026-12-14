@@ -21,6 +21,7 @@
   "types": "./src/index.ts",
   "type": "module",
   "dependencies": {
+    "@prompttoppt/icons": "workspace:*",
     "@prompttoppt/validation": "workspace:*"
   }
 }
