@@ -123,3 +123,9 @@ Every plan, Starter included. No picture generation and no extra AI call: an ico
 - A slide number the person never said: for icons, a number nowhere in the conversation (ignoring "3D") means the slide on screen (real QA: IC02 went to slide 3). Every family next: today's tests send placeholder messages with numbered targets, so the general version needs those tests rewritten first.
 - Seen everywhere: suite 158 (no AI) proves icons in the browser's PNG and PDF downloads (pixels read where each icon is), Present, and a view-only link opened signed out on a phone.
 - Real model: IC01–IC18 all pass in one run.
+
+## When icons are added (owner decision 2026-12-14)
+
+- **Never unasked.** New decks, rewrites and design changes never add icons on their own; icons someone added stay on their points.
+- **A new deck "with icons":** only where icons help: slides of short, separate points (agenda, steps, pillars, timeline, roadmap, SWOT, metrics, funnel, matrix, comparison, pricing, a short list), never long sentences, a picture slide, a chart, a table, a quote or a cover, and at most half of the deck (the best-suited first). `iconSlides` in services/api/src/generation/icons.ts; suite 157 checks it with the real model.
+- **Edit with AI "add icons to each point":** the slide on screen; more only when the person names them ("on all slides", "slides 2 to 5").

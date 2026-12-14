@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { composeSlide, getTheme } from '@prompttoppt/theme'
 import { promptAnalysisSchema, type Presentation, type SlideContent } from '@prompttoppt/validation'
-import { iconNotes, withPointIcons } from './icons.ts'
+import { iconNotes, iconSlides, withPointIcons } from './icons.ts'
 
 /** A new deck "with icons" (docs/ICONS.md): code picks an icon for each point from what it says; the notes say where they are and which slides had no room. */
 const n = { speakerNotes: '', sources: [] }
@@ -34,5 +34,24 @@ describe('a new deck with icons', () => {
     // a slide whose icons were not all drawn is named, never claimed
     const broken = { slides: [{ ...doc.slides[1]!, elements: doc.slides[1]!.elements.filter((e) => e.type !== 'icon') }] } as unknown as Presentation
     expect(iconNotes(broken, 'line').join(' ')).toMatch(/Slide 1 has no room for one on every point/)
+  })
+  it('only where icons help, never on every slide (owner 2026-12-14): short separate points, at most half the deck, the best-suited slides first', () => {
+    const long = 'A long sentence that explains a whole idea in detail, far more than a label'
+    const deck = [
+      { layout: 'title', title: 'Plan', ...n },
+      { layout: 'agenda', title: 'Agenda', items: [{ label: 'Market' }, { label: 'Product' }, { label: 'Team' }], ...n },
+      { layout: 'title-body', title: 'Why', bullets: [long, long, long], ...n },
+      { layout: 'title-body', title: 'What', bullets: ['Fast', 'Safe', 'Cheap'], ...n },
+      { layout: 'process', title: 'How', steps: [{ label: 'Sign up', detail: 'x' }, { label: 'Connect', detail: 'y' }, { label: 'Report', detail: 'z' }], ...n },
+      { layout: 'pillars', title: 'Pillars', pillars: [{ heading: 'Security', detail: 'a' }, { heading: 'Speed', detail: 'b' }, { heading: 'Support', detail: 'c' }], ...n },
+      { layout: 'quote', quote: 'Simple', ...n },
+      { layout: 'thank-you', title: 'Thanks', ...n },
+    ] as SlideContent[]
+    // 8 slides: at most 4; the long sentences, the quote and the covers never; agenda, steps and pillars before a plain list
+    expect([...iconSlides(deck)].sort()).toEqual([1, 3, 4, 5])
+    expect(iconSlides(deck.slice(0, 4)).size).toBe(2)
+    expect([...iconSlides(deck.slice(0, 4))].sort()).toEqual([1, 3])
+    const out = withPointIcons(deck, 'line', 'http://web.test')
+    expect(out[2]!.icons).toBeUndefined(); expect(out[6]).toBe(deck[6])
   })
 })

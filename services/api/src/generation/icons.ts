@@ -3,14 +3,31 @@ import { iconFields, pickIcon, type IconKind } from '@prompttoppt/icons'
 import type { ContentIcon, Presentation, SlideContent } from '@prompttoppt/validation'
 
 /**
- * A new deck "with icons" (docs/ICONS.md): the analysis reads that the person wants icons (and which kind); code then picks one for each point of every slide that has points,
- * from what the point says. No extra AI call. A point nothing fits gets a plain check mark (said), and a slide whose design has no room for an icon on every point keeps its design
- * (the layout engine places them all or none) and is named in the deck's notes.
+ * A new deck "with icons" (docs/ICONS.md; owner 2026-12-14: "only if necessary, not on every slide, keep it minimal"): the analysis reads that the person wants icons (and which
+ * kind); code then puts them only on the slides where an icon helps a reader: short, separate points (an agenda, steps, pillars, a roadmap, cards…), never long sentences, a
+ * picture slide, a chart, a table, a quote or a cover, and on at most half of the deck's slides (the best-suited first). Picked from what each point says, no extra AI call. Never
+ * added when the person did not ask. A point nothing fits gets a plain check mark, and a slide whose design has no room keeps its design (all or none) and is named in the notes.
  */
-export function withPointIcons(contents: SlideContent[], kind: IconKind, base: string): SlideContent[] {
-  return contents.map((c) => {
+/** the slide types where icons help, best first: points that are separate items, each a few words */
+const SUITED = ['agenda', 'process', 'pillars', 'timeline', 'roadmap', 'swot', 'metrics', 'funnel', 'matrix', 'comparison', 'pricing', 'title-body'] as const
+const SHORT = 48
+export function iconSlides(contents: SlideContent[]): Set<number> {
+  const fits = contents.map((c, i) => {
     const points = itemAnchors(c)
-    if (points.length < 2) return c
+    const rank = (SUITED as readonly string[]).indexOf(c.layout)
+    if (rank < 0 || points.length < 2 || points.some((p) => p.length > SHORT)) return null
+    if (c.layout === 'title-body' && points.length > 6) return null
+    return { i, rank }
+  }).filter((x): x is { i: number; rank: number } => !!x)
+  const most = Math.max(1, Math.floor(contents.length / 2))
+  return new Set(fits.sort((a, b) => a.rank - b.rank || a.i - b.i).slice(0, most).map((x) => x.i))
+}
+
+export function withPointIcons(contents: SlideContent[], kind: IconKind, base: string): SlideContent[] {
+  const chosen = iconSlides(contents)
+  return contents.map((c, i) => {
+    if (!chosen.has(i)) return c
+    const points = itemAnchors(c)
     const used = new Set<string>()
     const items: (ContentIcon | null)[] = points.map((p) => {
       const r = pickIcon(p, kind, { avoid: used }) ?? (kind !== 'line' ? pickIcon(p, 'line', { avoid: used }) : null) ?? pickIcon('check', kind)
@@ -37,6 +54,6 @@ export function iconNotes(doc: Presentation, kind: IconKind): string[] {
   return [
     ...(shown.length ? [`Put ${word} on the points of ${list(shown)}.`] : []),
     ...(room.length ? [`${list(room).replace(/^s/, 'S')} ${room.length === 1 ? 'has' : 'have'} no room for one on every point in this design, so ${room.length === 1 ? 'it has' : 'they have'} none (a list or cards layout has room).`] : []),
-    ...(!shown.length && !room.length ? [`None of the slides has a list of points to put ${word} on.`] : []),
+    ...(!shown.length && !room.length ? [`None of the slides has short separate points where ${word} would help, so the deck has none. Ask me to add them to a slide you choose.`] : []),
   ]
 }

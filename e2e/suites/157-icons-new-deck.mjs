@@ -22,7 +22,7 @@ export default async function () {
   }
   const iconsOf = (sl) => sl.elements.filter((e) => e.type === 'icon')
   try {
-    await s.check('N1 REAL AI: "… with icons" → line icons on the points of the slides that have points, each slide all or none, and the notes say where', null, async () => {
+    await s.check('N1 REAL AI: "… with icons" → line icons only where they help (at most half the slides, each all or none), and the notes say where', null, async () => {
       const r = await build('A 5-slide onboarding deck for new customers of a bookkeeping app, with icons.')
       expect(r.analysis.icons === 'line', `analysis icons=${r.analysis.icons}`)
       const marked = r.doc.slides.filter((sl) => (sl.content?.icons?.items ?? []).some(Boolean))
@@ -30,6 +30,10 @@ export default async function () {
       for (const sl of marked) { const want = sl.content.icons.items.filter(Boolean).length, got = iconsOf(sl).length; expect(got === 0 || got >= want, `slide with ${got} of ${want} icons`) }
       expect(r.doc.slides.some((sl) => iconsOf(sl).length && iconsOf(sl).every((e) => e.kind === 'line')), 'no line icons drawn')
       expect(/Put icons on the points of slide/.test(r.notes), `notes: ${r.notes}`)
+      // only where icons help, never every slide (owner 2026-12-14): at most half of the deck, never the cover or the closing slide
+      const withIcons = r.doc.slides.filter((sl) => iconsOf(sl).length)
+      expect(withIcons.length <= Math.max(1, Math.floor(r.doc.slides.length / 2)), `${withIcons.length} of ${r.doc.slides.length} slides have icons`)
+      expect(!iconsOf(r.doc.slides[0]).length && !iconsOf(r.doc.slides.at(-1)).length, 'icons on the cover or the closing slide')
     })
     await s.check('N2 REAL AI: "… with 3D icons" → 3D icons (our own pictures), said', null, async () => {
       const r = await build('A 5-slide product launch plan for a fitness app, with 3D icons on each point.')
