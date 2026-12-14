@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { slideContentSchema, type SlideContent } from '@prompttoppt/validation'
+import { slideContentSchema, type SlideContent, withoutIcons } from '@prompttoppt/validation'
 import { neutralise, sourceBlock } from './prompts.ts'
 
 export const AI_EDIT_COMMANDS = ['rewrite', 'shorten', 'expand', 'change_tone', 'translate', 'improve', 'custom'] as const
@@ -39,7 +39,7 @@ Reply with ONLY a JSON document: {"slide": <slide content object for layout "${i
     prompt: [
       `<params>${JSON.stringify({ instruction: INSTRUCTION[input.command](input.argument ? neutralise(input.argument) : undefined), deckLanguage: input.language })}</params>`,
       ...((input.sources ?? []).length ? [sourceBlock(input.sources!)] : []),
-      `<slide>\n${neutralise(JSON.stringify(input.content ?? { layout: input.layout, texts: input.texts }))}\n</slide>`,
+      `<slide>\n${neutralise(JSON.stringify(withoutIcons(input.content) ?? { layout: input.layout, texts: input.texts }))}\n</slide>`,
     ].join('\n'),
   }
 }

@@ -53,7 +53,7 @@ export function pointLists(c: SlideContent): PointList[] {
 }
 
 /** keys whose words are not the slide's visible words */
-const NOT_WORDS = new Set(['layout', 'speakerNotes', 'sources', 'imagePrompt', 'imageAlt', 'imageUrl', 'imageAttribution', 'scene', 'chartType', 'sourceId', 'locator'])
+const NOT_WORDS = new Set(['layout', 'speakerNotes', 'sources', 'icons', 'imagePrompt', 'imageAlt', 'imageUrl', 'imageAttribution', 'scene', 'chartType', 'sourceId', 'locator'])
 /** the visible strings of a slide's content (not its notes, its picture search or its citations) */
 function visibleStrings(c: SlideContent): string[] {
   const out: string[] = []

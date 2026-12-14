@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { DESIGNS, FONT_PAIRS, MAX_WEIGHT, MOTIONS, PREMIUM_THEME_IDS, THEMES, designById, isDark, makeColors, slideTitle, validateSlide, type FontKey, type MotionKey } from '@prompttoppt/theme'
-import { QUICK_EDIT_IDS, ASSIST_LIMITS, clipConversation, clipRecent, slideContentSchema, themeSchema, type Entitlements, type Presentation, type SlideContent, type Theme } from '@prompttoppt/validation'
+import { QUICK_EDIT_IDS, ASSIST_LIMITS, clipConversation, clipRecent, slideContentSchema, themeSchema, type Entitlements, type Presentation, type SlideContent, type Theme, withoutIcons } from '@prompttoppt/validation'
 import { figuresNotInSources, hasNumbers, sanitizeContent } from '../generation/policy.ts'
 import { textOf } from '../generation/quality.ts'
 import { changedMaterially } from './enrich.ts'
@@ -204,7 +204,7 @@ function deckSummary(doc: Presentation): string {
     const pics = Array.isArray(s.elements) ? s.elements.filter((e) => e.type === 'image' && !e.decorative).length : 0
     const bg = (s.background?.type === 'color' ? `,"background":"${s.background.value}"` : s.background?.type === 'image' ? ',"background":"a picture"' : s.background?.type === 'gradient' ? ',"background":"a gradient"' : '') + (pics ? `,"pictures":${pics}` : '')
     const hard = Array.isArray(s.elements) && validateSlide(s, doc.theme).some((x) => x.code === 'contrast') ? ',"lowContrastText":true' : ''
-    let content = JSON.stringify(s.manual || !s.content ? { layout: s.layoutId, note: 'manually edited slide (content not editable by AI)' } : s.content)
+    let content = JSON.stringify(s.manual || !s.content ? { layout: s.layoutId, note: 'manually edited slide (content not editable by AI)' } : withoutIcons(s.content))
     if (content.length > budget / Math.max(1, doc.slides.length - i)) content = content.slice(0, Math.max(300, Math.floor(budget / Math.max(1, doc.slides.length - i)))) + '…'
     budget -= content.length
     return `{"id":"${s.id}","n":${i + 1},"layout":"${s.layoutId}","locked":${s.locked}${bg}${hard},"content":${content}}`
@@ -322,7 +322,7 @@ export const photoApplied = (p: Pick<PhotoRequest, 'slideNumber' | 'placement' |
  * "left.bullets"): the ones the person asked to have more or fewer points (the request's goal, packages/validation capacity.ts).
  */
 const FREE_LISTS = new Set(['bullets', 'context', 'approach', 'results'])
-const LOCKED_KEYS = new Set(['layout', 'chartType', 'imageUrl', 'imageAttribution'])
+const LOCKED_KEYS = new Set(['layout', 'chartType', 'imageUrl', 'imageAttribution', 'icons']) // (icons: a slide's icons are not the model's to write; they follow their points: carryIcons)
 const FREE_KEYS = new Set(['speakerNotes', 'sources'])
 export function keepShape<T>(prev: T, next: T, lists: ReadonlySet<string> = new Set(), path = ''): T {
   if (Array.isArray(prev) && Array.isArray(next)) {
@@ -375,7 +375,7 @@ export const MAX_ADDED_SLIDES = 5
 
 export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<Entitlements, 'features'>, scope: 'deck' | 'slide', focusSlideId?: string, pageTexts: string[] = [], recent: RecentChange[] = [], instruction?: string, trace: { doc?: Presentation; words?: string } = {}): CompiledAssist {
   // everything a figure may be traced to: the person's own words, the deck AS THE PERSON HAS IT (never a deck that already holds what is being checked), the attached sources and pages
-  const corpus = [instruction ?? '', trace.words ?? '', JSON.stringify((trace.doc ?? doc).slides.map((x) => x.content ?? (Array.isArray(x.elements) ? x.elements : []).map((e) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ') : '')))), ...pageTexts].join('\n')
+  const corpus = [instruction ?? '', trace.words ?? '', JSON.stringify((trace.doc ?? doc).slides.map((x) => withoutIcons(x.content) ?? (Array.isArray(x.elements) ? x.elements : []).map((e) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ') : '')))), ...pageTexts].join('\n')
   const untraced = (c: SlideContent, n: number | null): string | null => { const bad = figuresNotInSources(c, corpus); return bad.length ? `${n ? `Slide ${n}: I` : 'I'} did not use that ${n ? 'rewrite' : 'slide'}: its figures (${bad.slice(0, 5).join(', ')}) are not in your message, your deck or your sources, and I never make up numbers. Tell me the figures and I will use them.` : null }
   let theme: Theme = structuredClone(doc.theme)
   let themeChanged = false
@@ -542,7 +542,7 @@ export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<
         if (anchorId && !after) { notes.push('The AI referred to a slide that does not exist; the new slide goes at the end.') }
         const invented = untraced(op.content, null)
         if (invented) { refuse(invented); if (op.id) withheldAt.set(op.id, anchorId); break }
-        const content = sanitizeContent(op.content, known, hasNumbers('', [JSON.stringify(doc.slides.map((x) => x.content ?? {})), ...pageTexts]), null)
+        const content = sanitizeContent(op.content, known, hasNumbers('', [JSON.stringify(doc.slides.map((x) => withoutIcons(x.content) ?? {})), ...pageTexts]), null)
         const n = (after ? doc.slides.indexOf(after) + 1 : doc.slides.length) + 1
         additions.push({ afterSlideId: after?.id ?? null, content, ...(op.id ? { id: op.id } : {}), ...(op.atStart ? { atStart: true } : {}) })
         applied.push(`Added a new slide ${op.atStart ? 'at the start' : after ? `after slide ${n - 1}` : 'at the end'}`)
@@ -558,7 +558,7 @@ export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<
         if (edits.size >= 20) { refuse('Too many slides in one request; the rest were skipped.'); break }
         const inventedRe = untraced(op.content, n)
         if (inventedRe) { refuse(inventedRe); break }
-        edits.set(slide.id, sanitizeContent(op.content, known, hasNumbers('', [JSON.stringify(slide.content ?? {}), ...pageTexts]), slide.content as SlideContent | null | undefined))
+        edits.set(slide.id, sanitizeContent(op.content, known, hasNumbers('', [JSON.stringify(withoutIcons(slide.content) ?? {}), ...pageTexts]), slide.content as SlideContent | null | undefined))
         applied.push(`Changed slide ${n} to the ${op.content.layout.replace(/-/g, ' ')} layout`)
         break
       }
@@ -573,7 +573,7 @@ export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<
         const proposed = slide.content ? keepShape(slide.content as SlideContent, op.content, new Set(op.lists ?? [])) : op.content
         const inventedEdit = untraced(proposed, n)
         if (inventedEdit) { refuse(inventedEdit); break }
-        const next = sanitizeContent(proposed, known, hasNumbers('', [JSON.stringify(slide.content ?? {}), ...pageTexts]), slide.content as SlideContent | null | undefined)
+        const next = sanitizeContent(proposed, known, hasNumbers('', [JSON.stringify(withoutIcons(slide.content) ?? {}), ...pageTexts]), slide.content as SlideContent | null | undefined)
         if (slide.content && !changedMaterially(slide.content as SlideContent, next) && JSON.stringify(textOf(slide.content as SlideContent)) === JSON.stringify(textOf(next))) { refuse(`Slide ${n}: the AI returned the same text, so nothing was changed.`); break }
         edits.set(slide.id, next)
         applied.push(`Rewrote slide ${n}`)

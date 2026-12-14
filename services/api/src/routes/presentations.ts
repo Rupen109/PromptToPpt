@@ -13,7 +13,7 @@ import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { AIUnavailableError } from '@prompttoppt/ai'
 import { PREMIUM_THEME_IDS, composeSlide, describeElement, designById, expectationsFromChanges, getTheme, slideTitle, templateSlides } from '@prompttoppt/theme'
-import { SOURCE_TYPES, aspectRatioSchema, compactSlides, findUrls, presentationSchema, profileColumns, LAYOUTS_BEFORE_DATA_SLIDES, type AccessTier, type Presentation, type PhotoCredit, type SlideContent, ASSIST_LIMITS, clip } from '@prompttoppt/validation'
+import { SOURCE_TYPES, aspectRatioSchema, compactSlides, findUrls, presentationSchema, profileColumns, LAYOUTS_BEFORE_DATA_SLIDES, type AccessTier, type Presentation, type PhotoCredit, type SlideContent, ASSIST_LIMITS, clip, withoutIcons } from '@prompttoppt/validation'
 import { aiAssistInput, aiAssistOutput, aiAssistPrompt, compileAssist, isSmallTalk, smallTalkReply, CHAT_REPLY, LIST_SHORTFALL, morePointsAsked, aimsAtOneSlide, namesOneSlide, needsSlideChoice, photoApplied } from '../ai/ai-assist.ts'
 import { resolvePhoto } from '../ai/photo-resolve.ts'
 import { readLinkedPages, type LinkedPage } from '../ai/linked-pages.ts'
@@ -462,7 +462,7 @@ presentations.post('/:id/ai-edit', rateLimit({ windowMs: 60_000, max: 20, key: b
     })
     if (out.slide.layout !== slide.layoutId) throw new Error('model changed the layout')
     const known = new Set(doc.sources.map((s) => s.id))
-    const content = sanitizeContent(out.slide, known, hasNumbers('', [JSON.stringify(slide.content ?? texts), ...deckSources.map((x) => x.text)]), slide.content as SlideContent | null | undefined)
+    const content = sanitizeContent(out.slide, known, hasNumbers('', [JSON.stringify(withoutIcons(slide.content) ?? texts), ...deckSources.map((x) => x.text)]), slide.content as SlideContent | null | undefined)
     // the answer's promise as a checkable fact; the server checks the SAVED deck for it when the credits are settled (assistant/settle.ts)
     const expect = expectationsFromChanges(doc, { theme: null, edits: [{ slideId: slide.id, content }] })
     await db.insert(aiAssistRequest).values({ id: input.requestId, userId, presentationId: id, expectations: expect, reservations: [{ ref: input.requestId, units: price, kind: 'base', refType: 'ai_edit' }], baseVersion: p.latestVersion }).onConflictDoNothing()

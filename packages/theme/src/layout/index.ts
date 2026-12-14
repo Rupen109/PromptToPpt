@@ -1,4 +1,5 @@
 import { brandLogo } from './brand'
+import { itemAnchors, placeItemIcons } from './item-icons'
 import { CANVAS, type AspectRatio, type Slide, type SlideContent, type Theme } from '@prompttoppt/validation'
 import { mix } from '../color'
 import * as L from './content'
@@ -53,6 +54,13 @@ function bodyBackground(c: Ctx, layout: string): Slide['background'] {
 }
 
 export function composeSlide(content: SlideContent, theme: Theme, aspect: AspectRatio, idGen: IdGen = defaultId, opts: ComposeOptions = {}): Composed {
+  const out = composeDesign(content, theme, aspect, idGen, opts)
+  // an icon on each point (docs/ICONS.md): kept in the content, so a new theme, layout or words draw them again on their points
+  if (!content.icons?.items.some(Boolean) || content.layout === 'morph' || content.layout === 'morph-template') return out
+  return { ...out, elements: placeItemIcons(out.elements, itemAnchors(content), content.icons.items, { theme, aspect, idGen }).elements }
+}
+
+function composeDesign(content: SlideContent, theme: Theme, aspect: AspectRatio, idGen: IdGen, opts: ComposeOptions): Composed {
   const c = makeCtx(theme, aspect, idGen)
   if (opts.variant !== undefined) c.variant = opts.variant
   const k = pal(c)
@@ -168,3 +176,4 @@ export { brandLogoElements } from './brand'
 export { CANVAS, header, rect, text, para, IMAGE_BG_LAYOUTS }
 export { VARIANTS, VARIANT_NAMES, type VariantLayout } from './variants'
 export { ALL_COVERS as COVERS } from './rounds'
+export { carryIcons, itemAnchors, placeItemIcons, type ItemIconsResult } from './item-icons'

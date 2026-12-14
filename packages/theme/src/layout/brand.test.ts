@@ -8,7 +8,7 @@ import { brandLogoElements, composeSlide } from './index'
 
 const logoUrl = 'https://api.example.com/api/v1/assets/abcdefghijklmnopqrstuvwxyz012345'
 const withBrand = (t: Theme, aspect = 3.3): Theme => ({ ...t, brand: { name: 'Acme', logo: { src: logoUrl, aspect } } })
-const logoOf = (els: { type: string; alt?: string }[]) => els.filter((e) => e.type === 'image' && /logo/i.test(e.alt ?? '')) as unknown as { x: number; y: number; width: number; height: number }[]
+const logoOf = (els: { type: string; alt?: string | undefined }[]) => els.filter((e) => e.type === 'image' && /logo/i.test(e.alt ?? '')) as unknown as { x: number; y: number; width: number; height: number }[]
 
 describe('brand logo on slides', () => {
   const themes = [getTheme('cobalt'), DESIGNS.find((d) => d.theme.style?.photo && d.theme.style.photo !== 'none')!.theme, DESIGNS.find((d) => !d.premium && d.theme.colors.background < '#555555')!.theme]

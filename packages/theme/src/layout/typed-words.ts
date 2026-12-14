@@ -10,7 +10,7 @@ import { slideContentSchema, type SlideContent, type TextElement } from '@prompt
  */
 type Paragraphs = TextElement['paragraphs']
 /** fields that are not words on the slide (or that a box never shows as they are) */
-const NOT_WORDS = new Set(['layout', 'speakerNotes', 'sources', 'imagePrompt', 'imageAlt', 'imageUrl', 'imageAttribution', 'template', 'scene', 'chartType', 'datasetId', 'colors', 'highlight', 'columnWidths', 'unit'])
+const NOT_WORDS = new Set(['layout', 'speakerNotes', 'sources', 'icons', 'imagePrompt', 'imageAlt', 'imageUrl', 'imageAttribution', 'template', 'scene', 'chartType', 'datasetId', 'colors', 'highlight', 'columnWidths', 'unit'])
 
 const lineOf = (p: Paragraphs[number]) => p.runs.map((r) => r.text).join('')
 const styleKey = (r: Paragraphs[number]['runs'][number]) => { const rest: Record<string, unknown> = { ...r }; delete rest['text']; return JSON.stringify(Object.keys(rest).sort().map((k) => [k, rest[k]])) }

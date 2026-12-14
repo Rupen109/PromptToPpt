@@ -429,6 +429,24 @@ export const iconElementSchema = z.object({
   alt: z.string().max(200).optional(),
 })
 
+/**
+ * An icon kept in a slide's CONTENT, one per point ("an icon for each point", docs/ICONS.md): the layout draws it every time the slide is composed (a new theme, layout or words keep it
+ * on its point). Ready-made fields (a line icon's drawing, a picture's address), so drawing a slide never needs the icon catalogues.
+ */
+export const contentIconSchema = z.object({
+  kind: z.enum(['line', '3d', 'sticker']), name: z.string().max(60), draw: z.array(iconPartSchema).max(40).optional(), look: z.enum(['color', 'clay', 'gradient', 'premium']).optional(),
+  src: httpUrl.optional(), alt: z.string().max(200).optional(),
+})
+export type ContentIcon = z.infer<typeof contentIconSchema>
+/** a slide's content without its icons: what a model reads, measures or checks figures against (an icon's drawing is numbers and letters, never the slide's words) */
+export function withoutIcons<T>(c: T): T {
+  if (!c || typeof c !== 'object' || !('icons' in c)) return c
+  const { icons: _icons, ...rest } = c as T & { icons?: unknown }
+  return rest as T
+}
+/** the icons of a slide's points, in the order of its points (itemAnchors in packages/theme item-icons.ts); null = no icon on that point */
+export const itemIconsSchema = z.object({ items: z.array(contentIconSchema.nullable()).max(12) })
+
 export const chartElementSchema = z.object({
   type: z.literal('chart'),
   ...box,
@@ -642,7 +660,7 @@ export type Presentation = z.infer<typeof presentationSchema>
 const short = (n: number) => z.string().trim().min(1).max(n)
 const bullets = (max: number) => z.array(short(180)).min(1).max(max)
 const refs = z.array(sourceRefSchema).max(4).default([])
-const common = { speakerNotes: z.string().max(1500).default(''), sources: refs }
+const common = { speakerNotes: z.string().max(1500).default(''), sources: refs, /** an icon on each point (docs/ICONS.md) */ icons: itemIconsSchema.optional() }
 
 /**
  * The scenes of a Morph deck. Every scene draws the same cast of elements (title, kicker, subtitle, hero picture, up to four cards, a stat, accents) with the same element ids, in a different

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { slideTitle } from '@prompttoppt/theme'
-import { LAYOUT_IDS, contentLength, lengthBounds, pointLists, slideContentSchema, textGoalFit, textGoalProblem, wantedCounts, type SlideContent, type TextGoal } from '@prompttoppt/validation'
+import { LAYOUT_IDS, contentLength, lengthBounds, pointLists, slideContentSchema, textGoalFit, textGoalProblem, wantedCounts, type SlideContent, type TextGoal, withoutIcons } from '@prompttoppt/validation'
 import { LAYOUT_MAX_POINTS } from '../../ai/ai-assist.ts'
 import { LAYOUT_SHAPES } from '../../ai/prompts.ts'
 import { figuresNotInSources, figuresOf } from '../../generation/policy.ts'
@@ -124,7 +124,7 @@ function batches(ctx: RunCtx, ids: string[]): string[][] {
   const out: string[][] = [[]]
   let size = 0
   for (const id of ids) {
-    const len = JSON.stringify(slideOf(ctx, id)?.content ?? {}).length
+    const len = JSON.stringify(withoutIcons(slideOf(ctx, id)?.content) ?? {}).length
     if ((size + len > MAX_SLIDE_CHARS || out.at(-1)!.length >= 8) && out.at(-1)!.length) { out.push([]); size = 0 }
     out.at(-1)!.push(id); size += len
   }
@@ -529,7 +529,7 @@ export const combine: Capability<z.infer<typeof VALUES.combine>> = {
     if (ok.length < ids.length) return { ops: [], refused: [...notes, 'So I did not merge or split anything: every slide involved has to be open for changes.'] }
     const keep = (id: string) => slideOf(ctx, id)!.layoutId
     // a figure that is nowhere in the person's message, the deck or the sources is refused HERE, before anything is returned: the other slides of a merge must never be deleted for a result that is then refused
-    const corpus = [ctx.instruction, ...ctx.material.map((m) => m.text), JSON.stringify(ctx.state.doc.slides.map((s) => s.content ?? ''))].join('\n')
+    const corpus = [ctx.instruction, ...ctx.material.map((m) => m.text), JSON.stringify(ctx.state.doc.slides.map((s) => withoutIcons(s.content) ?? ''))].join('\n')
     const invented = (cs: SlideContent[]) => [...new Set(cs.flatMap((c) => figuresNotInSources(c, corpus)))]
     const parse = (raw: unknown, first: string) => { const r = parseContent(raw); return r.ok && r.content.layout !== PARTS_LAYOUTS && r.content.layout !== keep(first) ? { ok: false as const, why: `the layout must be ${PARTS_LAYOUTS} or ${keep(first)} (you returned ${r.content.layout})` } : r }
     const op = (slideId: string, c: SlideContent): Step['ops'][number] => (c.layout === keep(slideId) ? { op: 'edit_slide', slideId, content: c } : { op: 'restructure_slide', slideId, content: c })

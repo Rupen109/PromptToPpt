@@ -1,4 +1,5 @@
 import { slideContentSchema, type AspectRatio, type Slide, type SlideContent, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
+import { carryIcons } from './item-icons'
 import { composeSlide } from './index'
 import { ALL_COVERS } from './rounds'
 import { EDITORIAL, VARIANTS, type VariantLayout } from './variants'
@@ -46,7 +47,7 @@ export function templateLayouts(theme: Theme): Kind[] {
 // ── words-preserving conversions ─────────────────────────────────────────────
 
 /** every word of the words a slide shows (not its notes, sources or picture search words), lower case */
-const SKIP_KEYS = new Set(['layout', 'speakerNotes', 'sources', 'imagePrompt', 'imageAlt', 'imageUrl', 'imageAttribution', 'template', 'scene', 'chartType', 'datasetId', 'colors', 'highlight', 'columnWidths'])
+const SKIP_KEYS = new Set(['layout', 'speakerNotes', 'sources', 'icons', 'imagePrompt', 'imageAlt', 'imageUrl', 'imageAttribution', 'template', 'scene', 'chartType', 'datasetId', 'colors', 'highlight', 'columnWidths'])
 export function contentWords(x: unknown, out: Set<string> = new Set()): Set<string> {
   if (typeof x === 'string') { for (const w of x.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) out.add(w) }
   else if (typeof x === 'number') out.add(String(x))
@@ -103,7 +104,7 @@ export function convertContent(c: SlideContent, to: Kind): SlideContent | null {
   if (!parsed.success) return null
   const have = contentWords(parsed.data)
   for (const w of contentWords(c)) if (!have.has(w)) return null
-  return parsed.data
+  return carryIcons(c, parsed.data) // (an icon stays on its point in the new slide type)
 }
 
 export interface LayoutChoice {

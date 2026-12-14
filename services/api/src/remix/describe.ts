@@ -1,7 +1,7 @@
 import type { Presentation } from '@prompttoppt/validation'
 
 /** Keys that say nothing about a slide's message (pictures, citations, styling): left out so the text stays short. */
-const SKIP = new Set(['layout', 'sources', 'imageUrl', 'imageAttribution', 'imagePrompt', 'speakerNotes', 'id'])
+const SKIP = new Set(['layout', 'sources', 'icons', 'imageUrl', 'imageAttribution', 'imagePrompt', 'speakerNotes', 'id'])
 
 const label = (k: string) => k.replace(/([A-Z])/g, ' $1').toLowerCase()
 
