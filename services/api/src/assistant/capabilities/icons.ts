@@ -201,6 +201,16 @@ export const icons: Capability<V> = {
       }
     }
     if (!ops.length && !changes.length) return { ops: [], notes, refused, already }
-    return { ops, slideOps: { elementChanges: changes }, notes, refused, already }
+    // what was done with objects, one line per slide (the content changes are said by their own checks: "Put an icon on each point of slide N")
+    const applied: string[] = []
+    for (const id of [...new Set(changes.map((c) => c.slideId))]) {
+      const here = changes.filter((c) => c.slideId === id), no = numberOf(ctx.state, id)
+      const added = here.filter((c) => c.addIcon), restyled = here.filter((c) => c.icon), gone = here.filter((c) => c.remove && c.desc !== 'the number')
+      if (added.length === 1 && !restyled.length) applied.push(`Added ${added[0]!.desc} on slide ${no}`)
+      else if (added.length) applied.push(`Put ${added.length} ${added.every((c) => c.addIcon!.kind === 'sticker') ? 'stickers' : 'icons'} on slide ${no}`)
+      if (restyled.length) applied.push(`Changed ${restyled.length === 1 ? restyled[0]!.desc : `${restyled.length} icons`} on slide ${no}`)
+      if (gone.length) applied.push(`Took ${gone.length === 1 ? gone[0]!.desc : `${gone.length} icons`} off slide ${no}`)
+    }
+    return { ops, applied, slideOps: { elementChanges: changes }, notes, refused, already }
   },
 }

@@ -99,3 +99,20 @@ Every plan, Starter included. No picture generation and no extra AI call: an ico
 14. New deck: "a 5-slide onboarding deck with icons" and "… with 3D icons"
 15. Export to PowerPoint, open in real PowerPoint; PDF export; Present; shared link; phone view
 16. Starter account: icons work, credits charged as one AI edit
+
+## As built (2026-12-14, local commits, not pushed)
+
+| Step | Commit | What |
+|---|---|---|
+| G1 | 0e7c3f7 | `packages/icons` (catalogues, pick by meaning, `scripts/build.mjs` pinned to source commits); icon element kinds line / 3d / sticker; drawn by SlideCanvas; PowerPoint export as pictures. Also fixed: our own art on the website (3D icons, stickers, **Morph template pictures**) is read from our origin and WebP turned into PNG; Morph pictures were missing from PowerPoint files before. |
+| G2 | bcafe3c | Insert → Icons (toolbar and the dock's Insert menu): one panel, three sets, search by meaning, common business icons first, stickers in emoji-keyboard order; a selected icon's colour, line weight, 3D look and Replace. Catalogues load only when the panel opens (own chunk, ~160 KB compressed). |
+| G3 | b8b134d | `content.icons` + `placeItemIcons` (layout/item-icons.ts): numbers become icons; else one way for the whole slide; words never smaller; all or none on a slide; `carryIcons` keeps icons on their points through layout changes and rewrites; icons kept out of every word, figure and prompt walker (`withoutIcons`). |
+| G4 | f8e173a | Edit with AI family `icons` (add / each / change / style / remove); `set_icons` op (icons rebuilt from the catalogue by the compiler); object changes `addIcon` and `icon`; checks count the icons drawn. |
+| G5 | 02d9348 | New decks "with icons / 3D icons / stickers": analysis `icons`, picked by code, notes say where and which slides had no room. |
+| G6 | (this round) | Real-model QA, fixes below. |
+
+**Placement sweep** (all 217 designs, realistic list slides): about 92% (line) and 90% (3D) of slides get an icon on every point; the rest keep their design and are named in the reply. No new validator findings. Weakest: metrics and SWOT designs (room).
+
+**Real-model QA (free Gemini keys, local):** e2e/ai-full-qa.mjs IC01–IC17 on decks made from our own templates (tpl-launchpad, tpl-roadmap; `decks.json` made by a scratch script, never committed): all pass. Found and fixed on the way: the family's values must forgive loose words ("top right", "emoji"); a capability that makes object changes must report `applied` lines (else the route answered with the greeting); an icon's colour asked as a shape fill or text colour goes to the icon (line icons; pictures said); "animate the icons one after another" lost the whole answer to `animate_sequence` min(2) and leaked an internal refusal. Suite 156 (editor, no AI) 8/8; suite 157 (new decks, real AI) 2/2; real PowerPoint opens the exported file (11 slides, 39 icons) with no repair.
+
+**Open (follow-ups):** effects put on a designed slide's icons do not follow them through a redraw (icons have no stable identity, `standOf`); "animate … one after another" may also ask to move an animation that does not exist yet (said honestly); metrics and SWOT layouts have the least room.

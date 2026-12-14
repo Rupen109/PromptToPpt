@@ -15,7 +15,8 @@ import { colourWord } from './colour-words.ts'
 /** Two operations on the same object as ONE change: the later values win (they were planned from the earlier result), and the wording keeps both. */
 function mergeChange(a: ElementChange, c: ElementChange): ElementChange {
   const patch = { ...(a.patch ?? {}), ...(c.patch ?? {}) }
-  return { ...a, ...(Object.keys(patch).length ? { patch } : {}), ...(c.bold !== undefined ? { bold: c.bold } : {}), ...(c.italic !== undefined ? { italic: c.italic } : {}), ...(c.underline !== undefined ? { underline: c.underline } : {}), ...(c.remove ? { remove: true as const } : {}), ...(c.layer ? { layer: c.layer } : {}), alsoVerbs: [...(a.alsoVerbs ?? []), c.verb] }
+  const icon = a.icon || c.icon ? { ...(a.icon ?? {}), ...(c.icon ?? {}) } : undefined // (an icon's colour asked with another change of the same icon)
+  return { ...a, ...(Object.keys(patch).length ? { patch } : {}), ...(icon ? { icon } : {}), ...(c.bold !== undefined ? { bold: c.bold } : {}), ...(c.italic !== undefined ? { italic: c.italic } : {}), ...(c.underline !== undefined ? { underline: c.underline } : {}), ...(c.remove ? { remove: true as const } : {}), ...(c.layer ? { layer: c.layer } : {}), alsoVerbs: [...(a.alsoVerbs ?? []), c.verb] }
 }
 
 /**
@@ -54,7 +55,8 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
     const newCharts = v.ops.filter((o): o is Extract<ElementOp, { op: 'add_chart' }> => o.op === 'add_chart')
     // the WORDS of the objects named: one writing call, before the planning loop (everything else here is worked out by code)
     const rewrites = v.ops.filter((o): o is { op: 'rewrite_text'; request: string; text?: string | null } => o.op === 'rewrite_text') // (its own op: it never reaches the geometry planner)
-    let rest = v.ops.filter((o) => o.op !== 'add_shape' && o.op !== 'copy_object' && o.op !== 'add_chart' && o.op !== 'rewrite_text')
+    // (the play order and "remove the Nth animation" are about the SLIDE's list of animations: done below, never planned on each object named)
+    let rest = v.ops.filter((o) => o.op !== 'add_shape' && o.op !== 'copy_object' && o.op !== 'add_chart' && o.op !== 'rewrite_text' && o.op !== 'animate_sequence' && o.op !== 'animate_remove_at')
     // everything a typed value (a cell, a figure) may be traced to: the person's own words, the deck as it is, the sources and pages
     const deckText = JSON.stringify(ctx.state.doc.slides.map((s) => s.elements.map((e) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((x) => x.text).join('')) : e.type === 'table' ? [e.header, e.rows] : e.type === 'chart' ? [e.labels, e.series] : ''))))
     const corpus = [ctx.instruction, ...ctx.material.map((m) => m.text), deckText].join('\n')
@@ -388,7 +390,9 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
         const order: string[] = []
         for (const ref of op.order) {
           const f = resolveElements(st, [sid], [ref as never], ['animate_sequence'])
-          const found = (f.ok ? f.items.filter((i) => i.slideId === sid) : []).filter((i) => all.some((x) => x.elementId === i.element.id))
+          // an object animated by THIS answer counts too (its new animation is added before the order is set: the changes apply in turn)
+          const fresh = new Set(elementChanges.filter((c) => c.slideId === sid && c.effect && 'type' in c.effect).map((c) => c.elementId))
+          const found = (f.ok ? f.items.filter((i) => i.slideId === sid) : []).filter((i) => all.some((x) => x.elementId === i.element.id) || fresh.has(i.element.id))
           if (!found.length) { refused.push(`Slide ${n}: ${f.ok && f.items.length ? `${describeElement(f.items[0]!.element)} has no animation to put in order` : 'I could not find one of the objects named'}, so I left the order as it was.`); order.length = 0; break }
           // (a name that matches several objects, "the body text", takes its place in the order together, in their own order)
           for (const i of found) if (!order.includes(i.element.id)) order.push(i.element.id)

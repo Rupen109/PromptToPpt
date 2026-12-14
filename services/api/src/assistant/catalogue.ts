@@ -139,7 +139,7 @@ export const CATALOGUE: Entry[] = [
   { say: 'use our brand font Circular Std', read: { tasks: [T('fonts', [], { font: 'Circular Std' })] } },
   // ── icons and stickers (docs/ICONS.md): the model names what they show, code picks them
   { say: 'add icons to each point', read: { tasks: [T('icons', [], { action: 'each' })] } },
-  { say: 'replace the numbers with 3D icons on slide 4', read: { tasks: [T('icons', [{ by: 'number', n: 4 }], { action: 'each', kind: '3d' })] } },
+  { say: 'replace the numbers with 3D icons', read: { tasks: [T('icons', [], { action: 'each', kind: '3d' })] } },
   { say: 'put a rocket icon in the top right corner', read: { tasks: [T('icons', [], { action: 'add', subject: 'rocket', at: 'top-right' })] } },
   { say: 'add a party emoji here', read: { tasks: [T('icons', [], { action: 'add', subject: 'party', kind: 'sticker' })] } },
   { say: 'change this icon to a light bulb', read: { tasks: [T('icons', [], { action: 'change', subject: 'light bulb' })] } },

@@ -413,6 +413,7 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
   if (el.locked && o.op !== 'unlock' && o.op !== 'lock') return { ok: false, why: `${desc} is locked` }
   const stand = standOf(slide, el)
   const base = { slideId: slide.id, elementId: el.id, desc, ...(stand ? { stand } : {}) }
+  const iconColour = (icon: Extract<SlideElement, { type: 'icon' }>, color: string) => iconColourChange(icon, color, base, desc)
   const textAlign = o.op === 'align' && el.type === 'text' && (o.to === 'left' || o.to === 'center' || o.to === 'right')
   const geometry = o.op === 'rotate' || o.op === 'flip' || o.op === 'shape_kind' || o.op === 'move' || (o.op === 'resize' && !(el.type === 'text' && o.scale !== undefined)) || (o.op === 'align' && !textAlign) || o.op === 'delete'
   if (templateText && geometry) return { ok: false, why: 'it is part of the template animation: I can change the words and the text style, not where it is' }
@@ -467,6 +468,7 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       return sizeTextPlan(doc, slide, el, base, size, exact)
     }
     case 'text_style': {
+      if (el.type === 'icon' && o.color !== undefined && Object.keys(o).filter((k) => k !== 'op' && k !== 'color' && (o as Record<string, unknown>)[k] !== undefined).length === 0) return iconColour(el, o.color)
       if (el.type !== 'text') return { ok: false, why: `${desc} is not text` }
       const patch: NonNullable<ElementChange['patch']> = {}
       // single words: their bold / italic / underline / colour go into the words' own runs; anything else asked (alignment, spacing…) is still about the whole box
@@ -527,6 +529,8 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
     case 'shape_style': {
       const patch: NonNullable<ElementChange['patch']> = {}
       const shapeOnly = o.fill !== undefined || o.gradient !== undefined || o.stroke !== undefined || o.strokeWidth !== undefined || o.radius !== undefined || o.dash !== undefined || o.shadow !== undefined
+      // an icon's colour is its fill (or its outline): a line icon takes it; a 3D icon or a sticker is a picture with its own colours
+      if (el.type === 'icon' && (o.fill !== undefined || o.stroke !== undefined) && o.gradient === undefined && o.radius === undefined && o.dash === undefined && o.shadow === undefined) return iconColour(el, (o.fill ?? o.stroke)!)
       if (shapeOnly && el.type !== 'shape') return { ok: false, why: `${desc} is not a shape, so it has no fill or outline` }
       if (o.fill !== undefined) patch.fill = o.fill
       if (o.gradient) {
@@ -994,6 +998,13 @@ export function alreadyAsked(el: SlideElement, c: ElementChange): boolean {
   const flipped = effects && (p.flipH === undefined || !!el.flipH === p.flipH) && (p.flipV === undefined || !!el.flipV === p.flipV) && (p.strokeDash === undefined || (el.type === 'shape' && (el.strokeDash ?? null) === p.strokeDash))
   const meta = cropped && shaped && flipped && (p.locked === undefined || !!el.locked === p.locked) && (p.hidden === undefined || !!el.hidden === p.hidden) && (p.label === undefined || (el.label ?? '') === p.label)
   return geo && text && look && data && meta
+}
+
+/** a colour for an icon (docs/ICONS.md): a line icon takes it; a picture icon (3D, sticker) is said, never recoloured */
+function iconColourChange(el: Extract<SlideElement, { type: 'icon' }>, color: string, base: Omit<ElementChange, 'verb'>, desc: string): { ok: true; change: ElementChange } | { ok: false; why: string } {
+  if (el.kind !== 'line') return { ok: false, why: `${desc} is a ${el.kind === 'sticker' ? 'sticker' : '3D icon'}: a picture with its own colours. A line icon takes any colour ("make the icons line icons")` }
+  if (color === 'none') return { ok: false, why: `${desc} needs a colour to be seen` }
+  return { ok: true, change: { ...base, icon: { color }, verb: 'Changed the colour of {}' } }
 }
 
 /** an icon shows what the plan says: its name, kind, 3D look, picture, colour and line weight (only the fields the plan sets) */

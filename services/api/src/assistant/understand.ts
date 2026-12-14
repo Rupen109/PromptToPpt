@@ -97,7 +97,7 @@ export const elementOpSchema = z.discriminatedUnion('op', [
   /** all the named objects' animations start this way ("make them all start automatically" = after) */
   z.object({ op: z.literal('animate_start'), start: z.enum(['click', 'with', 'after']) }),
   /** the play order as a list of objects ("title, then the subtitle, then the picture") */
-  z.object({ op: z.literal('animate_sequence'), order: z.array(z.lazy(() => elementRefSchema)).min(2).max(12) }),
+  z.object({ op: z.literal('animate_sequence'), order: z.array(z.lazy(() => elementRefSchema)).min(1).max(12) }), // (one name for several objects, "the icons one after another", is an order too: the capability skips an order of fewer than two; min(2) once threw the whole answer away)
   /** the Animation Painter: the objects named get the animations of another (on another slide with fromSlide; from all_objects = the whole slide's animations, object by object) */
   z.object({ op: z.literal('copy_animation'), from: z.lazy(() => elementRefSchema), fromSlide: z.number().int().min(1).max(500).optional() }),
   z.object({ op: z.literal('table_highlight'), column: z.union([z.number().int().min(1).max(8), z.string().min(1).max(60)]), which: z.enum(['max', 'min', 'clear']), color: z.union([z.enum(['primary', 'secondary', 'accent']), hexColor]).optional() }),
@@ -146,13 +146,23 @@ export const VALUES = {
   /** a chart, table or figure cards made from DATA the code finds (the message, the deck's slides, attached files, linked pages): capabilities/visual.ts */
   visual: z.object({ make: z.array(z.enum(['chart', 'table', 'kpis'])).min(1).max(3).default(['chart']), chartType: z.enum(['bar', 'line', 'area', 'scatter', 'pie', 'doughnut']).optional(), threeD: z.boolean().optional(), horizontal: z.boolean().optional(), about: z.string().max(300).default(''), where: z.enum(['new_slide', 'this_slide', 'update']).default('new_slide'), after: refSchema.optional(), from: z.enum(['any', 'message', 'slides', 'sources', 'page']).default('any'), /** EVERY chart / table of the sources, in parts (capabilities/extract-all.ts) */ all: z.boolean().optional(), /** the one source an "all" continues with (set by the Part button, never guessed) */ sourceId: z.string().max(64).optional(), /** the person's colours for the chart (hex or theme words), in order; with a highlight, the second is the highlight's */ colors: z.array(z.string().min(1).max(20)).max(6).optional(), /** a bar in the second colour, worked out by code */ highlight: z.enum(['highest', 'lowest']).optional() }),
   /** icons and stickers (docs/ICONS.md): capabilities/icons.ts picks them from the catalogue; the model only names what they SHOW */
-  icons: z.object({
+  icons: z.preprocess((raw) => {
+    // the model's loose words for the same values ("top right", "3D", "emoji", "add_icon") are read, never a reason to drop the whole task
+    if (!raw || typeof raw !== 'object') return raw
+    const v = { ...(raw as Record<string, unknown>) }
+    const low = (k: string) => (typeof v[k] === 'string' ? (v[k] as string).trim().toLowerCase() : undefined)
+    const a = low('action'); if (a) v['action'] = /each|every|per|all point|number/.test(a) ? 'each' : /change|replace|swap/.test(a) ? 'change' : /style|kind|look|colou?r|make/.test(a) ? 'style' : /remove|delete|off|clear/.test(a) ? 'remove' : 'add'
+    const k = low('kind'); if (k) v['kind'] = /3\s*-?d|three/.test(k) ? '3d' : /emoji|sticker/.test(k) ? 'sticker' : /line|outline|flat|simple/.test(k) ? 'line' : undefined
+    const at = low('at'); if (at) v['at'] = at.replace(/corner|side|of the slide/g, '').trim().replace(/[\s_]+/g, '-').replace(/^middle$|^centre$/, 'center')
+    const sz = low('size'); if (sz) v['size'] = /small|tiny|little/.test(sz) ? 'small' : /large|big|huge/.test(sz) ? 'large' : 'medium'
+    return v
+  }, z.object({
     action: z.enum(['add', 'each', 'change', 'style', 'remove']),
     /** what the icon shows, the person's words ("a rocket", "growth"); for each: one meaning per point, in order, 1-3 words each */
-    subject: z.string().max(80).optional(), subjects: z.array(z.string().max(40)).max(12).optional(),
-    kind: z.enum(['line', '3d', 'sticker']).optional(), look: z.enum(['color', 'clay', 'gradient', 'premium']).optional(),
-    color: z.string().max(20).optional(), at: z.enum(['top-left', 'top-right', 'bottom-left', 'bottom-right', 'left', 'right', 'top', 'bottom', 'center']).optional(), size: z.enum(['small', 'medium', 'large']).optional(),
-  }),
+    subject: z.string().max(80).optional().catch(undefined), subjects: z.array(z.string().max(40)).max(12).optional().catch(undefined),
+    kind: z.enum(['line', '3d', 'sticker']).optional().catch(undefined), look: z.enum(['color', 'clay', 'gradient', 'premium']).optional().catch(undefined),
+    color: z.string().max(20).optional().catch(undefined), at: z.enum(['top-left', 'top-right', 'bottom-left', 'bottom-right', 'left', 'right', 'top', 'bottom', 'center']).optional().catch(undefined), size: z.enum(['small', 'medium', 'large']).optional().catch(undefined),
+  })),
   remove_slide: z.object({}),
   move_slide: z.object({ where: z.enum(['start', 'end', 'after', 'swap']), after: refSchema.optional() }),
   duplicate_slide: z.object({}),
