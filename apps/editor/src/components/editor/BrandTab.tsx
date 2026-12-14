@@ -1,7 +1,7 @@
 import { FileUp } from '@prompttoppt/ui/icons'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { ApiError, isGateError, type BrandKit, type BrandKitInput, type BrandProfile } from '@prompttoppt/api-client'
-import { SUPPORTED_FONTS } from '@prompttoppt/theme'
+import { SUPPORTED_FONTS, siteLookChange } from '@prompttoppt/theme'
 import { describeSlides, parseSlideRange, type Presentation } from '@prompttoppt/validation'
 import * as C from '@/editor/commands'
 import { useDoc } from '@/editor/store'
@@ -11,8 +11,11 @@ import { useEntitlements } from '@/lib/entitlements'
 import { SlideLoader } from '../SlideLoader'
 import { BrandThemes } from './BrandThemes'
 
-type Form = { name: string; primary: string; accent: string; heading: string; body: string }
-const formOf = (k: BrandKit): Form => ({ name: k.name, primary: k.colors.primary ?? '', accent: k.colors.accent ?? '', heading: k.fonts.heading ?? '', body: k.fonts.body ?? '' })
+type Form = { name: string; primary: string; accent: string; heading: string; body: string; /** '' = the presentation's own */ lookMode: '' | 'light' | 'dark'; lookRadius: string }
+const formOf = (k: BrandKit): Form => ({ name: k.name, primary: k.colors.primary ?? '', accent: k.colors.accent ?? '', heading: k.fonts.heading ?? '', body: k.fonts.body ?? '', lookMode: k.look?.mode ?? '', lookRadius: k.look?.radius === null || k.look?.radius === undefined ? '' : String(k.look.radius) })
+/** a kit's corners as typed: empty = the design's own; otherwise a whole number of px, 0-40 (the same cap as a website's) */
+const radiusOf = (v: string): number | null => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.min(40, Math.round(Number(v)))))
+const kitHasLook = (k: BrandKit) => !!k.look && (!!k.look.mode || k.look.radius !== null)
 const field = 'w-full border border-border rounded-lg px-3 py-2 text-sm'
 
 type Scope = 'all' | 'current' | 'range'
@@ -53,7 +56,7 @@ export function BrandTab({ doc, slideId }: { doc: Presentation; slideId: string 
   const [limit, setLimit] = useState(0)
   const [sel, setSel] = useState<string | null>(null)
   const [form, setForm] = useState<Form | null>(null)
-  const [pick, setPick] = useState({ colors: true, fonts: true, logo: true })
+  const [pick, setPick] = useState<Parts>({ colors: true, fonts: true, logo: true, look: true })
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -61,11 +64,15 @@ export function BrandTab({ doc, slideId }: { doc: Presentation; slideId: string 
   const kit = kits?.find((k) => k.id === sel) ?? null
   const where = useApplyScope(doc, slideId)
   /** a brand on every slide (the deck's design) or on the chosen slides only (slide.brand: theme slide-theme.ts) */
-  const applyTo = (label: string, b: C.BrandProfileLike, parts: typeof pick, ids: string[] | null, said: string): string => {
-    if (!ids) { apply(label, (d) => C.applyBrand(d, b, parts)); return 'Applied to every slide. You can undo it with ⌘Z.' }
+  const applyTo = (label: string, b: C.BrandProfileLike, parts: Parts, ids: string[] | null, said: string): string => {
+    // a website's light/dark and corners (the same rule as a new deck and Edit with AI): said in the message, and only on the whole presentation
+    const look = parts.look ? siteLookChange(doc.theme, b.look) : { mode: null, radius: null }
+    const lookSaid = [look.mode ? `The presentation is ${look.mode} now, like the site.` : '', look.radius !== null ? (look.radius === 0 ? 'Corners are square, like its buttons.' : `Corners are rounded like its buttons (${look.radius} px).`) : ''].filter(Boolean).join(' ')
+    if (!ids) { apply(label, (d) => C.applyBrand(d, b, parts)); return `Applied to every slide.${lookSaid ? ` ${lookSaid}` : ''} You can undo it with ⌘Z.` }
     let n = 0
     apply(label, (d) => { n = C.applyBrandToSlides(d, ids, b, parts) })
-    return n ? `Applied to ${said}. You can undo it with ⌘Z.` : 'Nothing was changed: those slides are locked.'
+    const slidesOnly = lookSaid ? ' A light or dark look and corner roundness belong to the whole presentation, so they were not put on these slides only.' : ''
+    return n ? `Applied to ${said}.${slidesOnly} You can undo it with ⌘Z.` : 'Nothing was changed: those slides are locked.'
   }
   const branded = doc.slides.flatMap((x, i) => (x.brand ? [i + 1] : []))
   const fail = useCallback((e: unknown) => {
@@ -86,8 +93,8 @@ export function BrandTab({ doc, slideId }: { doc: Presentation; slideId: string 
     setBusy(label); setError(null); setNote(null)
     try { const r = await fn(); then?.(r) } catch (e) { fail(e) } finally { setBusy(null) }
   }
-  const dirty = !!(kit && form && (form.name !== kit.name || form.primary.toUpperCase() !== (kit.colors.primary ?? '') || form.accent.toUpperCase() !== (kit.colors.accent ?? '') || form.heading !== (kit.fonts.heading ?? '') || form.body !== (kit.fonts.body ?? '')))
-  const save = () => kit && form && run('save', () => api.brandKitUpdate(kit.id, { name: form.name, primary: form.primary || null, accent: form.accent || null, headingFont: form.heading || null, bodyFont: form.body || null }), (k) => { replace(k); setNote('Saved.') })
+  const dirty = !!(kit && form && (form.name !== kit.name || form.primary.toUpperCase() !== (kit.colors.primary ?? '') || form.accent.toUpperCase() !== (kit.colors.accent ?? '') || form.heading !== (kit.fonts.heading ?? '') || form.body !== (kit.fonts.body ?? '') || form.lookMode !== (kit.look?.mode ?? '') || radiusOf(form.lookRadius) !== (kit.look?.radius ?? null)))
+  const save = () => kit && form && run('save', () => api.brandKitUpdate(kit.id, { name: form.name, primary: form.primary || null, accent: form.accent || null, headingFont: form.heading || null, bodyFont: form.body || null, lookMode: form.lookMode || null, lookRadius: radiusOf(form.lookRadius) }), (k) => { replace(k); setNote('Saved.') })
   const create = (body: Parameters<typeof api.brandKitCreate>[0] = { name: 'My brand' }) => run('create', () => api.brandKitCreate(body), (k) => { setKits((all) => [...(all ?? []), k]); choose(k) })
   const remove = () => kit && window.confirm(`Delete the brand kit "${kit.name}" and its pictures?`) && run('delete', () => api.brandKitDelete(kit.id), () => { const rest = (kits ?? []).filter((k) => k.id !== kit.id); setKits(rest.length && kit.isDefault ? rest.map((k, i) => (i === 0 ? { ...k, isDefault: true } : k)) : rest); choose(rest[0] ?? null) })
   const upload = (e: ChangeEvent<HTMLInputElement>, what: 'logo' | 'image') => {
@@ -96,7 +103,7 @@ export function BrandTab({ doc, slideId }: { doc: Presentation; slideId: string 
     if (!/\.(png|jpe?g)$/i.test(f.name)) return setError('Use a PNG or JPEG picture.')
     void run(what, () => (what === 'logo' ? api.brandKitLogo(kit.id, f) : api.brandKitImageAdd(kit.id, f, f.name.replace(/\.[^.]+$/, ''))), (k) => replace(k, true))
   }
-  const applyKit = () => { if (!kit || !form || where.blocked) return; setNote(applyTo('Apply brand kit', { name: kit.name, colors: { primary: kit.colors.primary, accent: kit.colors.accent }, fonts: { heading: kit.fonts.heading ? { family: kit.fonts.heading } : null, body: kit.fonts.body ? { family: kit.fonts.body } : null }, logo: kit.logo }, pick, where.ids, where.said)) }
+  const applyKit = () => { if (!kit || !form || where.blocked) return; setNote(applyTo('Apply brand kit', { name: kit.name, colors: { primary: kit.colors.primary, accent: kit.colors.accent }, fonts: { heading: kit.fonts.heading ? { family: kit.fonts.heading } : null, body: kit.fonts.body ? { family: kit.fonts.body } : null }, logo: kit.logo, look: kit.look ?? null }, pick, where.ids, where.said)) }
 
   // ── a plan without brand kits (Starter, Pro) / loading
   if (kits === null) return <SlideLoader size="sm" />
@@ -146,6 +153,23 @@ export function BrandTab({ doc, slideId }: { doc: Presentation; slideId: string 
             ))}
           </div>
 
+          <div aria-label="Brand look">
+            <div className="text-sm font-medium mb-1">Look</div>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block text-sm">Light or dark
+                <select aria-label="Light or dark in kit" value={form.lookMode} onChange={(e) => setForm({ ...form, lookMode: e.target.value as Form['lookMode'] })} className={`${field} mt-1`}>
+                  <option value="">Keep the presentation's</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select>
+              </label>
+              <label className="block text-sm">Corners (px)
+                <input aria-label="Corner roundness in kit" inputMode="numeric" placeholder="Keep the design's" value={form.lookRadius} onChange={(e) => setForm({ ...form, lookRadius: e.target.value.replace(/[^0-9]/g, '').slice(0, 3) })} className={`${field} mt-1`} />
+              </label>
+            </div>
+            <p className="text-[11px] text-slate-500 mt-1">Read from your website when you save its brand. 0 = square corners; up to 40.</p>
+          </div>
+
           <div>
             <div className="text-sm font-medium mb-1">Logo</div>
             {kit.logo ? <img src={kit.logo.url} alt="Brand logo" className="h-10 max-w-[160px] object-contain bg-white border border-border rounded p-1" /> : <p className="text-xs text-slate-500">No logo yet.</p>}
@@ -186,6 +210,7 @@ export function BrandTab({ doc, slideId }: { doc: Presentation; slideId: string 
               <label className="flex items-center gap-1.5"><input type="checkbox" checked={pick.colors} disabled={!kit.colors.primary || !kit.colors.accent} onChange={(e) => setPick({ ...pick, colors: e.target.checked })} />Colours</label>
               <label className="flex items-center gap-1.5"><input type="checkbox" checked={pick.fonts} disabled={!kit.fonts.heading || !kit.fonts.body} onChange={(e) => setPick({ ...pick, fonts: e.target.checked })} />Fonts</label>
               <label className="flex items-center gap-1.5"><input type="checkbox" checked={pick.logo} disabled={!kit.logo} onChange={(e) => setPick({ ...pick, logo: e.target.checked })} />Logo</label>
+              <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!pick.look && kitHasLook(kit)} disabled={!kitHasLook(kit)} onChange={(e) => setPick({ ...pick, look: e.target.checked })} />Look</label>
             </div>
             {where.control('kit-scope')}
             <button onClick={applyKit} disabled={dirty || where.blocked} title={dirty ? 'Save your changes first' : undefined} className="w-full bg-primary text-white rounded-lg py-2 text-sm font-semibold disabled:opacity-40">{where.ids ? `Apply to ${where.said || 'the chosen slides'}` : 'Apply to this presentation'}</button>
@@ -218,6 +243,8 @@ export function BrandTab({ doc, slideId }: { doc: Presentation; slideId: string 
 
 type Source = 'website' | 'pptx' | 'pdf'
 /** One review card for every source: what was found, ready to edit. */
+/** the parts of a brand to apply; `look` = a website's light/dark and corner roundness */
+type Parts = { colors: boolean; fonts: boolean; logo: boolean; look?: boolean | undefined }
 interface Found {
   kind: Source
   /** the address (website) or the file's name */
@@ -226,12 +253,18 @@ interface Found {
   colors: BrandProfile['colors']
   fonts: BrandProfile['fonts']
   logo: BrandProfile['logo']
+  /** a website's look (a dark or light page, its buttons' corners); a file has none */
+  look: { mode: 'light' | 'dark' | null; radius: number | null } | null
   confidence: 'high' | 'low'
   notes: string[]
   /** can this source ALSO give slide layouts, and the honest sentence about it */
   layouts: { available: boolean; reason: string }
   file: File | null
 }
+/** the site gave a light/dark page or a corner roundness, WITH something of its brand (a page with no brand colours, fonts or logo is not a brand: new decks and Edit with AI use the same rule) */
+const hasLook = (f: Pick<Found, 'look' | 'colors' | 'fonts' | 'logo'>) => !!f.look && (!!f.look.mode || f.look.radius !== null) && !!(f.colors.primary || f.fonts.heading || f.fonts.body || f.logo)
+/** "Dark page · rounded corners (10 px)" */
+const lookWords = (l: NonNullable<Found['look']>) => [l.mode ? `${l.mode === 'dark' ? 'Dark' : 'Light'} page` : '', l.radius !== null ? (Math.round(l.radius) === 0 ? 'square corners' : `rounded corners (${Math.min(40, Math.round(l.radius))} px)`) : ''].filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase())
 const SOURCES: { id: Source; label: string; hint: string }[] = [
   { id: 'website', label: 'From a website (URL)', hint: 'We read the site\'s public colours, fonts and logo.' },
   { id: 'pptx', label: 'From a PowerPoint (.pptx)', hint: 'We read its theme colours, the colours its slides really use, its fonts and its logo.' },
@@ -244,7 +277,7 @@ const WEBSITE_LAYOUTS = 'A website has no slide layouts, so it can give colours,
  * "Get brand from a website, PowerPoint or PDF": reads the colours, fonts and logo of a company site, or of a PowerPoint or PDF you upload, into one review card where you can
  * edit them; apply them straight away or save them into a kit. A PowerPoint can also be kept as a design (its slide layouts) from the same card.
  */
-function GetBrand({ kits, limit, sel, busy, where, onApply, onSave, onFail }: { kits: BrandKit[]; limit: number; sel: string | null; busy: boolean; where: ReturnType<typeof useApplyScope>; onApply: (b: C.BrandProfileLike, parts: { colors: boolean; fonts: boolean; logo: boolean }) => string; onSave: (body: BrandKitInput) => void; onFail: (e: unknown) => void }) {
+function GetBrand({ kits, limit, sel, busy, where, onApply, onSave, onFail }: { kits: BrandKit[]; limit: number; sel: string | null; busy: boolean; where: ReturnType<typeof useApplyScope>; onApply: (b: C.BrandProfileLike, parts: Parts) => string; onSave: (body: BrandKitInput) => void; onFail: (e: unknown) => void }) {
   const { upgrade } = useEntitlements()
   const [source, setSource] = useState<Source>('website')
   const [url, setUrl] = useState('')
@@ -255,7 +288,7 @@ function GetBrand({ kits, limit, sel, busy, where, onApply, onSave, onFail }: { 
   const [heading, setHeading] = useState('')
   const [body, setBody] = useState('')
   const [name, setName] = useState('')
-  const [pick, setPick] = useState({ colors: true, fonts: true, logo: true })
+  const [pick, setPick] = useState<Parts>({ colors: true, fonts: true, logo: true, look: true })
   const [done, setDone] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [over, setOver] = useState(false)
@@ -264,7 +297,7 @@ function GetBrand({ kits, limit, sel, busy, where, onApply, onSave, onFail }: { 
 
   function show(f: Found) {
     setFound(f); setPrimary(f.colors.primary ?? '#2563EB'); setAccent(f.colors.accent ?? '#7C3AED'); setHeading(f.fonts.heading?.family ?? ''); setBody(f.fonts.body?.family ?? ''); setName(f.name ?? '')
-    setPick({ colors: !!f.colors.primary, fonts: !!f.fonts.heading, logo: !!f.logo }); setDesign({ state: 'idle' })
+    setPick({ colors: !!f.colors.primary, fonts: !!f.fonts.heading, logo: !!f.logo, look: hasLook(f) }); setDesign({ state: 'idle' })
   }
   const reset = () => { setFound(null); setDone(null); setProblem(null); setDesign({ state: 'idle' }) }
   const fail = (err: unknown) => {
@@ -281,7 +314,7 @@ function GetBrand({ kits, limit, sel, busy, where, onApply, onSave, onFail }: { 
     setLooking(true); reset()
     try {
       const b = await api.brandExtract(typed)
-      show({ kind: 'website', from: b.sourceUrl, name: b.name ?? new URL(b.sourceUrl).hostname, colors: b.colors, fonts: b.fonts, logo: b.logo, confidence: b.confidence, notes: [], layouts: { available: false, reason: WEBSITE_LAYOUTS }, file: null })
+      show({ kind: 'website', from: b.sourceUrl, name: b.name ?? new URL(b.sourceUrl).hostname, colors: b.colors, fonts: b.fonts, logo: b.logo, look: b.look ?? null, confidence: b.confidence, notes: [], layouts: { available: false, reason: WEBSITE_LAYOUTS }, file: null })
     } catch (err) { fail(err) } finally { setLooking(false) }
   }
 
@@ -294,7 +327,7 @@ function GetBrand({ kits, limit, sel, busy, where, onApply, onSave, onFail }: { 
     setLooking(true); reset()
     try {
       const b = await api.brandFromFile(file)
-      show({ kind: b.source, from: b.fileName, name: b.name, colors: b.colors, fonts: b.fonts, logo: b.logo, confidence: b.confidence, notes: b.notes, layouts: b.layouts, file })
+      show({ kind: b.source, from: b.fileName, name: b.name, colors: b.colors, fonts: b.fonts, logo: b.logo, look: null, confidence: b.confidence, notes: b.notes, layouts: b.layouts, file })
     } catch (err) { fail(err) } finally { setLooking(false) }
   }
 
@@ -310,13 +343,13 @@ function GetBrand({ kits, limit, sel, busy, where, onApply, onSave, onFail }: { 
   const asBrand = () => {
     const c = colours()!
     const fam = (v: string, was: BrandProfile['fonts']['heading']) => (v ? { family: v, original: was?.original ?? v, exact: was ? was.family === v && was.exact : true } : null)
-    return { name: name.trim() || found!.name || 'My brand', colors: c, fonts: { heading: pick.fonts ? fam(heading, found!.fonts.heading) : null, body: pick.fonts ? fam(body, found!.fonts.body) : null }, logo: pick.logo ? found!.logo : null }
+    return { name: name.trim() || found!.name || 'My brand', colors: c, fonts: { heading: pick.fonts ? fam(heading, found!.fonts.heading) : null, body: pick.fonts ? fam(body, found!.fonts.body) : null }, logo: pick.logo ? found!.logo : null, look: pick.look ? found!.look : null }
   }
-  const nothing = !found || (!(pick.colors && found.colors.primary) && !(pick.fonts && heading && body) && !(pick.logo && found.logo))
+  const nothing = !found || (!(pick.colors && found.colors.primary) && !(pick.fonts && heading && body) && !(pick.logo && found.logo) && !(pick.look && hasLook(found)))
   const save = () => {
     if (!found) return
     const c = colours()!
-    onSave({ name: name.trim() || found.name || 'My brand', primary: c.primary, accent: c.accent, extra: found.colors.palette.filter((x) => x !== c.primary && x !== c.accent).slice(0, 6), headingFont: pick.fonts && heading ? heading : null, bodyFont: pick.fonts && body ? body : null, sourceUrl: found.kind === 'website' ? found.from : null, ...(pick.logo && found.logo ? { logoUrl: found.logo.url } : {}) })
+    onSave({ name: name.trim() || found.name || 'My brand', primary: c.primary, accent: c.accent, extra: found.colors.palette.filter((x) => x !== c.primary && x !== c.accent).slice(0, 6), headingFont: pick.fonts && heading ? heading : null, bodyFont: pick.fonts && body ? body : null, sourceUrl: found.kind === 'website' ? found.from : null, ...(pick.logo && found.logo ? { logoUrl: found.logo.url } : {}), ...(pick.look && hasLook(found) ? { lookMode: found.look!.mode, lookRadius: found.look!.radius === null ? null : Math.min(40, Math.round(found.look!.radius)) } : {}) })
   }
   const box = 'flex items-start gap-2 text-sm'
   const cur = SOURCES.find((x) => x.id === source)!
@@ -413,6 +446,14 @@ function GetBrand({ kits, limit, sel, busy, where, onApply, onSave, onFail }: { 
             </span>
           </label>
 
+          {hasLook(found) && (
+            <label className={box}><input type="checkbox" checked={!!pick.look} onChange={(e) => setPick({ ...pick, look: e.target.checked })} className="mt-1" aria-label="Use the site's look" />
+              <span className="flex-1">Look
+                <span className="block text-xs text-slate-600 mt-0.5">{lookWords(found.look!)}</span>
+                <span className="block text-[11px] text-slate-500 mt-0.5">For the whole presentation (not for some slides only).</span>
+              </span>
+            </label>
+          )}
           {where.control('found-scope')}
           <div className="flex gap-2">
             <button onClick={() => setDone(onApply(asBrand(), pick))} disabled={nothing || where.blocked} className="flex-1 bg-foreground text-white rounded-lg py-2 text-sm font-semibold disabled:opacity-40">{where.ids ? `Apply to ${where.said || 'the chosen slides'}` : 'Apply to this presentation'}</button>

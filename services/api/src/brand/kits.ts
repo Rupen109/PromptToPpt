@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
-import { SUPPORTED_FONTS } from '@prompttoppt/theme'
+import { SUPPORTED_FONTS, siteRadius } from '@prompttoppt/theme'
 import { brandKitLimit } from '@prompttoppt/validation'
 import { GateError } from '../billing/errors.ts'
 import { db } from '../db/index.ts'
@@ -32,6 +32,8 @@ export interface KitView {
   logo: { url: string; aspect: number } | null
   images: { id: string; name: string; url: string; aspect: number }[]
   sourceUrl: string | null
+  /** the brand's look: a dark or light page and its corner roundness (px); null = the deck's own (packages/theme brand.ts applies it) */
+  look: { mode: 'light' | 'dark' | null; radius: number | null }
   isDefault: boolean
   updatedAt: string
 }
@@ -45,12 +47,18 @@ export interface KitInput {
   sourceUrl?: string | null | undefined
   /** one of OUR asset URLs (e.g. the logo a website lookup saved for this user) */
   logoUrl?: string | undefined
+  /** the brand's look (null = the deck's own): a website's dark/light page and corners, or the deck a kit is saved from */
+  lookMode?: 'light' | 'dark' | null | undefined
+  lookRadius?: number | null | undefined
 }
 
 export class KitError extends Error { constructor(public readonly code: 'NOT_FOUND' | 'INVALID' , message: string) { super(message) } }
 
 const hex = (v: string | null | undefined): string | null => (v && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toUpperCase() : null)
 const font = (v: string | null | undefined): string | null => (v && SUPPORTED_FONTS.includes(v) ? v : null)
+const mode = (v: string | null | undefined): 'light' | 'dark' | null => (v === 'light' || v === 'dark' ? v : null)
+/** a corner roundness kept as the deck can use it (the same cap as a website's: packages/theme siteRadius) */
+const radius = (v: number | null | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) ? siteRadius(v) : null)
 
 async function viewOf(rows: (typeof brandKit.$inferSelect)[]): Promise<KitView[]> {
   if (rows.length === 0) return []
@@ -61,7 +69,7 @@ async function viewOf(rows: (typeof brandKit.$inferSelect)[]): Promise<KitView[]
     fonts: { heading: k.headingFont, body: k.bodyFont },
     logo: k.logoAssetId && k.logoAspect ? { url: assetUrl(k.logoAssetId), aspect: Number(k.logoAspect) } : null,
     images: imgs.filter((i) => i.kitId === k.id).map((i) => ({ id: i.id, name: i.name, url: assetUrl(i.assetId), aspect: Number(i.aspect) })),
-    sourceUrl: k.sourceUrl, isDefault: k.isDefault, updatedAt: k.updatedAt.toISOString(),
+    sourceUrl: k.sourceUrl, look: { mode: mode(k.lookMode), radius: k.lookRadius ?? null }, isDefault: k.isDefault, updatedAt: k.updatedAt.toISOString(),
   }))
 }
 
@@ -100,7 +108,7 @@ export async function createKit(userId: string, ent: { plan: { id: string }; fea
     await tx.insert(brandKit).values({
       id, userId, name: (input.name ?? '').trim().slice(0, 60) || 'My brand',
       primaryColor: hex(input.primary), accentColor: hex(input.accent), extraColors: (input.extra ?? []).map(hex).filter((x): x is string => !!x).slice(0, 8),
-      headingFont: font(input.headingFont), bodyFont: font(input.bodyFont), sourceUrl: input.sourceUrl?.slice(0, 2000) ?? null,
+      headingFont: font(input.headingFont), bodyFont: font(input.bodyFont), sourceUrl: input.sourceUrl?.slice(0, 2000) ?? null, lookMode: mode(input.lookMode), lookRadius: radius(input.lookRadius),
       logoAssetId: logo?.assetId ?? null, logoAspect: logo ? String(logo.aspect) : null, isDefault: mine.length === 0, // the first kit is the default
     })
   })
@@ -118,6 +126,8 @@ export async function updateKit(userId: string, id: string, patch: KitInput & { 
   if (patch.headingFont !== undefined) set.headingFont = font(patch.headingFont)
   if (patch.bodyFont !== undefined) set.bodyFont = font(patch.bodyFont)
   if (patch.sourceUrl !== undefined) set.sourceUrl = patch.sourceUrl?.slice(0, 2000) || null
+  if (patch.lookMode !== undefined) set.lookMode = mode(patch.lookMode)
+  if (patch.lookRadius !== undefined) set.lookRadius = radius(patch.lookRadius)
   // a logo that a lookup stored for this person (a website, a PowerPoint or a PDF): it replaces the kit's logo (the old file goes unless a deck still shows it)
   const newLogo = patch.logoUrl && !patch.removeLogo ? await logoFromUrl(userId, patch.logoUrl) : null
   const oldLogoId = kit.logo ? assetIdFromUrl(kit.logo.url) : null

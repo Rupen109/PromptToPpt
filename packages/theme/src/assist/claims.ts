@@ -19,7 +19,7 @@ export interface Composed {
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 const listOf = (nums: number[]) => { const n = [...new Set(nums)].filter((x) => x > 0).sort((a, b) => a - b); return n.length === 0 ? 'a slide' : n.length === 1 ? `slide ${n[0]}` : `slides ${n.slice(0, -1).join(', ')} and ${n.at(-1)}` }
-const PART: Record<ThemePart, string> = { colours: 'colours', fonts: 'fonts', style: 'design style', motion: 'animation', design: 'design', mode: 'light/dark mode', logo: 'logo' }
+const PART: Record<ThemePart, string> = { colours: 'colours', fonts: 'fonts', style: 'design style', footer: 'footer', corners: 'corner roundness', motion: 'animation', design: 'design', mode: 'light/dark mode', logo: 'logo' }
 
 interface Row { e: Expectation; c: Check }
 

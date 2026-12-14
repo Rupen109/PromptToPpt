@@ -27,7 +27,12 @@ export function themeParts(before: Theme, to: Theme): ThemePart[] {
   const parts: ThemePart[] = []
   if (!same(before.colors, to.colors)) parts.push('colours')
   if (!same(before.fonts, to.fonts)) parts.push('fonts')
-  if (!same(before.style ?? null, to.style ?? null)) parts.push('style')
+  // the footer (slide numbers, its words) is said as the footer, not as "the design style"; any other style change is the design style
+  const footerKeys = ['footer', 'footerText'] as const
+  const bare = (t: Theme) => { const st = { ...(t.style ?? {}) } as Record<string, unknown>; for (const k of footerKeys) delete st[k]; return Object.keys(st).length ? st : null }
+  if ((before.style?.footer ?? 'none') !== (to.style?.footer ?? 'none') || (before.style?.footerText ?? '') !== (to.style?.footerText ?? '')) parts.push('footer')
+  if (!same(bare(before), bare(to))) parts.push('style')
+  if (before.radius !== to.radius) parts.push('corners')
   if (!same(before.motion ?? null, to.motion ?? null)) parts.push('motion')
   // a palette of the person's own colours is the pseudo-design `custom`: that is a colour change, not another design
   // a design is APPLIED when a template (or a named design) is put on; a colour change that only drops the old template link is a colour change, said as one

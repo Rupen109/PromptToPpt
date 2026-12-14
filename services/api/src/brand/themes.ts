@@ -1,3 +1,4 @@
+import { kitBrand } from './apply.ts'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { brandTheme as themeOf, designById } from '@prompttoppt/theme'
@@ -29,10 +30,10 @@ export interface BrandThemeView {
 export interface BrandThemeInput { kitId: string; designId: string; mode: 'light' | 'dark'; name?: string | undefined }
 
 /** the theme of a kit + design + mode: ONE place for the API (the editor and the generator get it from here) */
-export function kitTheme(kit: Pick<KitView, 'name' | 'colors' | 'fonts' | 'logo'>, designId: string, mode: 'light' | 'dark', name: string, id?: string): Theme | null {
+export function kitTheme(kit: Pick<KitView, 'name' | 'colors' | 'fonts' | 'logo'> & { look?: KitView['look'] | undefined }, designId: string, mode: 'light' | 'dark', name: string, id?: string): Theme | null {
   const design = designById(designId)
   if (!design) return null
-  return themeOf(design, mode, { primary: kit.colors.primary, accent: kit.colors.accent, headingFont: kit.fonts.heading, bodyFont: kit.fonts.body, name: kit.name, logo: kit.logo }, name, id)
+  return themeOf(design, mode, kitBrand(kit), name, id)
 }
 
 const viewOf = (row: typeof brandTheme.$inferSelect, kits: KitView[]): BrandThemeView | null => {

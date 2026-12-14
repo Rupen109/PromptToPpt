@@ -979,6 +979,9 @@ export const brandKit = pgTable(
     /** logo width ÷ height */
     logoAspect: numeric('logo_aspect', { precision: 8, scale: 3 }),
     sourceUrl: text('source_url'),
+    /** the brand's look (a website's dark or light page, its buttons' corner roundness in px; or the deck a kit was saved from): null = the deck's own */
+    lookMode: text('look_mode').$type<'light' | 'dark'>(),
+    lookRadius: integer('look_radius'),
     isDefault: boolean('is_default').notNull().default(false),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),

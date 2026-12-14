@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { composeSlide, contrastRatio, getTheme, validateSlide } from '@prompttoppt/theme'
+import { composeSlide, contrastRatio, getTheme, isDark, validateSlide } from '@prompttoppt/theme'
 import { presentationSchema, type Presentation, type SlideContent, type TextElement } from '@prompttoppt/validation'
 import { DESIGNS } from '@prompttoppt/theme'
 import * as C from './commands'
@@ -619,6 +619,16 @@ describe('brand from a website', () => {
     expect(doc().theme.brand).toBeUndefined()
     expect(doc().theme.fonts).toEqual(before.theme.fonts)
     expect(logos()).toHaveLength(0)
+  })
+  it('the site\'s LOOK when ticked (owner 2026-12-13): its dark or light page and its corners, redrawn on every slide, one undo step', () => {
+    const before = structuredClone(doc())
+    const wasDark = isDark(before.theme.colors.background)
+    apply('Apply brand', (d) => C.applyBrand(d, { ...brand, look: { mode: wasDark ? 'light' : 'dark', radius: 14 } }, { colors: true, fonts: true, logo: true, look: true }))
+    expect(isDark(doc().theme.colors.background)).toBe(!wasDark)
+    expect(doc().theme.radius).toBe(14)
+    expect(doc().slides.map((s) => s.layoutId)).toEqual(before.slides.map((s) => s.layoutId))
+    useDoc.getState().undo()
+    expect(doc().theme).toEqual(before.theme)
   })
   it('applies only the parts that were ticked', () => {
     const before = structuredClone(doc())

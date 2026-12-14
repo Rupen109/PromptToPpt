@@ -38,12 +38,22 @@ export const footer: Capability<z.infer<typeof VALUES.footer>> = {
       }
     }
     if (v.logo !== undefined) {
-      const logo = theme.brand?.logo
-      const clash = v.logo === 'right' && mode !== 'none' ? 'the slide numbers are at the bottom right' : v.logo === 'left' && mode === 'brand' ? 'the deck title is at the bottom left' : null
-      if (!logo) refused.push('The deck has no company logo yet. Add one with "use my brand" (from your saved brand or your website), then ask again.')
-      else if ((logo.align ?? 'left') === v.logo) already.push(`The logo is already at the ${v.logo === 'center' ? 'bottom centre' : v.logo}.`)
-      else if (clash) refused.push(`I left the logo where it is: ${clash}, and they would sit on top of each other. Put the logo in the centre, or change the footer first.`)
-      else { next = { ...next, brand: { ...(next.brand ?? {}), logo: { ...logo, align: v.logo } } }; applied.push(`Moved the logo to the ${v.logo === 'center' ? 'bottom centre' : v.logo}`) }
+      // the company logo is part of the deck (drawn on every slide by the layout engine), never an object on a slide: it is put on, moved along the bottom, or taken off HERE
+      const logo = next.brand?.logo
+      const where = (a: 'left' | 'center' | 'right') => (a === 'center' ? 'bottom centre' : `bottom ${a}`)
+      if (v.logo === 'none') {
+        if (!logo) already.push('The deck shows no company logo, so there was nothing to take off.')
+        else { const { logo: _gone, ...rest } = next.brand ?? {}; next = { ...next, brand: rest }; /* (kept, even empty: a theme with no brand at all keeps the deck's old one in the editor) */ applied.push('Took the company logo off every slide') }
+      } else {
+        const clash = v.logo === 'right' && mode !== 'none' ? 'the slide numbers are at the bottom right' : v.logo === 'left' && mode === 'brand' ? 'the deck title is at the bottom left' : null
+        // no logo on the deck yet: the person's SAVED brand logo is the one they mean (brand is a Gold and Premium feature, the same rule as "use my brand")
+        const saved = !logo && ctx.ent.features.brandKit && ctx.brand?.logo ? ctx.brand.logo : null
+        if (!logo && !saved) refused.push(ctx.ent.features.brandKit ? 'The deck has no company logo yet, and your saved brand has none. Add a logo to your brand kit in the Brand tab (Style), then ask again.' : 'A company logo on the slides is part of brand, on the Gold and Premium plans.')
+        else if (clash) refused.push(`I left the logo ${logo ? 'where it is' : 'off'}: ${clash}, and they would sit on top of each other. Put the logo in the centre, or change the footer first.`)
+        else if (saved) { next = { ...next, brand: { ...(next.brand ?? {}), ...(ctx.brand?.name ? { name: ctx.brand.name } : {}), logo: { src: saved.url, aspect: saved.aspect, align: v.logo } } }; applied.push(`Put your logo at the ${where(v.logo)} of every slide`) }
+        else if ((logo!.align ?? 'left') === v.logo) already.push(`The logo is already at the ${where(v.logo)}.`)
+        else { next = { ...next, brand: { ...(next.brand ?? {}), logo: { ...logo!, align: v.logo } } }; applied.push(`Moved the logo to the ${where(v.logo)}`) }
+      }
     }
     return applied.length ? { ops: [], applied, notes, refused, already, slideOps: { brandThemes: [next] } } : { ops: [], notes, refused, already }
   },

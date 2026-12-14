@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CANVAS, type ElementChange, type Presentation, type SlideElement, type TextElement } from '@prompttoppt/validation'
 import { DESIGNS, SAMPLES, composeDeck } from '../index'
 import { estimateTextHeight, metricOptsFor } from '../text-metrics'
-import { alreadyAsked, layerAlready, planLayer, planCrop, planCopyLook, planShapeRow, isShapeKind, shapeWord, columnIndex, effectAlready, numericColumn, planChartFromTable, planCopy, newOverlaps, newContacts, planShapeAdd, compose, describeElement, isBold, edgeMargin, evaluate, evaluateAll, expectationsFromChanges, planElementChange, type ElementOp } from './index'
+import { alreadyAsked, layerAlready, planLayer, planCrop, planCopyLook, planShapeRow, isShapeKind, shapeWord, columnIndex, effectAlready, numericColumn, planChartFromTable, planCopy, newOverlaps, newContacts, planShapeAdd, compose, describeElement, isBold, edgeMargin, evaluate, evaluateAll, expectationsFromChanges, planElementChange, standIn, standOf, type ElementOp } from './index'
 
 let n = 0
 const id = () => `i${++n}`
@@ -764,5 +764,20 @@ describe('a true 3D chart: upright columns and pies', () => {
     expect(plan(withChart({ horizontal: true }), 0, 'ch', { op: 'chart_style', threeD: true })).toMatchObject({ ok: false, why: expect.stringMatching(/sideways/) })
     expect(plan(withChart({ threeD: true }), 0, 'ch', { op: 'chart_style', trendline: true })).toMatchObject({ ok: false, why: expect.stringMatching(/in 3D, and a trend line/) })
     expect(plan(withChart({ threeD: true }), 0, 'ch', { op: 'chart_style', highlight: 'highest' })).toMatchObject({ ok: false, why: expect.stringMatching(/in 3D, and a highlight/) })
+  })
+})
+
+describe('standIn: an object change follows its object when a design change of the same answer redraws the slide (owner QA 2026-12-13)', () => {
+  const t = (id: string, role: string) => ({ id, type: 'text', role, paragraphs: [{ runs: [{ text: id }] }] })
+  const slide = (els: unknown[]) => ({ id: 's', elements: els }) as never
+  it('the same id when it is still there; else the same kind, role and place; never for a deletion or a shape', () => {
+    const before = slide([t('a', 'title'), t('b', 'body'), t('c', 'body')])
+    const stand = standOf(before, (before as { elements: never[] }).elements[2]!)
+    expect(stand).toEqual({ type: 'text', role: 'body', nth: 1 })
+    const redrawn = slide([t('x', 'title'), t('y', 'body'), t('z', 'body')])
+    expect(standIn(redrawn, { elementId: 'c', stand })?.id).toBe('z')
+    expect(standIn(before, { elementId: 'c', stand })?.id).toBe('c')
+    expect(standIn(redrawn, { elementId: 'c', stand, remove: true })).toBeUndefined()
+    expect(standOf(before, { id: 'r', type: 'shape' } as never)).toBeUndefined()
   })
 })

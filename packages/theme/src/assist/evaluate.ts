@@ -1,5 +1,5 @@
-import type { Presentation, Slide, SlideElement, TransitionSpec } from '@prompttoppt/validation'
-import { alreadyAsked, effectAlready, groupAlready, layerAlready } from './element-ops'
+import type { Presentation, Slide, SlideElement, ThemePart, TransitionSpec } from '@prompttoppt/validation'
+import { alreadyAsked, effectAlready, groupAlready, layerAlready, standIn } from './element-ops'
 import { unreadableTexts, type Expectation } from './expectations'
 import { backgroundOpHolds, backgroundState, describeBackground } from '../background-state'
 
@@ -67,8 +67,10 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
     case 'theme': {
       if (e.parts.length === 0) return same(e, ['the design is already like that'])
       const t = doc.theme
-      const holds: Record<string, boolean> = {
+      const holds: Record<ThemePart, boolean> = {
         colours: contains(e.to.colors, t.colors), fonts: contains(e.to.fonts, t.fonts), style: contains(e.to.style ?? null, t.style ?? null), motion: contains(e.to.motion ?? null, t.motion ?? null),
+        footer: (t.style?.footer ?? 'none') === (e.to.style?.footer ?? 'none') && (t.style?.footerText ?? '') === (e.to.style?.footerText ?? ''),
+        corners: t.radius === e.to.radius,
         design: t.id === e.to.id && (t.templateId ?? null) === (e.to.templateId ?? null), mode: true, logo: (t.brand?.logo?.src ?? null) === (e.to.brand?.logo?.src ?? null) && (t.brand?.logo?.align ?? 'left') === (e.to.brand?.logo?.align ?? 'left'),
       }
       const bad = e.parts.filter((p) => !holds[p])
@@ -201,7 +203,7 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
       const c = e.change
       const s = slideOf(doc, c.slideId)
       if (!s) return no(e, 'missing_slide', { slideId: c.slideId, elementId: c.elementId })
-      const el = s.elements.find((x) => x.id === c.elementId)
+      const el = standIn(s, c) // (the object itself, or the one a design change of the same answer drew in its place)
       if (c.group) {
         // grouped: every object of the change is on the slide and they share ONE group id; ungrouped: none of them is in a group any more
         const g = c.group

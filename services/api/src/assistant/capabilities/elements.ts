@@ -78,8 +78,12 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
     })
     // colours named by word ("our brand colour", "the accent colour"): turned into the deck's token or the saved brand's colour by code, or refused with the reason
     const colourRefused: string[] = []
-    const word = (c: string | undefined, as: 'token' | 'hex' = 'token'): string | undefined => {
-      if (c === undefined) return undefined
+    // "our brand colour" is the SAVED brand's colour, even when the model wrote the deck's own word for it (owner QA 2026-12-13, BR07: the title got the deck's primary)
+    const saidBrand = /\bbrand(?:'s)?\s+(?:main\s+|primary\s+|second(?:ary)?\s+)?colou?rs?\b/i.test(ctx.instruction)
+    const saidSecond = /\bsecond(?:ary)?\s+brand\b|\bbrand(?:'s)?\s+second/i.test(ctx.instruction)
+    const word = (c0: string | undefined, as: 'token' | 'hex' = 'token'): string | undefined => {
+      if (c0 === undefined) return undefined
+      const c = saidBrand && ['primary', 'accent', 'secondary'].includes(c0) ? (saidSecond ? 'brand_accent' : 'brand_primary') : c0
       const r = colourWord(ctx, c, as)
       if (!r.ok) { colourRefused.push(`I did not change the colour: ${r.why}.`); return undefined }
       return r.value

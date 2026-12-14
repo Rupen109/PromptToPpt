@@ -10,5 +10,6 @@ import type { TemplateDesign } from './templates/build'
  */
 export function brandTheme(design: Pick<TemplateDesign, 'id' | 'theme' | 'look'>, mode: 'light' | 'dark', kit: BrandInput, name: string, id = `brand-theme-${design.id}`): Theme {
   const base: Theme = mode === design.look.mode ? design.theme : { ...design.theme, colors: makeColors({ primary: kit.primary ?? design.theme.colors.primary, accent: kit.accent ?? design.theme.colors.accent, mode }) }
-  return { ...applyBrandToTheme(base, kit), id, name, templateId: design.id }
+  // the kit's corners come too; its light or dark does not: a theme from a kit is made in the mode chosen for it
+  return { ...applyBrandToTheme(base, { ...kit, look: kit.look ? { mode: null, radius: kit.look.radius } : null }, { colors: true, fonts: true, logo: true, look: true }), id, name, templateId: design.id }
 }

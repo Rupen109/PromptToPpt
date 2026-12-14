@@ -191,6 +191,27 @@ export default async function () {
       if (!ok) expect(!LEAK.test(await message(B.p)), 'technical text leaked')
     })
 
+    await s.check('B10 a DARK site\'s look from the Brand tab (raycast.com, owner 2026-12-13): "Dark page · rounded corners (10 px)" is offered, and applying it makes the open deck dark with those corners, said', B.p, async () => {
+      await lookup(B.p, 'raycast.com')
+      const f = found(B.p)
+      const look = f.getByRole('checkbox', { name: "Use the site's look" })
+      expect(await look.isChecked(), 'the look is not offered (or not ticked)')
+      expect(/Dark page/.test(await f.innerText()) && /rounded corners \(10 px\)/.test(await f.innerText()), `look line: ${(await f.innerText()).slice(0, 400)}`)
+      const before = (await (await B.ctx.request.get(`${API}/api/v1/presentations/${B.id}`)).json()).data.document.theme
+      await f.getByRole('button', { name: 'Apply to this presentation' }).click()
+      let t = before
+      for (let i = 0; i < 30 && t.radius !== 10; i++) { await B.p.waitForTimeout(500); t = (await (await B.ctx.request.get(`${API}/api/v1/presentations/${B.id}`)).json()).data.document.theme }
+      const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] }
+      expect(t.radius === 10, `radius ${t.radius} (was ${before.radius})`)
+      expect(lum(t.colors.background) < 90, `background ${t.colors.background} is not dark (was ${before.colors.background})`)
+      if (lum(before.colors.background) >= 90) expect(/dark now, like the site/.test(await B.p.getByText(/Applied to every slide/).innerText()), 'the change to dark was not said')
+      // saved as a kit, the look is kept: the kit brings it back on another deck
+      await f.getByRole('button', { name: /Save as brand kit|Update my kit/ }).click()
+      let kits = []
+      for (let i = 0; i < 20 && !kits.length; i++) { await B.p.waitForTimeout(500); kits = (await (await B.ctx.request.get(`${API}/api/v1/brand/kits`, { headers: { Origin: WEB } })).json()).data?.kits ?? [] }
+      expect(kits.some((k) => k.look?.mode === 'dark' && k.look?.radius === 10), `kits ${JSON.stringify(kits.map((k) => k.look))}`)
+    })
+
     await s.check('C6 too many lookups: a clear "wait a while" message, then the rest of the editor still works', B.p, async () => {
       for (let i = 0; i < 9; i++) await B.ctx.request.post(`${API}/api/v1/brand/extract`, { headers: { Origin: WEB, 'Content-Type': 'application/json' }, data: { url: 'https://example.com/' } })
       await lookup(B.p, 'dropbox.com')

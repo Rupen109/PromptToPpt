@@ -5,7 +5,7 @@ import { DESIGNS, designById, isDark } from '@prompttoppt/theme'
 import type { Capability, RunCtx, Step } from './types.ts'
 
 /** a saved brand kit as the assistant sees it */
-export type KitInfo = { id: string; name: string; primary: string | null; accent: string | null; headingFont: string | null; bodyFont: string | null; isDefault: boolean }
+export type KitInfo = { id: string; name: string; primary: string | null; accent: string | null; headingFont: string | null; bodyFont: string | null; /** its light or dark and corners (null = the deck's own) */ look?: { mode: 'light' | 'dark' | null; radius: number | null } | undefined; isDefault: boolean }
 
 /** the person's kit by the name they say ("my Acme kit"): exact, else the only one containing it; never a guess */
 export function kitByName(kits: readonly KitInfo[], name: string): KitInfo | { why: string } {
@@ -13,7 +13,7 @@ export function kitByName(kits: readonly KitInfo[], name: string): KitInfo | { w
   const exact = kits.filter((k) => k.name.toLowerCase() === name.trim().toLowerCase() || k.name.toLowerCase() === want)
   const part = exact.length ? exact : kits.filter((k) => want && k.name.toLowerCase().includes(want))
   if (part.length === 1) return part[0]!
-  return { why: kits.length ? `I could not tell which brand kit "${name}" is. Your kits: ${kits.map((k) => `"${k.name}"`).join(', ')}` : 'you have no saved brand kits yet' }
+  return { why: kits.length ? `${name.trim() ? `I could not tell which brand kit "${name.trim()}" is` : 'Say which brand kit you mean'}. Your kits: ${kits.map((k) => `"${k.name}"`).join(', ')}` : 'you have no saved brand kits yet' }
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -52,18 +52,20 @@ export const brandKit: Capability<z.infer<typeof VALUES.brand_kit>> = {
     const accent = v.fromDeck ? theme.colors.accent.toUpperCase() : saidColour(ctx, v.accent ?? v.secondary)
     for (const c of [primary, accent]) if (c && typeof c === 'object') return { ops: [], refused: [`I changed nothing: ${c.why}.`] }
     const fonts = v.fromDeck ? { headingFont: theme.fonts.heading, bodyFont: theme.fonts.body } : { ...(v.headingFont ? { headingFont: v.headingFont } : {}), ...(v.bodyFont ? { bodyFont: v.bodyFont } : {}) }
+    // a kit saved FROM this deck keeps the deck's look too (its light or dark and its corners), so the kit brings it back on another deck
+    const look = v.fromDeck ? { lookMode: isDark(theme.colors.background) ? 'dark' as const : 'light' as const, lookRadius: theme.radius } : {}
     const p = primary as string | undefined, a = accent as string | undefined
-    const what = [p ? `main colour ${p}` : '', a ? `second colour ${a}${v.secondary && !v.accent ? ' (your "secondary" colour: a kit has a main and a second colour)' : ''}` : '', fonts.headingFont ? `heading font ${fonts.headingFont}` : '', fonts.bodyFont ? `body font ${fonts.bodyFont}` : '', name && v.action !== 'create' ? `the name "${name}"` : ''].filter(Boolean).join(', ')
+    const what = [p ? `main colour ${p}` : '', a ? `second colour ${a}${v.secondary && !v.accent ? ' (your "secondary" colour: a kit has a main and a second colour)' : ''}` : '', fonts.headingFont ? `heading font ${fonts.headingFont}` : '', fonts.bodyFont ? `body font ${fonts.bodyFont}` : '', 'lookMode' in look ? `its ${look.lookMode} look with ${look.lookRadius} px corners` : '', name && v.action !== 'create' ? `the name "${name}"` : ''].filter(Boolean).join(', ')
     const kitName = target && !('why' in target) ? target.name : name!
     const plan = v.action === 'create' ? `Create a brand kit "${name}"${what ? ` with ${what}` : ''}` : v.action === 'delete' ? `Delete your brand kit "${kitName}" (decks that used it keep their look)` : v.action === 'set_default' ? `Make "${kitName}" your default brand kit` : `Change your brand kit "${kitName}": ${what || 'nothing named'}`
     if (v.action === 'update' && !what) return { ops: [], refused: ['I changed nothing: say what to change in the kit (a colour, a font or its name).'] }
     // ALWAYS asked first: the confirm carries this very task back, and only then is the kit changed
     if (ctx.confirm?.kind !== 'proceed') return { ops: [], ask: { text: `${plan}. This changes your saved brand kits, not this deck. Go ahead?`, options: [{ label: v.action === 'delete' ? 'Yes, delete it' : 'Yes, save it', reply: 'Yes, go ahead', confirm: { kind: 'proceed', tasks: [{ family: 'brand_kit', targets: [], values: v as Record<string, unknown> }] } }, { label: 'No, leave my kits', reply: 'No, leave my kits as they are' }] } }
     const t = target as KitInfo | null
-    const done = v.action === 'create' ? await ctx.kits.create({ name: name!, ...(p ? { primary: p } : {}), ...(a ? { accent: a } : {}), ...fonts })
+    const done = v.action === 'create' ? await ctx.kits.create({ name: name!, ...(p ? { primary: p } : {}), ...(a ? { accent: a } : {}), ...fonts, ...look })
       : v.action === 'delete' ? await ctx.kits.remove(t!.id)
       : v.action === 'set_default' ? await ctx.kits.update(t!.id, { isDefault: true })
-      : await ctx.kits.update(t!.id, { ...(name ? { name } : {}), ...(p ? { primary: p } : {}), ...(a ? { accent: a } : {}), ...fonts })
+      : await ctx.kits.update(t!.id, { ...(name ? { name } : {}), ...(p ? { primary: p } : {}), ...(a ? { accent: a } : {}), ...fonts, ...look })
     if (!done.ok) return { ops: [], refused: [`I changed nothing: ${done.why}`] }
     return { ops: [], outside: v.action === 'create' ? `Created your brand kit "${name}"` : v.action === 'delete' ? `Deleted your brand kit "${kitName}"` : v.action === 'set_default' ? `Made "${kitName}" your default brand kit` : `Changed your brand kit "${kitName}" (${what})` }
   },

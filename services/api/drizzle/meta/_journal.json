@@ -505,6 +505,13 @@
       "when": 1797166819092,
       "tag": "0071_romantic_betty_ross",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797186461631,
+      "tag": "0072_even_spot",
+      "breakpoints": true
     }
   ]
 }

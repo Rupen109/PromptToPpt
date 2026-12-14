@@ -64,3 +64,20 @@ describe('the chat\'s Undo under an AI answer', () => {
     expect(undoIdIn(undefined)).toBeUndefined()
   })
 })
+
+describe('"undo that" after "apply my brand" puts the design back EXACTLY (owner QA 2026-12-13, BR10: the logo stayed and the answer still said "put it back")', () => {
+  it('the logo the brand put on goes again with the colours and fonts; a template switch still keeps a logo', () => {
+    const before = doc()
+    const branded = { ...before.theme, fonts: { heading: 'Playfair Display', body: 'Inter' }, brand: { name: 'Acme', logo: { src: 'https://x.test/logo.png', aspect: 3 } } }
+    useDoc.getState().apply('AI assistant', (d) => C.applyThemeObject(d, structuredClone(branded)))
+    const rec = C.snapshotAssist(before, doc(), true, ['Changed the colours, fonts and logo of the whole deck'])
+    expect(doc().theme.brand?.logo).toBeTruthy()
+    useDoc.getState().apply('Undo AI change', (d) => C.revertAssist(d, rec, 'all'))
+    expect(doc().theme).toEqual(before.theme)
+    expect(doc().theme.brand).toBeUndefined()
+    // (choosing another design is not an undo: the company logo stays on the deck)
+    useDoc.getState().apply('logo', (d) => C.applyThemeObject(d, structuredClone(branded)))
+    useDoc.getState().apply('template', (d) => C.applyThemeObject(d, structuredClone(getTheme('midnight'))))
+    expect(doc().theme.brand?.logo?.src).toBe('https://x.test/logo.png')
+  })
+})

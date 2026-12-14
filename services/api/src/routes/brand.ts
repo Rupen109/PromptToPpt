@@ -78,6 +78,9 @@ const kitBody = z.object({
   bodyFont: z.string().max(60).nullable().optional(),
   sourceUrl: z.string().max(2000).nullable().optional(),
   logoUrl: z.string().max(2048).optional(),
+  /** the brand's look (null = the deck's own) */
+  lookMode: z.enum(['light', 'dark']).nullable().optional(),
+  lookRadius: z.number().min(0).max(400).nullable().optional(),
 })
 const entOf = (c: Context<AppEnv>) => getEntitlements(c.get('session')!.user.id)
 /** every change to a kit needs a plan with brand kits (a person who moved to a plan without them keeps their kits stored, unused, until they come back) */

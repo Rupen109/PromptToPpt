@@ -25,7 +25,7 @@ import { env } from '../env.ts'
 import { publishRevision } from '../live/bus.ts'
 import { condense, hasNumbers, resolveSlideCount, sanitizeContent, sanitizeOutline } from './policy.ts'
 import { loadSources, productPictures } from './sources.ts'
-import { analysisWithLook, ownPictureNotes, preferredMode, prepareAttachments, themeWithSite, type DeckAttachments } from './attachments.ts'
+import { analysisWithLook, ownPictureNotes, preferredMode, prepareAttachments, themeWithRequest, themeWithSite, type DeckAttachments } from './attachments.ts'
 import { describeItem, loadAttachmentItems } from '../attachments/roles.ts'
 import { chooseDesign } from './design-pick.ts'
 import { DeckWriteCancelled, placeholderSlide, stableElementIds, writeDeck } from './progress.ts'
@@ -184,8 +184,11 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
   /** the template and colours for this deck: one small model call for a NEW deck (remembered in the checkpoint so a retry never repeats it), the existing look for a rewrite or remix */
   const settleDesign = async (analysis: PromptAnalysis) => {
     const keepsLook = !!(existingDoc?.theme || remixDoc?.theme)
+    // the brand kit the create screen sent (not when a website's brand was asked: that is the look): its light or dark picks a template made for it, its look goes on below
+    const kit = !keepsLook && !opts.brandThemeId && !cp.attach?.site && opts.brandKitId ? await getKit(job.userId, opts.brandKitId) : null
+    const modeAsked = !!(cp.analysis?.lightMode || cp.analysis?.darkMode)
     if (!opts.designId && !keepsLook && !cp.designId) {
-      cp.designId = (await chooseDesign({ analysis, prompt, premiumAllowed: opts.premiumTemplates, ctx, preferMode: preferredMode(analysis, cp.attach) })).id
+      cp.designId = (await chooseDesign({ analysis, prompt, premiumAllowed: opts.premiumTemplates, ctx, preferMode: preferredMode(analysis, cp.attach) ?? (modeAsked ? undefined : kit?.look.mode ?? undefined) })).id
       await saveCheckpoint(jobId, cp)
     }
     let design = (opts.designId ? designById(opts.designId) : undefined) ?? (cp.designId ? designById(cp.designId) : undefined) ?? pickDesign(analysis.category, opts.premiumTemplates, prompt)
@@ -196,11 +199,15 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
     else if (!existingDoc?.theme) design = { ...design, theme: themeForAnalysis(design.theme, analysis, design.look) }
     // a NEW deck can be built in the user's brand kit (its own colours, fonts and logo replace the topic palette); a rewrite keeps the deck's look
     // a NEW deck in one of the person's brand themes: that design, mode and kit exactly (worked out from the kit as it is now), not the topic's colours
-    if (!existingDoc?.theme && !remixDoc?.theme && opts.brandThemeId) { const t = await getBrandTheme(job.userId, opts.brandThemeId); const d = t ? designById(t.designId) : undefined; if (t && d) return { ...d, theme: t.theme } }
+    if (existingDoc?.theme || remixDoc?.theme) return design
+    const chosen = opts.brandThemeId ? await getBrandTheme(job.userId, opts.brandThemeId) : null
+    const chosenDesign = chosen ? designById(chosen.designId) : undefined
+    if (chosen && chosenDesign) design = { ...chosenDesign, theme: chosen.theme }
     // a website's brand asked for in the request is the look of this deck (its colours, fonts, logo and corners), also over the default brand kit the create screen sends
-    if (!existingDoc?.theme && !remixDoc?.theme && cp.attach?.site) return { ...design, theme: themeWithSite(design.theme, cp.attach.site) }
-    if (!existingDoc?.theme && !remixDoc?.theme && opts.brandKitId) { const kit = await getKit(job.userId, opts.brandKitId); if (kit) design = { ...design, theme: themeWithKit(design.theme, kit) } }
-    return design
+    else if (cp.attach?.site) design = { ...design, theme: themeWithSite(design.theme, cp.attach.site, { modeAsked: !!(cp.analysis?.lightMode || cp.analysis?.darkMode) }) }
+    else if (kit) design = { ...design, theme: themeWithKit(design.theme, kit, { modeAsked }) }
+    // what the request ITSELF names (its colours, its fonts, an attached logo) goes on last: the person's own words win over a theme, a website or a kit picked for them
+    return { ...design, theme: themeWithRequest(design.theme, cp.attach?.request) }
   }
   const designOnce = (analysis: PromptAnalysis) => (designed.p ??= settleDesign(analysis))
   const sourceRefs = remixDoc ? [] : opts.picturesOnly && existingDoc ? existingDoc.sources : sources.map((s) => ({ id: s.id, type: (SOURCE_TYPES as readonly string[]).includes(s.type) ? (s.type as (typeof SOURCE_TYPES)[number]) : 'text', title: s.title.slice(0, 300), ...(s.url ? { url: s.url } : {}) }))

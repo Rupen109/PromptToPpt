@@ -1,5 +1,5 @@
 import { current, isDraft, type Draft } from 'immer'
-import { IMAGE_BG_LAYOUTS, MAX_WEIGHT, PHOTO_LAYOUTS, applyBrandToTheme, composeDesigned, contentHoldsSlideWords, convertContent as convertWords, layoutChoices, syncTypedWords, slideBase, slideTheme, brandLogoElements, commonSlideBackground, composePlaceholderSlide, composeSlide, contrastRatio, effectiveBackground, isDark, mix, readableOn, resolveColor, designById, getTheme, makeColors, recolor } from '@prompttoppt/theme'
+import { IMAGE_BG_LAYOUTS, MAX_WEIGHT, PHOTO_LAYOUTS, applyBrandToTheme, composeDesigned, contentHoldsSlideWords, convertContent as convertWords, layoutChoices, syncTypedWords, slideBase, slideTheme, brandLogoElements, commonSlideBackground, composePlaceholderSlide, composeSlide, contrastRatio, effectiveBackground, standIn, isDark, mix, readableOn, resolveColor, designById, getTheme, makeColors, recolor } from '@prompttoppt/theme'
 import type { PlaceholderKind } from '@prompttoppt/theme'
 import { composeTemplateScene, getMorphTemplate, pictureSlots } from '@prompttoppt/theme/morph-templates'
 import { CANVAS, EFFECTS, elementSchema, themeStyleSchema, isRunBold, isRunItalic, type AspectRatio, type PhotoCredit, type ElementChange, type Effect, type LayoutId, type Presentation, type Slide, type SlideContent, type SlideElement, type TextElement, type Theme, type Transition, type TransitionSpec } from '@prompttoppt/validation'
@@ -675,12 +675,14 @@ export interface BrandProfileLike {
   colors: { primary: string | null; accent: string | null }
   fonts: { heading: { family: string } | null; body: { family: string } | null }
   logo: { url: string; aspect: number } | null
+  /** a website's look: its dark or light page and its buttons' corner roundness (px) */
+  look?: { mode: 'light' | 'dark' | null; radius: number | null } | null | undefined
 }
 
-/** Applies the chosen parts of a brand to the whole deck in one step: colours (mode and layout stay), fonts, and the logo on every slide. A brand some slides had of their own gives way: the whole deck is now in this one. */
-export function applyBrand(d: D, brand: BrandProfileLike, pick: { colors: boolean; fonts: boolean; logo: boolean }) {
+/** Applies the chosen parts of a brand to the whole deck in one step: colours, fonts, the logo on every slide, and a website's light/dark and corners when chosen (the same rule as a new deck and Edit with AI). A brand some slides had of their own gives way: the whole deck is now in this one. */
+export function applyBrand(d: D, brand: BrandProfileLike, pick: { colors: boolean; fonts: boolean; logo: boolean; look?: boolean | undefined }) {
   for (const s of d.slides) delete s.brand
-  applyThemeObject(d, applyBrandToTheme(structuredClone(plain(d.theme)) as Theme, { primary: brand.colors.primary, accent: brand.colors.accent, headingFont: brand.fonts.heading?.family, bodyFont: brand.fonts.body?.family, name: brand.name, logo: brand.logo }, pick))
+  applyThemeObject(d, applyBrandToTheme(structuredClone(plain(d.theme)) as Theme, { primary: brand.colors.primary, accent: brand.colors.accent, headingFont: brand.fonts.heading?.family, bodyFont: brand.fonts.body?.family, name: brand.name, logo: brand.logo, look: brand.look ?? null }, pick))
 }
 
 /** A slide drawn again in the theme it now has (its own brand put on or taken off): its layout, fonts and logo; its own look is put back on top; a hand-edited slide keeps its objects and only its logo changes. */
@@ -853,8 +855,11 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
     const anchor = m.afterSlideId ? d.slides.findIndex((x) => x.id === m.afterSlideId) : -1
     d.slides.splice(m.afterSlideId && anchor < 0 ? d.slides.length : anchor + 1, 0, s!)
   }))
-  ;(r.elementChanges ?? []).forEach((c, i) => add(`element:${i}`, (d) => {
-    const s = findSlide(d, c.slideId)
+  ;(r.elementChanges ?? []).forEach((c0, i) => add(`element:${i}`, (d) => {
+    const s = findSlide(d, c0.slideId)
+    // an object an earlier step of this answer redrew (a design change) is changed in its new form (theme element-ops standIn: the same rule the checks use)
+    const to = s ? standIn(plain(s) as Slide, c0) : undefined
+    const c: ElementChange = to && to.id !== c0.elementId ? { ...c0, elementId: to.id } : c0
     if (c.add) { if (s && !s.locked) addPlannedShape(d, c.slideId, c.elementId, c.add); return }
     if (c.addChart) { if (s && !s.locked && !s.elements.some((e) => e.id === c.elementId)) { const a = c.addChart; addElement(d, c.slideId, makeElement({ id: c.elementId, type: 'chart', x: a.x, y: a.y, width: a.width, height: a.height, rotation: 0, locked: false, zIndex: 0, opacity: 1, chartType: a.chartType, labels: a.labels, series: a.series, ...(a.unit ? { unit: a.unit } : {}), ...(a.horizontal ? { horizontal: true } : {}), ...(a.colors?.length ? { colors: a.colors } : {}), ...(a.highlight?.length ? { highlight: a.highlight } : {}), ...(a.threeD ? { threeD: true } : {}), ...(a.datasetId ? { datasetId: a.datasetId } : {}) })) } return }
     if (c.addTable) { if (s && !s.locked && !s.elements.some((e) => e.id === c.elementId)) { const a = c.addTable; addElement(d, c.slideId, makeElement({ id: c.elementId, type: 'table', x: a.x, y: a.y, width: a.width, height: a.height, rotation: 0, locked: false, zIndex: 0, opacity: 1, header: a.header, rows: a.rows, fontSize: a.fontSize, ...(a.datasetId ? { datasetId: a.datasetId } : {}) })) } return }
@@ -1190,7 +1195,8 @@ export function revertAssist(d: D, undo: AssistUndo, part: 'all' | 'theme' | 'sl
     if (bg && slide && !slide.locked && slide.background?.type === 'image' && bg.background?.type !== 'image' && !slide.manual && slide.content) clearImageBackground(d, id) // a picture background re-laid the slide out: undo that first
     if (bg && slide && !slide.locked) { if (bg.background) slide.background = structuredClone(bg.background); else delete slide.background; if (bg.themeOverrides) slide.themeOverrides = structuredClone(bg.themeOverrides); else delete slide.themeOverrides; if (bg.ownLook) slide.ownLook = true; else delete slide.ownLook; for (const e of slide.elements) if (e.type === 'text' && bg.textColors[e.id] !== undefined) (e as TextElement).color = bg.textColors[e.id] as TextElement['color'] }
   }
-  if ((part === 'theme' || part === 'all') && undo.theme) applyThemeObject(d, structuredClone(undo.theme))
+  // the design as it was BEFORE that change, exactly: a logo that change put on goes again (a template switch keeps the logo; an undo must not)
+  if ((part === 'theme' || part === 'all') && undo.theme) applyThemeObject(d, structuredClone(undo.theme), { keepBrand: false })
 }
 
 /**

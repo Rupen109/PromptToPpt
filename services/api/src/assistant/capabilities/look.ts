@@ -1,13 +1,14 @@
 import { z } from 'zod'
 import { addressIsInMessage } from '../../attachments/roles.ts'
 import { lockedSlides } from './preflight.ts'
-import { DESIGNS, PREMIUM_THEME_IDS, THEMES, applyBrandToTheme, backgroundRefusal, backgroundState, isDark, makeColors, slideTitle, type BrandInput, type BrandPick } from '@prompttoppt/theme'
+import { DESIGNS, FONT_PAIRS, PREMIUM_THEME_IDS, THEMES, applyBrandToTheme, siteLookChange, backgroundRefusal, backgroundState, isDark, makeColors, slideTitle, type BrandInput, type BrandPick } from '@prompttoppt/theme'
 import { describeSlides, parseSlideRange, type BackgroundOp, type SlideBrand, type SlideContent } from '@prompttoppt/validation'
 import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
 import { colourSceneNote, isSceneSlide, templatePictureScenes } from './template-notes.ts'
 import { colourWord } from './colour-words.ts'
 import { kitByName } from './brand-kit.ts'
+import { mapFont } from '../../brand/fonts.ts'
 import { allowedPlacements } from '../../ai/ai-assist.ts'
 import type { Capability, RunCtx, Step } from './types.ts'
 
@@ -90,7 +91,20 @@ export const template: Capability<z.infer<typeof VALUES.template>> = {
 
 export const fonts: Capability<z.infer<typeof VALUES.fonts>> = {
   family: 'fonts', values: VALUES.fonts, scope: 'deck', cost: 'action', deckWide: true,
-  async run(_ctx, _ids, v) { return { ops: [{ op: 'set_fonts', pair: v.pair }] } },
+  async run(ctx, _ids, v) {
+    if (v.pair && !v.font) return { ops: [{ op: 'set_fonts', pair: v.pair }] }
+    // a font they NAMED: the same matcher as a website's or a new deck's fonts (brand/fonts.ts); a font we do not have is said with the one used, never swapped silently
+    // the font must be one the person NAMED in their message (as footer words and a website's address must be): never a name the model made up ("uploaded", "brand font")
+    const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    if (!norm(ctx.instruction).includes(norm(v.font!))) return { ops: [], refused: ['I did not change the fonts: tell me the name of the font you want (like Montserrat), and I will use it or the closest one I have.'] }
+    const m = mapFont(v.font!, 'heading')
+    const pair = Object.entries(FONT_PAIRS).find(([, [h]]) => h === m.family)
+    const fonts = { heading: m.family, body: pair ? pair[1][1] : m.family }
+    const cur = ctx.virtual.theme.fonts
+    const notes = m.exact ? [] : [`I don't have the font "${m.original}", so I used the closest one I have, ${m.family}.`]
+    if (cur.heading === fonts.heading && cur.body === fonts.body) return { ops: [], notes, already: [`The deck already uses ${m.family}.`] }
+    return { ops: [], notes, applied: [`Changed the fonts to ${m.family}${fonts.body !== m.family ? ` (with ${fonts.body} for the body text)` : ''}`], slideOps: { brandThemes: [{ ...ctx.virtual.theme, fonts }] } }
+  },
 }
 
 export const motion: Capability<z.infer<typeof VALUES.motion>> = {
@@ -355,17 +369,43 @@ export const brand: Capability<z.infer<typeof VALUES.brand>> = {
     if (v.kit) {
       const k = kitByName(ctx.brandKits ?? [], v.kit)
       if ('why' in k) return { ops: [], refused: [`I changed nothing: ${k.why}.`] }
-      b = { name: k.name, primary: k.primary, accent: k.accent, headingFont: k.headingFont, bodyFont: k.bodyFont, logo: k.isDefault ? ctx.brand?.logo ?? null : null }
+      b = { name: k.name, primary: k.primary, accent: k.accent, headingFont: k.headingFont, bodyFont: k.bodyFont, logo: k.isDefault ? ctx.brand?.logo ?? null : null, look: k.look }
     }
     if (!b) return { ops: [], refused: ['You have no saved brand yet. Create one in the Brand tab (Style), then ask again.'] }
     const name = b.name ? ` (${b.name})` : ''
-    return brandStep(ctx, v, { name: b.name, primary: b.primary, accent: b.accent, headingFont: b.headingFont ?? undefined, bodyFont: b.bodyFont ?? undefined, logo: b.logo }, { colors: v.colors, fonts: v.fonts, logo: v.logo }, { applied: `Applied your brand${name}`, already: `already uses your brand${name}` })
+    // the kit's look (its light or dark and corners) goes with its colours, by the same rule as a website's
+    const look = v.colors && b.look ? lookAsAsked(ctx, b.look) : null
+    const notes = lookNotes(ctx, look, !!v.slides, { whose: 'your brand\'s', mode: (m) => `Your brand is ${m}`, corners: 'as in your brand' })
+    return brandStep(ctx, v, { name: b.name, primary: b.primary, accent: b.accent, headingFont: b.headingFont ?? undefined, bodyFont: b.bodyFont ?? undefined, logo: b.logo, look }, { colors: v.colors, fonts: v.fonts, logo: v.logo, look: !v.slides && !!look }, { applied: `Applied your brand${name}`, already: `already uses your brand${name}` }, notes)
   },
+}
+
+/** a brand's look as it may be applied here: a light or dark the person names in the message stands over the brand's */
+const lookAsAsked = (ctx: RunCtx, look: { mode?: 'light' | 'dark' | null | undefined; radius?: number | null | undefined }) => ({ mode: /\b(dark|light|night)\b/i.test(ctx.instruction) ? null : look.mode ?? null, radius: look.radius ?? null })
+/**
+ * What a brand's look changes, in plain words (a website's or a saved kit's: one wording rule): the light or dark it turns the deck to (slides with their own background colour keep it,
+ * said), its corners; on some slides only, that the look belongs to the whole presentation.
+ */
+function lookNotes(ctx: RunCtx, look: { mode: 'light' | 'dark' | null; radius: number | null } | null, slidesOnly: boolean, w: { whose: string; mode: (m: 'light' | 'dark') => string; corners: string }): string[] {
+  const change = siteLookChange(ctx.virtual.theme, look)
+  if (!change.mode && change.radius === null) return []
+  if (slidesOnly) return [`A light or dark look and corner roundness belong to the whole presentation, so ${w.whose} are not put on those slides only.`]
+  const out: string[] = []
+  if (change.mode) {
+    out.push(`${w.mode(change.mode)}, so the presentation is ${change.mode} now.`)
+    const own = ctx.virtual.slides.filter((x) => x.background?.type === 'color' && (x.ownLook || x.manual)).length
+    if (own) out.push(`${own === ctx.virtual.slides.length ? 'Every slide has' : `${own} slide${own === 1 ? ' has' : 's have'}`} its own background colour, which stays. Tell me the background colour you want and I will set it on every slide.`)
+  }
+  if (change.radius !== null) out.push(change.radius === 0 ? `Corners are square, ${w.corners}.` : `Corners are rounded ${w.corners} (${change.radius} px).`)
+  return out
 }
 
 /** the slides a brand request names ("1-5"), read by the shared reader (slide-range.ts); locked slides are left out and said; in "only this slide" mode, nothing else */
 function brandSlides(ctx: RunCtx, v: z.infer<typeof VALUES.brand>): { ids: string[]; numbers: number[]; refused: string[] } | { why: string } {
   const total = ctx.virtual.slides.length
+  // the slides AS THE PERSON WROTE THEM: a number past the end is said, even when the model trimmed the range to the deck (owner QA 2026-12-13: "slides 3 to 99" became 3-10 silently)
+  const written = /\bslides?\s+(\d+(?:\s*(?:-|–|to|through|and|,)\s*\d+)*)/i.exec(ctx.instruction)?.[1]
+  if (written && (written.match(/\d+/g) ?? []).map(Number).some((n) => n > total)) { const w = parseSlideRange(written.replace(/\s*(?:to|through|–)\s*/gi, '-').replace(/\s*and\s*/gi, ','), total); if (!w.ok) return { why: `I changed nothing: ${w.why}` } }
   const r = parseSlideRange(v.slides ?? '', total)
   if (!r.ok) return { why: `I changed nothing: ${r.why}` }
   const only = ctx.state.onlySlideId
@@ -457,9 +497,16 @@ async function siteBrand(ctx: RunCtx, v: z.infer<typeof VALUES.brand>): Promise<
   for (const f of [s.heading, s.body]) if (v.fonts && f && !f.exact) notes.push(`${s.host} uses "${f.original}", which I do not have, so I used the closest one, "${f.family}".`)
   if (v.logo && !s.logo) refused.push(`I did not find a logo on ${s.host} that I can use (a PNG or JPEG), so the logo is unchanged.`)
   if (s.confidence === 'low') notes.push(`${s.host} shows few brand signals on its page (many sites draw themselves with scripts), so please check the result.`)
+  // what a website can and cannot give, said every time (the same words as a new deck): its colours, fonts and logo, never its page layouts
+  notes.push('Slide layouts cannot come from a website, so your slides keep their layouts.')
   // the applier takes a pair of colours and a pair of fonts: whatever the site did not give keeps the deck's own value, and that is said
   const cur = ctx.virtual.theme
   if (v.colors && hasColours && !s.accent) refused.push(`${s.host} gave one brand colour only, so the second colour stays as it is.`)
   if (v.fonts && hasFonts && (!s.heading || !s.body)) refused.push(`${s.host} names only a ${s.heading ? 'heading' : 'body'} font, so the ${s.heading ? 'body' : 'heading'} font stays as it is.`)
-  return brandStep(ctx, v, { name: s.name, primary: s.primary, accent: s.accent ?? cur.colors.accent, headingFont: s.heading?.family ?? cur.fonts.heading, bodyFont: s.body?.family ?? cur.fonts.body, logo: s.logo }, { colors: v.colors && hasColours, fonts: v.fonts && hasFonts, logo: v.logo && !!s.logo }, { applied: `Matched the brand of ${s.host}`, already: `already matches what I found on ${s.host}` }, notes, refused)
+  // the site's LOOK (its dark or light page, its buttons' corners): the same rule as a new deck and the Brand tab (packages/theme brand.ts). It goes with the colours ("only the fonts"
+  // leaves it), and a light or dark the person names in the message stands over the site's
+  // (and only WITH its brand: a page with no brand colours, fonts or logo is not a brand to dress the deck in)
+  const look = v.colors && s.look && (hasColours || hasFonts || !!s.logo) ? lookAsAsked(ctx, s.look) : null
+  notes.push(...lookNotes(ctx, look, !!v.slides, { whose: `${s.host}'s`, mode: (m) => `${s.host} has a ${m} page`, corners: `like ${s.host}'s buttons` }))
+  return brandStep(ctx, v, { name: s.name, primary: s.primary, accent: s.accent ?? cur.colors.accent, headingFont: s.heading?.family ?? cur.fonts.heading, bodyFont: s.body?.family ?? cur.fonts.body, logo: s.logo, look }, { colors: v.colors && hasColours, fonts: v.fonts && hasFonts, logo: v.logo && !!s.logo, look: !v.slides && !!look }, { applied: `Matched the brand of ${s.host}`, already: `already matches what I found on ${s.host}` }, notes, refused)
 }

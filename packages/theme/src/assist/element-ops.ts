@@ -384,12 +384,35 @@ function mergeArea(t: TableEl, o: Extract<ElementOp, { op: 'table_merge' }>, des
 }
 
 /** Plans one operation on one element of a slide. Refuses for a locked slide or element, and for operations that do not fit the element (a text size on a picture). */
+/** objects that keep an identity when their slide is drawn again (a shape or an icon is only its id): the same rule as the animations follow (editor effect-commands successorMap) */
+const MEANINGFUL = new Set(['text', 'image', 'chart', 'table'])
+const kindKey = (e: { type: string; role?: string | undefined }) => `${e.type}:${e.type === 'text' ? e.role ?? '' : ''}`
+const sameKind = (slide: Slide, key: string) => slide.elements.filter((x) => !x.decorative && MEANINGFUL.has(x.type) && kindKey(x as { type: string; role?: string }) === key)
+/** what an object IS on its slide, so a redraw of the slide can be followed (undefined for objects without an identity beyond their id) */
+export function standOf(slide: Slide, el: SlideElement): ElementChange['stand'] {
+  if (el.decorative || !MEANINGFUL.has(el.type)) return undefined
+  const role = (el as { role?: string }).role
+  const nth = sameKind(slide, kindKey({ type: el.type, role })).findIndex((x) => x.id === el.id)
+  return nth < 0 ? undefined : { type: el.type, ...(el.type === 'text' && role ? { role } : {}), nth }
+}
+/**
+ * The object a change is for, on the slide as it is NOW: itself, or, when a design change of the same answer drew the slide again (new objects, new ids), the object that took its
+ * place: the same kind, role and place in reading order. Used by the editor to apply the change and by every check (editor and server) to verify it. Never for a deletion or an
+ * addition (their object is meant to be gone, or new).
+ */
+export function standIn(slide: Slide, c: Pick<ElementChange, 'elementId' | 'stand' | 'remove' | 'add' | 'addChart' | 'addTable' | 'copy'>): SlideElement | undefined {
+  const own = slide.elements.find((x) => x.id === c.elementId)
+  if (own || !c.stand || c.remove || c.add || c.addChart || c.addTable || c.copy) return own
+  return sameKind(slide, kindKey(c.stand))[c.stand.nth]
+}
+
 export function planElementChange(doc: Presentation, slide: Slide, el: SlideElement, o: ElementOp, templateText = false): Planned {
   const { width: W, height: H } = CANVAS[doc.aspectRatio]
   const desc = describeElement(el)
   if (slide.locked) return { ok: false, why: 'its slide is locked' }
   if (el.locked && o.op !== 'unlock' && o.op !== 'lock') return { ok: false, why: `${desc} is locked` }
-  const base = { slideId: slide.id, elementId: el.id, desc }
+  const stand = standOf(slide, el)
+  const base = { slideId: slide.id, elementId: el.id, desc, ...(stand ? { stand } : {}) }
   const textAlign = o.op === 'align' && el.type === 'text' && (o.to === 'left' || o.to === 'center' || o.to === 'right')
   const geometry = o.op === 'rotate' || o.op === 'flip' || o.op === 'shape_kind' || o.op === 'move' || (o.op === 'resize' && !(el.type === 'text' && o.scale !== undefined)) || (o.op === 'align' && !textAlign) || o.op === 'delete'
   if (templateText && geometry) return { ok: false, why: 'it is part of the template animation: I can change the words and the text style, not where it is' }
@@ -1233,7 +1256,8 @@ export function planLayer(doc: Presentation, slide: Slide, el: SlideElement, to:
   if (slide.locked) return { ok: false, why: 'its slide is locked' }
   if (el.locked) return { ok: false, why: `${desc} is locked` }
   if (templateText) return { ok: false, why: 'it is part of the template animation: re-stacking it would break the Morph between the scenes' }
-  const base = { slideId: slide.id, elementId: el.id, desc }
+  const stand = standOf(slide, el)
+  const base = { slideId: slide.id, elementId: el.id, desc, ...(stand ? { stand } : {}) }
   const order = stackFrontToBack(slide)
   const i = order.findIndex((e) => e.id === el.id)
   if (to === 'forward' || to === 'backward') {
@@ -1263,7 +1287,8 @@ export function planCrop(doc: Presentation, slide: Slide, el: SlideElement, o: E
   if (el.locked) return { ok: false, why: `${desc} is locked` }
   if (templateText) return { ok: false, why: 'it is part of the template animation: cropping it would change the Morph between the scenes' }
   if (!(sourceAspect > 0)) return { ok: false, why: 'I could not read the size of the picture' }
-  const base = { slideId: slide.id, elementId: el.id, desc }
+  const stand = standOf(slide, el)
+  const base = { slideId: slide.id, elementId: el.id, desc, ...(stand ? { stand } : {}) }
   if (o.ratio === 'original') return { ok: true, change: { ...base, crop: { rect: null, sourceAspect }, verb: 'Showed the whole of {} again' } }
   const shapeOf = (r: number) => r / sourceAspect // a cut-out of this shape (w ÷ h on the screen), in fractions of the picture
   const place = (w: number, h: number, cx: number, cy: number): CropRect => ({ x: r4(clamp(cx - w / 2, 0, 1 - w)), y: r4(clamp(cy - h / 2, 0, 1 - h)), w: r4(w), h: r4(h) })

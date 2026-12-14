@@ -272,8 +272,10 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     if (res.expect && res.expect.length) {
       const log = undoStack()
       const reverted: string[] = []
+      // the design an undo of an earlier change must put back (the last one undone with its design wins), so the check can hold the undo to it
+      const revertTheme = (res.reverts ?? []).filter((rv) => rv.part !== 'slide').map((rv) => log[log.length - 1 - rv.change]?.theme ?? null).filter(Boolean).at(-1) ?? null
       const r = applyAssistVerified(res as AssistAnswer, {
-        base: op.base,
+        base: op.base, revertTheme,
         notes: res.notes, refused: res.refused ?? [], already: res.already ?? [],
         extra: (d) => { for (const rv of res.reverts ?? []) { const e = log[log.length - 1 - rv.change]; if (e) { C.revertAssist(d, e, rv.part, rv.slideId); if (rv.part === 'all') reverted.push(e.id) } } },
       })

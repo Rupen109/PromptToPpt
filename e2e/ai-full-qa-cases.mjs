@@ -1,3 +1,4 @@
+import { png } from './kits-lib.mjs'
 import { S, allRuns, bgLum, bgOf, byId, changedOthers, colorsSame, contrast, deckText, hexOf, images, isGreen, isRed, layoutOf, lum, majority, newFigures, notesOf, points, posOf, runs, slideBgsSame, texts, themeSame, wordCount, words } from './ai-full-qa-lib.mjs'
 
 /**
@@ -49,6 +50,29 @@ const liveKit = async ({ A, API }) => {
   const r = await A.ctx.request.post(`${API}/api/v1/brand/kits`, { headers: H, data: { name: 'Acme Live', primary: '#E4572E', accent: '#17BEBB', headingFont: 'Playfair Display', bodyFont: 'Inter', isDefault: true } })
   if (!r.ok()) throw new Error(`kit ${r.status()} ${(await r.text()).slice(0, 200)}`)
 }
+/** the same kit with a logo (a teal 480×160 PNG): "apply my brand" can then put a logo on */
+const liveKitLogo = async (c) => {
+  await liveKit(c)
+  const H = { origin: 'http://localhost:3001' }
+  const kit = (await (await c.A.ctx.request.get(`${c.API}/api/v1/brand/kits`, { headers: H })).json()).data.kits[0]
+  const up = await c.A.ctx.request.post(`${c.API}/api/v1/brand/kits/${kit.id}/logo`, { headers: H, multipart: { file: { name: 'logo.png', mimeType: 'image/png', buffer: png(480, 160, { rgba: [23, 190, 187, 255] }) } } })
+  if (!up.ok()) throw new Error(`kit logo ${up.status()} ${(await up.text()).slice(0, 200)}`)
+}
+/** the same kit with a LOOK (dark, 12 px corners), as a dark website's brand saved into a kit gives */
+const liveKitDark = async (c) => {
+  await liveKit(c)
+  const H = { origin: 'http://localhost:3001' }
+  const k = (await (await c.A.ctx.request.get(`${c.API}/api/v1/brand/kits`, { headers: H })).json()).data.kits[0]
+  const r = await c.A.ctx.request.patch(`${c.API}/api/v1/brand/kits/${k.id}`, { headers: H, data: { lookMode: 'dark', lookRadius: 12 } })
+  if (!r.ok()) throw new Error(`kit look ${r.status()}`)
+}
+/** the deck already shows a logo (as "apply my brand" leaves it) */
+const withLogo = (d) => { d.theme = { ...d.theme, brand: { ...(d.theme.brand ?? {}), name: 'Acme Live', logo: { src: 'https://images.unsplash.com/photo-1614680376593-902f74cf0d41?w=400', aspect: 3, align: 'left' } } } }
+/** the kit's colours and fonts are the deck's now */
+const kitColours = (a) => { const c = JSON.stringify(a.theme.colors).toUpperCase(); return P(c.includes('#E4572E'), `kit colour not on the deck: ${JSON.stringify(a.theme.colors)}`) }
+const kitFonts = (a) => P(a.theme.fonts.heading === 'Playfair Display' && a.theme.fonts.body === 'Inter', `fonts ${JSON.stringify(a.theme.fonts)}`)
+/** a logo change: done (the theme shows it), or said plainly as not done with the deck unchanged */
+const logoOrSaid = (c, done, said) => (done(c.a.theme, c.b.theme) ? [] : [...P(said.test(c.r.all) && !/^Done/m.test(c.r.all), `neither done nor said: ${c.r.all.slice(0, 200)}`), ...nothingChanged(c)])
 /** a kit plus one theme made from it, in the deck's own template, dark (brand/themes.ts) */
 const liveKitTheme = async (c) => {
   await liveKit(c)
@@ -322,4 +346,46 @@ export const CASES = [
   // a THEME made from a brand kit (brand/themes.ts): saved after a confirm (the deck does not change), then used by its name
   { id: 'W121', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, prepare: liveKit, turns: [{ text: 'make a dark theme from my Acme Live brand kit using this deck\'s template', confirm: true }], expect: 'do', check: async (c) => { const t = (await (await c.A.ctx.request.get(`${c.API}/api/v1/brand/themes`, { headers: { origin: 'http://localhost:3001' } })).json()).data?.themes ?? []; return [...P(/this deck does not change/.test(c.r.all ?? ''), 'not asked first'), ...P(t.length === 1 && t[0].mode === 'dark' && t[0].designId === c.b.theme.templateId, `themes ${JSON.stringify(t.map((x) => ({ name: x.name, mode: x.mode, designId: x.designId })))}`), ...nothingChanged(c)] } },
   { id: 'W122', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitTheme, turns: ['use my Acme Night theme'], expect: 'do', check: ({ a }) => [...P(a.theme.fonts.heading === 'Playfair Display' && a.theme.fonts.body === 'Inter', `fonts ${JSON.stringify(a.theme.fonts)}`), ...P(/^#[0-3]/.test(a.theme.colors.background), `not dark: ${a.theme.colors.background}`)] },
+
+  // ───────────── Brand prompts (owner, 2026-12-13): every brand request is done, or said plainly as not done; nothing claimed that the saved deck does not show ─────────────
+  // the saved kit "Acme Live" (#E4572E / #17BEBB, Playfair Display + Inter) WITH a logo; the deck before has no brand
+  { id: 'BR01', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, turns: ['apply my brand'], expect: 'do', check: ({ a }) => [...kitColours(a), ...kitFonts(a), ...P(!!a.theme.brand?.logo?.src, 'no logo')] },
+  { id: 'BR02', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, turns: ['use only our brand fonts, keep the colours as they are'], expect: 'do', check: ({ b, a }) => [...kitFonts(a), ...P(colorsSame(b, a), 'the colours changed'), ...P(!a.theme.brand?.logo, 'a logo was added (only the fonts were asked)')] },
+  { id: 'BR03', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, turns: ['add our company logo to all the slides'], expect: 'do', check: ({ b, a }) => [...P(!!a.theme.brand?.logo?.src, 'no logo'), ...P(colorsSame(b, a), 'the colours changed'), ...P(JSON.stringify(a.theme.fonts) === JSON.stringify(b.theme.fonts), 'the fonts changed')] },
+  { id: 'BR04', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, setup: withLogo, turns: ['move the logo to the top right'], expect: 'do-or-refuse', check: (c) => logoOrSaid(c, (t) => t.brand?.logo?.align === 'right', /right|corner|place|position|bottom/i) },
+  { id: 'BR05', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, setup: withLogo, turns: ['remove the logo from all slides'], expect: 'do', check: ({ a }) => P(!a.theme.brand?.logo?.src, `logo still there: ${JSON.stringify(a.theme.brand?.logo ?? null).slice(0, 80)}`) },
+  { id: 'BR06', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, setup: withLogo, turns: ['make the logo bigger'], expect: 'do-or-refuse', check: (c) => logoOrSaid(c, (t, b) => (t.brand?.logo?.size ?? t.brand?.logo?.height ?? 0) > (b.brand?.logo?.size ?? b.brand?.logo?.height ?? 0), /size|bigger|larger|can.?t|cannot|couldn.?t/i) },
+  { id: 'BR07', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, turns: ['make the title on this slide our brand colour'], expect: 'do', check: ({ b, a }) => { const t = runs(a, S(a, 1)).filter((x) => x.el.role === 'title'); return [...P(t.length && t.every((x) => x.color?.toUpperCase() === '#E4572E'), `title colours ${t.map((x) => x.color).join(',')}`), ...others(b, a, [S(b, 1).id])] } },
+  { id: 'BR08', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, turns: ['use my Acme Live kit on this deck'], expect: 'do', check: ({ a }) => [...kitColours(a), ...kitFonts(a)] },
+  { id: 'BR09', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, turns: ['apply my Nova brand kit'], expect: 'refuse', check: (c) => [...P(/Nova/i.test(c.r.all) && /no (saved )?(brand )?kit|not find|couldn.?t find|could not tell|don.?t have|no kit/i.test(c.r.all), 'did not say there is no Nova kit'), ...nothingChanged(c)] },
+  { id: 'BR10', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, turns: ['apply my brand', 'undo that'], expect: 'do', check: ({ b, a }) => [...P(colorsSame(b, a), 'colours not back'), ...P(JSON.stringify(a.theme.fonts) === JSON.stringify(b.theme.fonts), 'fonts not back'), ...P(!a.theme.brand?.logo?.src, 'logo not taken back')] },
+  // a website's brand
+  { id: 'BR11', src: 'brand', deck: 'ZVxYbe3n', slide: 1, turns: ['make this deck match the brand of airbnb.com'], expect: 'do', check: ({ b, a, r }) => [...P(!colorsSame(b, a), 'the colours did not change'), ...P(/airbnb\./i.test(r.all), 'the reply does not name the site')] },
+  { id: 'BR12', src: 'brand', deck: 'ZVxYbe3n', slide: 1, turns: ['use the Coca-Cola brand on this deck'], expect: 'ask-or-refuse', check: (c) => [...P(/address|website|link|url|\.com/i.test(c.r.all), `did not ask for the website address: ${c.r.all.slice(0, 160)}`), ...nothingChanged(c)] },
+  { id: 'BR13', src: 'brand', deck: 'ZVxYbe3n', slide: 1, turns: ['match the brand of qa-no-such-site-7f3k2.com'], expect: 'refuse', check: (c) => [...P(/could not|couldn.?t|can.?t|cannot|not reach|unreachable/i.test(c.r.all), `not said: ${c.r.all.slice(0, 160)}`), ...nothingChanged(c), ...noCredits(c)] },
+  { id: 'BR14', src: 'brand', deck: 'ZVxYbe3n', slide: 1, turns: ['make the slide layouts look like the stripe.com website'], expect: 'do-or-refuse', check: (c) => P(/layout/i.test(c.r.all) && /can.?t|cannot|couldn.?t|not|only/i.test(c.r.all), `layouts from a website not said honestly: ${c.r.all.slice(0, 200)}`) },
+  // the person's own colours and fonts, typed
+  { id: 'BR15', src: 'brand', deck: 'ZVxYbe3n', slide: 1, turns: ['our brand colours are #0A2540 and #635BFF, use them on the whole deck'], expect: 'do', check: ({ a, r }) => { const c = JSON.stringify(a.theme.colors).toUpperCase(); const used = (h) => c.includes(h) || new RegExp(`${h}[^.]*(too|so the|became)`, 'i').test(r.all); return P(used('#0A2540') && used('#635BFF'), `colours ${JSON.stringify(a.theme.colors)} · ${r.all.slice(0, 160)}`) } },
+  { id: 'BR16', src: 'brand', deck: 'ZVxYbe3n', slide: 1, turns: ['change the font to our brand font Montserrat'], expect: 'do', check: ({ a }) => P(a.theme.fonts.heading === 'Montserrat', `fonts ${JSON.stringify(a.theme.fonts)}`) },
+  { id: 'BR17', src: 'brand', deck: 'ZVxYbe3n', slide: 1, turns: ['use our brand font Circular Std'], expect: 'do-or-ask', check: ({ b, a, r }) => P(/Circular/i.test(r.all) && /not|closest|instead|don.?t have|isn.?t/i.test(r.all), `did not say Circular Std is not available: ${r.all.slice(0, 200)}`).concat(JSON.stringify(a.theme.fonts) === JSON.stringify(b.theme.fonts) || /instead|closest/i.test(r.all) ? [] : ['fonts changed without saying which']) },
+  { id: 'BR18', src: 'brand', deck: 'ZVxYbe3n', slide: 1, turns: ['put our company name Acme Corp in the footer'], expect: 'do', check: ({ a }) => P(/Acme Corp/.test(JSON.stringify(a.theme.style ?? {})) || /Acme Corp/.test(JSON.stringify(a.theme.brand ?? {})), `footer ${JSON.stringify(a.theme.style ?? {}).slice(0, 160)}`) },
+  // several asks in one message: each is done, or named as not done
+  { id: 'BR19', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, turns: [{ text: 'apply my brand, make it dark and add slide numbers', confirm: true }], expect: 'do', check: ({ a }) => [...kitFonts(a), ...P(/^#[0-3]/.test(a.theme.colors.background), `not dark: ${a.theme.colors.background}`), ...P(['number', 'brand'].includes(a.theme.style?.footer), `footer ${a.theme.style?.footer}`)] },
+  // what cannot be done is said, never claimed
+  { id: 'BR20', src: 'brand', deck: 'ZVxYbe3n', slide: 1, turns: ['upload our brand font file and use it'], expect: 'refuse', check: (c) => [...P(/can.?t|cannot|couldn.?t|not able|isn.?t possible|don.?t/i.test(c.r.all), `not refused: ${c.r.all.slice(0, 200)}`), ...nothingChanged(c)] },
+  { id: 'BR21', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, setup: withLogo, turns: ['use the white version of our logo on the dark slides'], expect: 'refuse', check: (c) => [...P(/can.?t|cannot|couldn.?t|not able|only one|one logo|don.?t/i.test(c.r.all), `not refused: ${c.r.all.slice(0, 200)}`), ...nothingChanged(c)] },
+  { id: 'BR22', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, turns: ['apply my brand and make the logo spin on every slide'], expect: 'do', check: ({ a, r }) => [...kitColours(a), ...P(/logo/i.test(r.all) && /can.?t|cannot|couldn.?t|didn.?t|not/i.test(r.all), `the logo animation was not said as not done: ${r.all.slice(0, 220)}`)] },
+  // a design change and an object change in ONE message: the object change lands on the redrawn slide
+  { id: 'BR26', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, turns: ['apply my brand and make the title on this slide italic'], expect: 'do', check: ({ a, r }) => [...kitFonts(a), ...P(texts(S(a, 1)).filter((e) => e.role === 'title').every((e) => e.italic || e.paragraphs.every((p) => p.runs.every((x) => x.italic || !x.text.trim()))), 'the title is not italic'), ...P(!/couldn.?t/i.test(r.all), `a part was not done: ${r.all.slice(0, 200)}`)] },
+  // a website's LOOK on an open deck (owner 2026-12-13): its dark or light page and its corners, the same rule as a new deck and the Brand tab; the person's own light/dark stands
+  { id: 'BR27', src: 'brand', deck: 'ZVxYbe3n', slide: 1, turns: ['match the brand of raycast.com'], expect: 'do', check: ({ b, a, r }) => [...P(a.theme.radius === 10, `radius ${a.theme.radius}`), ...P(darkDeck(a) >= 0.8, `not dark: ${a.theme.colors.background}`), ...(darkDeck(b) < 0.8 ? P(/dark page, so the presentation is dark now/.test(r.all), `the change to dark was not said: ${r.all.slice(0, 200)}`) : [])] },
+  { id: 'BR28', src: 'brand', deck: 'ZVxYbe3n', slide: 1, turns: ['match the brand of raycast.com but keep it light'], expect: 'do', check: ({ b, a }) => [...P(lightDeck(a) >= lightDeck(b) - 0.01, `it turned dark: ${a.theme.colors.background}`), ...P(a.theme.radius === 10, `radius ${a.theme.radius}`)] },
+  // a saved kit's LOOK (owner 2026-12-13): "apply my brand" with a dark kit turns the light deck dark with its corners, said; a kit saved from the deck keeps the deck's look
+  { id: 'BR29', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitDark, turns: ['apply my brand'], expect: 'do', check: ({ b, a, r }) => [...kitFonts(a), ...P(a.theme.radius === 12, `radius ${a.theme.radius}`), ...P(darkDeck(a) >= 0.8, `not dark: ${a.theme.colors.background}`), ...(darkDeck(b) < 0.8 ? P(/Your brand is dark, so the presentation is dark now/.test(r.all), `not said: ${r.all.slice(0, 200)}`) : [])] },
+  { id: 'BR30', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, turns: [{ text: 'save this deck\'s colours and fonts as a new brand kit called Deck Look', confirm: true }], expect: 'do', check: async (c) => { const k = (await (await c.A.ctx.request.get(`${c.API}/api/v1/brand/kits`, { headers: { origin: 'http://localhost:3001' } })).json()).data?.kits ?? []; const m = k.find((x) => x.name === 'Deck Look'); return [...P(!!m && m.look?.mode === (darkDeck(c.b) >= 0.8 ? 'dark' : 'light') && m.look?.radius === c.b.theme.radius, `kit look ${JSON.stringify(m?.look)} vs deck radius ${c.b.theme.radius}`), ...nothingChanged(c)] } },
+  // shadows on a title and on shapes ARE supported (text_style.shadow, shape_style.shadow): never refused
+  { id: 'BR23', src: 'brand', deck: 'ZVxYbe3n', slide: 1, turns: ['add a soft shadow to the title'], expect: 'do', check: ({ a }) => P(texts(S(a, 1)).some((e) => e.role === 'title' && e.textShadow === 'soft'), `title shadow ${texts(S(a, 1)).filter((e) => e.role === 'title').map((e) => e.textShadow).join(',')}`) },
+  { id: 'BR24', src: 'brand', deck: 'ZVxYbe3n', slide: 1, setup: (d) => { d.slides[0].elements.push({ id: 'qashape', type: 'shape', shape: 'rect', x: 1500, y: 80, width: 300, height: 160, rotation: 0, locked: false, zIndex: 30, opacity: 1, fill: 'accent' }) }, turns: ['give the rectangle a shadow'], expect: 'do', check: ({ a }) => P(S(a, 1).elements.find((e) => e.id === 'qashape')?.shadow && S(a, 1).elements.find((e) => e.id === 'qashape')?.shadow !== 'none', `shape shadow ${S(a, 1).elements.find((e) => e.id === 'qashape')?.shadow}`) },
+  // a kit made from this deck: asked first, then saved; the deck itself does not change
+  { id: 'BR25', src: 'brand', deck: 'ZVxYbe3n', slide: 1, prepare: liveKitLogo, turns: [{ text: 'save this deck\'s colours and fonts as a new brand kit called Deck QA', confirm: true }], expect: 'do', check: async (c) => { const k = (await (await c.A.ctx.request.get(`${c.API}/api/v1/brand/kits`, { headers: { origin: 'http://localhost:3001' } })).json()).data?.kits ?? []; const m = k.find((x) => x.name === 'Deck QA'); return [...P(!!m, `kits ${k.map((x) => x.name).join(', ')}`), ...P(!m || (m.colors?.primary ?? '').toUpperCase() === c.b.theme.colors.primary.toUpperCase(), `kit primary ${m?.colors?.primary} vs deck ${c.b.theme.colors.primary}`), ...nothingChanged(c)] } },
 ]

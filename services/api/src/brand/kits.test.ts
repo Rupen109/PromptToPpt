@@ -190,3 +190,23 @@ describe('new decks in a brand kit (no AI call is made in these tests)', () => {
     expect(proDenied.status).toBe(403); expect((await json(proDenied)).error.code).toBe('UPGRADE_REQUIRED')
   })
 })
+
+describe('a kit keeps the brand\'s LOOK: light or dark, and corner roundness (owner 2026-12-13)', () => {
+  it('saved, returned, changed and cleared; corners capped at 40 px like a website\'s; a kit without one says null', async () => {
+    const u = await paid()
+    const plain = (await json(await kit(u.cookie))).data
+    expect(plain.look).toEqual({ mode: null, radius: null })
+    const k = (await json(await kit(u.cookie, { name: 'Raycast', lookMode: 'dark', lookRadius: 10 }))).data
+    expect(k.look).toEqual({ mode: 'dark', radius: 10 })
+    expect((await json(await api(u.cookie, 'PATCH', `/brand/kits/${k.id}`, { lookRadius: 120 }))).data.look).toEqual({ mode: 'dark', radius: 40 })
+    expect((await json(await api(u.cookie, 'PATCH', `/brand/kits/${k.id}`, { lookMode: null, lookRadius: null }))).data.look).toEqual({ mode: null, radius: null })
+    expect((await api(u.cookie, 'PATCH', `/brand/kits/${k.id}`, { lookMode: 'purple' })).status).toBe(400)
+  })
+  it('a deck built in the kit takes its look; a light or dark the person asked for stands', () => {
+    const light = getTheme('cobalt')
+    const k = { name: 'Raycast', colors: { primary: '#FF6363', accent: '#5E5CE6', extra: [] }, fonts: { heading: null, body: null }, logo: null, look: { mode: 'dark' as const, radius: 10 } }
+    const t = themeWithKit(light, k)
+    expect(t.radius).toBe(10); expect(t.colors.background).not.toBe(light.colors.background)
+    expect(themeWithKit(light, k, { modeAsked: true }).colors.background).toBe(light.colors.background)
+  })
+})

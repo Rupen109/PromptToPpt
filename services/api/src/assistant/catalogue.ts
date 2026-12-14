@@ -10,6 +10,8 @@ export interface Reading {
   kind?: 'edit' | 'question' | 'chat' | 'off_topic' | 'help' | 'review'
   review?: 'all' | 'text' | 'design' | 'story' | 'brand'
   tasks?: { family: string; targets?: unknown[]; values?: Record<string, unknown> }[]
+  /** the listed ids (not-supported.ts) of what cannot be done */
+  unsupported?: string[]
 }
 export interface Entry { say: string; read: Reading; loose?: string[]; /** what the reading needs that is not built yet (the phase): reported by the evaluation, not counted in its score */ pending?: string; /** this entry's reading depends on what is selected or on screen (the example says so) */ context?: string; /** the slide on screen when it was said (the evaluation shows that slide); default: the timeline slide */ screen?: number }
 
@@ -123,6 +125,19 @@ export const CATALOGUE: Entry[] = [
   { say: 'use my second brand kit called Nova', read: { tasks: [T('brand', [], { kit: 'Nova' })] } },
   { say: 'save these colours as a new brand kit called Nova', read: { tasks: [T('brand_kit', [], { action: 'create', name: 'Nova', fromDeck: true })] } },
   { say: 'which slides break my brand guidelines', read: { kind: 'review', review: 'brand' } },
+  // ── brand prompts (owner QA 2026-12-13): the parts asked for only; the company logo is part of the deck (footer puts it, moves it, takes it off), never an object
+  { say: 'apply my brand', read: { tasks: [T('brand', [], { colors: true, fonts: true, logo: true })] } },
+  { say: 'use my Acme Night theme', read: { tasks: [T('template', [], { name: 'Acme Night' })] } },
+  { say: 'make a dark theme from my Acme brand kit using this deck\'s template', read: { tasks: [T('brand_kit', [], { action: 'theme', mode: 'dark', kit: 'Acme' })] }, loose: ['kit'] },
+  { say: 'use only our brand fonts, keep the colours as they are', read: { tasks: [T('brand', [], { colors: false, fonts: true, logo: false })] } },
+  { say: 'add our company logo to all the slides', read: { tasks: [T('brand', [], { colors: false, fonts: false, logo: true })] } },
+  { say: 'remove the logo from all slides', read: { tasks: [T('footer', [], { logo: 'none' })] } },
+  { say: 'move the logo to the right', read: { tasks: [T('footer', [], { logo: 'right' })] } },
+  { say: 'make the logo bigger', read: { unsupported: ['logo'] } },
+  { say: 'use the white version of our logo on the dark slides', read: { unsupported: ['logo'] } },
+  { say: 'make the logo spin on every slide', read: { unsupported: ['logo'] } },
+  { say: 'use our brand font Circular Std', read: { tasks: [T('fonts', [], { font: 'Circular Std' })] } },
+  { say: 'make the slide layouts look like the stripe.com website', read: { tasks: [T('brand', [], { site: 'stripe.com' })] } },
   { say: 'morph the product image to the right on the next slide', read: { tasks: [T('duplicate_slide', []), T('transition', [{ by: 'added_by_task', task: 0 }], { type: 'morph' }), T('element', [{ by: 'added_by_task', task: 0 }], {})] } },
   // ── text formatting (W1): spacing, case, lists, fit, underline, place in the box: object operations
   { say: 'increase the line spacing on slide 3', read: { tasks: [T('element', [n(3)], {})] } },
@@ -215,10 +230,11 @@ export function examplesFor(message: string, k = 5, except?: string): string {
  * `slidesOf` compares targets by the SLIDES they mean, not by how they are written ("no slide named" = "the current slide" = "slide 4" when slide 4 is on screen; "7, 8, 9, 10" = "7 to 10");
  * it returns null for a family that takes no slides (a deck-wide change), whose targets are then not compared.
  */
-export function matches(e: Entry, got: { kind: string; review?: string | undefined; tasks: { family: string; targets: unknown[]; values: Record<string, unknown> }[] }, slidesOf?: (family: string, refs: unknown[]) => string[] | null): { ok: boolean; why: string } {
+export function matches(e: Entry, got: { kind: string; review?: string | undefined; unsupported?: string[] | undefined; tasks: { family: string; targets: unknown[]; values: Record<string, unknown> }[] }, slidesOf?: (family: string, refs: unknown[]) => string[] | null): { ok: boolean; why: string } {
   const kind = e.read.kind ?? 'edit'
   if (got.kind !== kind) return { ok: false, why: `kind ${got.kind}, wanted ${kind}` }
   if (e.read.review && got.review !== e.read.review) return { ok: false, why: `review ${got.review}, wanted ${e.read.review}` }
+  if (e.read.unsupported && !e.read.unsupported.every((id) => got.unsupported?.includes(id))) return { ok: false, why: `unsupported ${JSON.stringify(got.unsupported ?? [])}, wanted ${JSON.stringify(e.read.unsupported)}` }
   const want = e.read.tasks?.[0]
   if (!want) return { ok: true, why: '' }
   const t = got.tasks[0]

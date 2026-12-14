@@ -59,6 +59,8 @@ export interface DeckLook {
   style: { card?: string | undefined; decor?: string | undefined; photo?: string | undefined }
   commonBackground: string
   layoutsInUse: Record<string, number>
+  /** the company logo: drawn by the deck along the bottom of every slide (theme.brand.logo), never one of a slide's objects */
+  logo?: 'bottom-left' | 'bottom-center' | 'bottom-right'
 }
 
 /** The background most slides share (ignoring one): the most common solid colour, else the deck's own background colour. */
@@ -74,6 +76,7 @@ export function deckLook(doc: Presentation): DeckLook {
     fonts: doc.theme.fonts,
     style: { card: doc.theme.style?.card, decor: doc.theme.style?.decor, photo: doc.theme.style?.photo },
     commonBackground: commonBackground(doc), layoutsInUse,
+    ...(doc.theme.brand?.logo ? { logo: `bottom-${doc.theme.brand.logo.align ?? 'left'}` as const } : {}),
   }
 }
 

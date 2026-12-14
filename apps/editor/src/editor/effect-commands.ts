@@ -236,7 +236,24 @@ export const snapshotElements = (els: readonly { id: string; type: string; decor
 export function remapEffects(s: Draft<Slide>, old: readonly ElementSnapshot[]): number {
   const before = s.effects?.length ?? 0
   if (!s.effects || before === 0) return 0
-  const fresh = s.elements
+  const freshIds = new Set(s.elements.map((e) => e.id))
+  const successor = successorMap(old, s.elements)
+  s.effects = s.effects.flatMap((e) => {
+    const to = successor.get(e.elementId) ?? (freshIds.has(e.elementId) ? e.elementId : undefined)
+    if (!to) return []
+    const next = { ...e, elementId: to } as Draft<Effect>
+    if (e.trigger) { const t = successor.get(e.trigger) ?? (freshIds.has(e.trigger) ? e.trigger : undefined); if (!t) return []; next.trigger = t }
+    return [next]
+  })
+  if (s.effects.length === 0) delete s.effects
+  return before - (s.effects?.length ?? 0)
+}
+
+/**
+ * Which new object takes the place of each old one when a slide is drawn again (the rule above): the same id when kept, otherwise the same KIND of object in the same ROLE and the
+ * same place in reading order. Shapes, icons and decorations have no successor but their own id. Used for the effects and for an AI answer's object changes (assist-apply.ts).
+ */
+export function successorMap(old: readonly ElementSnapshot[], fresh: readonly { id: string; type: string; decorative?: boolean | undefined }[]): Map<string, string> {
   const freshIds = new Set(fresh.map((e) => e.id))
   const key = (e: { type: string; role?: string | undefined }) => `${e.type}:${e.type === 'text' ? e.role ?? '' : ''}`
   const successor = new Map<string, string>()
@@ -253,15 +270,7 @@ export function remapEffects(s: Draft<Slide>, old: readonly ElementSnapshot[]): 
     taken.set(k, i + 1)
     if (pool[i]) successor.set(o.id, pool[i]!)
   }
-  s.effects = s.effects.flatMap((e) => {
-    const to = successor.get(e.elementId) ?? (freshIds.has(e.elementId) ? e.elementId : undefined)
-    if (!to) return []
-    const next = { ...e, elementId: to } as Draft<Effect>
-    if (e.trigger) { const t = successor.get(e.trigger) ?? (freshIds.has(e.trigger) ? e.trigger : undefined); if (!t) return []; next.trigger = t }
-    return [next]
-  })
-  if (s.effects.length === 0) delete s.effects
-  return before - (s.effects?.length ?? 0)
+  return successor
 }
 
 /**

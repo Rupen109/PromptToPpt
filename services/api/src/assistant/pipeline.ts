@@ -9,7 +9,8 @@ import { CAPABILITIES } from './capabilities/index.ts'
 import { META } from './capabilities/meta.ts'
 import { brandReview } from './brand-review.ts'
 import type { UiAction } from './capabilities/types.ts'
-import { refusalNote } from './not-supported.ts'
+import { UNSUPPORTED_IDS, refusalNote } from './not-supported.ts'
+import { StopError } from './runs.ts'
 import { STORY_RULES, composeStory, storyAdviceSchema, storyOutline } from './story-advice.ts'
 import { reviewDeck, reviewFindings } from '@prompttoppt/theme'
 import { repairRewriteCount } from './capabilities/repair.ts'
@@ -145,6 +146,22 @@ export function uncoveredParts(parts: string[], intent: Intent): string[] {
   return parts.map((p) => ({ p, o: overlap(p) })).sort((a, b) => a.o - b.o).slice(0, short).filter((x) => x.o < Math.min(2, words(x.p).size)).map((x) => x.p)
 }
 
+/** a "cannot do" entry whose every word (but the generic ones) is in the phrase of a task of the same answer: that part IS being done, so it is not refused. Listed ids (not-supported.ts) are always kept. */
+const GENERIC = new Set(['theme', 'deck', 'presentation', 'whole', 'our', 'your', 'its', 'apply', 'use', 'put', 'add', 'change'])
+export function doneByATask(u: string, intent: Intent): boolean {
+  if (UNSUPPORTED_IDS.includes(u as (typeof UNSUPPORTED_IDS)[number])) return false
+  const need = [...words(u)].filter((w) => !GENERIC.has(w))
+  return need.length > 0 && intent.tasks.some((t) => { const have = words(t.phrase ?? ''); return need.every((w) => have.has(w)) })
+}
+
+/**
+ * A model call that only IMPROVES an answer already in hand (the second look, the every-part re-ask): when it fails (a bad answer, a busy model), the first answer stands, the person is
+ * never shown "the AI service is busy" for it (owner QA 2026-12-13: a good first answer was lost to a failed second look). A stop the person asked for still stops.
+ */
+async function optional<T>(call: Promise<T>): Promise<T | null> {
+  try { return await call } catch (e) { if (e instanceof StopError) throw e; return null }
+}
+
 /** a task ready to run: `index` is its place in the message ("added_by_task" references use it) */
 interface Planned { index: number; task: Task; cap: Capability<any>; values: any; estimate: number }
 
@@ -231,11 +248,13 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   }
   // "I can't do that yet" must never be a mistake: when the model said ANY part cannot be done (alone, or beside tasks it will do), it gets one second look at the list of what can
   // really be done for this person now (made by code from the registry). A mixed answer is replaced only when the second look keeps every task and refuses fewer parts.
-  if (!input.confirm && intent.kind === 'edit' && intent.unsupported.length > 0) {
+  // (a part refused by its id on the list of what is not done is a deliberate answer, not a mistake: only the model's own free-worded refusals get the second look;
+  //  owner QA 2026-12-13, BR21: the second look turned "a white version of our logo" into re-applying the brand's logo, said as "Done")
+  if (!input.confirm && intent.kind === 'edit' && intent.unsupported.some((u) => !UNSUPPORTED_IDS.includes(u as (typeof UNSUPPORTED_IDS)[number]))) {
     const first = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached })
     const can = capabilityViews(capCtx).filter((v) => v.availability.available).map((v) => `- ${v.label}`).join('\n')
-    const again = await deps.understand({ ...first, prompt: `${first.prompt}\n\n<second look>\nYou said these parts cannot be done: ${JSON.stringify(intent.unsupported)}.\nCheck each against this list of what CAN be done for this person right now. If one fits EXACTLY, answer with that task. Keep a part as unsupported only if nothing in the list does it.\n${can}\n</second look>` })
-    if (intent.tasks.length === 0 ? again.kind !== 'edit' || again.tasks.length > 0 : again.kind === 'edit' && again.tasks.length >= intent.tasks.length && again.unsupported.length < intent.unsupported.length) intent = again
+    const again = await optional(deps.understand({ ...first, prompt: `${first.prompt}\n\n<second look>\nYou said these parts cannot be done: ${JSON.stringify(intent.unsupported)}.\nCheck each against this list of what CAN be done for this person right now. If one fits EXACTLY, answer with that task. Keep a part as unsupported only if nothing in the list does it.\n${can}\n</second look>` }))
+    if (again && (intent.tasks.length === 0 ? again.kind !== 'edit' || again.tasks.length > 0 : again.kind === 'edit' && again.tasks.length >= intent.tasks.length && again.unsupported.length < intent.unsupported.length)) intent = again
   }
   // EVERY PART: a long message was read into its separate requests (reading.parts); the understanding must give each one a task, or say it cannot be done. Short of that,
   // ONE re-ask lists the parts; what is still not covered is named in the answer as not done (never dropped without a word).
@@ -245,12 +264,14 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     if (covers(intent) < reading.parts.length) {
       const base = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached })
       const list = reading.parts.map((p, i) => `${i + 1}. ${p}`).join('\n')
-      const again = await deps.understand({ ...base, prompt: `${base.prompt}\n\n<every part>\nThe message has ${reading.parts.length} separate requests:\n${list}\nYour answer covered only ${covers(intent)} of them. Answer again with one task (or one "unsupported" entry) for EVERY request, in this order, each with "phrase" = that request's words.\n</every part>` }, { parts: reading.parts.length })
-      if (again.kind === 'edit' && covers(again) > covers(intent)) intent = again
+      const again = await optional(deps.understand({ ...base, prompt: `${base.prompt}\n\n<every part>\nThe message has ${reading.parts.length} separate requests:\n${list}\nYour answer covered only ${covers(intent)} of them. Answer again with one task (or one "unsupported" entry) for EVERY request, in this order, each with "phrase" = that request's words.\n</every part>` }, { parts: reading.parts.length }))
+      if (again && again.kind === 'edit' && covers(again) > covers(intent)) intent = again
     }
     shortBy = Math.max(0, reading.parts.length - covers(intent))
     missedParts = uncoveredParts(reading.parts, intent)
   }
+  // never "I can't do X" about a part a task of this same answer does (owner QA 2026-12-13: "apply my brand theme" refused beside the brand task that applied it)
+  if (!input.confirm && intent.kind === 'edit' && intent.unsupported.length && intent.tasks.length) intent = { ...intent, unsupported: intent.unsupported.filter((u) => !doneByATask(u, intent)) }
 
 
   // A big message is done STEP BY STEP: the first few tasks now, the rest named (in the person's own words) and offered as the next step. Nothing is dropped silently, and nothing is charged for what is not done.
@@ -261,7 +282,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   const needOps = !input.confirm && intent.kind === 'edit' && deps.understandOps ? intent.tasks.map((t, i) => ({ t, i })).filter(({ t }) => t.family === 'element' && !(t.values as { ops?: unknown[] }).ops?.length) : []
   if (needOps.length && deps.understandOps) {
     deps.progress?.('Finding the objects you mean')
-    const got = await deps.understandOps(objectsPrompt(state, input.instruction, needOps.map(({ t, i }) => ({ index: i, targets: t.targets })), input.conversation ?? [], reading))
+    const got = await deps.understandOps(objectsPrompt(state, input.instruction, needOps.map(({ t, i }) => ({ index: i, targets: t.targets, ...(t.phrase?.trim() ? { about: t.phrase.trim() } : {}) })), input.conversation ?? [], reading))
     const byIndex = new Map(got.tasks.map((r) => [r.index, r]))
     const asked = got.tasks.find((r) => r.ask && needOps.some((n) => n.i === r.index))
     if (asked?.ask) return { kind: 'ask', question: { text: asked.ask, options: [] } }

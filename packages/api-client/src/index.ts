@@ -397,6 +397,8 @@ export interface BrandProfile {
   logo: { url: string; aspect: number } | null
   /** low = few brand signals on the page: check the result before applying */
   confidence: 'high' | 'low'
+  /** the site's look where its CSS says it: a dark or light page, its buttons' corner roundness (px) */
+  look?: { mode: 'light' | 'dark' | null; radius: number | null } | undefined
 }
 /** What "use my brand" found in an uploaded PowerPoint or PDF: the same card as a website, plus plain-language notes and whether the file can also give slide layouts. */
 export interface BrandFileProfile {
@@ -421,6 +423,8 @@ export interface BrandKit {
   logo: { url: string; aspect: number } | null
   images: { id: string; name: string; url: string; aspect: number }[]
   sourceUrl: string | null
+  /** the brand's look: a dark or light page and its corner roundness (px); null = the deck's own */
+  look: { mode: 'light' | 'dark' | null; radius: number | null }
   isDefault: boolean
   updatedAt: string
 }
@@ -446,6 +450,9 @@ export interface BrandKitInput {
   sourceUrl?: string | null
   /** one of our own asset URLs, e.g. the logo a website lookup saved */
   logoUrl?: string
+  /** the brand's look (null = the deck's own) */
+  lookMode?: 'light' | 'dark' | null
+  lookRadius?: number | null
 }
 export interface TopUpRecord { id: string; credits: number; amountMinor: number; currency: string; status: string; at: string }
 export interface BillingOverview { subscription: SubscriptionSummary | null; payments: PaymentSummary[]; topUps?: TopUpRecord[]; billingEnabled: boolean; testMode: boolean; simulator?: boolean }

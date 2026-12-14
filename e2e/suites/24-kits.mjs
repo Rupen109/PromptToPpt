@@ -62,6 +62,27 @@ export default async function () {
       expect(await details(p).getByLabel('Heading font in kit').inputValue() === 'Playfair Display' && await details(p).getByLabel('Body font in kit').inputValue() === 'Inter', 'fonts lost')
     })
 
+    await s.check('B8 the kit\'s LOOK (owner 2026-12-13): Dark + 14 px corners are saved, survive a reload, and Apply makes the open deck dark with those corners', p, async () => {
+      await openBrand(p, A.id)
+      const d = details(p); await d.waitFor({ timeout: 8000 })
+      await d.getByLabel('Light or dark in kit').selectOption('dark')
+      await d.getByLabel('Corner roundness in kit').fill('14')
+      await d.getByRole('button', { name: 'Save kit' }).click(); await p.getByText('Saved.').waitFor({ timeout: 8000 })
+      const k = (await kitsOf(A)).kits.find((x) => x.isDefault) ?? (await kitsOf(A)).kits[0]
+      expect(k.look?.mode === 'dark' && k.look?.radius === 14, `kit look ${JSON.stringify(k.look)}`)
+      await openBrand(p, A.id); await details(p).waitFor()
+      expect(await details(p).getByLabel('Light or dark in kit').inputValue() === 'dark' && await details(p).getByLabel('Corner roundness in kit').inputValue() === '14', 'the look was not kept after a reload')
+      const look = applyBox(p).getByRole('checkbox', { name: 'Look' })
+      expect(await look.isChecked(), 'the Look part is not offered')
+      await applyBox(p).getByRole('button', { name: 'Apply to this presentation' }).click()
+      let t = null
+      for (let i = 0; i < 30; i++) { await p.waitForTimeout(500); t = (await api.get(A, `/presentations/${A.id}`)).data.document.theme; if (t.radius === 14) break }
+      const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] }
+      expect(t.radius === 14 && lum(t.colors.background) < 90, `deck theme radius ${t.radius} background ${t.colors.background}`)
+      // (back to no look, so the checks after this one see the kit as before)
+      await api.patch(A, `/brand/kits/${k.id}`, { lookMode: null, lookRadius: null })
+    })
+
     await s.check('B3 empty name, a 60+ character name, and HTML in the name: a sensible default / a limit / shown as plain text', p, async () => {
       await openBrand(p, A.id); const d = details(p); await d.waitFor()
       await d.getByLabel('Kit name').fill('x'.repeat(80))

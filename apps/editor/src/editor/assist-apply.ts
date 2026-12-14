@@ -1,6 +1,6 @@
 import { produce } from 'immer'
 import { collateralChanges, collateralNote, compose, evaluateAll, type Check, type Composed, type Expectation } from '@prompttoppt/theme'
-import type { Presentation } from '@prompttoppt/validation'
+import type { Presentation, Theme } from '@prompttoppt/validation'
 import { assistSteps, type AssistChanges, type D } from './commands'
 import { useDoc } from './store'
 
@@ -36,7 +36,7 @@ export interface AssistApplied {
   after: Presentation
 }
 
-export function applyAssistVerified(answer: AssistAnswer, o: { extra?: (d: D) => void; notes?: string[]; /** the kinds of the server's notes: parts not done, parts already so */ refused?: string[]; already?: string[]; label?: string; /** the deck as the server read it for this request (see above) */ base?: Presentation | null } = {}): AssistApplied {
+export function applyAssistVerified(answer: AssistAnswer, o: { extra?: (d: D) => void; notes?: string[]; /** the kinds of the server's notes: parts not done, parts already so */ refused?: string[]; already?: string[]; label?: string; /** the deck as the server read it for this request (see above) */ base?: Presentation | null; /** an undo of an earlier AI change puts back THIS design (the one that change replaced): the revert is done only when the deck shows it again */ revertTheme?: Theme | null } = {}): AssistApplied {
   const st = useDoc.getState()
   const before = st.doc
   if (!before) throw new Error('No presentation is open.')
@@ -67,6 +67,8 @@ export function applyAssistVerified(answer: AssistAnswer, o: { extra?: (d: D) =>
   const checks = evaluateAll(answer.expect, after, before).map((c): Check =>
     everything || failedKeys.has(c.key) ? { key: c.key, kind: c.kind, status: 'failed', reason: 'not_applied', evidence: errors.filter((x) => x.key === c.key || x.key === '*').map((x) => `the step failed: ${x.message}`), ...(c.slideId ? { slideId: c.slideId } : {}) }
     : kept.includes(c.key) ? { key: c.key, kind: c.kind, status: 'failed', reason: 'changed_meanwhile', evidence: ['changed by the person while the request was being worked on'], ...(c.slideId ? { slideId: c.slideId } : {}) }
+    // "put it back" is judged against what it must put back, not only "something changed" (owner QA 2026-12-13: an undo of "apply my brand" left the logo on and still said so)
+    : c.kind === 'revert' && c.status === 'done' && o.revertTheme && JSON.stringify(after.theme) !== JSON.stringify(o.revertTheme) ? { key: c.key, kind: c.kind, status: 'failed', reason: 'not_applied', evidence: ['the design is not back as it was before that change'] }
     : c)
   // 5. compose
   // 6. nothing else may have changed: said when it did

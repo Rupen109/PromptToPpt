@@ -15,7 +15,9 @@ export const NEVER: Unsupported[] = [
 ]
 
 export const NOT_YET: Unsupported[] = [
-  { id: 'shape_shadow', label: 'a shadow on a shape or on text such as a heading or a title (only pictures can have a shadow)', instead: 'give a shape an outline or a different colour', objects: true },
+  // (a shadow on a shape or on text is supported now: shape_style.shadow, text_style.shadow; this line once made the model refuse them)
+  // the company logo is drawn by the layout engine along the bottom of every slide (theme.brand.logo: a picture, its shape, left / centre / right): not these
+  { id: 'logo', label: 'logo bigger, smaller, at the top, animated or a 2nd version', instead: 'the logo is one picture along the bottom of every slide: I can put it at the left, centre or right, or take it off (to change the picture itself, edit your brand kit in the Brand tab)' },
   { id: 'hand_path', label: 'draw a motion path by hand', instead: 'draw it in the Animation pane (I can add a line, arc, turn or circle path)', objects: true },
 ]
 

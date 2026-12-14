@@ -897,6 +897,12 @@ export const promptAnalysisSchema = z.object({
   attachmentUses: z.array(z.object({ ref: z.string().max(8), use: z.enum(['read', 'show', 'look', 'logo']) })).max(40).optional().catch(undefined),
   /** a website whose BRAND / look the deck should take ("in the brand of stripe.com"), exactly as written in the request; tolerant */
   lookSite: z.string().max(200).optional().catch(undefined),
+  /** a brand NAMED for the look without its address ("in the Coca-Cola brand"): never guessed, the address is asked for; tolerant */
+  lookBrand: z.string().max(80).optional().catch(undefined),
+  /** colours the USER named for the deck, first = main (codes as written; a colour word as its usual code): used exactly, checked against the message in code; tolerant */
+  ownColors: z.array(hex).max(2).optional().catch(undefined),
+  /** fonts the USER named for the deck, as written (heading first): mapped to fonts we have, a missing one said; tolerant */
+  ownFonts: z.array(z.string().min(1).max(60)).max(2).optional().catch(undefined),
 })
 export type PromptAnalysis = z.infer<typeof promptAnalysisSchema>
 

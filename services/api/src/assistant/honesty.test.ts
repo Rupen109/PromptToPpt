@@ -83,7 +83,7 @@ describe('capability discovery is generated, not written by the model', () => {
   }
   it('"what can you do?" lists what is ready, says what is not available right now and what it cannot do yet, and is free', async () => {
     const { reply, charged, u, start } = await say('hon5', 'what can you do?')
-    expect(reply).toMatch(/Here is what I can do/); expect(reply).toMatch(/add a slide/); expect(reply).toMatch(/Not available yet/); expect(reply).toMatch(/Not supported in SlidesDone/); expect(reply).toMatch(/a shadow on a shape or on text/); expect(reply).toMatch(/change objects on a slide/)
+    expect(reply).toMatch(/Here is what I can do/); expect(reply).toMatch(/add a slide/); expect(reply).toMatch(/Not available yet/); expect(reply).toMatch(/Not supported in SlidesDone/); expect(reply).toMatch(/logo bigger, smaller, at the top/); expect(reply).toMatch(/change objects on a slide/)
     expect(charged).toBe(0); expect(await balance(u.id)).toBe(start)
   })
   it('background removal is development-only: in production it is listed as not available, never as a feature', async () => {

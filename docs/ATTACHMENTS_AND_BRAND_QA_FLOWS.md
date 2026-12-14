@@ -121,3 +121,87 @@ Suite 154: **11/11** (P1 3 photos all drawn + "Used your 3 photos on slides …"
 Found by the real runs and fixed: a photo handed to a slide whose design draws no picture there was lost (now every attached photo is checked on the drawn deck and moved onto a picture slide); the model splitting "use these images" into one task per slide asked for a confirm and placed one photo (now one task places all); a pasted document listed as an attachment changed the prompt of ordinary source chats (now only pictures, PowerPoints and links are listed); `.5rem` radii; a CSS reset's `border-radius:0`.
 
 Neighbouring suites: 34 13/13, 27 4/4, 69 15/15, 25 11/11, 23 18/18, 24 23/23, 70 12/12. Suite 12: 5/7: on "add more content using the document I attached" the model now offers to rewrite all 10 slides and asks first, where the suite expects detail added without a question (the prompt for that message is unchanged by this work: a pasted document is not listed; follow-up). API tests 2128/2128, editor 915/915.
+
+## Round 2: every brand prompt, honest "can't do", and the final check (owner, 2026-12-13)
+
+The owner asked: (1) handle every brand request people make, (2) when Edit with AI cannot do something, say so, (3) check at the end that the answer is what the person asked for, without breaking anything.
+
+### What already existed for (2) and (3), and what this round strengthened
+
+Edit with AI already checks its own answers in layers (docs/AI_EDIT_V3_ARCHITECTURE.md, docs/EDIT_WITH_AI_AUDIT.md): every part of a message must get a task or a named refusal (`uncoveredParts`); a refusal gets a second look against what can really be done; feasibility is checked before anything changes; every promised change is verified on the live deck in the editor and again on the saved deck by the server before credits are settled; the reply ("Done / Partly done / I couldn't do that / Nothing needed changing") is written by code from those checks, never by the model. The real runs found these gaps in that chain, all fixed:
+
+| Gap (found live) | Fix (structure, not wording) |
+|---|---|
+| "Undo that" after "apply my brand" left the logo on and still said "put it back"; the check only proved "something changed" | the undo restores the earlier design exactly (`revertAssist` → `applyThemeObject(..., { keepBrand: false })`); the check now holds an undo to the design it must put back (`applyAssistVerified` `revertTheme`) |
+| a design change + an object change in one message ("apply my brand and make the title italic"): the redraw gave the title a new id, so the object change "was no longer there" | a planned object change carries what the object IS (`ElementChange.stand`: kind, role, place); one pure rule (`standIn`, theme element-ops) finds it or the object that took its place, used by the editor step, the editor check and the server's settle check |
+| the object step did not know which part of the message each object task was for (it put "my brand" on the title as a shape colour) | each object task carries its phrase (`about`) into the second step |
+| a failed optional re-check (the second look) threw away a good first answer and showed "AI service is busy" | optional re-asks keep the first answer on failure (`optional()`; a Stop still stops) |
+| the second look turned a deliberate refusal by its listed id ("a white version of the logo") into a nearby action, said as "Done" | only free-worded refusals get the second look |
+| "I can't do: apply my brand theme" next to the task that did it | a refusal fully covered by a task of the same answer is dropped (`doneByATask`) |
+| a new theme part (footer) had no check and passed as "not met" | the check's table is typed by every theme part, so a part without a check does not compile |
+
+### Brand prompts: the list, and what each does now
+
+Edit with AI (e2e/ai-full-qa-cases.mjs **BR01–BR26**, real browser, real model, judged on the saved deck):
+
+| # | Request | Now |
+|---|---|---|
+| BR01 / BR08 | "apply my brand", "use my Acme Live kit" | colours, fonts, logo; the brand's exact main colour on a **dark** deck too (it was lightened to #EA7C5C) |
+| BR02 | "use only our brand fonts, keep the colours" | fonts only (it added the logo, and read "keep" as unlocking slides) |
+| BR03 | "add our company logo to all slides" | the saved kit's logo goes on (it refused: "no logo yet") |
+| BR04 | "move the logo to the top right" | honest: the logo sits along the bottom (it moved a photo) |
+| BR05 | "remove the logo" | taken off (it re-applied the colours and said "Done") |
+| BR06, BR21, BR22 | logo bigger / white version / spinning | refused with the way forward (it resized a photo, swapped the logo, animated photos) |
+| BR07 | "make the title our brand colour" | the saved kit's colour, even when the model wrote the deck's word |
+| BR09 | a kit that does not exist | said, with the kits there are |
+| BR10 | apply → "undo that" | the deck exactly as before, logo included |
+| BR11, BR14 | a website's brand; "layouts like stripe.com" | applied; layouts said as not possible from a website |
+| BR12, BR13 | a brand without an address; a site that does not exist | the address asked for; said, nothing charged |
+| BR15–BR17 | typed colour codes; "our font Montserrat"; "Circular Std" | used exactly or explained; a missing font replaced by the closest AND said (it swapped silently) |
+| BR18, BR19 | footer company name; brand + dark + slide numbers | done (3 parts asked first) |
+| BR20 | "upload our font file" | refused; a font name the person never typed is never used |
+| BR23, BR24 | shadow on the title / a shape | done (the prompt still called them unsupported) |
+| BR25 | save the deck's colours as a kit | asked first, saved, deck unchanged |
+| BR26 | brand + "make the title italic" | both done |
+| W116 | "my brand on slides 3 to 99" | "this deck has 10 slides" even when the model trimmed the range |
+
+New deck from the Home screen (e2e suite **155-brand-prompts-new-deck**): typed colour codes used exactly (checked against the message), typed fonts (closest one said), an attached picture called the logo on every slide (Gold/Premium, said otherwise), a brand named without its address asks for it. One rule: what the request itself names goes on LAST, over the topic's, a kit's or a website's look (`themeWithRequest`).
+
+The company logo is part of the deck, never an object: the model sees where it is (`<look>` logo), the footer step puts the saved logo on, moves it along the bottom or takes it off, and its size, a top position, a second version and animation are one entry on the "cannot do" list with the way forward. The catalogue gained the real phrasings that went wrong (the model sees the closest ones as examples).
+
+### Results (2026-12-13, local, free Gemini keys, real browser)
+
+- Edit with AI: BR01–BR26 **26/26**, regressions R07, C12, C24, W73, W74, W114–W116, W121, W122 **10/10** (first full run 28/36; every failure fixed and re-run).
+- New decks: suite 155 **4/4**. Neighbours: 154 **11/11**, 23 **18/18**, 24 **23/23**, 25 **11/11**, 70 **12/12**, 136 **3/3**.
+- Unit: API 2150, theme 1988, editor 919 (scenarios 467, incl. `logo-off` through the real editor path), UI 182, api-client 28; typecheck and build clean.
+- Model variance seen and covered: the same words were read differently between runs (BR02, BR07, BR22, W121); each now has a catalogue example and, where the result would be wrong, a code guard.
+
+### A website's light/dark and corners on a deck that already exists (owner, 2026-12-13)
+
+Before, only a NEW deck took a site's dark or light page and its buttons' corner roundness; the Brand tab and Edit with AI applied colours, fonts and the logo only. Now one rule does it on every path: the site's look is an optional input of `applyBrandToTheme` (packages/theme brand.ts: `BrandInput.look`, `BrandPick.look`, `siteLookChange`, `siteRadius` capped at 40 px). The light/dark is switched first, so the brand's colours are then worked out for that ground (its exact main colour where readable).
+
+| Path | What it does now |
+|---|---|
+| New deck (`themeWithSite`) | the same rule (the template is already picked in the site's light/dark; corners set by it); a light or dark the person asked for stands |
+| Brand tab, website lookup | a "Look" choice in the review card ("Dark page · rounded corners (10 px)"), ticked by default; Apply turns the open deck dark/light with those corners and says so; one undo step. On some slides only it is not applied, and that is said (light/dark and corners belong to the whole presentation) |
+| Edit with AI "match the brand of raycast.com" | the same, said in notes ("raycast.com has a dark page, so the presentation is dark now", "Corners are rounded like raycast.com's buttons (10 px)"); "only the fonts" leaves the look; a light or dark named in the message ("… but keep it light") stands; slides with their own background colour keep it, said |
+
+Rules that hold on all three: the look comes only WITH the site's brand (a page with no brand colours, fonts or logo, like example.com, offers nothing); corner roundness is now a part the final check verifies (`corners` theme part, said as "corner roundness" in the reply). Saved brand kits still hold colours, fonts and logo only (a kit has no light/dark).
+
+Proof: theme brand.test (light→dark, dark→light, 40 px cap, look off), editor editor.test (Brand tab command, one undo step), API brand-prompts.test (Edit with AI notes, asked mode stands, fonts-only, some slides, no-brand site) and generation attachments.test; live: suite 23 **19/19** (new B10: raycast.com from the Brand tab turns the open deck dark with 10 px corners, said; B5 example.com offers nothing), BR27 / BR28 (Edit with AI, real model), suite 154 **11/11** (new decks, stripe.com and raycast.com), 24 23/23, 25 11/11. Unit: API 2155, theme 1992, editor 920.
+
+### A saved brand kit keeps the brand's look too (owner, 2026-12-13)
+
+Before, a kit held colours, fonts and logo only, so a website's dark/light and corners were lost the moment it was saved as a kit. Now a kit holds a **look**: `brand_kit.look_mode` ('light' | 'dark' | null) and `look_radius` (px, capped at 40 like a website's), migration 0072; null = the presentation's own. Every path that uses a kit hands the look to the same `applyBrandToTheme` rule:
+
+| Path | What happens |
+|---|---|
+| Brand tab → website → "Save as brand kit" | the site's look is saved with the kit (when "Look" is ticked) |
+| Brand tab → kit editor | a "Look" row: Light or dark (Keep the presentation's / Light / Dark) and Corners (px; empty = the design's own) |
+| Brand tab → apply a kit | a "Look" part next to Colours / Fonts / Logo; the open deck turns light/dark with the corners, said; one undo step |
+| Edit with AI "apply my brand", "use my Acme kit" | the kit's look comes with its colours ("Your brand is dark, so the presentation is dark now", "Corners are rounded as in your brand (12 px)"); "only our fonts" leaves it; a light/dark named in the message stands; some slides only: said as whole-deck |
+| Edit with AI "save this deck as a brand kit" | the kit keeps the deck's light/dark and corners (said in the confirm question) |
+| New deck built in a kit | the template is picked in the kit's light/dark, its corners applied; a light/dark the person asked for stands |
+| A theme made from a kit | the kit's corners; the theme keeps the light/dark chosen for it |
+
+One server mapping (`kitBrand`, brand/apply.ts) and one note wording (`lookNotes`, shared by the website and the kit paths). Proof: API kits.test (saved, capped, cleared, refused bad mode; `themeWithKit` look + asked mode), brand-prompts.test (kit look notes, keep-it-light, fonts only, kit without a look, kit from the deck keeps its look), theme brand.test (a kit theme takes corners, not mode); live: suite 24 **24/24** (new B8: Dark + 14 px saved, kept after reload, applied), 23 **19/19** (B10 also saves raycast.com as a kit with dark + 10 px), 25 **11/11**, 155 **5/5** (new N5: a new deck in a dark 12 px kit), Edit with AI BR29 ("apply my brand" with a dark kit), BR30 (a kit saved from the deck keeps its look), BR25, BR01, BR08, BR27, W121, W122 (a catalogue example "use my Acme Night theme" keeps that reading apart from making a kit theme). Unit: API 2160, theme 1993, editor 920.

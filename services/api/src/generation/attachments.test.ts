@@ -5,7 +5,7 @@ import type { PromptAnalysis } from '@prompttoppt/validation'
 import type { AttachmentItem } from '../attachments/roles.ts'
 import type { SiteBrand } from '../assistant/site-brand.ts'
 import { chooseDesign } from './design-pick.ts'
-import { analysisWithLook, ownPictureNotes, preferredMode, prepareAttachments, themeWithSite } from './attachments.ts'
+import { analysisWithLook, ownPictureNotes, preferredMode, prepareAttachments, themeWithRequest, themeWithSite } from './attachments.ts'
 
 const analysis = (o: Partial<PromptAnalysis> = {}): PromptAnalysis => ({ topic: 'Bakery', language: 'en', requiredSections: [], facts: [], specificity: 'detailed', missing: [], ...o })
 const photo = (n: number, title: string, kind = 'photo'): AttachmentItem => ({ id: `p${n}`, ref: `A${n}`, type: 'image', pictureKind: kind, title, url: `https://x.test/own-${n}.jpg` })
@@ -73,5 +73,63 @@ describe('what happened to the person\'s photos, in plain words', () => {
     expect(ownPictureNotes(own, new Map([['a', [1]], ['b', [3]]]))).toEqual(['Used your 2 photos on slides 1 and 3.', '1 of your photos found no place for a picture in this deck (Shop front). Add it from Media → My uploads, or ask Edit with AI to put it on a slide.'])
     expect(ownPictureNotes(own.slice(0, 1), new Map([['a', [2]]]))).toEqual(['Used your photo on slide 2.'])
     expect(ownPictureNotes([], new Map())).toEqual([])
+  })
+})
+
+describe('the look the REQUEST itself names (owner QA 2026-12-13): its colours, its fonts, an attached logo', () => {
+  const none = { items: async () => [] as AttachmentItem[] }
+  it('typed colour codes are used exactly as written, said in a note, and win the palette', async () => {
+    const a = await prepareAttachments('u1', 'a deck about payments in our colours #0a2540 and #635BFF', analysis({ ownColors: ['#0A2540', '#635BFF'], palette: { primary: '#1E3A8A', accent: '#F59E0B' } }), [], new Map(), none)
+    expect(a.request).toMatchObject({ primary: '#0A2540', accent: '#635BFF' })
+    expect(a.notes.join(' ')).toMatch(/Used your colours #0A2540 and #635BFF/)
+    expect(analysisWithLook(analysis(), a).palette).toEqual({ primary: '#0A2540', accent: '#635BFF' })
+  })
+  it('a code the model made up while the message has codes is dropped (never a colour nobody typed); colour WORDS are the model\'s reading', async () => {
+    const a = await prepareAttachments('u1', 'use #0A2540 please', analysis({ ownColors: ['#0A2540', '#FF0000'] }), [], new Map(), none)
+    expect(a.request).toMatchObject({ primary: '#0A2540' }); expect(a.request?.accent).toBeUndefined()
+    expect(a.notes.join(' ')).toMatch(/you gave one, so the second colour is chosen/)
+    const w = await prepareAttachments('u1', 'make it navy and gold', analysis({ ownColors: ['#000080', '#FFD700'] }), [], new Map(), none)
+    expect(w.request).toMatchObject({ primary: '#000080', accent: '#FFD700' })
+    // words that look like codes without a # ("add", "cafe") are not codes
+    const c = await prepareAttachments('u1', 'add a cafe deck in navy', analysis({ ownColors: ['#000080'] }), [], new Map(), none)
+    expect(c.request?.primary).toBe('#000080')
+  })
+  it('a font we have is used; one we do not is replaced by the closest AND said', async () => {
+    const a = await prepareAttachments('u1', 'use Montserrat', analysis({ ownFonts: ['Montserrat'] }), [], new Map(), none)
+    expect(a.request).toMatchObject({ heading: 'Montserrat', body: 'Montserrat' })
+    const b = await prepareAttachments('u1', 'use Circular Std', analysis({ ownFonts: ['Circular Std'] }), [], new Map(), none)
+    expect(b.request).toMatchObject({ heading: 'Inter', body: 'Inter' })
+    expect(b.notes.join(' ')).toMatch(/I don't have the font "Circular Std", so I used the closest one I have, Inter/)
+  })
+  it('an attached picture called the logo goes on every slide (Gold); on a plan without brand it is said, not used', async () => {
+    const deps = { items: async () => [photo(1, 'Acme logo', 'logo')], bytes: async () => new Uint8Array([1]), aspect: async () => 3 }
+    const a = await prepareAttachments('u1', 'a deck for Acme, this is our logo', analysis({ attachmentUses: [{ ref: 'A1', use: 'logo' }] }), ['p1'], new Map(), { ...deps, brandAllowed: async () => true })
+    expect(a.request?.logo).toEqual({ url: 'https://x.test/own-1.jpg', aspect: 3 })
+    expect(a.notes.join(' ')).toMatch(/Used Acme logo as the logo on every slide/)
+    const p = await prepareAttachments('u1', 'this is our logo', analysis({ attachmentUses: [{ ref: 'A1', use: 'logo' }] }), ['p1'], new Map(), { ...deps, brandAllowed: async () => false })
+    expect(p.request).toBeUndefined()
+    expect(p.notes.join(' ')).toMatch(/Gold and Premium plans, so Acme logo was not used as the logo/)
+  })
+  it('a brand NAMED without its address: never guessed, the address is asked for in a note', async () => {
+    const a = await prepareAttachments('u1', 'a deck in the Coca-Cola brand', analysis({ lookBrand: 'Coca-Cola' }), [], new Map(), none)
+    expect(a.site).toBeUndefined()
+    expect(a.notes.join(' ')).toMatch(/To build in the brand of Coca-Cola, give its website address/)
+  })
+  it('on the theme: the request\'s colours exactly (where readable), its fonts and logo, over a website\'s or a kit\'s', () => {
+    const base = themeWithSite(getTheme('cobalt'), { host: 'stripe.com', name: 'Stripe', primary: '#533AFD', accent: '#D563FB', heading: 'Plus Jakarta Sans', body: 'Plus Jakarta Sans', logo: null, mode: null, radius: null })
+    const t = themeWithRequest(base, { primary: '#0A2540', accent: '#635BFF', heading: 'Montserrat', body: 'Lato', logo: { url: 'https://x.test/l.png', aspect: 2 } })
+    expect(t.colors.primary).toBe('#0A2540')
+    expect(t.fonts).toEqual({ heading: 'Montserrat', body: 'Lato' })
+    expect(t.brand?.logo).toEqual({ src: 'https://x.test/l.png', aspect: 2 })
+    expect(themeWithRequest(base, undefined)).toBe(base)
+  })
+})
+
+describe('a site with no brand gives no look either (owner 2026-12-13)', () => {
+  it('example.com (a light page, no colours, fonts or logo): nothing of it is put on the deck, said', async () => {
+    const bare: SiteBrand = { host: 'example.com', name: null, primary: null, accent: null, accentDerived: false, heading: null, body: null, logo: null, confidence: 'low', look: { mode: 'light', radius: 8 } }
+    const a = await prepareAttachments('u1', 'a deck in the brand of example.com', analysis({ lookSite: 'example.com' }), [], new Map(), { items: async () => [], brandAllowed: async () => true, site: async () => ({ ok: true, brand: bare }) })
+    expect(a.site).toMatchObject({ mode: null, radius: null })
+    expect(a.notes.join(' ')).toMatch(/could not find brand colours, fonts or a logo on example\.com/)
   })
 })

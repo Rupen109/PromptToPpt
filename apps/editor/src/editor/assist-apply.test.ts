@@ -350,3 +350,33 @@ describe('hand edits made while the request ran are kept (base = the deck the se
     expect(applyAssistVerified(answerOf({ edits: [edit(2, 'Y')] })).checks[0]!.status).toBe('done')
   })
 })
+
+describe('an undo ("put it back") is checked against what it must put back, not only "something changed" (owner QA 2026-12-13)', () => {
+  it('the design back exactly: done; an undo that leaves part of the change (a logo) on: NOT done, and the reply says so', () => {
+    const was = doc().theme
+    const reverts = [{ change: 0, part: 'all' as const }]
+    const ok = applyAssistVerified(answerOf({ reverts }), { extra: (d) => { d.theme = structuredClone(getTheme('midnight')) as never }, revertTheme: getTheme('midnight') })
+    expect(ok.checks.find((c) => c.kind === 'revert')?.status).toBe('done')
+    useDoc.getState().load(mkDoc(), 1)
+    const partial = applyAssistVerified(answerOf({ reverts }), { extra: (d) => { d.theme = { ...structuredClone(was), brand: { logo: { src: 'https://x.test/l.png', aspect: 2 } } } as never }, revertTheme: was })
+    const check = partial.checks.find((c) => c.kind === 'revert')!
+    expect(check.status).toBe('failed')
+    expect(check.evidence.join(' ')).toMatch(/not back as it was/)
+    expect(partial.composed.reply).not.toMatch(/^Done/)
+  })
+})
+
+describe('a design change and an object change in ONE answer ("apply my brand and make the title italic", owner QA 2026-12-13 BR26)', () => {
+  it('the design redraws the slide first; the object change lands on the redrawn title and is verified there (it said "the title is no longer there")', () => {
+    const title = doc().slides[1]!.elements.find((e) => e.type === 'text' && e.role === 'title')!
+    const planned = planElementChange(doc(), doc().slides[1]!, title, { op: 'text_style', italic: true })
+    if (!planned.ok) throw new Error(planned.why)
+    const brand = { ...structuredClone(getTheme('midnight')), fonts: { heading: 'Playfair Display', body: 'Inter' } } as Theme
+    const r = applyAssistVerified(answerOf({ theme: brand, elementChanges: [planned.change] }))
+    const now = doc().slides[1]!.elements.find((e) => e.type === 'text' && e.role === 'title')!
+    expect(now.id).not.toBe(title.id) // the slide really was drawn again
+    expect(now.type === 'text' && now.paragraphs.every((p) => p.runs.every((x) => x.italic))).toBe(true)
+    expect(r.checks.every((c) => c.status === 'done'), JSON.stringify(r.checks)).toBe(true)
+    expect(r.composed.outcome).toBe('done')
+  })
+})

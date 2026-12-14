@@ -509,7 +509,7 @@ async function previousVersionOf(deckId: string): Promise<{ doc: Presentation; w
 function kitActions(userId: string, ent: Awaited<ReturnType<typeof getEntitlements>>) {
   const run = async (f: () => Promise<unknown>): Promise<{ ok: true } | { ok: false; why: string }> => { try { await f(); return { ok: true } } catch (e) { return { ok: false, why: e instanceof Error ? e.message : 'the brand kit could not be saved.' } } }
   return {
-    create: (i: Record<string, string>) => run(() => createKit(userId, ent as never, i)),
+    create: (i: Record<string, string | number | undefined>) => run(() => createKit(userId, ent as never, i as never)),
     update: (id: string, p: Record<string, unknown>) => run(() => updateKit(userId, id, p as never)),
     remove: (id: string) => run(() => deleteKit(userId, id)),
     createTheme: (i: { kitId: string; designId: string; mode: 'light' | 'dark'; name?: string | undefined }) => run(() => createBrandTheme(userId, ent, i)),

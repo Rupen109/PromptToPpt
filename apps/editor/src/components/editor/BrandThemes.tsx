@@ -40,7 +40,7 @@ export function BrandThemes({ doc, kit, kitDirty, onNote, onFail }: { doc: Prese
   }, [kit?.updatedAt])
 
   const design = designById(designId)
-  const draft = kit && design ? brandTheme(design, mode, { primary: kit.colors.primary, accent: kit.colors.accent, headingFont: kit.fonts.heading, bodyFont: kit.fonts.body, name: kit.name, logo: kit.logo }, name.trim() || `${kit.name} ${mode}`) : null
+  const draft = kit && design ? brandTheme(design, mode, { primary: kit.colors.primary, accent: kit.colors.accent, headingFont: kit.fonts.heading, bodyFont: kit.fonts.body, name: kit.name, logo: kit.logo, look: kit.look ?? null }, name.trim() || `${kit.name} ${mode}`) : null
   const use = (t: BrandTheme) => { apply(`Theme: ${t.name}`, (d) => C.applyThemeObject(d, t.theme)); onNote(`Applied the theme "${t.name}". You can undo it with ⌘Z.`) }
   const save = async () => {
     if (!kit || !design || busy) return

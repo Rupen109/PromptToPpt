@@ -124,7 +124,7 @@ export interface RunCtx {
   brandKits?: import('./brand-kit.ts').KitInfo[] | undefined
   /** the person's themes made from a brand kit (brand/themes.ts): picked by name like a template */
   brandThemeList?: { id: string; name: string; kitName: string; designName: string; mode: 'light' | 'dark'; theme: Theme }[] | undefined
-  kits?: { create(i: Record<string, string>): Promise<{ ok: true } | { ok: false; why: string }>; update(id: string, p: Record<string, unknown>): Promise<{ ok: true } | { ok: false; why: string }>; remove(id: string): Promise<{ ok: true } | { ok: false; why: string }>; createTheme(i: { kitId: string; designId: string; mode: 'light' | 'dark'; name?: string | undefined }): Promise<{ ok: true } | { ok: false; why: string }> } | undefined
+  kits?: { create(i: Record<string, string | number | undefined>): Promise<{ ok: true } | { ok: false; why: string }>; update(id: string, p: Record<string, unknown>): Promise<{ ok: true } | { ok: false; why: string }>; remove(id: string): Promise<{ ok: true } | { ok: false; why: string }>; createTheme(i: { kitId: string; designId: string; mode: 'light' | 'dark'; name?: string | undefined }): Promise<{ ok: true } | { ok: false; why: string }> } | undefined
   state: DeckState
   /** the deck plus slides added by earlier tasks of the same message (validation and targets see them) */
   virtual: Presentation
@@ -143,7 +143,7 @@ export interface RunCtx {
   /** the colours of one of the person's own pictures, read from its pixels (brand/picture-palette.ts); absent = cannot be read here */
   pictureColors?: ((url: string) => Promise<import('../../brand/picture-palette.ts').PicturePalette | null>) | undefined
   /** the person's saved (default) brand kit, if they have one */
-  brand: { name: string | null; primary: string | null; accent: string | null; headingFont: string | null; bodyFont: string | null; logo: { url: string; aspect: number } | null } | null
+  brand: { name: string | null; primary: string | null; accent: string | null; headingFont: string | null; bodyFont: string | null; logo: { url: string; aspect: number } | null; /** its light or dark and corners (null = the deck's own) */ look?: { mode: 'light' | 'dark' | null; radius: number | null } | undefined } | null
   /** page texts and deck sources a text task may use as facts */
   material: { id: string; title: string; text: string }[]
   newId: () => string
