@@ -3,9 +3,7 @@
  * (apps/web/public/icons3d/<id>-<look>.webp, made by scripts/build.mjs). Left out on purpose: blender, figma, minecraft, eth: they are brand logos, and CC0 does not clear a trademark.
  * `words` are what a person or a slide might say when this picture is the right one: the subject first, then what it stands for on a business slide.
  */
-export const LOOKS_3D = ['color', 'clay', 'gradient', 'premium'] as const
-export type Look3d = (typeof LOOKS_3D)[number]
-export const LOOK_3D_LABEL: Record<Look3d, string> = { color: 'Colour', clay: 'Clay', gradient: 'Gradient', premium: 'Glass' }
+export { LOOKS_3D, LOOK_3D_LABEL, type Look3d } from './urls'
 
 export interface ThreeD { id: string; title: string; words: string[] }
 

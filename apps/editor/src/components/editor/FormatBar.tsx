@@ -4,7 +4,9 @@ import { api } from '@/lib/api'
 import * as C from '@/editor/commands'
 import { useDoc } from '@/editor/store'
 import { useUi } from '@/editor/ui'
-import { useState } from 'react'
+import { Suspense, lazy, useState } from 'react'
+import { LOOKS_3D, LOOK_3D_LABEL } from '@prompttoppt/icons/urls'
+import { replaceIcon, setIconLine, setIconLook, type IconPick } from '@/editor/icon-commands'
 import { ColorButton } from './toolbar/ColorButton'
 import { useBackgroundRemovalAvailable } from '@/lib/bgremoval/available'
 import { ArrangePanel } from './ArrangePanel'
@@ -37,6 +39,8 @@ function DashPicker({ value, onPick, disabled }: { value: 'dash' | 'dot' | undef
   )
 }
 let spacingRemembered = false
+/** the icon catalogues load only when Replace is opened (docs/ICONS.md) */
+const IconPicker = lazy(() => import('./toolbar/IconPicker'))
 let effectsRemembered = false
 
 /** Contextual toolbar above the selected element (text formatting, lock, duplicate, delete, image URL). */
@@ -49,6 +53,7 @@ export function FormatBar({ el, around, slideId, scale, stageWidth, stageHeight,
   const [importing, setImporting] = useState(false)
   const [lookOpen, setLookOpen] = useState(false)
   const [gradOpen, setGradOpen] = useState(false)
+  const [iconOpen, setIconOpen] = useState(false)
   // stays open from one object to the next and across a drag (the bar is hidden while dragging), like a ribbon tab
   const [arrangeOpen, setArrangeOpenState] = useState(arrangeRemembered)
   const setArrangeOpen = (f: (v: boolean) => boolean) => setArrangeOpenState((v) => (arrangeRemembered = f(v)))
@@ -160,6 +165,31 @@ export function FormatBar({ el, around, slideId, scale, stageWidth, stageHeight,
           <ColorButton testId="table-text" label="Text" value={el.textColor ?? theme.colors.textPrimary} theme={theme} onPick={(hex) => set({ textColor: hex }, 'tt')} onNone={() => set({ textColor: undefined }, 'tt')} />
           <ColorButton testId="table-border" label="Borders" value={el.borderColor ?? null} theme={theme} onPick={(hex) => set({ borderColor: hex }, 'tb')} onNone={() => set({ borderColor: undefined }, 'tb')} />
           <button className={btn} data-testid="table-edit" onClick={() => useUi.getState().editTable(el.id)}>Edit cells</button>
+          <span className="w-px h-5 bg-border mx-1" />
+        </>
+      )}
+      {el.type === 'icon' && el.kind && (
+        <>
+          {el.kind === 'line' && <>
+            {/* a line icon takes a deck colour (it follows the theme) or any colour, and a line weight */}
+            <ColorButton testId="icon-color" label="Colour" value={tokenHex(el.color)} theme={theme} onPick={(hex) => adv(() => apply('Icon colour', (d) => { setIconLine(d, slideId, [el.id], { color: hex }) }, { mergeKey: `ic:${el.id}` }))()} />
+            <button aria-label="Thinner lines" data-testid="icon-thinner" className={btn} disabled={el.locked} onClick={adv(() => apply('Icon lines', (d) => { setIconLine(d, slideId, [el.id], { strokeWidth: (el.strokeWidth ?? 2) - 0.25 }) }, { mergeKey: `iw:${el.id}` }))}><Minus aria-hidden size={14} /></button>
+            <span className="text-sm tabular-nums w-8 text-center" aria-label="Line weight">{(el.strokeWidth ?? 2).toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}</span>
+            <button aria-label="Thicker lines" data-testid="icon-thicker" className={btn} disabled={el.locked} onClick={adv(() => apply('Icon lines', (d) => { setIconLine(d, slideId, [el.id], { strokeWidth: (el.strokeWidth ?? 2) + 0.25 }) }, { mergeKey: `iw:${el.id}` }))}><Plus aria-hidden size={14} /></button>
+          </>}
+          {el.kind === '3d' && (
+            <span role="group" aria-label="3D look" className="inline-flex items-center rounded-md border border-border mx-1 overflow-hidden text-xs">
+              {LOOKS_3D.map((l) => <button key={l} type="button" data-testid={`icon-look-${l}`} aria-pressed={(el.look ?? 'color') === l} disabled={el.locked} onClick={adv(() => apply('3D icon look', (d) => { setIconLook(d, slideId, [el.id], l) }))} className={`h-7 px-2 hover:bg-slate-100 disabled:opacity-40 ${(el.look ?? 'color') === l ? 'bg-slate-100 font-semibold' : ''}`}>{LOOK_3D_LABEL[l]}</button>)}
+            </span>
+          )}
+          <button type="button" className={btn} data-testid="icon-replace" aria-expanded={iconOpen} disabled={el.locked} onClick={() => setIconOpen((v) => !v)}>{el.kind === 'sticker' ? 'Replace sticker' : 'Replace icon'}</button>
+          {iconOpen && (
+            <div className="basis-full w-[420px] max-w-full border-t border-border mt-1">
+              <Suspense fallback={<div role="status" className="p-4 text-sm text-slate-500">Loading icons and stickers…</div>}>
+                <IconPicker replacing start={el.kind} look={el.look ?? 'color'} onPick={(p: IconPick) => { if (!requireAdvanced()) return; apply(p.kind === 'sticker' ? 'Replace sticker' : 'Replace icon', (d) => { replaceIcon(d, slideId, el.id, p) }); setIconOpen(false) }} />
+              </Suspense>
+            </div>
+          )}
           <span className="w-px h-5 bg-border mx-1" />
         </>
       )}

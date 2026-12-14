@@ -12,6 +12,9 @@ export interface ImageDialogRequest {
 interface UiState {
   imageDialog: ImageDialogRequest | null
   openImageDialog: (req?: ImageDialogRequest) => void
+  /** asks the top toolbar to open its Icons & stickers panel (the dock's Insert menu uses it); a counter, so asking twice opens it twice */
+  iconPanelAsk: number
+  openIconPanel: () => void
   closeImageDialog: () => void
   /** the picture whose background is being removed (development only, see lib/bgremoval) */
   bgRemoval: { slideId: string; elementId: string } | null
@@ -74,6 +77,8 @@ interface UiState {
 export const useUi = create<UiState>((set) => ({
   imageDialog: null,
   openImageDialog: (req = {}) => set({ imageDialog: req }),
+  iconPanelAsk: 0,
+  openIconPanel: () => set((s) => ({ iconPanelAsk: s.iconPanelAsk + 1 })),
   closeImageDialog: () => set({ imageDialog: null }),
   bgRemoval: null,
   openBgRemoval: (bgRemoval) => set({ bgRemoval }),

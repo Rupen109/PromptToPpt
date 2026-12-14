@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { uploadPicture } from '@/lib/source-upload'
-import { AreaChart, BarChart3, ChevronDown, Copy, Layers, ScatterChart, Droplet, Eraser, Film, Grid3x3, History, Wand2, ImagePlus, Images, LineChart, PaintBucket, PieChart, Pencil, Redo2, Shapes, Sparkles, Table2, Type, Undo2, Upload } from '@prompttoppt/ui/icons'
+import { AreaChart, BarChart3, ChevronDown, Copy, Layers, ScatterChart, Droplet, Eraser, Film, Grid3x3, History, Wand2, ImagePlus, Images, LineChart, PaintBucket, PieChart, Pencil, Redo2, Shapes, Sparkles, Sticker, Table2, Type, Undo2, Upload } from '@prompttoppt/ui/icons'
 import { ApiError, isGateError } from '@prompttoppt/api-client'
 import { PATTERN_KINDS, SHAPE_GROUP_LABEL, SHAPE_LIBRARY, defaultPattern, describeSlides, isSectionStart, patternSvg, sectionSlides, type Presentation, type ShapeGroup, type Slide } from '@prompttoppt/validation'
 import { slideTheme } from '@prompttoppt/theme'
 import * as C from '@/editor/commands'
 import * as T from '@/editor/toolbar-commands'
+import { addIcon, type IconPick } from '@/editor/icon-commands'
 import { useDoc } from '@/editor/store'
 import { GRID_SIZES, useGrid } from '@/editor/grid'
 import { useUi } from '@/editor/ui'
@@ -17,6 +18,9 @@ import { TemplatePicturesDialog, templateOfDeck } from '../TemplatePicturesDialo
 import { ShapePreview } from './ShapePreview'
 import { BackgroundEffects } from './BackgroundEffects'
 import { notify } from '@/lib/notify'
+
+/** the icon and sticker catalogues are big: their panel loads when it is first opened (docs/ICONS.md) */
+const IconPicker = lazy(() => import('./IconPicker'))
 
 const btn = 'h-9 pointer-coarse:h-11 pointer-coarse:min-w-11 justify-center px-2.5 shrink-0 rounded-lg text-sm font-medium hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent flex items-center gap-1.5 whitespace-nowrap'
 
@@ -48,10 +52,10 @@ const MenuRow = ({ icon, children, onClick, testId }: { icon: ReactNode; childre
   <button type="button" role="menuitem" data-testid={testId} onClick={onClick} className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left hover:bg-slate-100 rounded-lg">{icon}{children}</button>
 )
 
-type Which = null | 'shapes' | 'table' | 'media' | 'chart' | 'background' | 'grid'
+type Which = null | 'shapes' | 'table' | 'media' | 'icons' | 'chart' | 'background' | 'grid'
 
 /**
- * The ribbon above the slide (for every deck, AI-made or built from scratch): Text, Shapes, Table, Media, Chart, Background, then Undo, Redo and History.
+ * The ribbon above the slide (for every deck, AI-made or built from scratch): Text, Shapes, Table, Media, Icons (icons and stickers), Chart, Background, then Undo, Redo and History.
  * Anything that puts a new object on the slide goes through `requireAdvanced` (the plan gate for the advanced editor); background, undo, redo and history are open to all.
  */
 const isDarkHex = (h: string) => { const v = h.replace('#', ''); return parseInt(v.slice(0, 2), 16) * 0.299 + parseInt(v.slice(2, 4), 16) * 0.587 + parseInt(v.slice(4, 6), 16) * 0.114 < 140 }
@@ -78,6 +82,10 @@ export function TopToolbar({ doc, slide, presentationId, requireAdvanced, onHist
   const bgFile = useRef<HTMLInputElement>(null)
   const [grid, setGrid] = useState<[number, number]>([0, 0])
   const close = () => { setOpen(null); setBgColor(false) }
+  // the dock's Insert → Icons & stickers… opens this panel
+  const iconAsk = useUi((s) => s.iconPanelAsk)
+  const [iconSeen, setIconSeen] = useState(iconAsk)
+  if (iconAsk !== iconSeen) { setIconSeen(iconAsk); setOpen('icons') } // (state adjusted while rendering: React's pattern for reacting to a changed value)
   const sid = slide.id
   const onlyTable = selection.length === 1 ? slide.elements.find((e) => e.id === selection[0] && e.type === 'table') : undefined
   const bgNow = slide.background?.type === 'color' ? slide.background.value : slideTheme(doc.theme, slide).colors.background
@@ -94,6 +102,7 @@ export function TopToolbar({ doc, slide, presentationId, requireAdvanced, onHist
   }
   const addShape = (shape: string) => { close(); let id: string | null = null; apply('Add shape', (d) => { id = T.addShape(d, sid, shape) }); placed(id) }
   const addTable = (rows: number, cols: number) => { close(); let id: string | null = null; apply('Add table', (d) => { id = T.addTable(d, sid, rows, cols) }); placed(id) }
+  const addIconHere = (p: IconPick) => { close(); let id: string | null = null; apply(p.kind === 'sticker' ? 'Add sticker' : 'Add icon', (d) => { id = addIcon(d, sid, p) }); placed(id) }
   const addChart = (kind: T.ChartKind) => { close(); let id: string | null = null; apply('Add chart', (d) => { id = T.addChart(d, sid, kind) }); placed(id) }
 
   function placePicture(m: PickedMedia) {
@@ -160,6 +169,12 @@ export function TopToolbar({ doc, slide, presentationId, requireAdvanced, onHist
             {templateOfDeck(doc) && <MenuRow testId="media-template-pictures" icon={<Images aria-hidden size={16} />} onClick={() => { close(); setTplPictures(true) }}>Template pictures…</MenuRow>}
             <MenuRow testId="media-ai" icon={<Sparkles aria-hidden size={16} />} onClick={() => { close(); useUi.getState().openImageDialog() }}>Create with AI…</MenuRow>
           </div>
+        </Dropdown>
+
+        <Dropdown label="Icons" icon={<Sticker aria-hidden size={16} />} testId="tb-icons" width={440} open={open === 'icons'} onOpen={() => setOpen('icons')} onClose={close} onBeforeOpen={guard}>
+          <Suspense fallback={<div role="status" className="p-6 text-sm text-slate-500">Loading icons and stickers…</div>}>
+            <IconPicker onPick={addIconHere} />
+          </Suspense>
         </Dropdown>
 
         <Dropdown label="Chart" icon={<BarChart3 aria-hidden size={16} />} testId="tb-chart" width={220} open={open === 'chart'} onOpen={() => setOpen('chart')} onClose={close} onBeforeOpen={guard}>

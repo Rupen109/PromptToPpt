@@ -324,6 +324,7 @@ export function EditorPage() {
     { label: 'Text box', onClick: () => insert('Add text', (d) => T.addTextBox(d, slide.id), true) },
     { label: 'Rectangle', onClick: () => insert('Add shape', (d) => T.addShape(d, slide.id, 'rect')) },
     { label: 'Circle', onClick: () => insert('Add shape', (d) => T.addShape(d, slide.id, 'ellipse')) },
+    { label: 'Icons & stickers…', onClick: () => { if (requireAdvanced()) useUi.getState().openIconPanel() } },
     { label: 'AI image…', onClick: () => openImageDialog() },
     { label: 'Image (set URL after)', onClick: () => insert('Insert', (d) => T.addImageFrame(d, slide.id)) },
   ]

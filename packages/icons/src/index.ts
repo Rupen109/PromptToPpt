@@ -6,13 +6,14 @@
 import line from './data/line.json'
 import stickers from './data/stickers.json'
 import { CONCEPTS, type Concept } from './concepts'
-import { LOOKS_3D, THREE_D, THREE_D_BY_ID, type Look3d } from './three-d'
+import { THREE_D, THREE_D_BY_ID } from './three-d'
+import { iconPictureUrl, type IconKind, type Look3d } from './urls'
 
 export { CONCEPTS, type Concept } from './concepts'
 
-export { LOOKS_3D, LOOK_3D_LABEL, THREE_D, type Look3d, type ThreeD } from './three-d'
+export { THREE_D, type ThreeD } from './three-d'
+export { ICON_ART_VERSION, LOOKS_3D, LOOK_3D_LABEL, iconPictureUrl, type IconKind, type Look3d } from './urls'
 
-export type IconKind = 'line' | '3d' | 'sticker'
 export type IconPart = [tag: 'path' | 'circle' | 'rect' | 'line' | 'polyline' | 'polygon' | 'ellipse', attrs: Record<string, string | number>]
 
 const LINE = line as unknown as Record<string, [string[], IconPart[]]>
@@ -48,6 +49,9 @@ export function wordsOf(text: string): string[] {
   return [...new Set(out)]
 }
 
+/** stickers as an emoji keyboard shows them: by group (smileys first), then in Unicode order inside a group */
+const stickerOrder = (a: Sticker, b: Sticker) => (STICKER_GROUPS as readonly string[]).indexOf(a.group) - (STICKER_GROUPS as readonly string[]).indexOf(b.group) || (a.glyph.codePointAt(0) ?? 0) - (b.glyph.codePointAt(0) ?? 0) || a.id.localeCompare(b.id)
+
 interface Entry { ref: IconRef; name: string; words: string[] }
 let cache: Partial<Record<IconKind, Entry[]>> = {}
 function entries(kind: IconKind): Entry[] {
@@ -57,7 +61,7 @@ function entries(kind: IconKind): Entry[] {
     ? LINE_NAMES.map((n) => ({ ref: { kind, id: n, title: n.replace(/-/g, ' ') }, name: n.replace(/-/g, ' '), words: LINE[n]![0].map((w) => w.toLowerCase()) }))
     : kind === '3d'
       ? THREE_D.map((x) => ({ ref: { kind, id: x.id, title: x.title }, name: x.title.toLowerCase(), words: x.words }))
-      : STICKERS.map((s) => ({ ref: { kind, id: s.id, title: s.name }, name: s.name, words: s.words }))
+      : [...STICKERS].sort(stickerOrder).map((s) => ({ ref: { kind, id: s.id, title: s.name }, name: s.name, words: s.words }))
   cache = { ...cache, [kind]: list }
   return list
 }
@@ -104,7 +108,13 @@ export function conceptOf(text: string): Concept | null {
 /** the icons whose words match, best first (the picker's search box); the icons of an idea the search names come first ("growth" finds the rising chart) */
 export function searchIcons(query: string, kind: IconKind, limit = 120): IconRef[] {
   const q = query.trim().toLowerCase()
-  if (!q) return entries(kind).slice(0, limit).map((e) => e.ref)
+  if (!q) {
+    // nothing typed: the icons business slides use most (every idea's picks) first, then the rest of the set
+    const common = [...new Set(CONCEPTS.flatMap((cp) => picksOf(cp, kind)))]
+    const at = new Map(common.map((id, i) => [id, i]))
+    const all = entries(kind)
+    return [...all.filter((e) => at.has(e.ref.id)).sort((a, b) => at.get(a.ref.id)! - at.get(b.ref.id)!), ...all.filter((e) => !at.has(e.ref.id))].slice(0, limit).map((e) => e.ref)
+  }
   const words = wordsOf(q)
   const cp = conceptOf(q)
   const first = cp ? picksOf(cp, kind) : []
@@ -145,13 +155,6 @@ export function pickIcon(text: string, kind: IconKind, o: { avoid?: ReadonlySet<
   return best && best.s >= 8 ? best.e.ref : null // the sets' own words alone: only a clear match (two words, or a phrase), never "cut" -> "cut of meat"
 }
 
-/** where a 3D icon's or a sticker's picture is served (the website's own files, never the source's servers) */
-export function iconPictureUrl(kind: '3d' | 'sticker', id: string, look: Look3d = 'color', base = 'https://slidesdone.app'): string {
-  const b = base.replace(/\/$/, '')
-  return kind === '3d' ? `${b}/icons3d/${id}-${LOOKS_3D.includes(look) ? look : 'color'}.webp?v=${ICON_ART_VERSION}` : `${b}/stickers/${id}.webp?v=${ICON_ART_VERSION}`
-}
-/** bump when the picture files change (browsers and the export cache keep them a long time) */
-export const ICON_ART_VERSION = 1
 
 /** what an icon element carries for one icon (the box, colour and animation are the caller's) */
 export function iconFields(kind: IconKind, id: string, o: { look?: Look3d; base?: string } = {}): { kind: IconKind; name: string; draw?: IconPart[]; look?: Look3d; src?: string; alt: string } | null {
