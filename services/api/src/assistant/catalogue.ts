@@ -137,6 +137,13 @@ export const CATALOGUE: Entry[] = [
   { say: 'use the white version of our logo on the dark slides', read: { unsupported: ['logo'] } },
   { say: 'make the logo spin on every slide', read: { unsupported: ['logo'] } },
   { say: 'use our brand font Circular Std', read: { tasks: [T('fonts', [], { font: 'Circular Std' })] } },
+  // ── what no family can do (owner QA 2026-12-15): said plainly, never done as something nearby
+  { say: 'make this slide spin like a 3D cube when it opens', read: { unsupported: ['transition_3d'] } },
+  { say: 'add a live poll so the audience can vote', read: { unsupported: ['live'] } },
+  { say: 'record a voice-over for each slide', read: { unsupported: ['audio'] } },
+  { say: 'add subtitles that show what I say while I present', read: { unsupported: ['live'] } },
+  { say: 'make the title glow like neon', read: { unsupported: ['text_glow'] } },
+  { say: 'hide this slide when I present', read: { unsupported: ['hide_slide'] } },
   // ── icons and stickers (docs/ICONS.md): the model names what they show, code picks them
   { say: 'add icons to each point', read: { tasks: [T('icons', [], { action: 'each' })] } },
   { say: 'replace the numbers with 3D icons', read: { tasks: [T('icons', [], { action: 'each', kind: '3d' })] } },

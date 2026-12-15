@@ -1178,7 +1178,9 @@ export function effectAlready(slide: Slide | undefined, c: ElementChange): boole
   if (!fx) return false
   const mine = (slide?.effects ?? []).filter((x) => x.elementId === c.elementId)
   const all = slide?.effects ?? []
-  if ('clear' in fx) return fx.effectId ? !all.some((x) => x.id === fx.effectId) : fx.kind ? !mine.some((x) => (EFFECTS[fx.kind!] as readonly string[]).includes(x.type)) : mine.length === 0
+  // (an object drawn with an entrance of its own, `animation`, from the design's motion, HAS an animation: "already none" only when that is gone too)
+  const drawnWith = !!slide?.elements.find((e) => e.id === c.elementId)?.animation
+  if ('clear' in fx) return fx.effectId ? !all.some((x) => x.id === fx.effectId) : fx.kind ? !mine.some((x) => (EFFECTS[fx.kind!] as readonly string[]).includes(x.type)) && !(fx.kind === 'entrance' && drawnWith) : mine.length === 0 && !drawnWith
   if ('moveTo' in fx) return all[fx.moveTo]?.elementId === c.elementId
   if ('setStart' in fx) return mine.length > 0 && mine.every((x) => x.start === fx.setStart)
   // the objects' animations come in this order (first appearance of each object)

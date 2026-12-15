@@ -310,6 +310,8 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (intent.kind === 'off_topic') return { kind: 'off_topic' }
   if (intent.kind === 'question') return intent.answer ? { kind: 'answer', text: intent.answer } : { kind: 'chat' }
   if (intent.clarity === 'ask' && intent.question) return { kind: 'ask', question: { text: intent.question, options: [] } }
+  const vague = vagueTarget(input, intent.tasks)
+  if (vague) return { kind: 'ask', question: { text: vague, options: [] } }
 
   // PLAN: every task's values checked and its slides resolved before anything runs or is charged; a question stops here for free
   // what no capability does is said by code, in one fixed shape, never worded by the model and never replaced by a nearby action
@@ -662,6 +664,35 @@ function admit(task: Task, ctx: CapCtx): { text: string; upgrade?: true } | null
   if (task.family === 'picture' && v.cutout && ctx.flags['background_removal'] === false) return { text: "Removing a picture's background is not available yet, so nothing was changed." }
   if (task.family === 'picture' && v.source === 'ai' && ctx.flags['image_generation'] === false) return { text: 'Generating pictures is switched off right now, so nothing was changed.' }
   return null
+}
+
+/**
+ * A request whose only target is a word like "it", "that" or "the other one", with nothing selected and nothing said before, names nothing: the model would have to guess, and a
+ * guess that moves objects, deletes a slide or swaps a layout is worse than a question (owner QA 2026-12-15: "delete that" deleted slide 4, "move it to the left" moved 12 objects,
+ * "make it like the other one" took a picture off). The words, a whole-deck look and answers are not affected ("make it shorter" is about the slide's words).
+ */
+const NAMED_THING = /\b(slides?|deck|presentation|titles?|headings?|subtitles?|text|words?|bullets?|points?|pictures?|images?|photos?|logo|charts?|graphs?|tables?|shapes?|box(es)?|icons?|stickers?|background|colou?rs?|fonts?|animations?|transitions?|notes|layout|design|theme|everything|all|page|card|quote|number|name)\b/i
+/** "it", "them", "the other one", or "this / that / these / those" with nothing after them that names a thing ("this comparison" names one; "move this to the left" does not) */
+const NOT_A_NAME = new Set(['to', 'on', 'in', 'into', 'onto', 'with', 'and', 'or', 'like', 'from', 'at', 'by', 'for', 'a', 'an', 'the', 'bit', 'more', 'less', 'bigger', 'smaller', 'left', 'right', 'up', 'down', 'please', 'now', 'again', 'too', 'one', 'same', 'look', 'is', 'be', 'red', 'blue', 'green', 'bold', 'darker', 'lighter', 'away', 'out', 'off', 'here', 'there'])
+const bareTarget = (t: string): boolean => {
+  if (/\b(it|them|the other one|the same as|like the other)\b/i.test(t)) return true
+  for (const m of t.toLowerCase().matchAll(/\b(this|that|these|those)\b\s*([a-z']+)?/g)) if (!m[2] || NOT_A_NAME.has(m[2])) return true
+  return false
+}
+const GUESSING = new Set(['element', 'remove_slide', 'layout', 'picture', 'duplicate_slide', 'move_slide', 'combine', 'icons'])
+/** object operations that are about a set, never a guess about one object, and change nothing a person would lose ("ungroup these", "select them") */
+const COLLECTIVE = new Set(['ungroup', 'group', 'select', 'distribute'])
+export function vagueTarget(input: Pick<AssistantInput, 'instruction' | 'conversation' | 'selection'> & { confirm?: unknown }, tasks: { family: string; values?: Record<string, unknown> }[]): string | null {
+  if ((input.selection?.elementIds?.length ?? 0) > 0) return null
+  if (input.confirm) return null // (a plan the person confirmed names its own targets)
+  const opsOf = (x: { values?: Record<string, unknown> }) => (x.values?.['ops'] as { op?: string }[] | undefined) ?? []
+  if (tasks.length && tasks.every((x) => x.family === 'element' && opsOf(x).length > 0 && opsOf(x).every((o) => COLLECTIVE.has(o.op ?? '')))) return null
+  if ((input.conversation ?? []).some((t) => t.role === 'user')) return null // (an earlier message gives "it" a meaning: the slides just changed)
+  const t = input.instruction
+  if (!bareTarget(t) || NAMED_THING.test(t) || !tasks.some((x) => GUESSING.has(x.family))) return null
+  return tasks.some((x) => x.family === 'remove_slide')
+    ? 'Delete what? Select the object on the slide and ask again, or say "delete this slide" (or its number).'
+    : 'Which object do you mean? Select it on the slide (click it) and ask again, or name it, for example "move the picture to the left".'
 }
 
 /** a slide named BY NUMBER needs a number in the person's own words (a digit, "first", "slide two"); with none anywhere in the conversation the model made it up, and the slide

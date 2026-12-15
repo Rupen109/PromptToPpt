@@ -116,3 +116,26 @@ describe('a slide number the person never said (real QA IC02: "replace the numbe
     expect(r.compiled.edits.map((e) => e.slideId)).toEqual(['s2'])
   })
 })
+
+describe('a target that is only "it" / "that" / "the other one" (owner QA 2026-12-15: "delete that" deleted slide 4)', () => {
+  it('asks, before anything is moved, deleted or swapped; a named thing, a selection or an earlier message gives it a meaning', async () => {
+    const { vagueTarget } = await import('./pipeline.ts')
+    expect(vagueTarget({ instruction: 'delete that' }, [{ family: 'remove_slide' }])).toMatch(/Delete what\?/)
+    expect(vagueTarget({ instruction: 'move it to the left' }, [{ family: 'element' }])).toMatch(/Which object do you mean\?/)
+    expect(vagueTarget({ instruction: 'make it like the other one' }, [{ family: 'layout' }])).toMatch(/Which object/)
+    expect(vagueTarget({ instruction: 'move the picture to the left' }, [{ family: 'element' }])).toBeNull()
+    expect(vagueTarget({ instruction: 'delete this slide' }, [{ family: 'remove_slide' }])).toBeNull()
+    expect(vagueTarget({ instruction: 'move it to the left', selection: { elementIds: ['e1'] } }, [{ family: 'element' }])).toBeNull()
+    expect(vagueTarget({ instruction: 'make it shorter' }, [{ family: 'text' }])).toBeNull()
+    expect(vagueTarget({ instruction: 'move it to the left', conversation: [{ role: 'user', text: 'add a picture of a rocket' }] } as never, [{ family: 'element' }])).toBeNull()
+  })
+})
+
+describe('"this <thing>" names a thing (owner QA HN54: "make the left side of this comparison red" was asked "which object?")', () => {
+  it('a determiner with a noun is a name; a bare one is not', async () => {
+    const { vagueTarget } = await import('./pipeline.ts')
+    expect(vagueTarget({ instruction: 'make the left side of this comparison red and the right side green' }, [{ family: 'element' }])).toBeNull()
+    expect(vagueTarget({ instruction: 'move this to the left' }, [{ family: 'element' }])).toMatch(/Which object/)
+    expect(vagueTarget({ instruction: 'delete that' }, [{ family: 'remove_slide' }])).toMatch(/Delete what/)
+  })
+})

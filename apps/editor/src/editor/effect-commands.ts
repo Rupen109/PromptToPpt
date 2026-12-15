@@ -142,14 +142,18 @@ export function addAnimation(d: D, slideId: string, elementId: string, type: Eff
 }
 
 /** "None": takes every effect off the selected objects (also the ones that wait for them as trigger). Returns how many were removed. */
+/** an object's animations off: the ones added to it (the slide's effects) AND the entrance it was drawn with (its own `animation`, from the design's motion): "None" means none (owner QA 2026-12-15, HN44) */
 export function clearEffects(d: D, slideId: string, elementIds: string[]): number {
   const s = slideOf(d, slideId)
-  if (!s || s.locked || !s.effects) return 0
+  if (!s || s.locked) return 0
   const ids = new Set(elementIds.filter((id) => !s.elements.find((e) => e.id === id)?.locked))
-  const keep = s.effects.filter((e) => !ids.has(e.elementId))
-  const n = s.effects.length - keep.length
-  if (n === 0) return 0
-  if (keep.length) s.effects = keep; else delete s.effects
+  let n = 0
+  if (s.effects) {
+    const keep = s.effects.filter((e) => !ids.has(e.elementId))
+    n += s.effects.length - keep.length
+    if (keep.length) s.effects = keep; else delete s.effects
+  }
+  for (const e of s.elements) if (ids.has(e.id) && e.animation) { delete e.animation; n++ }
   return n
 }
 

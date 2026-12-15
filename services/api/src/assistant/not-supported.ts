@@ -8,7 +8,10 @@
 export interface Unsupported { /** a short word the model copies (long wording is not copied reliably) */ id: string; label: string; instead: string; objects?: true }
 
 export const NEVER: Unsupported[] = [
-  { id: 'video', label: 'video in a presentation', instead: 'video is not supported in SlidesDone presentations' },
+  { id: 'video', label: 'video', instead: 'video is not supported in SlidesDone presentations' },
+  // (owner QA 2026-12-15, HN cases: each of these was "done" as something nearby, a speaker-notes plan, a new slide, a shadow, or "already like that")
+  { id: 'audio', label: 'music, voice-over, sound', instead: 'SlidesDone decks are silent; I can write what to say in the speaker notes' },
+  { id: 'live', label: 'live polls, voting, captions', instead: 'nothing on a slide changes while you present; I can add a slide with a question and its answers' },
   // (icons and stickers are supported now: family icons, docs/ICONS.md; this line once refused every icon request)
   // (cropping a picture to a shape, a side or its subject is supported now: element op crop)
   // (a chart's colours, legend, trend line and the figures on it are supported now: element op chart_style)
@@ -18,6 +21,9 @@ export const NOT_YET: Unsupported[] = [
   // (a shadow on a shape or on text is supported now: shape_style.shadow, text_style.shadow; this line once made the model refuse them)
   // the company logo is drawn by the layout engine along the bottom of every slide (theme.brand.logo: a picture, its shape, left / centre / right): not these
   { id: 'logo', label: 'logo bigger, smaller, at the top, animated or a 2nd version', instead: 'the logo is one picture along the bottom of every slide: I can put it at the left, centre or right, or take it off (to change the picture itself, edit your brand kit in the Brand tab)' },
+  { id: 'hide_slide', label: 'hiding slides', instead: 'move it to the end or delete it (Ctrl+Z brings it back)' },
+  { id: 'transition_3d', label: '3D cube or flip transitions', instead: 'a slide can arrive with fade, slide, zoom, push, wipe or morph' },
+  { id: 'text_glow', label: 'glowing or neon text', instead: 'text can have a soft or strong shadow, or an outline in any colour' },
   { id: 'hand_path', label: 'draw a motion path by hand', instead: 'draw it in the Animation pane (I can add a line, arc, turn or circle path)', objects: true },
 ]
 

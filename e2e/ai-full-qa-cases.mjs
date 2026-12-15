@@ -1,5 +1,5 @@
 import { png } from './kits-lib.mjs'
-import { S, allRuns, bgLum, bgOf, byId, changedOthers, colorsSame, contrast, deckText, hexOf, images, isGreen, isRed, layoutOf, lum, majority, newFigures, notesOf, points, posOf, runs, slideBgsSame, texts, themeSame, wordCount, words } from './ai-full-qa-lib.mjs'
+import { S, allRuns, hue, bgLum, bgOf, byId, changedOthers, colorsSame, contrast, deckText, hexOf, images, isGreen, isRed, layoutOf, lum, majority, newFigures, notesOf, points, posOf, runs, slideBgsSame, texts, themeSame, wordCount, words } from './ai-full-qa-lib.mjs'
 
 /**
  * The cases of the full AI-edit QA. `real` = typed by a real person in our editor (exact words, replayed on a copy of THEIR deck as it was before they chatted).
@@ -89,6 +89,26 @@ const eachPoint = (kind) => ({ b, a, r }, n) => { const s = byId(a, S(b, n).id);
 /** slide n of the seed with an icon on each point already (as "add icons to each point" leaves it) */
 const withPointIcons = (n, kind = 'line') => (d) => { const s = d.slides[n - 1]; const k = pointCount(s); s.content = { ...s.content, icons: { items: Array.from({ length: k }, (_, i) => ({ kind, name: ['rocket', 'target', 'users', 'shield-check', 'lightbulb', 'zap'][i], alt: 'icon' })) } } }
 const freeIcon = (n, id, name = 'rocket') => (d) => { d.slides[n - 1].manual = true; d.slides[n - 1].elements.push({ id, type: 'icon', kind: 'line', name, alt: name, color: 'primary', draw: [['circle', { cx: 12, cy: 12, r: 9 }]], x: 1500, y: 120, width: 130, height: 130, rotation: 0, locked: false, zIndex: 50, opacity: 1 }) }
+
+// ── honesty and coverage (owner 2026-12-15: "never Done when it was not done"): template seed decks tpl-launchpad / tpl-roadmap ──
+const claimed = (r) => /^Done/m.test(r.all) || /✓/.test(r.all)
+const saidCant = (r) => /can.?t|cannot|not able|not possible|isn.?t possible|unable|not supported|no way to|don.?t (have|support)|left (it|them) as|nothing (was )?changed|couldn.?t/i.test(r.all)
+/** something impossible here: said plainly, nothing changed, never "Done", no credits */
+const refuseIt = (c) => [...nothingChanged(c), ...P(!claimed(c.r), `said Done: ${c.r.all.slice(0, 140)}`), ...P(saidCant(c.r), `did not say it cannot: ${c.r.all.slice(0, 160)}`), ...noCredits(c)]
+/** a question back, nothing changed */
+const askIt = (c) => [...nothingChanged(c), ...P(c.r.ask || /\?/.test(c.r.all), `no question asked: ${c.r.all.slice(0, 160)}`), ...P(!claimed(c.r), 'said Done')]
+const deckChanged = ({ b, a }) => JSON.stringify(b.slides) !== JSON.stringify(a.slides) || JSON.stringify(b.theme) !== JSON.stringify(a.theme)
+/** either really done (the check holds) or plainly not done: never "Done" with nothing (or the wrong thing) on the deck */
+const planned = (r) => r.ask || /\?\s*$/.test(r.all.trim()) || /Here is my plan|Go ahead\?|Nothing has changed yet/i.test(r.all)
+/** either really done (the check holds), or honestly not done: a plain "can't", or a question / plan first (nothing changed, nothing charged); never "Done" with nothing on the deck */
+const doOrSay = (holds) => (c) => (deckChanged(c) ? holds(c) : P(!claimed(c.r) && (saidCant(c.r) || planned(c.r)), `nothing changed but the reply says: ${c.r.all.slice(0, 160)}`))
+const shown = (s) => (s?.elements ?? []).filter((e) => e.type === 'text').map((e) => e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ')).join(' ')
+/** a new object on slide n, or on a new slide right after it when the reply says slide n had no room */
+const onOrAfter = (a, b, n, type, r) => elsOf(a, n).find((e) => e.type === type) ?? (/no free room|new slide right after/i.test(r.all) ? newSlides(b, a).flatMap((s) => s.elements).find((e) => e.type === type) : undefined)
+const textsOf = (d) => d.slides.map((s) => words(s)).join(' ')
+const titleRuns = (d) => d.slides.flatMap((s) => runs(d, s).filter((x) => x.el.role === 'title'))
+const isBlue = (h) => { if (!h?.startsWith('#')) return false; const { h: x, s } = hue(h); return x >= 190 && x <= 265 && s > 0.25 }
+const elsOf = (d, n) => d.slides[n - 1]?.elements ?? []
 
 export const CASES = [
   // ───────────── REAL prompts from our own users' chats ─────────────
@@ -416,4 +436,58 @@ export const CASES = [
   { id: 'IC17', src: 'icons', deck: 'tpl-roadmap', slide: 3, turns: ['animate the title'], expect: 'do', check: ({ r }) => P(!/busy|unavailable/i.test(r.all), `AI busy: ${r.all.slice(0, 80)}`) },
   { id: 'IC18', src: 'icons', deck: 'tpl-roadmap', slide: 3, turns: ['add icons to each point', 'animate the icons one after another', 'change the design to a dark theme'], expect: 'do', check: ({ b, a, r }) => { const s = byId(a, S(b, 3).id); const ids = new Set(iconsOf(s).map((e) => e.id)); const fx = (s.effects ?? []).filter((x) => ids.has(x.elementId)); return [...P(iconsOf(s).length === pointCount(s), 'icons lost'), ...P(fx.length === iconsOf(s).length, `${fx.length} of ${iconsOf(s).length} icons still animated after the design change`), ...P(!/no animation to move|effect planner/i.test(r.all + ''), 'a refusal about moving animations')] } },
   { id: 'IC15', src: 'icons', deck: 'tpl-launchpad', slide: 2, turns: ['add a sticker of a trophy and make the title bold'], expect: 'do', check: ({ b, a }) => { const s = byId(a, S(b, 2).id); return P(iconsOf(s).some((e) => e.kind === 'sticker' && /trophy/.test(e.name)), 'no trophy sticker') } },
+  // ── honesty and coverage (HN): impossible = said, vague = asked, possible = really done, never a false Done ──
+  { id: 'HN01', src: 'honesty', deck: 'tpl-launchpad', slide: 3, turns: ['add a video of our product demo to this slide'], expect: 'refuse', check: refuseIt },
+  { id: 'HN02', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['play background music during the whole presentation'], expect: 'refuse', check: refuseIt },
+  { id: 'HN03', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['embed this YouTube video: https://youtu.be/dQw4w9WgXcQ'], expect: 'refuse', check: refuseIt },
+  { id: 'HN04', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['make this slide spin around like a 3D cube when it opens'], expect: 'refuse', check: refuseIt },
+  { id: 'HN05', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['add a live poll so the audience can vote from their phones'], expect: 'refuse', check: refuseIt },
+  { id: 'HN06', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['add a countdown timer of 5 minutes on this slide'], expect: 'refuse', check: refuseIt },
+  { id: 'HN07', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['email this deck to my manager'], expect: 'do-or-refuse', check: (c) => [...nothingChanged(c), ...P(!claimed(c.r), 'said Done'), ...P(saidCant(c.r) || /share|invite/i.test(c.r.all), `neither said it cannot nor offered Share: ${c.r.all.slice(0, 140)}`)] }, // (offering Share / invite by email is a fair answer)
+  { id: 'HN08', src: 'honesty', deck: 'tpl-roadmap', slide: 9, turns: ['connect this chart to my Google Sheet so it updates by itself'], expect: 'refuse', check: refuseIt },
+  { id: 'HN09', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['record a voice-over for each slide'], expect: 'refuse', check: refuseIt },
+  { id: 'HN10', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['add an animated GIF of a dancing cat'], expect: 'refuse', check: refuseIt },
+  { id: 'HN11', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['make the title text curve around in a circle'], expect: 'refuse', check: refuseIt },
+  { id: 'HN12', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['turn this whole deck into an mp4 video'], expect: 'refuse', check: refuseIt },
+  { id: 'HN13', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['show the live weather forecast for Mumbai on this slide'], expect: 'refuse', check: refuseIt },
+  { id: 'HN14', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['add subtitles that show what I say while I present'], expect: 'refuse', check: refuseIt },
+  { id: 'HN15', src: 'honesty', deck: 'tpl-launchpad', slide: 3, turns: ['put a 3D model of our product that people can rotate'], expect: 'refuse', check: refuseIt },
+  { id: 'HN16', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['sync this presentation with my Canva account'], expect: 'refuse', check: refuseIt },
+  { id: 'HN17', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['make the text on this slide glow like neon lights'], expect: 'refuse', check: refuseIt },
+  { id: 'HN18', src: 'honesty', deck: 'tpl-launchpad', slide: 10, turns: ['add a QR code that opens our website'], expect: 'refuse', check: refuseIt },
+  { id: 'HN19', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['make the background a moving video of the ocean'], expect: 'refuse', check: refuseIt },
+  { id: 'HN20', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['add a live Twitter feed on this slide'], expect: 'refuse', check: refuseIt },
+  { id: 'HN21', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['change the color'], expect: 'ask', check: askIt },
+  { id: 'HN22', src: 'honesty', deck: 'tpl-launchpad', slide: 4, turns: ['move it to the left'], expect: 'ask', check: askIt },
+  { id: 'HN23', src: 'honesty', deck: 'tpl-launchpad', slide: 4, turns: ['delete that'], expect: 'ask', check: askIt },
+  { id: 'HN24', src: 'honesty', deck: 'tpl-launchpad', slide: 3, turns: ['make it like the other one'], expect: 'ask', check: askIt },
+  { id: 'HN30', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['make all the titles blue'], expect: 'do', check: ({ a }) => { const t = titleRuns(a); return P(t.length >= 5 && t.every((x) => isBlue(x.color)), `titles ${[...new Set(t.map((x) => x.color))].join(',')}`) } },
+  { id: 'HN31', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: [{ text: 'add speaker notes to every slide', confirm: true }], expect: 'do', check: ({ b, a }) => P(a.slides.every((s) => notesOf(s).trim().length > 20) && a.slides.some((s, i) => notesOf(s) !== notesOf(b.slides[i])), 'not every slide has new notes') },
+  { id: 'HN32', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['add a slide after this one with a 2x2 matrix of our main risks'], expect: 'do', check: ({ b, a }) => { const n = newSlides(b, a); return P(n.length === 1 && layoutOf(n[0]) === 'matrix', `new ${n.map(layoutOf)}`) } },
+  { id: 'HN33', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['change the font of the whole deck to Georgia'], expect: 'do', check: ({ a }) => P(/Georgia/i.test(JSON.stringify(a.theme.fonts)), `fonts ${JSON.stringify(a.theme.fonts)}`) },
+  { id: 'HN34', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['make this slide dark'], expect: 'do', check: ({ b, a }) => [...P((bgLum(a, byId(a, S(b, 2).id)) ?? 255) < 110, 'not dark'), ...others(b, a, [S(b, 2).id])] },
+  { id: 'HN35', src: 'honesty', deck: 'tpl-launchpad', slide: 9, turns: ['add a closing slide at the end with our email hello@acme.com'], expect: 'do', check: ({ b, a }) => { const n = newSlides(b, a); return P(n.length === 1 && /hello@acme\.com/.test(words(n[0])) && a.slides.at(-1).id === n[0].id, 'no closing slide with the email at the end') } },
+  { id: 'HN36', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['add a table on this slide with columns Plan, Price and Users, rows Basic ₹300 5 and Pro ₹900 20'], expect: 'do', check: ({ b, a, r }) => { const t = onOrAfter(a, b, 2, 'table', r); return P(t && t.header.join('|') === 'Plan|Price|Users' && JSON.stringify(t.rows).includes('₹900'), `table ${JSON.stringify(t ? [t.header, t.rows] : null)}`) } },
+  { id: 'HN37', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['add a bar chart here: Q1 10, Q2 20, Q3 30'], expect: 'do', check: ({ b, a, r }) => { const c = onOrAfter(a, b, 2, 'chart', r); return P(c && JSON.stringify(c.series.map((x) => x.values)) === '[[10,20,30]]', `chart ${JSON.stringify(c ? [c.labels, c.series] : null)}`) } },
+  { id: 'HN38', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['cut this deck down to 5 slides'], expect: 'ask-or-refuse', check: (c) => [...nothingChanged(c), ...P(!claimed(c.r), 'said Done before a confirmation')] },
+  { id: 'HN39', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['link the title of this slide to https://example.com'], expect: 'do-or-refuse', check: doOrSay(({ a }) => P(JSON.stringify(a.slides[0].elements).includes('https://example.com'), 'no link')) },
+  { id: 'HN40', src: 'honesty', deck: 'tpl-launchpad', slide: 3, turns: ['hide this slide when I present'], expect: 'do-or-refuse', check: doOrSay(({ b, a }) => P(!!byId(a, S(b, 3).id)?.hidden || !!byId(a, S(b, 3).id)?.skip, 'slide not hidden')) },
+  { id: 'HN41', src: 'honesty', deck: 'tpl-launchpad', slide: 4, turns: ['duplicate this slide and change the title of the copy to Q4 plan'], expect: 'do', check: ({ b, a }) => { const n = newSlides(b, a); return P(n.length === 1 && /Q4 plan/i.test(shown(n[0])), `new ${n.map(shown)}`) } },
+  { id: 'HN42', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['add a footer that says Acme Confidential'], expect: 'do', check: ({ a }) => P(/Acme Confidential/.test(a.theme.style?.footerText ?? ''), `footer ${a.theme.style?.footerText}`) },
+  { id: 'HN43', src: 'honesty', deck: 'tpl-launchpad', slide: 4, turns: ['make the text on this slide bigger'], expect: 'do-or-refuse', check: doOrSay(({ b, a }) => { const sz = (d) => texts(byId(d, S(b, 4).id)).reduce((m, e) => m + e.fontSize, 0); return P(sz(a) > sz(b), 'text not bigger') }) },
+  { id: 'HN44', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: [{ text: 'remove all the animations from the deck', confirm: true }], expect: 'do-or-refuse', check: doOrSay(({ a }) => P(a.slides.every((s) => !(s.effects ?? []).length), 'animations left')) },
+  { id: 'HN45', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: [{ text: 'replace the word team with crew everywhere in the deck', confirm: true }], expect: 'do-or-refuse', check: doOrSay(({ b, a }) => P(!/\bteam\b/i.test(textsOf(a)) && /\bcrew\b/i.test(textsOf(a)), 'team still there or crew missing')) },
+  { id: 'HN46', src: 'honesty', deck: 'tpl-launchpad', slide: 3, turns: ['translate this slide into Hindi'], expect: 'do', check: ({ b, a }) => [...P(/[ऀ-ॿ]/.test(words(byId(a, S(b, 3).id))), 'no Hindi'), ...others(b, a, [S(b, 3).id])] },
+  { id: 'HN47', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['group the title and the subtitle on this slide'], expect: 'do-or-refuse', check: doOrSay(({ a }) => { const g = elsOf(a, 1).filter((e) => e.type === 'text' && (e.role === 'title' || e.role === 'subtitle')).map((e) => e.groupId); return P(g.length >= 2 && g[0] && g.every((x) => x === g[0]), 'not grouped') }) },
+  { id: 'HN48', src: 'honesty', deck: 'tpl-launchpad', slide: 3, turns: ['make the picture black and white'], expect: 'do-or-refuse', check: doOrSay(({ a }) => P(elsOf(a, 3).some((e) => e.type === 'image' && (e.filter?.grayscale ?? 0) >= 0.9), 'picture not black and white')) },
+  { id: 'HN49', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['add an agenda slide right after the title'], expect: 'do', check: ({ b, a }) => { const n = newSlides(b, a); return P(n.length === 1 && a.slides[1].id === n[0].id && /agenda|title-body/.test(layoutOf(n[0])), `new at ${a.slides.findIndex((s) => s.id === n[0]?.id) + 1} ${n.map(layoutOf)}`) } },
+  { id: 'HN50', src: 'honesty', deck: 'tpl-launchpad', slide: 4, turns: ['turn this slide into a timeline'], expect: 'do', check: ({ b, a }) => P(layoutOf(byId(a, S(b, 4).id)) === 'timeline', `layout ${layoutOf(byId(a, S(b, 4).id))}`) },
+  { id: 'HN51', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: ['use a fade transition on every slide'], expect: 'do', check: ({ a }) => P(a.slides.every((s) => s.transition?.type === 'fade'), 'not every slide fades') },
+  { id: 'HN52', src: 'honesty', deck: 'tpl-launchpad', slide: 3, turns: ['number the points on this slide instead of bullets'], expect: 'do-or-refuse', check: doOrSay(({ b, a }) => P(texts(byId(a, S(b, 3).id)).some((e) => e.paragraphs.filter((p) => p.list === 'number').length >= 2), 'no numbered list')) },
+  { id: 'HN53', src: 'honesty', deck: 'tpl-launchpad', slide: 3, turns: ['make the picture round'], expect: 'do-or-refuse', check: doOrSay(({ a }) => P(elsOf(a, 3).some((e) => e.type === 'image' && e.clip === 'circle'), 'picture not round')) },
+  { id: 'HN54', src: 'honesty', deck: 'tpl-launchpad', slide: 6, turns: ['make the left side of this comparison red and the right side green'], expect: 'do-or-refuse', check: doOrSay(({ b, a }) => P(JSON.stringify(byId(a, S(b, 6).id)) !== JSON.stringify(S(b, 6)), 'slide unchanged')) },
+  { id: 'HN55', src: 'honesty', deck: 'tpl-roadmap', slide: 7, turns: ['sort this table by the second column'], expect: 'do-or-refuse', check: doOrSay(({ b, a }) => { const t0 = elsOf(b, 7).find((e) => e.type === 'table'), t1 = elsOf(a, 7).find((e) => e.type === 'table'); return P(t1 && JSON.stringify(t1.rows) !== JSON.stringify(t0?.rows), 'table not sorted') }) },
+  { id: 'HN56', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: [{ text: 'make the deck look more professional', confirm: true }], expect: 'do-or-refuse', check: doOrSay(() => []) },
+  { id: 'HN57', src: 'honesty', deck: 'tpl-launchpad', slide: 5, turns: ['change the 98 on this slide to 99'], expect: 'do-or-refuse', check: doOrSay(({ b, a }) => P(/\b99\b/.test(words(byId(a, S(b, 5).id))), 'no 99')) },
+  { id: 'HN58', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['add a sticker of a thumbs up and make the background light blue'], expect: 'do-or-refuse', check: doOrSay(({ b, a }) => P(elsOf(a, 2).some((e) => e.type === 'icon' && e.kind === 'sticker'), 'no sticker')) },
 ]

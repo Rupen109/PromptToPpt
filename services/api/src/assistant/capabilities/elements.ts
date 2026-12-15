@@ -411,6 +411,13 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
       }
     }
     if (quietSkips && !elementChanges.length && !refused.length && !already.length) refused.push('None of those objects has an animation to change or to copy.')
+    // a numbered list across SEPARATE one-line boxes would show "1." in every box (each box is its own list): said, never done (owner QA 2026-12-15, HN52)
+    for (const sid of new Set(elementChanges.map((c) => c.slideId))) {
+      const numbered = elementChanges.filter((c) => c.slideId === sid && c.patch?.paragraphs?.length === 1 && c.patch.paragraphs[0]!.list === 'number')
+      if (numbered.length < 2) continue
+      for (const c of numbered) elementChanges.splice(elementChanges.indexOf(c), 1)
+      refused.push(`Slide ${numberOf(ctx.state, sid)}: its points are separate text boxes, so a numbered list would show 1 in each one. I left them as they are (the slide's layout can number them: try "make this a numbered list layout" or another layout).`)
+    }
     const bySlide = new Map<string, number>()
     for (const c of elementChanges) bySlide.set(c.slideId, (bySlide.get(c.slideId) ?? 0) + 1)
     const applied = [...bySlide].map(([id, k]) => `Changed ${k} object${k === 1 ? '' : 's'} on slide ${numberOf(ctx.state, id)}`)

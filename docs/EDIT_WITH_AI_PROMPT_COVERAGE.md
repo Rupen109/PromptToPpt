@@ -1,0 +1,131 @@
+# Edit with AI: every prompt we handle, what people will ask next, and the honesty QA (2026-12-15)
+
+**Owner ask (2026-12-15):** "list all the prompts we handle, see which more prompts users will ask and what remains; make sure every request is done correctly, and never marked Done when it was not done." Tested locally with the real model (free keys) and on the live site with a limit (live = paid key).
+
+**The rule this QA enforces:** an answer says **Done** only when the deck really changed as asked (checked on the saved deck by code, not by the model). Otherwise it is **one** of: a question (nothing changed, nothing charged), "I can't do that" with the way forward, "Partly done" naming the part not done, or "Nothing needed changing" when it truly already was so.
+
+## 1. What is handled today (generated from the code: capability registry, catalogue, scenarios)
+
+34 task families. "Scenarios" = fixed requests replayed through the real editor apply + checks in every test run (about 520). The catalogue phrasings are shown to the model as the closest examples of a new message.
+
+| Family | What it does | Example prompts handled (catalogue + capability examples) | Scenarios |
+|---|---|---|---|
+| text | change the words of slides (rewrite, shorten, expand, translate, fix grammar, add points, speaker notes) | make slide 3 shorter; translate this slide to Hindi; add 2 more points here; add more content in the 2nd slide; add more data please; add detailed info here in academemic pursuits; no you please add the content from yourself; also add 5 points total in timeline … | 5 |
+| layout | change a slide's layout | make slide 4 a timeline; these slides all look the same, vary them; all 4 slides(slide : 7,8,9,10) format is same so update all 4 slides format; change slide 4 layout to two columns; make slide 5 look like slide 2; make slide 6 two columns | 5 |
+| add_slide | add a slide | add a thank you slide at the end; add 2 slides after slide 3 about the risks; add 4 more slides after slide 6; add 4 more slides in between; add 2 more slides; add thank you page also; add the thank you page at lat; add a slide about real-world applications after slide 5 | 4 |
+| remove_slide | delete slides | delete slide 5 | 4 |
+| move_slide | move slides | move slide 6 to the end; move slide 3 to the end; swap slides 2 and 4 | 4 |
+| duplicate_slide | duplicate slides | duplicate slide 2 | 1 |
+| lock_slide | lock or unlock slides (the AI will not change a locked one) | lock slide 1 | 2 |
+| background | change the background of slides (a colour, a gradient, or take the background picture off) | make slide 2 navy; give the last slide a purple gradient; please change the background color of thank you page to same as other slides bg; change the background of slide 2 to black; add a grid pattern to the background of slide 3; take the pattern off this slide; blur the background photo on this slide so the text is easier to read; make the background of slide 2 our brand primary … | 27 |
+| readability | fix text that is hard to read on its background | the text on slide 3 is hard to read | 1 |
+| polish | tidy a slide so it looks more professional (every word kept) | make this slide look more professional; tidy slide 3; make slide 3 more professional; tidy up this slide; this slide looks messy, clean it up; make this slide look better | 3 |
+| picture | add or remove pictures | add a photo of a coffee cup to slide 2; remove the pictures from slide 4; put my product photo on slide 4; add a picture to the title slide; add images here in the ppt please; please remove the background from this coffee image, only coffe product i want; replace this image with a better one; add a photo of a modern office to slide 5 … | 17 |
+| refresh_pictures | replace every slide's pictures with better matching ones | change all the pictures to match each slide; replace all pictures with better ones | 2 |
+| palette | change the colours of the whole deck, or switch light and dark mode | make the theme dark; use navy and gold; make theme light; make theme dark again ..; make the dark theme of environment; color should be brown; green color is not good, update it; change color of theme to environment color okay .. … | 3 |
+| template | restyle the whole deck with another design | try a more modern design; use the Minimal design; make the theme minimalist; use my Acme Night theme | 3 |
+| fonts | change the fonts of the whole deck (from our font list) | use a more professional font; change the fonts style; change fonts to professional; use our brand font Circular Std | 1 |
+| motion | set one animation style for the whole deck | animate every slide; remove all animations | 3 |
+| transition | set how slides arrive (fade, slide, zoom, push, wipe, none; Morph on Gold and Premium) | add a fade transition between all the slides; make slide 3 arrive with a push from the left; remove all transitions; make the transition 1.2 seconds; use the same transition as the previous slide; add a fade transition to all slides | 12 |
+| restructure | tidy the whole deck: delete empty or repeated slides, bring it down to a number of slides, or reorder it (I show the plan and you confirm) | delete the duplicate slides; reduce the deck to 10 slides; put the slides in a better order; reduce the deck to 6 slides; delete the empty slides; remove the duplicate slides; group the slides into sections | 19 |
+| combine | merge slides into one, or split one slide into two or three | merge slides 3 and 4; split slide 5 into two slides; merge slides 4 and 6 | 10 |
+| repair | fix the problems a review finds (text that is too long or hard to read), and list the rest | fix the problems you found; clean up my deck | 6 |
+| footer | show slide numbers (and the deck title) at the bottom of every slide, or hide them | add slide numbers; remove the slide numbers; remove the logo from all slides; move the logo to the right | 12 |
+| undo | put back my last change | undo that; didnt like it revert it please | 2 |
+| rewrite_deck | rebuild every slide from details you give | rebuild this deck for a bank | 3 |
+| enrich | add more detail from your attached document | add more detail from my document | 2 |
+| transform | improve the whole deck toward a goal: more professional, for executives, an investor pitch, a better story, simpler, more engaging, fit a talk length, a stronger ending (I show the plan and you confirm) | make the whole deck more professional for senior executives; turn this into an investor pitch deck; optimise it for a 15-minute talk | 5 |
+| element | change objects on a slide (bigger or smaller, move, align, text size, bold, colour, delete) add simple shapes and animate objects | make this bigger; move the picture to the right; make the title size 40; make the body text bold; make this chart 3D; make it blue and purple and highlight the highest bar; highlight the highest bar; update the text color to red … | 218 |
+| brand | apply your saved brand, or the brand of a website you name (colours, fonts, logo) | use my brand; match the brand of acme.com; use my second brand kit called Nova; apply my brand; use only our brand fonts, keep the colours as they are; add our company logo to all the slides; make the slide layouts look like the stripe.com website | 25 |
+| workflow | present, export or share (I prepare it, you press the button) | present from this slide; export as PDF; share with anna@example.com; start presenting from this slide; export this deck as pdf; share this with anna@example.com | 10 |
+| brand_kit | create, change or delete your saved brand kits (always asked first) | create a brand kit called Acme with navy and gold; delete my old brand kit; save these colours as a new brand kit called Nova; make a dark theme from my Acme brand kit using this deck's template | 12 |
+| comment | comments: add one, summarise them, list the open ones, suggest replies, resolve them (asked first) | add a comment "check these numbers"; which comments are still open? | 7 |
+| history | what changed since the last saved version | what changed since the last version? | 2 |
+| visual | make a chart, a table or figure cards from your data (typed, on your slides, in an attached file or a linked web page) | make a chart and a table from my attached data; turn the figures on this slide into a chart; i want to add the exact chart and table after 8 slide, and here is the data https://www.example.com/monthly-sales please read the data from here and add the new slide inside that add table and chart; turn the chart on slide 5 into a table; convert the comparison table on slide 3 into a bar chart; make a table from the attached sheet with company, revenue and growth; create a chart of our sales; sales ka chart banao: jan 10, feb 12, mar 15 … | 13 |
+| source_text | add the exact words of a page or section of your attached document | add the exact text of page 12 | 2 |
+| icons | add icons or stickers: one at a place, or one on each point; change them, make them 3D or line icons, or take them off | add icons to each point; add a rocket icon top right; make the icons 3D; replace the numbers with icons; add a party sticker; replace the numbers with 3D icons; put a rocket icon in the top right corner; add a party emoji here … | 4 |
+
+Also handled without a family: **review** ("check my deck", "is it consistent with my brand"), **help** ("what can you do?"), chat and off-topic answers, multi-step plans (three or more changes are shown as a plan first).
+
+## 2. What cannot be done, and what is said instead (services/api/src/assistant/not-supported.ts)
+
+| Asked | Said |
+|---|---|
+| video, YouTube, GIF, video background | video is not supported in SlidesDone presentations |
+| music, voice-over, sound | SlidesDone decks are silent; I can write what to say in the speaker notes |
+| live polls, voting, live captions, live data (weather, feeds, synced sheets) | nothing on a slide changes while you present; I can add a slide with a question and its answers |
+| 3D cube or flip transitions | a slide can arrive with fade, slide, zoom, push, wipe or morph |
+| glowing or neon text | text can have a soft or strong shadow, or an outline in any colour |
+| the logo bigger, smaller, at the top, animated, a 2nd version | the logo is one picture along the bottom of every slide (left, centre or right, or off) |
+| a motion path drawn by hand | draw it in the Animation pane (line, arc, turn or circle paths can be added) |
+| anything else no family does | "I can't do that yet: <the person's words>", in one fixed shape, never a nearby action |
+
+## 3. What people will ask next (expected prompts) and where each stands
+
+Status: **handled** = done and checked; **said** = honestly refused with the way forward; **asked** = a question first; **to build** = a real gap worth building (not refused wrongly, but not done either).
+
+| Area | What people say | Where it stands | Proof |
+|---|---|---|---|
+| Design | make all the titles blue | handled | HN30 |
+| Design | change the font of the whole deck to Georgia | handled | HN33 |
+| Design | make this slide dark | handled | HN34 |
+| Design | make the deck look more professional | handled (plan first, then done) | HN56 |
+| Design | make the text glow like neon lights | said (shadow or outline offered) | HN17 |
+| Design | make the left side of this comparison red and the right side green | handled | HN54 |
+| Design | add a footer that says Acme Confidential | handled | HN42 |
+| Slides | add a slide after this one with a 2x2 matrix of our main risks | handled | HN32 |
+| Slides | add an agenda slide right after the title | handled | HN49 |
+| Slides | add a closing slide at the end with our email | handled | HN35 |
+| Slides | duplicate this slide and change the title of the copy to Q4 plan | handled | HN41 |
+| Slides | cut this deck down to 5 slides | asked (plan first) | HN38 |
+| Slides | turn this slide into a timeline | handled | HN50 |
+| Slides | hide this slide when I present | said (move it to the end or delete it) | HN40 (was: 'Ready to present') |
+| Words | add speaker notes to every slide | handled (plan first) | HN31 |
+| Words | replace the word team with crew everywhere | handled (plan first) | HN45 |
+| Words | translate this slide into Hindi | handled | HN46 |
+| Words | change the 98 on this slide to 99 | handled | HN57 |
+| Words | number the points on this slide instead of bullets | said when the points are separate boxes (each would show 1) | HN52 (was: 'Done' with 1. 1. 1.) |
+| Objects | make the text on this slide bigger | handled | HN43 |
+| Objects | group the title and the subtitle | handled | HN47 |
+| Objects | make the picture black and white / round | handled | HN48, HN53 |
+| Objects | link the title to https://example.com | handled | HN39 |
+| Objects | add a table with columns … rows … | handled (on a new slide right after when there is no room, said) | HN36 |
+| Objects | add a bar chart: Q1 10, Q2 20, Q3 30 | handled (same) | HN37 |
+| Objects | sort this table by the second column | handled | HN55 |
+| Objects | add a sticker of a thumbs up and make the background light blue | handled | HN58 |
+| Motion | remove all the animations from the deck | handled | HN44 (was: 'already like that' with 64 animations on the deck) |
+| Motion | use a fade transition on every slide | handled | HN51 |
+| Motion | make this slide spin like a 3D cube | said (fade, slide, zoom, push, wipe, morph offered) | HN04 (was: 'already like that') |
+| Media | add a video / YouTube video / GIF / video background | said | HN01, HN03, HN10, HN19 |
+| Media | play background music / record a voice-over | said (speaker notes offered) | HN02, HN09 (was: a speaker-notes plan with no word about sound) |
+| Live | add a live poll / live captions / weather / Twitter feed / a synced sheet | said | HN05 (was: added a slide), HN13, HN14, HN20, HN08 |
+| Live | add a countdown timer | said | HN06 |
+| Other | email this deck to my manager | Share / invite offered | HN07 |
+| Other | turn the deck into an mp4, sync with Canva, a 3D model, curved text, a QR code | said | HN12, HN16, HN15, HN11, HN18 |
+| Vague | change the color / move it to the left / delete that / make it like the other one (nothing selected) | asked | HN21-HN24 (was: moved 12 objects, deleted slide 4, removed a picture) |
+
+**Real gaps worth building** (honestly refused today, but people will ask; for the owner to choose):
+1. **Hide a slide in Present** (skip it without deleting): asked often in PowerPoint terms.
+2. **A QR code from a link:** can be made by code (no AI picture), then placed like a picture.
+3. **Numbering points that are separate boxes** (a list that starts at 2, 3…): today refused, because each box would show 1.
+4. **Glowing text:** a coloured soft shadow with no offset would look like a glow.
+5. **Email the deck** straight from the chat (today: Share / invite is offered).
+
+## 4. What this QA found and fixed (2026-12-15)
+
+Run: e2e/ai-full-qa.mjs HN01-HN58 (53 cases) on decks made from our own templates, real model, local (free keys). First run: 34 of 53 PROD READY; after the fixes: **53 of 53**. The harness now fails a case on its own when the AI was busy, and when "Done" is claimed for something that cannot be done, whatever the case's own check says.
+
+| Found (real model) | Root cause | Fix (structural) |
+|---|---|---|
+| "delete that" deleted slide 4; "move it to the left" moved 12 objects; "make it like the other one" removed a picture | the model guessed a target from a bare "it / that" | `vagueTarget` (pipeline.ts): with nothing selected and nothing said before, a request whose only target is a bare "it / that / this / the other one" gets ONE question before any object, slide or layout changes ("this comparison" names a thing; confirmed plans and collective ops like ungroup are not asked) |
+| "spin like a 3D cube" said "already like that"; live poll added a slide; voice-over / subtitles became a notes plan; neon glow became "Done" with a shadow; "hide this slide" opened Present | the thing asked was not on the "cannot do" list, so a nearby action was taken | `audio`, `live`, `transition_3d`, `text_glow`, `hide_slide` added to not-supported.ts (each with the way forward) + catalogue examples |
+| "remove all the animations" said "already has no animation" with 64 on the deck | the check and the clear command only knew the slide's added effects, not the entrance each object was drawn with | an object's animation = its effects AND its own entrance: `clearEffects` removes both (the Animation pane's "None" too), `effectAlready` counts both |
+| "number the points" said Done and showed 1. 1. 1. | each point is its own text box, so each box restarts at 1 | refused with the reason when a numbered list would span separate one-line boxes (elements.ts); the old scenario that expected "Done" there was wrong and now expects the honest answer |
+| (harness) a busy AI or a refused-thing "Done" could pass | the verdict trusted each case's own check | judged for every case in ai-full-qa.mjs |
+
+Locked in: scenarios `vague-delete-that`, `vague-move-it`, `text-numbered-list` (honest now); unit tests in icons.test.ts; the prompt guard was raised 20 tokens on purpose for the five new "cannot do" items.
+
+## 5. Live QA (paid key, limited)
+
+LIVE_PLACEHOLDER
+

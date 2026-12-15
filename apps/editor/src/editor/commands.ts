@@ -887,7 +887,8 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
         // all of the object's animations, only one kind of them (entrance / emphasis / exit), or ONE animation by its id
         const fx = c.effect, s0 = findSlide(d, c.slideId)
         if (!fx.kind && !fx.effectId) clearEffects(d, c.slideId, [c.elementId])
-        else if (s0 && !s0.locked && s0.effects) { const kind = fx.kind ? new Set<string>(EFFECTS[fx.kind]) : null; s0.effects = s0.effects.filter((x) => !(fx.effectId ? x.id === fx.effectId : x.elementId === c.elementId && kind!.has(x.type))); if (!s0.effects.length) delete s0.effects }
+        else if (s0 && !s0.locked && fx.kind === 'entrance' && !fx.effectId) { const el0 = s0.elements.find((x) => x.id === c.elementId); if (el0?.animation && !el0.locked) delete el0.animation } // (the entrance it was drawn with goes too: effect-commands clearEffects)
+        if ((fx.kind || fx.effectId) && s0 && !s0.locked && s0.effects) { const kind = fx.kind ? new Set<string>(EFFECTS[fx.kind]) : null; s0.effects = s0.effects.filter((x) => !(fx.effectId ? x.id === fx.effectId : x.elementId === c.elementId && kind!.has(x.type))); if (!s0.effects.length) delete s0.effects }
       }
       else if ('setStart' in c.effect) { const st = c.effect.setStart; for (const x of findSlide(d, c.slideId)?.effects?.filter((e) => e.elementId === c.elementId) ?? []) updateEffect(d, c.slideId, x.id, { start: st }) }
       else if ('sequence' in c.effect) {
