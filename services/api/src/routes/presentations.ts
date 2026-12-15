@@ -10,6 +10,9 @@ import { bodyLimit } from 'hono/body-limit'
 import { zValidator } from '../lib/validate.ts'
 import { and, asc, desc, eq, gte, inArray, isNull, notInArray, sql } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
+import { loadMemory, rememberFromMessage } from '../assistant/memory/store.ts'
+import { explicitForget, explicitNotes } from '../assistant/memory/notes.ts'
+import { EMPTY_MEMORY, type MemoryContext } from '../assistant/memory/blocks.ts'
 import { z } from 'zod'
 import { AIUnavailableError } from '@prompttoppt/ai'
 import { PREMIUM_THEME_IDS, composeSlide, describeElement, designById, expectationsFromChanges, getTheme, slideTitle, templateSlides } from '@prompttoppt/theme'
@@ -53,7 +56,7 @@ import { byUser, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
 import { chooseModel } from './models.ts'
 import { elementOpsAnswer, intentSchema } from '../assistant/understand.ts'
-import { readingSchema } from '../assistant/reading.ts'
+import { readingSchema, type Reading } from '../assistant/reading.ts'
 import { joinParts } from '../assistant/context.ts'
 import { deckSourceRegistry } from '../sources/registry.ts'
 import { versionInfo } from '../sources/versions.ts'
@@ -528,7 +531,9 @@ const nothingAppliedReply = (notes: string[]) => (notes.length ? "I couldn't do 
  * writing p99.9 = 24 s; so these only ever stop calls that are already outliers, and the answer comes from the next model instead.
  * The reading step (assistant/reading.ts) is optional: one model gets 8 s and the whole step at most 12 s, then the message is understood without it.
  */
-const ASSIST_TIMEOUT_MS = { read: 8_000, readTotal: 12_000, understand: 25_000, write: 30_000 } as const
+const ASSIST_TIMEOUT_MS = { read: 8_000, readTotal: 12_000, understand: 25_000, write: 30_000, /** the read step's memory notes are still collected when it answers late (never delaying the plan) */ readLate: 25_000, readGrace: 3_000 } as const
+/** a promise's value if it settles within `ms`, else null (never throws) */
+const within = <T>(p: Promise<T> | null, ms: number): Promise<T | null> => (p ? Promise.race([p.catch(() => null), new Promise<null>((res) => setTimeout(() => res(null), ms))]) : Promise.resolve(null))
 
 /**
  * The request's run and progress are always ended when it answers, however it answers (the editor's progress stream then closes), with ONE log line: how long
@@ -841,15 +846,26 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     }
     // what the assistant may need to know about this person, looked up at once (not one after another)
     const branded = brandAllowed(ent)
-    const [versions, uploads, brand, brandKits, brandThemeList, bgRemoval, imageGen, attached] = await Promise.all([
+    const me = c.get('session')!.user.id // memory is the CHATTING person's own, also on a shared deck (docs/ASSISTANT_MEMORY.md)
+    const [versions, uploads, brand, brandKits, brandThemeList, bgRemoval, imageGen, attached, memory] = await Promise.all([
       versionInfo(userId, [...deckIds, ...input.sourceIds]), loadUploads(userId), branded ? loadBrand(userId) : null, branded ? loadBrandKits(userId) : [], branded ? listBrandThemes(userId) : [],
       isFlagOn('background_removal', { userId }), isFlagOn('image_generation', { userId }),
       loadAttachmentItems(userId, input.sourceIds), // what was sent WITH this message, and what each item is (assistant/attachments.ts)
+      loadMemory(me, id).catch(() => EMPTY_MEMORY), // what this person told the assistant earlier: never a reason for a request to fail
     ])
+    let reading: Reading | null = null
+    let lateRead: Promise<Reading> | null = null
     const outcome = await runAssistant(
-      { dataTables, dataTexts, earlierData, sourcePieces, maxSlides: ent.limits.maxSlides, sourceBrief: buildSourceBrief(doc, sources, deckIds, input.sourceIds, versions), doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, materialLater: linked.length ? pagesMaterial : undefined, hasSources: sources.length > 0, selection: input.selection, uploads, confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand, brandKits, brandThemeList, comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, attached, pictureColors: async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? picturePalette(bytes) : null }, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: bgRemoval, image_generation: imageGen } },
+      { memory, dataTables, dataTexts, earlierData, sourcePieces, maxSlides: ent.limits.maxSlides, sourceBrief: buildSourceBrief(doc, sources, deckIds, input.sourceIds, versions), doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, materialLater: linked.length ? pagesMaterial : undefined, hasSources: sources.length > 0, selection: input.selection, uploads, confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand, brandKits, brandThemeList, comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, attached, pictureColors: async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? picturePalette(bytes) : null }, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: bgRemoval, image_generation: imageGen } },
       {
-        read: (p) => gateway.run({ route: 'fast', requestType: 'assist_read', ...p, schema: readingSchema, ctx, maxOutputTokens: 300, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.read, signal: AbortSignal.any([AbortSignal.timeout(ASSIST_TIMEOUT_MS.readTotal), run.signal]) }), // (only helps: past its cap the message is understood on its own)
+        onRead: (r) => { reading = r },
+        // the reading only helps the PLAN: past its cap the message is understood on its own. The same call keeps going a little longer for its MEMORY notes, collected once
+        // the answer is ready (docs/ASSISTANT_MEMORY.md): on a slow key a third of the readings came after the cap, and "this deck is for CFOs" was then never remembered
+        read: (p) => {
+          lateRead = gateway.run({ route: 'fast', requestType: 'assist_read', ...p, schema: readingSchema, ctx, maxOutputTokens: 450, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.read, signal: AbortSignal.any([AbortSignal.timeout(ASSIST_TIMEOUT_MS.readLate), run.signal]) })
+          lateRead.catch(() => {})
+          return within(lateRead, ASSIST_TIMEOUT_MS.readTotal).then((r) => { if (!r) throw new Error('reading past its cap'); return r })
+        },
         understand: (p, o) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: intentSchema, ctx, maxOutputTokens: Math.min(3000, 900 + 250 * (o?.parts ?? 0)), thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }), // (a long message, read into many parts, needs a longer answer)
         understandOps: (p) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: elementOpsAnswer, ctx, maxOutputTokens: 1200, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }),
         write: (p, schema, route) => { if (p.prompt.includes('<source')) materialSeen = true; return gateway.run({ route, ...(route === 'quality' ? { model: picked.id } : {}), requestType: 'assist_write', ...p, schema, ctx, maxOutputTokens: 8000, timeoutMs: ASSIST_TIMEOUT_MS.write, signal: run.signal }) },
@@ -859,14 +875,18 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     )
     // THE POINT OF NO RETURN: stopped before here = nothing applied ("Stopped"); from here on the answer is finished and delivered (a later Stop is told "finished")
     if (!run.commit()) return await stoppedReply(run.stopped!)
-    const reply = (data: Record<string, unknown>) => c.json({ success: true, data: { ...empty, model: picked.id, sources: added, steps: steps(), ...data } })
+    // the answer is delivered from here: what the person said to remember is kept now, and the answer says so (never silent; a stopped request remembers nothing)
+    // the read step is optional (skipped when slow): the person's explicit phrasings ("remember that …", "never use …") are then read by code, so they are never lost
+    const remembered = await rememberFromMessage(me, id, memory, reading ?? (await within(lateRead, ASSIST_TIMEOUT_MS.readGrace)) ?? fallbackReading(input.instruction, memory), input.instruction)
+    const reply = (data: Record<string, unknown>) => c.json({ success: true, data: { ...empty, model: picked.id, sources: added, steps: steps(), ...data, ...(remembered.length ? { notes: [...((data['notes'] as string[] | undefined) ?? []), ...remembered], remembered } : {}) } })
     if (pagesKept && !materialSeen) { await dropPages(); if (outcome.kind === 'done') outcome.notes.push('I did not need the page you linked for this, so reading it was not charged.') }
     if (outcome.kind !== 'done') {
       const paid = await refundAll()
       const told = paid.charged ? { creditsCharged: paid.creditsCharged, notes: [paid.charged] } : {}
       if (outcome.kind === 'ask') return reply({ reply: outcome.question.text, ask: true, options: outcome.question.options, ...told })
       if (outcome.kind === 'answer') return reply({ reply: outcome.text, ...told })
-      return reply({ reply: outcome.kind === 'chat' ? CHAT_REPLY : CAPABILITIES_REPLY, ...told })
+      // a message that only told the assistant something to remember ("the audience is CFOs"): acknowledged, never the greeting
+      return reply({ reply: outcome.kind === 'chat' ? (remembered.length ? 'Got it.' : CHAT_REPLY) : CAPABILITIES_REPLY, ...told })
     }
     // a task that failed on its own is not paid for: the slides reserved for it are given back, and only what ran stays reserved
     const ranExtra = perSlide * Math.max(0, outcome.units - 1)
@@ -934,6 +954,9 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
   }
   finally { if (extracting) await releaseExtraction(id).catch(() => {}) }
 }
+
+/** a reading made by code when the read step was skipped: only the person's explicit memory phrasings (assistant/memory/notes.ts) */
+const fallbackReading = (message: string, memory: MemoryContext): Reading | null => { const remember = explicitNotes(message), forget = explicitForget(message, memory.notes); return remember.length || forget.length ? ({ request: message, relation: 'new', assumptions: [], parts: [], remember, forget } as Reading) : null }
 
 type Compiled = ReturnType<typeof compileAssist>
 type PlacedPicture = { slideId: string; placement: 'background' | 'beside' | 'floating'; url: string; alt: string; source: 'stock' | 'library' | 'upload'; credit?: string; attribution?: PhotoCredit }

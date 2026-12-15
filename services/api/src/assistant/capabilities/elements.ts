@@ -339,9 +339,13 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
           let other: typeof el | undefined
           if (op.to === 'behind' || op.to === 'above') {
             const found = op.of ? resolveElements(ctx.state, [slideId], [op.of as never], ['trigger_object']) : null
-            const list = found && found.ok ? found.items.filter((i) => i.slideId === slideId && i.element.id !== el.id) : []
-            if (list.length !== 1) { refused.push(`Slide ${n}: I could not tell which object to put ${describeElement(el)} ${op.to === 'behind' ? 'behind' : 'in front of'}. Select both and say it again, or name the other one (the title, the picture).`); continue }
-            other = list[0]!.element
+            let list = found && found.ok ? found.items.filter((i) => i.slideId === slideId && i.element.id !== el.id) : []
+            // "behind the text" names a KIND, and two of that kind on the slide is not a question here: behind all of them (W11)
+            const kind = (op.of as { by?: string; type?: string } | undefined)?.by === 'type' ? (op.of as { type: string }).type : null
+            if (!list.length && kind) list = (ctx.virtual.slides.find((x) => x.id === slideId)?.elements ?? []).filter((e) => e.type === kind && !e.decorative && e.id !== el.id).map((element) => ({ slideId, element })) as typeof list
+            if (!list.length) { refused.push(`Slide ${n}: I could not tell which object to put ${describeElement(el)} ${op.to === 'behind' ? 'behind' : 'in front of'}. Select both and say it again, or name the other one (the title, the picture).`); continue }
+            // several ("behind the text": the title and the body): behind ALL of them = behind the back-most; in front of all = in front of the front-most (W11, 2026-12-15)
+            other = [...list].sort((a, b) => (op.to === 'behind' ? a.element.zIndex - b.element.zIndex : b.element.zIndex - a.element.zIndex))[0]!.element
           }
           planned = planLayer(ctx.virtual, workSlide, working, op.to, other, templateText)
         } else planned = planElementChange(ctx.virtual, workSlide, working, op as ElementOp, templateText)

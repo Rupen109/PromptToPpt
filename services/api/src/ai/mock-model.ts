@@ -234,7 +234,9 @@ export function mockRespond(req: TextRequest): string {
   }
   if (task === 'subjectbox') return JSON.stringify(/unicorn/i.test(req.prompt) ? { found: false } : { found: true, box_2d: [200, 550, 650, 850] }) // (a subject on the right of the picture; "unicorn" is never there)
   // the reading step restates the message as it is (the deterministic understanding below reads the message itself)
-  if (task === 'assist_read') { const m = req.prompt.match(/<message>\n([\s\S]*?)\n<\/message>/)?.[1]?.trim() || 'the message'; return JSON.stringify({ request: m, relation: 'new', assumptions: [], parts: m.split(/\s*;\s*|\s*,\s*and\s+|\.\s+(?=[A-Za-z])/).map((x) => x.trim()).filter(Boolean).slice(0, 12) }) }
+  if (task === 'assist_read') { const m = req.prompt.match(/<message>\n([\s\S]*?)\n<\/message>/)?.[1]?.trim() || 'the message'; // memory (docs/ASSISTANT_MEMORY.md): "remember that …" proposes that note ("… in all my decks" = for all decks); "forget everything" takes back every <memory> note
+    const note = /remember that ([^.;]+)/i.exec(m)?.[1]?.trim(), ids = /forget everything/i.test(m) ? [...req.prompt.matchAll(/^- \[([^\]]+)\]/gm)].map((x) => x[1]) : []
+    return JSON.stringify({ request: m, relation: 'new', assumptions: [], parts: m.split(/\s*;\s*|\s*,\s*and\s+|\.\s+(?=[A-Za-z])/).map((x) => x.trim()).filter(Boolean).slice(0, 12), remember: note ? [{ text: note.replace(/\s+in all my decks$/i, ''), kind: 'about', scope: /all my decks/i.test(note) ? 'all' : 'deck' }] : [], forget: ids }) }
   if (task === 'assist_understand') return mockUnderstand(req.prompt)
   if (task === 'assist_write') return mockWrite(req.system, req.prompt)
   if (task === 'aiassist') {

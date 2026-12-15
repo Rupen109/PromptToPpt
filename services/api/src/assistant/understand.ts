@@ -11,6 +11,7 @@ import { UNSUPPORTED_IDS, unsupportedLabels } from './not-supported.ts'
 import { slideIndexText, type DeckState } from './state.ts'
 import { examplesFor } from './catalogue.ts'
 import { readingBlock, type Reading } from './reading.ts'
+import { memoryBlock, type MemoryContext } from './memory/blocks.ts'
 import { sourceBriefBlock } from './context.ts'
 import { attachmentUsesSchema, attachmentsBlock, type AttachmentItem } from '../attachments/roles.ts'
 
@@ -356,7 +357,7 @@ const listed = (a: AttachmentItem[] | undefined) => (a ?? []).filter((i) => (i.t
 /** added only when the message carries attachments (so every other message keeps its short prompt) */
 const ATTACHED_RULE = `13. <attached> lists what the person sent WITH this message (A1, A2…). Add "attachments": [{"ref":"A1","use":"show"|"look"|"logo"|"read"}] saying what they want done with each: "show" = put that picture on slides ("use this picture", "add these photos"); "look" = take its colours, theme or style; "logo" = it is their logo; "read" = use its words or figures. Leave out an item the message says nothing about. Using attached pictures is a picture task (it places THEIR pictures); colours from an attached picture is a palette task with no colours of your own.
 `
-export function understandPrompt(s: DeckState, instruction: string, conversation: ConversationTurn[] = [], opts: { except?: string; examples?: boolean; reading?: Reading | null; attached?: AttachmentItem[] | undefined } = {}) {
+export function understandPrompt(s: DeckState, instruction: string, conversation: ConversationTurn[] = [], opts: { except?: string; examples?: boolean; reading?: Reading | null; attached?: AttachmentItem[] | undefined; memory?: MemoryContext | undefined } = {}) {
   // the examples are matched on the reading too: a typo or casual wording ("pafe", "at lat") must not pick the wrong examples
   const examples = opts.examples === false ? '' : examplesFor(opts.reading ? `${instruction}\n${opts.reading.request}` : instruction, 5, opts.except)
   const focus = {
@@ -409,6 +410,7 @@ ${listed(opts.attached).length ? ATTACHED_RULE : ''}Reply with ONLY JSON: {"kind
       ...(conversation.length ? [`<conversation>\n${conversation.slice(-4).map((t) => `${t.role}: ${neutralise(t.text)}`).join('\n')}\n</conversation>`] : []),
       // the closest real phrasings from the catalogue and how they are read (catalogue.ts): chosen per message, so the static guide stays short
       ...(examples ? [examples] : []),
+      ...(memoryBlock(opts.memory) ? [memoryBlock(opts.memory)] : []),
       ...(opts.reading ? [readingBlock(opts.reading)] : []),
       ...(listed(opts.attached).length ? [attachmentsBlock(listed(opts.attached))] : []),
       `<message>\n${neutralise(instruction)}\n</message>`,

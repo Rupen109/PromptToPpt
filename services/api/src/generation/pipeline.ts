@@ -525,7 +525,8 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
   // a slide whose text overflowed, or could only be fitted in type smaller than 11 pt, gets its words shortened (one pass) instead of shipping tiny type
   // (a Morph deck's cards are small on some scenes by design and must stay identical on every slide, so only a real overflow shortens a Morph slide's words)
   const tooSmall = (i: { code: string }) => i.code === 'small_text' && !opts.morph
-  if (report.errors > 0 || report.slides.some((s) => s.issues.some(tooSmall))) {
+  // a pictures-only refresh PROMISES the words stay exactly as they are (C37, 2026-12-15: words were shortened on slides that overflow in today's engine): never condensed
+  if (!opts.picturesOnly && (report.errors > 0 || report.slides.some((s) => s.issues.some(tooSmall)))) {
     const bad = new Set(report.slides.filter((s) => s.issues.some((i) => i.severity === 'error' || tooSmall(i))).map((s) => s.slideId))
     const fixed = contents.map((c, i) => (bad.has(doc.slides[i]!.id) ? condense(c) : c))
     ;({ doc, report } = applyValidation(build(fixed)))

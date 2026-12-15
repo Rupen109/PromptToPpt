@@ -146,6 +146,8 @@ describe('a colour nobody said (owner QA HN21: "change the color" changed a back
     const bg = [{ family: 'background', values: { color: '#123456' } }]
     expect(colourNotSaid({ instruction: 'change the color' }, bg)).toMatch(/Which colour would you like/)
     expect(colourNotSaid({ instruction: 'make the background navy' }, bg)).toBeNull()
+    expect(colourNotSaid({ instruction: "use this slide's background on the rest of this section" }, bg)).toBeNull() // (the colour IS said: this slide's; W119)
+    expect(colourNotSaid({ instruction: "give slide 4 the background of slide 2" }, bg)).toBeNull()
     expect(colourNotSaid({ instruction: 'use #FF0000 for the background' }, bg)).toBeNull()
     expect(colourNotSaid({ instruction: 'make it dark' }, bg)).toBeNull()
     expect(colourNotSaid({ instruction: 'बैकग्राउंड का रंग बदलो' }, bg)).toBeNull()
@@ -185,5 +187,144 @@ describe('"update the text color to red": all the text of the deck (R02, 2026-12
     expect(wide('update the text color on slide 2 to red').targets).toEqual([])
     expect(wide('make this text red').targets).toEqual([])
     expect(wide('update the text color to red', { selection: { slideIds: [], elementIds: ['e1'] } }).targets).toEqual([])
+  })
+})
+
+describe('"center the title" centres its text (C14, 2026-12-15: a move of the box was planned and refused)', () => {
+  it('a move to the centre becomes text alignment unless the words say move / middle of the slide', async () => {
+    const { centreIsText } = await import('./pipeline.ts')
+    const t = (ops: object[]) => ({ tasks: [{ family: 'element', targets: [], values: { elements: [{ by: 'role', role: 'title' }], ops } }] }) as never
+    const opsOf = (r: unknown) => (r as { tasks: { values: { ops: unknown[] } }[] }).tasks[0]!.values.ops
+    expect(opsOf(centreIsText(t([{ op: 'move', to: 'center_h' }]), 'center the title'))).toEqual([{ op: 'align', to: 'center' }])
+    expect(opsOf(centreIsText(t([{ op: 'move', to: 'center' }]), 'move the title to the middle of the slide'))).toEqual([{ op: 'move', to: 'center' }])
+    expect(opsOf(centreIsText(t([{ op: 'move', to: 'center' }]), 'center the picture'))).toEqual([{ op: 'move', to: 'center' }])
+  })
+})
+
+describe('object operations the words decide (W13 "hide" deleted the subtitle; W11 the layer was the other way round)', () => {
+  it('"hide" is hide, never delete; "delete" stays delete', async () => {
+    const { objectWords } = await import('./pipeline.ts')
+    const t = (ops: object[], elements: object[] = [{ by: 'role', role: 'subtitle' }]) => ({ tasks: [{ family: 'element', targets: [], values: { elements, ops } }] }) as never
+    const v = (r: unknown) => (r as { tasks: { values: { elements: unknown[]; ops: unknown[] } }[] }).tasks[0]!.values
+    expect(v(objectWords(t([{ op: 'delete' }]), 'hide the subtitle on slide 1')).ops).toEqual([{ op: 'hide' }])
+    expect(v(objectWords(t([{ op: 'delete' }]), 'delete the subtitle on slide 1')).ops).toEqual([{ op: 'delete' }])
+    // "send the picture behind the text": planned as the text behind the picture → turned round
+    const inverted = t([{ op: 'layer', to: 'behind', of: { by: 'type', type: 'image' } }], [{ by: 'role', role: 'title' }])
+    expect(v(objectWords(inverted, 'send the picture behind the text on slide 3'))).toEqual({ elements: [{ by: 'type', type: 'image' }], ops: [{ op: 'layer', to: 'behind', of: { by: 'role', role: 'title' } }] })
+    // already the right way round: unchanged
+    const right = t([{ op: 'layer', to: 'behind', of: { by: 'role', role: 'title' } }], [{ by: 'type', type: 'image' }])
+    expect(v(objectWords(right, 'send the picture behind the text on slide 3'))).toEqual({ elements: [{ by: 'type', type: 'image' }], ops: [{ op: 'layer', to: 'behind', of: { by: 'role', role: 'title' } }] })
+  })
+})
+
+describe('"replace all the pictures with better ones" is the deck-wide refresh (C37, 2026-12-15: two pictures were added instead)', () => {
+  it('picture tasks become one refresh; a numbered slide or no picture task is left alone', async () => {
+    const { allPictures } = await import('./pipeline.ts')
+    const t = (family: string) => ({ tasks: [{ family, targets: [], values: {} }] }) as never
+    const fams = (r: unknown) => (r as { tasks: { family: string }[] }).tasks.map((x) => x.family)
+    expect(fams(allPictures(t('picture'), 'replace all pictures with better ones'))).toEqual(['refresh_pictures'])
+    expect(fams(allPictures(t('picture'), 'replace the picture on slide 3 with a better one'))).toEqual(['picture'])
+    expect(fams(allPictures(t('palette'), 'replace all pictures with better ones'))).toEqual(['palette'])
+  })
+})
+
+describe('a delete nobody asked for never happens (W65 "morph the picture to the left" deleted it)', () => {
+  it('a direction makes it a move; anything else is asked first', async () => {
+    const { objectWords, unaskedDelete } = await import('./pipeline.ts')
+    const t = { tasks: [{ family: 'element', targets: [], values: { elements: [{ by: 'type', type: 'image' }], ops: [{ op: 'delete' }] } }] } as never
+    const ops = (r: unknown) => (r as { tasks: { values: { ops: unknown[] } }[] }).tasks[0]!.values.ops
+    expect(ops(objectWords(t, 'morph the picture on slide 3 to the left on the next slide'))).toEqual([{ op: 'move', to: 'left' }])
+    expect(unaskedDelete({ instruction: 'make the picture nicer' }, (t as { tasks: never[] }).tasks)).toMatch(/^Should I delete it\?/)
+    expect(unaskedDelete({ instruction: 'remove the picture' }, (t as { tasks: never[] }).tasks)).toBeNull()
+    expect(unaskedDelete({ instruction: 'take the logo off' }, (t as { tasks: never[] }).tasks)).toBeNull()
+  })
+})
+
+describe('"mirror the title" is a flip of the object, never a rewrite of its words (W93, 2026-12-15)', () => {
+  it('a text task becomes a flip of the title (which is then refused with the reason); a wording request stays a text task', async () => {
+    const { flipIsObject } = await import('./pipeline.ts')
+    const t = { tasks: [{ family: 'text', targets: [{ by: 'number', n: 2 }], values: { request: 'mirror the title' } }] } as never
+    expect((flipIsObject(t, 'mirror the title on slide 2') as { tasks: unknown[] }).tasks).toEqual([{ family: 'element', targets: [{ by: 'number', n: 2 }], values: { elements: [{ by: 'role', role: 'title' }], ops: [{ op: 'flip', axis: 'horizontal' }] } }])
+    expect((flipIsObject(t, 'rewrite the title so it mirrors the subtitle') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('text')
+    const obj = { tasks: [{ family: 'element', targets: [], values: { elements: [{ by: 'role', role: 'title' }], ops: [{ op: 'rewrite_text', request: 'mirror it' }] } }] } as never
+    expect((flipIsObject(obj, 'mirror the title on slide 2') as { tasks: { values: { ops: unknown[] } }[] }).tasks[0]!.values.ops).toEqual([{ op: 'flip', axis: 'horizontal' }])
+  })
+})
+
+describe('"take the brand off slide 2" is the slide\'s own brand (W115, 2026-12-15)', () => {
+  it('a logo removal becomes the brand removal for the slides said; "remove the logo" stays the logo', async () => {
+    const { brandOff } = await import('./pipeline.ts')
+    const t = { tasks: [{ family: 'footer', targets: [], values: { logo: 'none' } }] } as never
+    expect((brandOff(t, 'take the brand off slide 2') as { tasks: unknown[] }).tasks).toEqual([{ family: 'brand', targets: [], values: { remove: true, slides: '2' } }])
+    expect((brandOff(t, 'remove the branding from slides 2 to 4') as { tasks: { values: { slides: string } }[] }).tasks[0]!.values.slides).toBe('2-4')
+    expect((brandOff(t, 'remove the logo') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('footer')
+  })
+})
+
+describe('which parts of a brand the words ask for (BR02, 2026-12-15: "only our brand fonts, keep the colours" changed the colours)', () => {
+  it('"only X" = X alone; "keep X" = not X; nothing said = the plan', async () => {
+    const { brandParts } = await import('./pipeline.ts')
+    const t = { tasks: [{ family: 'brand', targets: [], values: { colors: true, fonts: false, logo: true } }] } as never
+    const v = (r: unknown) => (r as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values
+    expect(v(brandParts(t, 'use only our brand fonts, keep the colours as they are'))).toMatchObject({ colors: false, fonts: true, logo: false })
+    expect(v(brandParts(t, 'apply my brand but keep the logo off, do not change the fonts'))).toMatchObject({ fonts: false })
+    expect(v(brandParts(t, 'apply my brand'))).toMatchObject({ colors: true, fonts: false, logo: true })
+  })
+})
+
+describe('a kit named in the message is the kit used (BR08 "use my Acme Live kit" made a theme; BR09 a missing "Nova" kit applied the default)', () => {
+  it('apply = the brand step with that kit; managing kits only when asked', async () => {
+    const { kitNamed } = await import('./pipeline.ts')
+    const fam = (r: unknown) => (r as { tasks: { family: string; values: Record<string, unknown> }[] }).tasks
+    expect(fam(kitNamed({ tasks: [{ family: 'brand_kit', targets: [], values: {} }] } as never, 'use my Acme Live kit on this deck'))).toEqual([{ family: 'brand', targets: [], values: { kit: 'Acme Live', colors: true, fonts: true, logo: true } }])
+    expect(fam(kitNamed({ tasks: [{ family: 'brand', targets: [], values: { colors: true } }, { family: 'brand_kit', targets: [], values: {} }] } as never, 'apply my Nova brand kit'))).toEqual([{ family: 'brand', targets: [], values: { colors: true, kit: 'Nova' } }])
+    expect(fam(kitNamed({ tasks: [{ family: 'brand_kit', targets: [], values: {} }] } as never, 'make a dark theme from my Acme kit')).map((x) => x.family)).toEqual(['brand_kit'])
+  })
+})
+
+describe('"make this slide less crowded" is fewer words (C33, 2026-12-15: "nothing needed changing")', () => {
+  it('a tidy or a new layout becomes a shorter text on the same slide; layout words keep the plan', async () => {
+    const { crowdedIsShorter } = await import('./pipeline.ts')
+    const t = { tasks: [{ family: 'polish', targets: [{ by: 'current' }], values: {} }] } as never
+    expect((crowdedIsShorter(t, 'make this slide less crowded') as { tasks: unknown[] }).tasks).toEqual([{ family: 'text', targets: [{ by: 'current' }], values: { request: 'make this slide less crowded', length: 'shorter' } }])
+    expect((crowdedIsShorter(t, 'this slide is too crowded, give it a two-column layout') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('polish')
+  })
+})
+
+describe('"the rest of this section" is the section of the slide on screen (W119, 2026-12-15)', () => {
+  it('counted slide numbers become the section; a typed number keeps them', async () => {
+    const { thisSection } = await import('./pipeline.ts')
+    const t = { tasks: [{ family: 'background', targets: [{ by: 'number', n: 6 }, { by: 'number', n: 7 }], values: {} }] } as never
+    expect((thisSection(t, "use this slide's background on the rest of this section") as { tasks: { targets: unknown[] }[] }).tasks[0]!.targets).toEqual([{ by: 'section' }])
+    expect((thisSection(t, 'use it on slides 6 and 7 of this section') as { tasks: { targets: unknown[] }[] }).tasks[0]!.targets).toEqual([{ by: 'number', n: 6 }, { by: 'number', n: 7 }])
+  })
+})
+
+describe('"the selected object" with nothing selected is the one object the message names (W65, 2026-12-15)', () => {
+  it('one kind named: that kind; a selection, or two kinds named: the plan stays', async () => {
+    const { namedObject } = await import('./pipeline.ts')
+    const t = { tasks: [{ family: 'element', targets: [], values: { elements: [{ by: 'selected' }], ops: [{ op: 'move', to: 'left' }] } }] } as never
+    const els = (r: unknown) => (r as { tasks: { values: { elements: unknown[] } }[] }).tasks[0]!.values.elements
+    expect(els(namedObject(t, 'morph the picture on slide 3 to the left on the next slide', 0))).toEqual([{ by: 'type', type: 'image' }])
+    expect(els(namedObject(t, 'morph the picture on slide 3 to the left on the next slide', 1))).toEqual([{ by: 'selected' }])
+    expect(els(namedObject(t, 'move the picture and the title to the left', 0))).toEqual([{ by: 'selected' }])
+  })
+})
+
+describe('"make the deck look more premium" is a design, not a rewrite (C34, 2026-12-15)', () => {
+  it('a look request becomes a template for that mood; a words goal keeps the transform', async () => {
+    const { lookIsDesign } = await import('./pipeline.ts')
+    const t = { tasks: [{ family: 'transform', targets: [], values: { goal: 'premium' } }] } as never
+    expect((lookIsDesign(t, 'make the deck look more premium') as { tasks: unknown[] }).tasks).toEqual([{ family: 'template', targets: [], values: { mood: 'make the deck look more premium' } }])
+    expect((lookIsDesign(t, 'make the deck more premium for investors') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('transform')
+    expect((lookIsDesign(t, 'make the words and the look more professional') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('transform')
+  })
+})
+
+describe('a reason the person reads, never a schema message (C34, 2026-12-15)', () => {
+  it('validation text becomes plain words; a check\'s own sentence stays', async () => {
+    const { plainWhy } = await import('./pipeline.ts')
+    expect(plainWhy('imagePrompt: Invalid input: expected string, received undefined')).toBe("the new version did not fit this slide's layout")
+    expect(plainWhy('it has 40 words and the slide had 20.')).toBe('it has 40 words and the slide had 20')
   })
 })

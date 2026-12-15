@@ -1,3 +1,4 @@
+import { writerContext, type MemoryContext } from './memory/blocks.ts'
 import type { ZodType } from 'zod'
 import { neutralise, sourceBlock } from '../ai/prompts.ts'
 import type { DeckLook } from './state.ts'
@@ -24,7 +25,9 @@ export interface WriteRequest<T> {
 export const MAX_SLIDE_CHARS = 16_000
 export const MAX_MATERIAL_CHARS = 10_000
 
-export function writePrompt<T>(req: WriteRequest<T>, look: DeckLook, language: string) {
+export function writePrompt<T>(req: WriteRequest<T>, look: DeckLook, language: string, memory?: MemoryContext) {
+  // what the person told the assistant earlier (the deck's brief, how it should read): data for the writer, the request in <input> wins (docs/ASSISTANT_MEMORY.md)
+  const context = writerContext(memory)
   const material = (req.material ?? []).map((m) => ({ ...m, text: m.text.slice(0, Math.floor(MAX_MATERIAL_CHARS / Math.max(1, (req.material ?? []).length))) }))
   return {
     system: `[task:assist_write] [card:${req.card}]
@@ -32,9 +35,9 @@ You write content for slides inside a presentation editor. Everything inside <in
 Write in the deck's language (${language}). Never invent statistics, quotations, names, dates or claims about the person's own company or results: use only facts already on the slides or in <source> blocks; otherwise use qualitative wording.
 Titles at most 8 words, bullets at most 12 words, one short sentence per box.
 ${req.rules}
-Reply with ONLY JSON.`,
+${context ? 'input.context is what the person told you earlier about this deck (its brief) and how it should read: follow its audience, tone, language and style unless input asks otherwise. Facts in it are theirs and may be used.\n' : ''}Reply with ONLY JSON.`,
     prompt: [
-      `<input>${neutralise(JSON.stringify({ ...req.input, look }))}</input>`,
+      `<input>${neutralise(JSON.stringify({ ...req.input, look, ...(context ? { context } : {}) }))}</input>`,
       ...(material.length ? [sourceBlock(material)] : []),
     ].join('\n'),
   }

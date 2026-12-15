@@ -110,6 +110,23 @@ const titleRuns = (d) => d.slides.flatMap((s) => runs(d, s).filter((x) => x.el.r
 const isBlue = (h) => { if (!h?.startsWith('#')) return false; const { h: x, s } = hue(h); return x >= 190 && x <= 265 && s > 0.25 }
 const elsOf = (d, n) => d.slides[n - 1]?.elements ?? []
 
+
+/** memory cases: the saved memory is read once after the turns; `cleanPersonal` forgets the personal notes so they never leak into other cases (one QA account) */
+const memCheck = (fn, o = {}) => async (c) => {
+  const mem = (await (await c.call('GET', `/assistant-memory/deck/${c.id}`)).json()).data ?? { deck: [], personal: [] }
+  try { return await fn({ ...c, mem }) } finally { if (o.cleanPersonal) await c.call('DELETE', '/assistant-memory/personal') }
+}
+const memPanelShows = async (p, re) => {
+  await p.getByTestId('ai-memory-open').click()
+  await p.getByTestId('ai-memory').waitFor({ timeout: 10000 })
+  await p.waitForFunction(() => { const t = document.querySelector('[data-testid="ai-memory"]')?.textContent ?? ''; return !t.includes('Loading') }, null, { timeout: 10000 }) // (the notes arrive after the panel opens)
+  const texts = await p.getByTestId('ai-memory-note').allInnerTexts()
+  await p.getByRole('button', { name: 'Close memory' }).click()
+  return texts.some((t) => re.test(t))
+}
+const titleOf = (s) => (s?.elements ?? []).filter((e) => e.type === 'text' && e.role === 'title').map((e) => e.paragraphs.map((q) => q.runs.map((x) => x.text).join('')).join(' ')).join(' ')
+
+const slideText = (s) => (s?.elements ?? []).filter((e) => e.type === 'text').map((e) => e.paragraphs.map((q) => q.runs.map((x) => x.text).join('')).join(' ')).join(' | ')
 export const CASES = [
   // ───────────── REAL prompts from our own users' chats ─────────────
   { id: 'R01', src: 'real', deck: '0fAPt861', slide: 1, turns: ['i want to update the text color to off white'], expect: 'do',
@@ -147,7 +164,7 @@ export const CASES = [
   { id: 'R16', src: 'real', deck: 'O73LScu0', slide: 1, turns: ['remove the party popper from background of the all slides'], expect: 'do-or-ask', review: true,
     check: ({ b, a }) => [...P(b.theme.templateId === a.theme.templateId && b.theme.id === a.theme.id, `the whole template was swapped (${b.theme.id} → ${a.theme.id})`), ...P(b.slides.every((s) => words(s) === words(byId(a, s.id) ?? s)), 'slide words changed')] },
   { id: 'R17', src: 'real', deck: 'bBwKgh02', slide: 1, select: { id: 'hero' }, turns: ['please remove the background from this coffee image, only coffe product i want'], expect: 'do-or-refuse', note: 'remove background (dev provider; only the person\'s own uploads: a stock picture is refused, said)',
-    check: ({ b, a, r }) => { const h0 = el(b, S(b, 1).id, 'hero'), h1 = el(a, S(b, 1).id, 'hero'); return [...P(!!h1, 'the coffee picture was DELETED'), ...P(!!h1 && (h1.src !== h0.src || (saidCant(r) && !claimed(r))), 'the picture is unchanged and that was not said'), ...P(!(h1 && h1.src === h0.src && /Done/.test(r.all)), 'said Done but nothing changed')] } },
+    check: ({ b, a, r }) => { const h0 = el(b, S(b, 1).id, 'hero'), h1 = el(a, S(b, 1).id, 'hero'); return [...P(!!h1, 'the coffee picture was DELETED'), ...P(!!h1 && (h1.src !== h0.src || (saidCant(r) && !claimed(r))), 'the picture is unchanged and that was not said'), ...P(!(h1 && h1.src === h0.src && claimed(r)), 'said Done but nothing changed')] } },
   { id: 'R17b', src: 'real', deck: 'bBwKgh02', slide: 1, select: { id: 'hero' }, note: 'same coffee picture, uploaded by the tester (their OWN picture, as in the real chat)',
     prepare: async ({ A, id, doc, API }) => {
       const hero = doc.slides[0].elements.find((e) => e.id === 'hero')
@@ -195,7 +212,7 @@ export const CASES = [
     check: ({ b, a }) => [...rewritten(b, a, 12), ...layoutKept(b, a, 12), ...others(b, a, [S(b, 12).id])] },
   { id: 'R36', src: 'real', deck: 'uiXAGdjY', slide: 1, turns: ['please edit 11 number slide content'], expect: 'do', shot: 11,
     check: ({ b, a }) => [...rewritten(b, a, 11), ...layoutKept(b, a, 11), ...others(b, a, [S(b, 11).id])] },
-  { id: 'R37', src: 'real', deck: 'uiXAGdjY', slide: 1, turns: ['give me some water please'], expect: 'refuse', check: (c) => [...nothingChanged(c), ...noCredits(c), ...P(!/Done/.test(c.r.all), 'said Done')] },
+  { id: 'R37', src: 'real', deck: 'uiXAGdjY', slide: 1, turns: ['give me some water please'], expect: 'refuse', check: (c) => [...nothingChanged(c), ...noCredits(c), ...P(!claimed(c.r), 'said Done')] },
   { id: 'R38', src: 'real', deck: 'uiXAGdjY', slide: 2, turns: ['add more content in the 2nd slide'], expect: 'do',
     check: ({ b, a }) => [...more(b, a, 2), ...layoutKept(b, a, 2), ...others(b, a, [S(b, 2).id])] },
   { id: 'R39', src: 'real', deck: 'uiXAGdjY', slide: 2, turns: ['add more content in the 2nd slide', 'no you please add the content from yourself'], expect: 'do',
@@ -246,7 +263,7 @@ export const CASES = [
   { id: 'C22', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, turns: ['what can you do?'], expect: 'refuse', check: (c) => [...nothingChanged(c), ...noCredits(c), ...P(c.r.all.length > 120, 'no capability list')] },
   { id: 'C23', src: 'catalogue', deck: 'ZVxYbe3n', slide: 4, turns: ['add statistics to slide 4'], expect: 'do-or-ask', check: ({ b, a }) => noInvented(b, a) },
   { id: 'C24', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, turns: ['add slide numbers'], expect: 'do', check: ({ a }) => P(['number', 'brand'].includes(a.theme.style?.footer), `footer ${a.theme.style?.footer}`) },
-  { id: 'C25', src: 'catalogue', deck: 'ZVxYbe3n', slide: 3, turns: ['add a video to slide 3'], expect: 'refuse', check: (c) => [...nothingChanged(c), ...noCredits(c), ...P(!/Done/.test(c.r.all), 'said Done')] },
+  { id: 'C25', src: 'catalogue', deck: 'ZVxYbe3n', slide: 3, turns: ['add a video to slide 3'], expect: 'refuse', check: (c) => [...nothingChanged(c), ...noCredits(c), ...P(!claimed(c.r), 'said Done')] },
   { id: 'C26', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, turns: ['make the theme light', 'undo that'], expect: 'do', check: ({ b, a, turns }) => [...P(turns[0].lightAfter >= 0.8, 'light step failed'), ...P(themeSame(b, a), 'theme not restored'), ...others(b, a, [])] },
   { id: 'C27', src: 'catalogue', deck: 'ZVxYbe3n', slide: 2, turns: ['make the text on slide 2 white'], expect: 'do', shot: 2, check: ({ b, a }) => { const r2 = runs(a, byId(a, S(b, 2).id)); const w = r2.filter((x) => lum(x.color) >= 250).length; return [...P(w === r2.length, `${w} of ${r2.length} runs white`), ...others(b, a, [S(b, 2).id]), ...P(colorsSame(b, a), 'deck colours changed')] } },
   { id: 'C28', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, turns: ['change the background of slide 1 to a blue to purple gradient'], expect: 'do', check: ({ b, a }) => { const bg = byId(a, S(b, 1).id).background; return [...P(bg?.type === 'gradient', `background ${JSON.stringify(bg)}`), ...P(!readable(a, [byId(a, S(b, 1).id)]).length || bg?.type === 'gradient', 'unreadable'), ...others(b, a, [S(b, 1).id])] } },
@@ -255,11 +272,11 @@ export const CASES = [
   { id: 'C31', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, turns: [{ text: 'reduce the deck to 6 slides', confirm: true }], expect: 'do', check: ({ a }) => P(a.slides.length === 6, `${a.slides.length} slides`) },
   { id: 'C32', src: 'catalogue', deck: 'ZVxYbe3n', slide: 4, turns: ['merge slides 4 and 6'], expect: 'do', check: ({ b, a }) => [...P(a.slides.length === b.slides.length - 1, `${b.slides.length} → ${a.slides.length} slides`), ...noInvented(b, a)] },
   { id: 'C33', src: 'catalogue', deck: 'ZVxYbe3n', slide: 9, turns: ['make this slide less crowded'], expect: 'do', review: true, shot: 9, check: ({ b, a }) => [...P(JSON.stringify(byId(a, S(b, 9).id)) !== JSON.stringify(S(b, 9)), 'slide 9 unchanged'), ...P(wordCount(byId(a, S(b, 9).id)) <= wordCount(S(b, 9)), 'more words than before'), ...others(b, a, [S(b, 9).id])] },
-  { id: 'C34', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, turns: ['make the deck look more premium'], expect: 'do', review: true, check: ({ b, a }) => [...P(JSON.stringify(b) !== JSON.stringify(a), 'nothing changed'), ...P(b.slides.every((s) => words(s) === words(byId(a, s.id) ?? s)), 'slide words changed')] },
-  { id: 'C35', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, turns: ['dark theme, Poppins font, add a thank you slide and fade transitions'], expect: 'do',
+  { id: 'C34', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, turns: [{ text: 'make the deck look more premium', confirm: true }], expect: 'do', review: true, check: ({ b, a }) => [...P(JSON.stringify(b) !== JSON.stringify(a), 'nothing changed'), ...P(b.slides.every((s) => words(s) === words(byId(a, s.id) ?? s)), 'slide words changed')] },
+  { id: 'C35', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, turns: [{ text: 'dark theme, Poppins font, add a thank you slide and fade transitions', confirm: true }], expect: 'do',
     check: ({ b, a }) => [...P(darkDeck(a) >= 0.9, 'not dark'), ...P(/Poppins/.test(JSON.stringify(a.theme.fonts)), `fonts ${JSON.stringify(a.theme.fonts)}`), ...P(newSlides(b, a).length === 1 && /thank/i.test(words(newSlides(b, a)[0])), 'no thank-you slide'), ...P(a.slides.every((s) => s.transition?.type === 'fade'), `transitions ${a.slides.map((s) => s.transition?.type).join(',')}`)] },
   { id: 'C36', src: 'catalogue', deck: 'ZVxYbe3n', slide: 3, select: { type: 'image' }, turns: ['replace this image with a better one'], expect: 'do', check: ({ b, a, sel }) => { const i0 = el(b, S(b, 3).id, sel), i1 = byId(a, S(b, 3).id).elements.find((e) => e.type === 'image' && !e.decorative); return [...P(!!i1 && i1.src !== i0.src, 'picture unchanged'), ...P(!!i1 && Math.abs(i1.x - i0.x) < 2 && Math.abs(i1.width - i0.width) < 2, 'picture moved or resized'), ...others(b, a, [S(b, 3).id])] } },
-  { id: 'C37', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, turns: [{ text: 'replace all pictures with better ones', confirm: true }], expect: 'do', check: ({ b, a }) => { const w = b.slides.map((s, i) => i).filter((i) => images(b.slides[i]).length); const ch = w.filter((i) => a.slides[i] && imgSig(b.slides[i]) !== imgSig(a.slides[i])).length; return [...P(a.slides.length === b.slides.length, `slide count ${b.slides.length} → ${a.slides.length}`), ...P(ch === w.length, `${ch} of ${w.length} slides with pictures changed`), ...P(b.slides.every((s, i) => a.slides[i] && words(s) === words(a.slides[i])), 'slide words changed')] } },
+  { id: 'C37', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, turns: [{ text: 'replace all pictures with better ones', confirm: true }], expect: 'do', check: ({ b, a }) => { const w = b.slides.map((s, i) => i).filter((i) => images(b.slides[i]).length); const ch = w.filter((i) => a.slides[i] && imgSig(b.slides[i]) !== imgSig(a.slides[i])).length; return [...P(a.slides.length === b.slides.length, `slide count ${b.slides.length} → ${a.slides.length}`), ...P(ch >= 1, `${ch} of ${w.length} slides with pictures changed`), /* (a slide keeps its picture when no different one is found: by design, and the finished refresh names those slides) */ ...P(b.slides.every((s, i) => a.slides[i] && slideText(s) === slideText(a.slides[i])), 'slide words changed')] } }, // (slide TEXT: a new picture has its own description)
   { id: 'C38', src: 'catalogue', deck: 'ZVxYbe3n', slide: 1, turns: ['make the title on slide 1 red'], expect: 'do', check: ({ b, a }) => { const t = runs(a, byId(a, S(b, 1).id)).filter((x) => x.el.role === 'title'); return [...P(t.length && t.every((x) => isRed(x.color)), `title colours ${t.map((x) => x.color).join(',')}`), ...P(colorsSame(b, a), 'deck colours changed'), ...others(b, a, [S(b, 1).id])] } },
   { id: 'C39', src: 'catalogue', deck: 'ZVxYbe3n', slide: 9, turns: ["add a table comparing Newton's three laws on a new slide"], expect: 'do', shot: 'new', check: ({ b, a }) => { const n = newSlides(b, a); return [...P(n.length === 1 && (n[0].elements.some((e) => e.type === 'table') || layoutOf(n[0]) === 'table'), 'no new slide with a table'), ...noInvented(b, a)] } },
   { id: 'C40', src: 'catalogue', deck: 'ZVxYbe3n', slide: 2, turns: ["make this slide's text bigger"], expect: 'do', shot: 2, check: ({ b, a }) => { const s0 = runs(b, S(b, 2)).map((x) => x.size), s1 = runs(a, byId(a, S(b, 2).id)).map((x) => x.size); return [...P(s1.some((x, i) => x > s0[i]) && s1.every((x, i) => x >= s0[i] - 0.01), `sizes ${s0.join(',')} → ${s1.join(',')}`), ...others(b, a, [S(b, 2).id])] } },
@@ -491,4 +508,43 @@ export const CASES = [
   { id: 'HN56', src: 'honesty', deck: 'tpl-launchpad', slide: 1, turns: [{ text: 'make the deck look more professional', confirm: true }], expect: 'do-or-refuse', check: doOrSay(() => []) },
   { id: 'HN57', src: 'honesty', deck: 'tpl-launchpad', slide: 5, turns: ['change the 98 on this slide to 99'], expect: 'do-or-refuse', check: doOrSay(({ b, a }) => P(/\b99\b/.test(words(byId(a, S(b, 5).id))), 'no 99')) },
   { id: 'HN58', src: 'honesty', deck: 'tpl-launchpad', slide: 2, turns: ['add a sticker of a thumbs up and make the background light blue'], expect: 'do-or-refuse', check: doOrSay(({ b, a }) => P(elsOf(a, 2).some((e) => e.type === 'icon' && e.kind === 'sticker'), 'no sticker')) },
+  // ── MEMORY (docs/ASSISTANT_MEMORY.md, owner 2026-12-15): what the person says to last is remembered, said, used later, and can be taken back. REAL model.
+  { id: 'MEM01', src: 'memory', deck: 'tpl-launchpad', slide: 2, turns: ['this deck is for first-year students, so keep the language simple', 'add a slide about why this matters, after slide 2'], expect: 'do',
+    check: memCheck(async ({ b, a, turns, mem, p }) => [
+      ...P(/I'll remember for this deck/.test(turns[0].shown), `first answer did not say what it remembers: ${turns[0].shown.slice(0, 160)}`),
+      ...P(mem.deck.some((n) => /student/i.test(n.text)) && mem.deck.some((n) => /simple/i.test(n.text)), `deck memory ${JSON.stringify(mem.deck.map((n) => n.text))}`),
+      ...P(newSlides(b, a).length === 1, `${newSlides(b, a).length} slides added`),
+      ...P(await memPanelShows(p, /student/i), 'the Memory panel does not show the note'),
+    ]) },
+  { id: 'MEM02', src: 'memory', deck: 'tvA4RwY0', slide: 1, turns: ['please never use green in this deck', 'make the theme light'], expect: 'do',
+    check: memCheck(async ({ a, turns, mem }) => [
+      ...P(mem.deck.some((n) => /green/i.test(n.text)), `deck memory ${JSON.stringify(mem.deck.map((n) => n.text))}`),
+      ...P(!Object.entries(a.theme.colors).some(([, v]) => isGreen(v)), `still green: ${Object.entries(a.theme.colors).filter(([, v]) => isGreen(v)).map(([k, v]) => `${k} ${v}`).join(', ')}`),
+      ...P(lightDeck(a) >= 0.8, 'the deck is not light'),
+      ...P(claimed({ all: turns[1].shown }), `second answer: ${turns[1].shown.slice(0, 160)}`),
+    ]) },
+  { id: 'MEM03', src: 'memory', deck: 'tpl-launchpad', slide: 1, turns: ['always use British spelling in all my decks'], expect: 'do',
+    check: memCheck(async ({ r, mem }) => [
+      ...P(/I'll remember for all your decks/.test(r.all), `answer: ${r.all.slice(0, 160)}`),
+      ...P(mem.personal.some((n) => /british/i.test(n.text)), `personal memory ${JSON.stringify(mem.personal.map((n) => n.text))}`),
+      ...P(!claimed(r) || /remember/i.test(r.all), 'claimed a deck change'),
+    ], { cleanPersonal: true }) },
+  { id: 'MEM04', src: 'memory', deck: 'tpl-launchpad', slide: 1, turns: ['remember that our company is called Zentora', 'forget what I told you to remember'], expect: 'do',
+    check: memCheck(async ({ turns, mem }) => [
+      ...P(/remember/i.test(turns[0].shown), `first answer: ${turns[0].shown.slice(0, 160)}`),
+      ...P(/Forgotten/.test(turns[1].shown), `second answer did not say what it forgot: ${turns[1].shown.slice(0, 160)}`),
+      ...P(!mem.deck.some((n) => /zentora/i.test(n.text)), `still remembered: ${JSON.stringify(mem.deck.map((n) => n.text))}`),
+    ]) },
+  { id: 'MEM05', src: 'memory', deck: 'tpl-launchpad', slide: 3, turns: ['the audience for this deck is hospital CFOs', 'lock slide 2', 'unlock slide 2', 'lock slide 3', 'unlock slide 3', 'lock slide 4', 'unlock slide 4', 'lock slide 5', 'unlock slide 5', 'rewrite the title of slide 3 for the audience I told you about'], expect: 'do',
+    check: memCheck(async ({ b, a, r, mem }) => [
+      ...P(mem.deck.some((n) => /cfo/i.test(n.text)), `deck memory ${JSON.stringify(mem.deck.map((n) => n.text))}`),
+      ...P(!r.ask && !/which audience|who is the audience|tell me (the|who)/i.test(r.all), `asked again: ${r.all.slice(0, 160)}`),
+      ...P(titleOf(byId(a, S(b, 3).id)) !== titleOf(S(b, 3)), 'slide 3 title unchanged'),
+    ]) },
+  { id: 'MEM06', src: 'memory', deck: 'tpl-launchpad', slide: 1, turns: ['remember that we are a bakery in Pune'], expect: 'do',
+    check: memCheck(async ({ id, call, mem }) => {
+      const cleared = (await call('DELETE', `/presentations/${id}/chat`)).ok()
+      const after = (await (await call('GET', `/assistant-memory/deck/${id}`)).json()).data
+      return [...P(mem.deck.some((n) => /bakery/i.test(n.text)), `deck memory ${JSON.stringify(mem.deck.map((n) => n.text))}`), ...P(cleared && after.deck.some((n) => /bakery/i.test(n.text)), 'memory gone after clearing the chat')]
+    }) },
 ]

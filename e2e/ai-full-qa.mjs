@@ -111,6 +111,8 @@ async function runCase(c) {
         await one(`[clicked] ${yes}`, async () => { await p.locator('button', { hasText: yes }).last().click() })
       }
     }
+    // a rebuild running after the answer (a pictures refresh, a deck rebuild) is waited for: the deck is judged when it is finished, never half-way (C37, 2026-12-15)
+    for (let k = 0; k < 120; k++) { const job = (await (await call('GET', `/presentations/${id}/rewrite`)).json()).data; if (!job) break; await new Promise((res) => setTimeout(res, 3000)) }
     const after = (await get()).document
     // screenshot: the slide the case is about
     const shotAt = c.shot === 'last' ? after.slides.length : c.shot === 'new' ? Math.max(1, after.slides.findIndex((s) => !before.slides.some((x) => x.id === s.id)) + 1) : (c.shot ?? c.slide ?? 1)
@@ -124,7 +126,7 @@ async function runCase(c) {
     const r = { all: turns.map((x) => x.shown).join('\n'), ask: last.ask }
     let problems
     // (a check may read more from the server, e.g. the comments: it gets the account, the API and the deck id, and may be async)
-    try { problems = await c.check({ b: before, a: after, r, turns, sel, A, API, id }) } catch (e) { problems = [`check crashed: ${e.message}`] }
+    try { problems = await c.check({ b: before, a: after, r, turns, sel, A, API, id, call, p }) } catch (e) { problems = [`check crashed: ${e.message}`] }
     const claimedDone = turns.some((x) => /^Done/m.test(x.shown) || /✓/.test(x.shown))
     // judged for EVERY case, whatever its own check says: a busy AI is not a pass, and "Done" for something the case says cannot be done is the worst answer there is
     if (turns.some((x) => /busy or unavailable|try again in a moment/i.test(x.shown))) problems = [...problems, 'AI busy: not judged (run it again)']

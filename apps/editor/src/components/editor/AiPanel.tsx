@@ -1,4 +1,4 @@
-import { Check, MessageSquare, RotateCcw, Paperclip, Pencil, SendHorizontal, Sparkles, Square, Target, X } from '@prompttoppt/ui/icons'
+import { Brain, Check, MessageSquare, RotateCcw, Paperclip, Pencil, SendHorizontal, Sparkles, Square, Target, X } from '@prompttoppt/ui/icons'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { DeckSources } from './DeckSources'
@@ -10,6 +10,7 @@ import { useConnectivity } from '@/lib/connectivity'
 import { NotSavedError } from '@/editor/autosave'
 import { SourcesDialog } from '@/components/SourcesDialog'
 import { AskDeck } from '@/components/editor/AskDeck'
+import { AiMemory } from '@/components/editor/AiMemory'
 import { LAYOUT_IDS, QUICK_EDITS, type QuickEditId, ASSIST_LIMITS, clip, clipConversation, clipRecent, compactSlides, findUrls, type Presentation, type Restructure, type Slide } from '@prompttoppt/validation'
 import { applyAssistVerified, type AssistAnswer } from '@/editor/assist-apply'
 import { planAnswerUndo, undoIdIn } from '@/editor/assist-undo'
@@ -68,7 +69,7 @@ function conversationOf(msgs: Msg[]) {
   // sized by the limits the server uses (ASSIST_LIMITS): the history can never be the reason a new message is refused
   return clipConversation(msgs.filter((m) => m.role !== 'error').map((m) => (m.role === 'user'
     ? { role: 'user' as const, text: m.text }
-    : { role: 'assistant' as const, text: [m.reply, m.applied.length ? `Changes made: ${m.applied.join('; ')}` : '', ...m.notes].filter(Boolean).join(' ') })))
+    : { role: 'assistant' as const, text: [m.reply, m.applied.length ? `Changes made: ${m.applied.join('; ')}` : '', ...m.notes, m.options?.length ? `Choices offered: ${m.options.map((o) => o.label).join(' | ')}` : ''].filter(Boolean).join(' ') })))
 }
 /** an error saved before errors were written for people (a raw list of validation issues) is shown in words */
 const errorText = (t: string) => (/^\s*[[{]/.test(t) ? 'Something went wrong with that request, so nothing was changed. Please try again.' : t)
@@ -193,6 +194,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     wasElsewhere.current = runningElsewhere
   }, [runningElsewhere, presentationId])
   const endRef = useRef<HTMLDivElement>(null)
+  const [memoryOpen, setMemoryOpen] = useState(false)
   const undoStack = () => UNDO_STACKS.get(presentationId) ?? []
   /** the newest few undo records (and the decks they left, only for those) */
   const keepUndo = (next: C.AssistUndo[]) => { const kept = next.slice(-MAX_UNDO); for (const u of next) if (!kept.includes(u)) { AFTER.delete(u.id); BEFORE.delete(u.id) } UNDO_STACKS.set(presentationId, kept) }
@@ -229,7 +231,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     remember(m)
   }
   async function clearChat() {
-    if (msgs.length === 0 || !confirm('Clear this conversation? Your slides are not affected.')) return
+    if (msgs.length === 0 || !confirm('Clear this conversation? Your slides are not affected, and what the AI remembers stays (see Memory).')) return
     setMsgs([])
     await api.clearAiChat(presentationId).catch(() => {})
   }
@@ -477,12 +479,13 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
   }
 
   return (
-    <aside aria-label="AI assistant" className="w-[360px] max-lg:fixed max-lg:z-40 max-lg:inset-x-0 max-lg:bottom-0 max-lg:top-auto max-lg:h-[55vh] max-lg:w-auto max-lg:short:inset-x-auto max-lg:short:right-0 max-lg:short:top-12 max-lg:short:bottom-0 max-lg:short:h-auto max-lg:short:w-[46%] max-lg:short:rounded-none max-lg:short:border-l max-lg:shadow-2xl max-lg:rounded-t-2xl max-lg:border-t max-lg:max-w-full shrink-0 bg-white border-l border-border flex flex-col h-full min-h-0">
+    <aside aria-label="AI assistant" className="relative w-[360px] max-lg:fixed max-lg:z-40 max-lg:inset-x-0 max-lg:bottom-0 max-lg:top-auto max-lg:h-[55vh] max-lg:w-auto max-lg:short:inset-x-auto max-lg:short:right-0 max-lg:short:top-12 max-lg:short:bottom-0 max-lg:short:h-auto max-lg:short:w-[46%] max-lg:short:rounded-none max-lg:short:border-l max-lg:shadow-2xl max-lg:rounded-t-2xl max-lg:border-t max-lg:max-w-full shrink-0 bg-white border-l border-border flex flex-col h-full min-h-0">
       <div className="flex items-center justify-between px-4 py-3 border-b border-border">
         <h2 className="font-semibold inline-flex items-center gap-1.5"><Sparkles aria-hidden size={16} />AI assistant</h2>
-        <div className="flex items-center gap-3">{msgs.length > 0 && <button onClick={() => void clearChat()} className="text-xs text-slate-500 hover:text-slate-800 underline">Clear chat</button>}<button onClick={onClose} aria-label="Close AI panel" className="text-xl leading-none text-slate-500 hover:text-slate-800"><X aria-hidden size={18} /></button></div>
+        <div className="flex items-center gap-3"><button onClick={() => setMemoryOpen(true)} className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1" data-testid="ai-memory-open"><Brain aria-hidden size={14} />Memory</button>{msgs.length > 0 && <button onClick={() => void clearChat()} className="text-xs text-slate-500 hover:text-slate-800 underline">Clear chat</button>}<button onClick={onClose} aria-label="Close AI panel" className="text-xl leading-none text-slate-500 hover:text-slate-800"><X aria-hidden size={18} /></button></div>
       </div>
 
+      {memoryOpen && <AiMemory presentationId={presentationId} onClose={() => setMemoryOpen(false)} />}
       <div role="tablist" aria-label="Assistant mode" className="mx-4 mt-3 bg-slate-100 p-1 rounded-lg grid grid-cols-2 text-xs font-semibold">
         {([['edit', Pencil, 'Edit'], ['ask', MessageSquare, 'Ask']] as const).map(([k, Icon, label]) => (
           <button key={k} role="tab" aria-selected={mode === k} onClick={() => setMode(k)} className={`py-1.5 rounded-md ${mode === k ? 'bg-white shadow-sm' : 'text-slate-500'}`}><span className="inline-flex items-center justify-center gap-1.5"><Icon aria-hidden size={14} />{label}</span></button>

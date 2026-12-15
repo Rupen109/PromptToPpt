@@ -2,6 +2,15 @@ import { createAuthClient } from 'better-auth/react'
 import { ASSIST_LIMITS, GATE_CODES } from '@prompttoppt/validation'
 import type { PhotoCredit, BackgroundOp, GateCode, Persona, QuickEditId, AspectRatio, Direction, ElementChange, Entitlements, Expectation, MorphDecision, ExportFormat, PaidPlanId, PlanId, PlanView, Presentation, PromptAnalysis, Restructure, Slide, SlideContent, SubscriptionSummary, Theme, TopUpOffer } from '@prompttoppt/validation'
 
+/** What Edit with AI remembers (services/api assistant/memory): one note in the person's own words */
+export interface AssistantMemoryNote { id: string; kind: 'about' | 'style' | 'rule'; text: string; scope: 'deck' | 'all' }
+export interface AssistantMemoryView {
+  brief: { prompt: string; objective?: string; audience?: string; tone?: string; language?: string; facts: string[] } | null
+  deck: AssistantMemoryNote[]
+  personal: AssistantMemoryNote[]
+  personalOn: boolean
+}
+
 export interface DeckSource {
   id: string; kind: 'file' | 'link' | 'picture' | 'text' | 'recording'; type: string; title: string; url?: string
   status: 'ready' | 'partial' | 'failed' | 'missing'; error?: string; missingPages?: number[]; truncated?: boolean
@@ -965,6 +974,13 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     aiChips: (id: string, slideId?: string) => request<{ group: 'Edit' | 'Design' | 'Create' | 'Animations'; family: string; text: string }[]>(`/api/v1/presentations/${encodeURIComponent(id)}/assistant/chips${slideId ? `?slideId=${encodeURIComponent(slideId)}` : ''}`),
     saveAiChat: (id: string, messages: Record<string, unknown>[]) => request<{ saved: boolean }>(`/api/v1/presentations/${encodeURIComponent(id)}/chat`, { method: 'POST', body: JSON.stringify({ messages }) }),
     clearAiChat: (id: string) => request<{ cleared: boolean }>(`/api/v1/presentations/${encodeURIComponent(id)}/chat`, { method: 'DELETE' }),
+    /** What Edit with AI remembers for this person (docs/ASSISTANT_MEMORY.md): this deck's brief and notes, their notes for all decks, and the switch */
+    assistantMemory: (deckId: string) => request<AssistantMemoryView>(`/api/v1/assistant-memory/deck/${encodeURIComponent(deckId)}`),
+    editMemoryNote: (noteId: string, text: string) => request<{ saved: boolean }>(`/api/v1/assistant-memory/notes/${encodeURIComponent(noteId)}`, { method: 'PATCH', body: JSON.stringify({ text }) }),
+    deleteMemoryNote: (noteId: string) => request<{ deleted: boolean }>(`/api/v1/assistant-memory/notes/${encodeURIComponent(noteId)}`, { method: 'DELETE' }),
+    forgetDeckMemory: (deckId: string) => request<{ forgotten: number }>(`/api/v1/assistant-memory/deck/${encodeURIComponent(deckId)}`, { method: 'DELETE' }),
+    forgetPersonalMemory: () => request<{ forgotten: number }>('/api/v1/assistant-memory/personal', { method: 'DELETE' }),
+    setPersonalMemory: (on: boolean) => request<{ personal: boolean }>('/api/v1/assistant-memory/settings', { method: 'PUT', body: JSON.stringify({ personal: on }) }),
     plans: () => request<PlansResponse>('/api/v1/plans'),
     entitlements: () => request<Entitlements>('/api/v1/me/entitlements'),
     flags: () => request<Record<string, boolean>>('/api/v1/flags'),

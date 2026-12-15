@@ -39,3 +39,14 @@ export function awayFrom(primary: string, family: Family): string {
   }
   return family === 'blue' ? '#E4572E' : '#2563EB'
 }
+
+/** a colour family the person rejected in an earlier message and asked to be remembered ("no green"); the current message wins: naming that colour now asks for it */
+export function rememberedUnwanted(notes: { text: string; kind: string }[], message: string): Family | null {
+  for (const n of notes) {
+    const f = n.kind === 'rule' || n.kind === 'style' ? unwantedFamily(n.text) ?? (/^\s*(no|never|avoid|without)\b/i.test(n.text) ? familyWord(n.text) : null) : null
+    if (f && !mentionsFamily(message, f)) return f
+  }
+  return null
+}
+const familyWord = (t: string): Family | null => { const m = new RegExp(`\\b(${NAMES})\\b`, 'i').exec(t); return m ? WORD[m[1]!.toLowerCase()]! : null }
+const mentionsFamily = (t: string, f: Family) => Object.entries(WORD).some(([w, fam]) => fam === f && new RegExp(`\\b${w}\\b`, 'i').test(t))

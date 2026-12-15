@@ -512,6 +512,13 @@
       "when": 1797186461631,
       "tag": "0072_even_spot",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797327460048,
+      "tag": "0073_real_junta",
+      "breakpoints": true
     }
   ]
 }

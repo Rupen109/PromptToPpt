@@ -2,7 +2,7 @@ import type { SourceBrief } from './context.ts'
 import { randomUUID } from 'node:crypto'
 import { AIUnavailableError } from '@prompttoppt/ai'
 import type { ZodType } from 'zod'
-import { ASSIST_LIMITS } from '@prompttoppt/validation'
+import { ASSIST_LIMITS, same } from '@prompttoppt/validation'
 import type { Entitlements, Presentation, Restructure, SlideContent } from '@prompttoppt/validation'
 import { compileAssist, type AssistOperation, type CompiledAssist, type ConversationTurn, type RecentChange } from '../ai/ai-assist.ts'
 import { CAPABILITIES } from './capabilities/index.ts'
@@ -26,6 +26,8 @@ import { applyAttachmentUses } from './attachments.ts'
 import type { AttachmentItem } from '../attachments/roles.ts'
 import { readingPrompt, type Reading } from './reading.ts'
 import { transformPlanSchema, transformWrites } from './transform-plan.ts'
+import { memoryWords, type MemoryContext } from './memory/blocks.ts'
+import { onlyToRemember } from './memory/notes.ts'
 import { intentSchema, objectsPrompt, understandPrompt, type ElementOpsAnswer, type Family, type Intent, type Ref, type Task } from './understand.ts'
 
 /**
@@ -48,6 +50,8 @@ export interface AssistantInput {
   ent: Pick<Entitlements, 'features'>
   instruction: string
   conversation?: ConversationTurn[] | undefined
+  /** what this person told the assistant earlier: the deck's brief and their notes (memory/, docs/ASSISTANT_MEMORY.md); absent = nothing remembered */
+  memory?: MemoryContext | undefined
   activeSlideId?: string | undefined
   onlySlideId?: string | undefined
   recent?: RecentChange[] | undefined
@@ -91,6 +95,8 @@ export interface AssistantInput {
 export interface AssistantDeps {
   /** STEP 0 (reading.ts): the message restated with the conversation, before anything is decided; absent, failed or timed out = understood from the message alone */
   read?: ((p: { system: string; prompt: string }) => Promise<Reading>) | undefined
+  /** the reading of this message, handed back so the route can keep its memory notes once the answer is delivered (never before) */
+  onRead?: ((r: Reading) => void) | undefined
   /** `parts` = how many separate requests the reading found: a long message needs a longer answer (the route sizes the output budget from it) */
   understand: (p: { system: string; prompt: string }, opts?: { parts?: number }) => Promise<Intent>
   /** the second step for object tasks: which objects and what to do to them (see understand.ts objectsPrompt); absent = the first step's operations are used as they are */
@@ -244,14 +250,14 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   } else {
     deps.progress?.('Reading your request')
     reading = await readFirst(deps, state, input)
-    intent = await deps.understand(understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached }), { parts: reading?.parts.length ?? 0 })
+    intent = await deps.understand(understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached, memory: input.memory }), { parts: reading?.parts.length ?? 0 })
   }
   // "I can't do that yet" must never be a mistake: when the model said ANY part cannot be done (alone, or beside tasks it will do), it gets one second look at the list of what can
   // really be done for this person now (made by code from the registry). A mixed answer is replaced only when the second look keeps every task and refuses fewer parts.
   // (a part refused by its id on the list of what is not done is a deliberate answer, not a mistake: only the model's own free-worded refusals get the second look;
   //  owner QA 2026-12-13, BR21: the second look turned "a white version of our logo" into re-applying the brand's logo, said as "Done")
   if (!input.confirm && intent.kind === 'edit' && intent.unsupported.some((u) => !UNSUPPORTED_IDS.includes(u as (typeof UNSUPPORTED_IDS)[number]))) {
-    const first = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached })
+    const first = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached, memory: input.memory })
     const can = capabilityViews(capCtx).filter((v) => v.availability.available).map((v) => `- ${v.label}`).join('\n')
     const again = await optional(deps.understand({ ...first, prompt: `${first.prompt}\n\n<second look>\nYou said these parts cannot be done: ${JSON.stringify(intent.unsupported)}.\nCheck each against this list of what CAN be done for this person right now. If one fits EXACTLY, answer with that task. Keep a part as unsupported only if nothing in the list does it.\n${can}\n</second look>` }))
     if (again && (intent.tasks.length === 0 ? again.kind !== 'edit' || again.tasks.length > 0 : again.kind === 'edit' && again.tasks.length >= intent.tasks.length && again.unsupported.length < intent.unsupported.length)) intent = again
@@ -262,7 +268,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (!input.confirm && reading && reading.parts.length >= 2 && intent.kind === 'edit' && intent.clarity === 'act') {
     const covers = (x: Intent) => x.tasks.length + x.unsupported.length
     if (covers(intent) < reading.parts.length) {
-      const base = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached })
+      const base = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached, memory: input.memory })
       const list = reading.parts.map((p, i) => `${i + 1}. ${p}`).join('\n')
       const again = await optional(deps.understand({ ...base, prompt: `${base.prompt}\n\n<every part>\nThe message has ${reading.parts.length} separate requests:\n${list}\nYour answer covered only ${covers(intent)} of them. Answer again with one task (or one "unsupported" entry) for EVERY request, in this order, each with "phrase" = that request's words.\n</every part>` }, { parts: reading.parts.length }))
       if (again && again.kind === 'edit' && covers(again) > covers(intent)) intent = again
@@ -279,10 +285,11 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (intent.tasks.length > MAX_STEP) { later.push(...intent.tasks.slice(MAX_STEP).map((t) => t.phrase?.trim() || META[t.family].label)); intent = { ...intent, tasks: intent.tasks.slice(0, MAX_STEP) } }
 
   // STEP 2 for objects: the first step only found that the message is about objects; which objects and what to do to them is decided now, with the full operation list
-  const needOps = !input.confirm && intent.kind === 'edit' && deps.understandOps ? intent.tasks.map((t, i) => ({ t, i })).filter(({ t }) => t.family === 'element' && !(t.values as { ops?: unknown[] }).ops?.length) : []
+  // (also after "Go ahead": a confirmed object task that carries no operation is decided now from what the person said BEFORE "yes", never run empty: W65, 2026-12-15)
+  const needOps = (!input.confirm || proceed) && intent.kind === 'edit' && deps.understandOps ? intent.tasks.map((t, i) => ({ t, i })).filter(({ t }) => t.family === 'element' && !(t.values as { ops?: unknown[] }).ops?.length) : []
   if (needOps.length && deps.understandOps) {
     deps.progress?.('Finding the objects you mean')
-    const got = await deps.understandOps(objectsPrompt(state, input.instruction, needOps.map(({ t, i }) => ({ index: i, targets: t.targets, ...(t.phrase?.trim() ? { about: t.phrase.trim() } : {}) })), input.conversation ?? [], reading))
+    const got = await deps.understandOps(objectsPrompt(state, proceed ? said : input.instruction, needOps.map(({ t, i }) => ({ index: i, targets: t.targets, ...(t.phrase?.trim() ? { about: t.phrase.trim() } : {}) })), input.conversation ?? [], reading))
     const byIndex = new Map(got.tasks.map((r) => [r.index, r]))
     const asked = got.tasks.find((r) => r.ask && needOps.some((n) => n.i === r.index))
     if (asked?.ask) return { kind: 'ask', question: { text: asked.ask, options: [] } }
@@ -295,14 +302,17 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   let attachRefusals: string[] = []
   if (!input.confirm) ({ intent, notes: attachRefusals } = applyAttachmentUses(intent, input.attached ?? []))
   if (!input.confirm) intent = foldVisualSlides(retargetVisualToSelection(intent, state, input.instruction))
-  if (!input.confirm) intent = wholeDeckText(intent, input)
+  if (!input.confirm) intent = wordsDecide(intent, input)
+  else if (proceed && needOps.length) intent = objectWords(namedObject(intent, said, input.selection?.elementIds?.length ?? 0), said)
+  // "remember that our company is called Zentora": nothing on the slides changes; the route keeps the note and acknowledges it (memory/, docs/ASSISTANT_MEMORY.md)
+  if (!input.confirm && intent.kind === 'edit' && onlyToRemember(input.instruction)) intent = { ...intent, kind: 'chat', tasks: [] }
   if (intent.kind === 'help') return { kind: 'answer', text: describeCapabilities(capCtx, intent.help ?? 'all') } // generated from the registry, the plan and the flags: never the model's words
   if (intent.kind === 'edit' && intent.review && intent.tasks.length === 0) intent = { ...intent, kind: 'review' } // a review focus and nothing to change IS a review, whatever kind the model wrote
   if (intent.kind === 'review' && intent.review === 'story') {
     // advice: an opinion from the outline, labelled as one; the deck is not touched
     const outline = storyOutline(input.doc)
     if (outline.length < 3) return { kind: 'answer', text: 'The deck is too short to say much about its story yet. Add a few more slides and ask again.' }
-    const advice = await deps.write(writePrompt({ card: 'story_advice', rules: STORY_RULES, input: { outline }, schema: storyAdviceSchema, route: 'fast' } as never, state.look, input.doc.language), storyAdviceSchema, 'fast', 'story_advice')
+    const advice = await deps.write(writePrompt({ card: 'story_advice', rules: STORY_RULES, input: { outline }, schema: storyAdviceSchema, route: 'fast' } as never, state.look, input.doc.language, input.memory), storyAdviceSchema, 'fast', 'story_advice')
     return { kind: 'answer', text: composeStory(advice, outline.length) }
   }
   if (intent.kind === 'review' && intent.review === 'brand') return { kind: 'answer', text: brandReview(input.doc, input.brand ?? null, !!(input.ent.features as { brandKit?: boolean }).brandKit) } // (against the saved kit, computed by code: nothing changed)
@@ -311,7 +321,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (intent.kind === 'off_topic') return { kind: 'off_topic' }
   if (intent.kind === 'question') return intent.answer ? { kind: 'answer', text: intent.answer } : { kind: 'chat' }
   if (intent.clarity === 'ask' && intent.question) return { kind: 'ask', question: { text: intent.question, options: [] } }
-  const vague = vagueTarget(input, intent.tasks) ?? colourNotSaid(input, intent.tasks) ?? shapeNotSaid(input, intent.tasks)
+  const vague = vagueTarget(input, intent.tasks) ?? colourNotSaid(input, intent.tasks) ?? shapeNotSaid(input, intent.tasks) ?? unaskedDelete(input, intent.tasks)
   if (vague) return { kind: 'ask', question: { text: vague, options: [] } }
 
   // PLAN: every task's values checked and its slides resolved before anything runs or is charged; a question stops here for free
@@ -364,15 +374,15 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   const chosen = [...said.matchAll(/\(where the sources disagree on [^()]*\)/g)].map((m) => m[0].slice(1, -1)) // the person's own choice, from the question's answer (our words, not theirs)
   const writeWith = (found: Conflict[] | undefined) => async <T,>(req: WriteRequest<T>): Promise<T> => {
     const sources = new Set((req.material ?? []).map((m) => m.id))
-    if (!found || !PROSE.has(req.card) || sources.size < 2) return deps.write(writePrompt(req, state.look, input.doc.language), req.schema, req.route, req.card)
+    if (!found || !PROSE.has(req.card) || sources.size < 2) return deps.write(writePrompt(req, state.look, input.doc.language, input.memory), req.schema, req.route, req.card)
     const rules = `${req.rules}${CONFLICT_RULES}${chosen.length ? `\nThe person already chose: ${chosen.join('; ')}. Use exactly that.` : ''}`
-    const out = await deps.write(writePrompt({ ...req, rules }, state.look, input.doc.language), withConflicts(req.schema), req.route, req.card) as T & { conflicts?: Conflict[] }
+    const out = await deps.write(writePrompt({ ...req, rules }, state.look, input.doc.language, input.memory), withConflicts(req.schema), req.route, req.card) as T & { conflicts?: Conflict[] }
     if (out.conflicts?.length) found.push(...out.conflicts)
     const { conflicts: _drop, ...rest } = out
     return rest as T
   }
   const ctxFor = (found?: Conflict[]): RunCtx => ({
-    state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, earlierData: input.earlierData, sourcePieces: input.sourcePieces, maxSlides: input.maxSlides, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], attached: input.attached ?? [], pictureColors: input.pictureColors, brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, confirm: input.confirm,
+    memory: input.memory, state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, earlierData: input.earlierData, sourcePieces: input.sourcePieces, maxSlides: input.maxSlides, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], attached: input.attached ?? [], pictureColors: input.pictureColors, brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, confirm: input.confirm,
     resolveAnchor: (refs) => resolveTargets(state, refs, { instruction: input.instruction, addedByTask, anchor: true }),
     write: writeWith(found),
     ...(deps.progress ? { progress: deps.progress } : {}),
@@ -478,9 +488,14 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     if (!res) return null
     const { step, still } = res
     if (step.ask) return step.ask
-    still.map((q) => q.slideId ? `Slide ${state.slides.find((r) => r.id === q.slideId)?.n ?? virtual.slides.findIndex((sl) => sl.id === q.slideId) + 1}: I couldn't do that (${q.why.replace(/[.\s]+$/, '')}), so I left it as it was.` : `I couldn't do that (${q.why.replace(/[.\s]+$/, '')}), so nothing was changed for it.`).forEach(refuse)
+    // EVERY PART IS ACCOUNTED FOR: a part that ran and produced nothing (no change, no refusal, no "already", no note, no answer) is named as not done, never dropped in silence (W65)
+    const nothingAtAll = !step.ops.length && !(step.applied ?? []).length && !(step.refused ?? []).length && !(step.already ?? []).length && !(step.notes ?? []).length && !step.answer && !step.ui && !step.outside && !step.continuation && !(step.added ?? []).length && !still.length
+      && Object.values(step.slideOps ?? {}).every((v) => !(v as unknown[]).length)
+    if (nothingAtAll) { refuse(`I couldn't do "${(x.p.task.phrase ?? '').trim() || describeTask(x.p.task)}": I could not work out the change to make, so nothing was changed for it. Say it again with what to change, for example "move the picture to the left".`); return null }
+    still.map((q) => q.slideId ? `Slide ${state.slides.find((r) => r.id === q.slideId)?.n ?? virtual.slides.findIndex((sl) => sl.id === q.slideId) + 1}: I couldn't do that (${plainWhy(q.why)}), so I left it as it was.` : `I couldn't do that (${plainWhy(q.why)}), so nothing was changed for it.`).forEach(refuse)
     ops.push(...step.ops)
     for (const k of Object.keys(slideOps) as (keyof SlideOps)[]) (slideOps[k] as unknown[]).push(...((step.slideOps?.[k] as unknown[] | undefined) ?? []))
+    stackTheme(virtual, step, input.ent) // the next design change builds on this one (brand, then dark mode, then fonts…), never on the deck as it was
     applied.push(...(step.applied ?? []))
     for (const t of step.refused ?? []) refuse(t)
     for (const t of step.already ?? []) { notes.push(t); kinds.already.push(t) }
@@ -634,7 +649,7 @@ export function retargetToSelection(intent: Intent, state: DeckState, instructio
 /** The reading of the message (reading.ts). It only helps: when it fails, times out or comes back empty, the message is understood on its own, as before. */
 async function readFirst(deps: AssistantDeps, state: DeckState, input: AssistantInput): Promise<Reading | null> {
   if (!deps.read) return null
-  try { const r = await deps.read(readingPrompt(state, input.instruction, input.conversation ?? [])); return r.request.trim() ? r : null } catch { return null }
+  try { const r = await deps.read(readingPrompt(state, input.instruction, input.conversation ?? [], input.memory)); if (!r.request.trim()) return null; deps.onRead?.(r); return r } catch { return null }
 }
 
 /** animated-template slides a family may not touch (its META rule), split from the rest; one rule for the feasibility check and the run */
@@ -701,7 +716,7 @@ export function vagueTarget(input: Pick<AssistantInput, 'instruction' | 'convers
  * A background or deck-colour change whose message names no colour (a name, a code, or dark / light / brand / match / back to the design…) gets a question instead. Only for
  * messages in the English alphabet (other languages name colours in their own words, which the model reads).
  */
-const COLOUR_SAID = /#[0-9a-f]{3,6}\b|\b(red|blue|green|yellow|orange|purple|violet|pink|black|white|gr[ae]y|brown|navy|teal|cyan|magenta|gold|golden|silver|beige|maroon|olive|lime|indigo|turquoise|coral|cream|peach|mint|lavender|dark|darker|light|lighter|brand|theme|deck|same|match|matching|gradient|pastel|neon|bright|brighter|muted|warm|warmer|cool|cooler|colou?rful|vibrant|transparent|default|original|design|reset|back|primary|accent|picture|photo|image|logo|website|night|day)\b/i
+const COLOUR_SAID = /#[0-9a-f]{3,6}\b|\b(this|that|current|previous|next|first|last|other)\s+slides?'?s?\b|\b(of|from|as)\s+(the\s+)?(slide\s*\d+|this slide|that slide)\b|\bslide\s*\d+'?s\b|\bcopy\b|\blike\s+(slide|this|that)\b|\b(red|blue|green|yellow|orange|purple|violet|pink|black|white|gr[ae]y|brown|navy|teal|cyan|magenta|gold|golden|silver|beige|maroon|olive|lime|indigo|turquoise|coral|cream|peach|mint|lavender|dark|darker|light|lighter|brand|theme|deck|same|match|matching|gradient|pastel|neon|bright|brighter|muted|warm|warmer|cool|cooler|colou?rful|vibrant|transparent|default|original|design|reset|back|primary|accent|picture|photo|image|logo|website|night|day)\b/i
 export function colourNotSaid(input: Pick<AssistantInput, 'instruction' | 'conversation'>, tasks: { family: string; values?: Record<string, unknown> }[]): string | null {
   const t = input.instruction
   if (!/^[\x00-\x7F]*$/.test(t) || !/\b(colou?rs?|shades?|tints?|background|palette)\b/i.test(t) || COLOUR_SAID.test(t)) return null // (only a message that talks about a colour and names none)
@@ -722,6 +737,215 @@ export function wholeDeckText<I extends { tasks: Task[] }>(intent: I, input: Pic
   if ((input.selection?.elementIds?.length ?? 0) > 0 || (input.conversation ?? []).some((x) => x.role === 'user') || !/^[\x00-\x7F]*$/.test(t) || !ALL_TEXT.test(t) || SOME_TEXT.test(t.replace(ALL_TEXT, ' '))) return intent
   const colours = (x: Task) => ((x.values as { ops?: { op?: string; color?: unknown }[] }).ops ?? []).some((o) => o.op === 'text_style' && o.color !== undefined)
   return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'element' && colours(x) ? { ...x, targets: [{ by: 'all' }], values: { ...x.values, elements: [{ by: 'all_text' }] } } as Task : x)) }
+}
+
+/**
+ * "centre the title" is the text inside its box, as the toolbar's Centre button does (element-ops.ts `align`); the objects step sometimes planned a MOVE of the box to the middle of
+ * the slide, which then could not be done without covering the picture (C14, 2026-12-15). A move is kept when the words say so ("move", "middle of the slide", "on the page").
+ */
+const CENTRE_TEXT = /\bcent(er|re)(ed)?\b/i, TEXT_THING = /\b(title|titles|heading|headings|subtitle|text|words|caption|label|quote)\b/i
+const MOVE_WORDS = /\b(move|put|place|position|middle|slide|page|horizontally|vertically|both ways)\b/i
+export function centreIsText<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !CENTRE_TEXT.test(instruction) || !TEXT_THING.test(instruction) || MOVE_WORDS.test(instruction)) return intent
+  const fix = (o: { op?: string; to?: string }) => (o.op === 'move' && (o.to === 'center' || o.to === 'center_h') ? { op: 'align', to: 'center' } : o)
+  return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'element' && Array.isArray((x.values as { ops?: unknown[] }).ops) ? { ...x, values: { ...x.values, ops: ((x.values as { ops: { op?: string; to?: string }[] }).ops).map(fix) } } as Task : x)) }
+}
+
+/**
+ * Object operations the person's own words decide (real QA 2026-12-15):
+ *  - "hide the subtitle" is HIDE, never delete (W13: the subtitle was deleted, and the answer said so; a hidden object comes back, a deleted one does not);
+ *  - "send the picture behind the text": the picture moves, the text is what it goes behind (W11: the plan was the other way round, and "already behind" was the answer).
+ */
+const HIDE_WORDS = /\b(hide|hidden|invisible|unhide)\b/i, DELETE_WORDS = /\b(delete|remove|erase|get rid)\b/i
+const NOUN = '(picture|image|photo|logo|icon|sticker|text|title|subtitle|heading|words|shape|box|chart|graph|table)'
+const LAYER_SENTENCE = new RegExp(`\\b(?:send|put|move|place|bring|layer)\\s+(?:the\\s+|this\\s+|that\\s+)?${NOUN}\\b[^.]*?\\b(behind|under|below|beneath|above|over|in front of|on top of)\\s+(?:the\\s+|this\\s+|that\\s+)?${NOUN}\\b`, 'i')
+type ObjRef = { by?: string; type?: string; role?: string }
+const nounOf = (n: string) => (/picture|image|photo/i.test(n) ? 'image' : /logo|icon|sticker/i.test(n) ? 'icon' : /text|title|subtitle|heading|words/i.test(n) ? 'text' : /shape|box/i.test(n) ? 'shape' : /chart|graph/i.test(n) ? 'chart' : 'table')
+const refIs = (r: ObjRef | undefined, kind: string) => !!r && ((r.by === 'type' && r.type === kind) || (kind === 'text' && (r.by === 'role' || r.by === 'all_text')) || (kind === 'image' && r.by === 'type' && r.type === 'image'))
+export function objectWords<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction)) return intent
+  const hide = HIDE_WORDS.test(instruction) && !DELETE_WORDS.test(instruction)
+  const layer = LAYER_SENTENCE.exec(instruction)
+  const emptyWithDir = intent.tasks.some((x) => x.family === 'element' && !((x.values as { ops?: unknown[] }).ops ?? []).length && /\b(left|right|top|bottom|up|down)\b/i.test((x as { phrase?: string }).phrase ?? ''))
+  if (!hide && !layer && !emptyWithDir && !(/\b(left|right|top|bottom|up|down)\b/i.test(instruction) && !DELETE_WORDS.test(instruction))) return intent
+  return { ...intent, tasks: intent.tasks.map((x) => {
+    if (x.family !== 'element') return x
+    const v = x.values as { elements?: ObjRef[]; ops?: { op?: string; to?: string; of?: ObjRef }[] }
+    let ops = v.ops ?? [], elements = v.elements ?? []
+    if (hide) ops = ops.map((o) => (o.op === 'delete' ? { op: /unhide/i.test(instruction) ? 'show' : 'hide' } : o))
+    // no operation at all, and a direction in this task's own words ("to the left"): a move there (W65: the plan carried an object task that did nothing)
+    const ownDir = !ops.length ? /\b(left|right|top|bottom|up|down)\b/i.exec((x as { phrase?: string }).phrase ?? '')?.[1]?.toLowerCase() : undefined
+    if (ownDir) ops = [{ op: 'move', to: ownDir === 'up' ? 'top' : ownDir === 'down' ? 'bottom' : ownDir }]
+    // a delete nobody asked for, with a direction said ("morph the picture to the left"): a MOVE (W65, 2026-12-15: the picture was deleted)
+    const dir = /\b(left|right|top|bottom|up|down)\b/i.exec(instruction)?.[1]?.toLowerCase()
+    if (dir && !DELETE_WORDS.test(instruction)) ops = ops.map((o) => (o.op === 'delete' ? { op: 'move', to: dir === 'up' ? 'top' : dir === 'down' ? 'bottom' : dir } : o))
+    if (layer) {
+      const mover = nounOf(layer[1]!), other = nounOf(layer[3]!)
+      const o = ops.find((q) => q.op === 'layer' && (q.to === 'behind' || q.to === 'above') && q.of)
+      // the plan moves the OTHER object relative to the mover: turned the right way round (the mover moves, relative to the other)
+      if (o && mover !== other && elements.length && elements.every((r) => refIs(r, other)) && refIs(o.of, mover)) {
+        const moverRef = o.of!
+        ops = ops.map((q) => (q === o ? { ...q, to: /behind|under|below|beneath/i.test(layer[2]!) ? 'behind' : 'above', of: elements[0]! } : q))
+        elements = [moverRef]
+      }
+    }
+    return { ...x, values: { ...x.values, elements, ops } } as Task
+  }) }
+}
+
+/** "replace all the pictures with better ones" is the deck-wide picture refresh (asked first, every word kept), not new pictures added to a few slides (C37, 2026-12-15) */
+const ALL_PICTURES = /\b(replace|change|refresh|update|swap|redo|improve)\b[^.]*\b(all|every)\s+(the\s+|of\s+the\s+)?(pictures?|photos?|images?)\b|\b(all|every)\s+(the\s+)?(pictures?|photos?|images?)\b[^.]*\b(better|new|different|replace|change)\b/i
+export function allPictures<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !ALL_PICTURES.test(instruction) || /\d|\bslides?\s+(one|two|three|four|five)\b/i.test(instruction)) return intent
+  if (!intent.tasks.some((x) => x.family === 'picture') || intent.tasks.some((x) => x.family === 'refresh_pictures')) return intent
+  const rest = intent.tasks.filter((x) => x.family !== 'picture')
+  return { ...intent, tasks: [...rest, { family: 'refresh_pictures', targets: [], values: {} } as unknown as Task] }
+}
+
+/** an object DELETE the message never asked for (no delete / remove / erase / clear / take off): asked first, nothing changed; a deleted object is the one change a person cannot see to undo (W13, W65) */
+const ASKED_TO_DELETE = /\b(delete|remove|erase|get rid|clear|take\b[^.]{0,40}?\b(off|out|away)|drop|cut|without|discard|lose)\b/i
+export function unaskedDelete(input: Pick<AssistantInput, 'instruction' | 'confirm'>, tasks: { family: string; values?: Record<string, unknown> }[]): string | null {
+  if (input.confirm || !/^[\x00-\x7F]*$/.test(input.instruction) || ASKED_TO_DELETE.test(input.instruction)) return null
+  const deletes = tasks.some((x) => x.family === 'element' && ((x.values?.['ops'] as { op?: string }[] | undefined) ?? []).some((o) => o.op === 'delete'))
+  return deletes ? 'Should I delete it? Your message did not say to delete anything, so nothing was changed. Say "delete it" to go ahead, or tell me what to do with it instead (for example "hide it" or "move it to the left").' : null
+}
+
+/** "mirror the title" is a FLIP of the object (refused for text with the reason: it would read backwards), never a rewrite of its words (W93, 2026-12-15: the words were changed and "Done" said) */
+const FLIP_WORDS = /\b(mirror|mirrored|flip|flipped|reflect)\b/i, WORDING = /\b(rewrite|reword|write|translate|shorten|expand|words?|text says|spell)\b/i
+export function flipIsObject<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  const rewrites = (x: Task) => x.family === 'element' && ((x.values as { ops?: { op?: string }[] }).ops ?? []).some((o) => o.op === 'rewrite_text')
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !FLIP_WORDS.test(instruction) || WORDING.test(instruction) || !intent.tasks.some((x) => x.family === 'text' || rewrites(x))) return intent
+  const role = /\bsubtitle\b/i.test(instruction) ? 'subtitle' : /\b(title|heading)\b/i.test(instruction) ? 'title' : null
+  const axis = /\b(upside|vertical|vertically|top to bottom)\b/i.test(instruction) ? 'vertical' : 'horizontal'
+  // (the words writer, or the object's own words rewrite: both are a flip of that object)
+  return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'text' ? { family: 'element', targets: x.targets, values: { elements: [role ? { by: 'role', role } : { by: 'all_text' }], ops: [{ op: 'flip', axis }] } } as unknown as Task
+    : rewrites(x) ? { ...x, values: { ...x.values, ops: [{ op: 'flip', axis }] } } as Task : x)) }
+}
+
+/**
+ * Where the person's OWN words decide over the model's plan (real QA 2026-12-15), in one place and one order. Each rule reads only the message, changes only what the words
+ * settle, and leaves everything else to the plan; a confirmed plan is never re-read (it carries its own targets).
+ */
+function wordsDecide<I extends { tasks: Task[] }>(intent: I, input: AssistantInput): I {
+  const t = input.instruction
+  const rules: ((x: I) => I)[] = [
+    (x) => namedObject(x, t, input.selection?.elementIds?.length ?? 0), // "the selected object" with nothing selected = the one object the message names
+    (x) => wholeDeckText(x, input), // "update the text color to red" = all the text of the deck
+    (x) => centreIsText(x, t), // "centre the title" = its text, not a move of the box
+    (x) => objectWords(x, t), // "hide" is hide; "send the picture behind the text"; a delete with a direction is a move
+    (x) => allPictures(x, t), // "replace all pictures" = the deck-wide refresh
+    (x) => flipIsObject(x, t), // "mirror the title" = a flip of the object, never a rewrite
+    (x) => brandOff(x, t), // "take the brand off slide 2" = the slide's own brand, not the deck's logo
+    (x) => brandParts(x, t), // "only our brand fonts, keep the colours" = fonts on, colours off
+    (x) => kitNamed(x, t), // "use my Acme Live kit" = apply THAT kit (never another), not make a theme from it
+    (x) => crowdedIsShorter(x, t), // "make this slide less crowded" = fewer words (every point kept), not a tidy that finds nothing
+    (x) => thisSection(x, t), // "the rest of this section" = the section the slide on screen is in (the editor's own section rule), never numbers the model counted
+    (x) => lookIsDesign(x, t), // "make the deck LOOK more premium" = a design (template), not a rewrite of every slide's words
+  ]
+  return rules.reduce((x, rule) => rule(x), intent)
+}
+
+/** "take the brand off slide 2" is the slide's OWN brand going back to the deck's look (brand.remove), not the deck's logo (W115, 2026-12-15: "the deck shows no logo, nothing to take off") */
+const BRAND_OFF = /\b(take|remove|strip|get rid of|drop|clear)\b[^.]*\bbrand(ing)?\b|\bbrand(ing)?\b[^.]*\b(off|removed)\b/i
+export function brandOff<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !BRAND_OFF.test(instruction) || /\blogo\b/i.test(instruction)) return intent
+  const slides = /\bslides?\s+([\d\s,\-–to and]+)/i.exec(instruction)?.[1]?.replace(/\s+(and|to)\s+/gi, (m) => (/to/i.test(m) ? '-' : ',')).replace(/\s+/g, '').replace(/[,\-]+$/, '')
+  return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'footer' && (x.values as { logo?: string }).logo === 'none' ? { family: 'brand', targets: [], values: { remove: true, ...(slides ? { slides } : {}) } } as unknown as Task : x)) }
+}
+
+/**
+ * Which parts of a brand the words ask for (BR02, 2026-12-15: "use only our brand fonts, keep the colours as they are" changed the colours and not the fonts):
+ * "only X" = X alone; "keep / don't change X" = not X. Parts the words do not mention keep the plan's choice.
+ */
+const PART_WORD: Record<string, 'colors' | 'fonts' | 'logo'> = { colour: 'colors', colours: 'colors', color: 'colors', colors: 'colors', palette: 'colors', font: 'fonts', fonts: 'fonts', typography: 'fonts', logo: 'logo', logos: 'logo' }
+const PARTS = '(colou?rs?|palette|fonts?|typography|logos?)'
+export function brandParts<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !intent.tasks.some((x) => x.family === 'brand')) return intent
+  const only = [...instruction.matchAll(new RegExp(`\\bonly\\s+(?:the\\s+|our\\s+|my\\s+)?(?:brand(?:'s)?\\s+)?${PARTS}(?:\\s+(?:and|&)\\s+(?:the\\s+)?${PARTS})?`, 'gi'))].flatMap((m) => [m[1], m[2]]).filter(Boolean).map((w) => PART_WORD[w!.toLowerCase()]!)
+  const kept = [...instruction.matchAll(new RegExp(`\\b(?:keep|leave|don'?t\\s+(?:change|touch)|do\\s+not\\s+(?:change|touch)|not\\s+the|without(?:\\s+changing)?)\\s+(?:the\\s+|our\\s+|my\\s+)?${PARTS}`, 'gi'))].map((m) => PART_WORD[m[1]!.toLowerCase()]!)
+  if (!only.length && !kept.length) return intent
+  return { ...intent, tasks: intent.tasks.map((x) => {
+    if (x.family !== 'brand' || (x.values as { remove?: boolean }).remove) return x
+    const v = { ...(x.values as Record<string, unknown>) }
+    if (only.length) for (const part of ['colors', 'fonts', 'logo'] as const) v[part] = only.includes(part)
+    for (const part of kept) v[part] = false
+    return { ...x, values: v } as Task
+  }) }
+}
+
+/**
+ * A kit NAMED in the message is the kit used (BR08: "use my Acme Live kit on this deck" was read as "make a theme from it"; BR09: "apply my Nova brand kit", with no Nova kit,
+ * applied the default kit instead). Applying a kit is the brand step with that kit, which refuses a name it cannot find; managing kits (make, save, delete, rename, a theme
+ * from a kit) is only what the words ask for.
+ */
+const KIT_NAME = /\b(?:my|our|the)\s+([\w][\w &'-]{0,40}?)\s+(?:brand\s+)?kit\b/i
+const MANAGE_KITS = /\b(theme|make|create|save|build|delete|remove|rename|update|change|edit|new)\b/i
+export function kitNamed<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  const m = /^[\x00-\x7F]*$/.test(instruction) ? KIT_NAME.exec(instruction) : null
+  const name = m?.[1]?.replace(/\b(brand|saved|default)\b/gi, '').trim()
+  if (!name || !/\b(use|apply|put|switch to|change to)\b/i.test(instruction)) return intent
+  const manage = MANAGE_KITS.test(instruction.replace(/\b(change to)\b/i, ''))
+  let tasks = intent.tasks.filter((x) => manage || x.family !== 'brand_kit')
+  if (tasks.some((x) => x.family === 'brand')) tasks = tasks.map((x) => (x.family === 'brand' && !(x.values as { kit?: string }).kit ? { ...x, values: { ...x.values, kit: name } } as Task : x))
+  else if (!manage) tasks = [...tasks, { family: 'brand', targets: [], values: { kit: name, colors: true, fonts: true, logo: true } } as unknown as Task]
+  return { ...intent, tasks }
+}
+
+/**
+ * "make this slide less crowded / too much text / cluttered": the slide carries too many WORDS, so its text is shortened (every point kept, as "shorter" always does). A tidy or a
+ * new layout of a slide that follows its design found nothing and said "Nothing needed changing" to someone who just said it is crowded (C33, 2026-12-15). Layout words keep the plan.
+ */
+const CROWDED = /\b(less|too|so|very|over)[\s-]*(crowded|cluttered|busy|dense|packed|wordy|full)\b|\btoo much (text|content|writing|going on)\b|\bdeclutter\b|\bunclutter\b/i
+export function crowdedIsShorter<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !CROWDED.test(instruction) || /\b(layout|columns?|split|two slides)\b/i.test(instruction)) return intent
+  const tidy = intent.tasks.filter((x) => x.family === 'polish' || x.family === 'layout')
+  if (!tidy.length || intent.tasks.some((x) => x.family === 'text')) return intent
+  const targets = tidy[0]!.targets
+  return { ...intent, tasks: [...intent.tasks.filter((x) => !tidy.includes(x)), { family: 'text', targets, values: { request: instruction.slice(0, 400), length: 'shorter' } } as unknown as Task] }
+}
+
+/** "this section" / "the rest of this section" (no slide number typed): the slides of the section the slide on screen is in, by the editor's rule (W119, 2026-12-15: the model counted slides 6 and 7, the second being the next section's divider) */
+export function thisSection<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/\b(this|the current|the same|that|my)\s+section\b/i.test(instruction) || /\d/.test(instruction)) return intent
+  return { ...intent, tasks: intent.tasks.map((x) => ((x.targets as Ref[]).some((r) => r.by === 'number' || r.by === 'range') ? { ...x, targets: [{ by: 'section' }] } as Task : x)) }
+}
+
+/**
+ * An object task aimed at "the selected object" when NOTHING is selected, and the message names exactly one kind of object ("morph the picture to the left"): that kind
+ * (W65, 2026-12-15: the move was asked "which object do you mean?" and not done). Two kinds named, or none, keep the plan (and its question).
+ */
+const KINDS: [RegExp, ObjRef][] = [[/\b(picture|image|photo)s?\b/i, { by: 'type', type: 'image' }], [/\bcharts?\b|\bgraphs?\b/i, { by: 'type', type: 'chart' }], [/\btables?\b/i, { by: 'type', type: 'table' }],
+  [/\bsubtitles?\b/i, { by: 'role', role: 'subtitle' }], [/\b(title|heading)\b/i, { by: 'role', role: 'title' }], [/\bicons?\b|\bstickers?\b/i, { by: 'type', type: 'icon' }], [/\bshapes?\b/i, { by: 'type', type: 'shape' }]]
+export function namedObject<I extends { tasks: Task[] }>(intent: I, instruction: string, selected: number): I {
+  if (selected > 0 || !/^[\x00-\x7F]*$/.test(instruction)) return intent
+  const named = KINDS.filter(([re]) => re.test(instruction))
+  if (named.length !== 1) return intent
+  const ref = named[0]![1]
+  return { ...intent, tasks: intent.tasks.map((x) => {
+    const v = x.values as { elements?: ObjRef[] }
+    return x.family === 'element' && v.elements?.length && v.elements.every((r) => r.by === 'selected') ? { ...x, values: { ...x.values, elements: [ref] } } as Task : x
+  }) }
+}
+
+/**
+ * "make the deck LOOK more premium / modern / elegant": a request about how it LOOKS is a design change (a template chosen for that mood, words untouched), not the whole-deck
+ * transform that rewrites words (C34, 2026-12-15: a premium "look" planned rewrites of five slides). Anything about the words, the story or the audience keeps the transform.
+ */
+const LOOK_WORDS = /\b(look|looks|looking|design|style|styling|feel|visual(ly)?|aesthetic)\b/i
+const WORD_GOALS = /\b(words?|text|content|wording|story|storyline|rewrite|write|tone|pitch|talk|minutes?|executives?|investors?|audience|simpler|engaging|persuasive|clearer|shorter|longer|flow|structure|ending)\b/i
+export function lookIsDesign<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !LOOK_WORDS.test(instruction) || WORD_GOALS.test(instruction) || !intent.tasks.some((x) => x.family === 'transform')) return intent
+  if (intent.tasks.some((x) => x.family === 'template')) return { ...intent, tasks: intent.tasks.filter((x) => x.family !== 'transform') }
+  return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'transform' ? { family: 'template', targets: [], values: { mood: instruction.slice(0, 200) } } as unknown as Task : x)) }
+}
+
+/**
+ * A reason the person reads, never a schema message (C34, 2026-12-15: "imagePrompt: Invalid input: expected string, received undefined" was shown in the chat). A check's own
+ * sentence is kept; a validation message of the writer's answer becomes what it means for them.
+ */
+export function plainWhy(why: string): string {
+  const w = why.replace(/[.\s]+$/, '')
+  return /invalid input|expected (string|number|array|object)|received undefined|^[a-z][A-Za-z]*(\.\d+)?(\.[a-zA-Z]+)*:/.test(w) ? 'the new version did not fit this slide\'s layout' : w
 }
 
 /** shapes in the person's own words: a shape picked without one ("update the shape of this image") was made up by the model, so the shape is asked (R21, 2026-12-15) */
@@ -771,6 +995,21 @@ function estimateSlides(state: DeckState, task: Task, cap: Capability<any>, valu
 }
 
 /** placeholders for slides this message adds, so later tasks (and validation) can target them */
+/**
+ * DESIGN CHANGES STACK, in the message's order (BR02 / BR19, 2026-12-15: "apply my brand, make it dark" kept the dark colours and lost the brand's fonts). Each whole-deck
+ * change was made from the deck as it was before the message, and only one survived. Now each step's design is put on the working deck at once, so the next step reads it
+ * and builds on it, and the answer carries the deck's final design (done() below).
+ */
+const THEME_OPS = new Set(['set_colors', 'set_fonts', 'set_motion', 'set_template'])
+function stackTheme(virtual: Presentation, step: Step, ent: AssistantInput['ent']) {
+  const whole = step.slideOps?.brandThemes ?? []
+  if (whole.length) virtual.theme = structuredClone(whole[whole.length - 1]!)
+  const themeOps = step.ops.filter((o) => THEME_OPS.has(o.op))
+  if (!themeOps.length) return
+  const c = compileAssist(virtual, { reply: '', operations: themeOps, unsupported: [], onTopic: true }, ent, 'deck')
+  if (c.theme) virtual.theme = c.theme
+}
+
 function addToVirtual(virtual: Presentation, ops: AssistOperation[], duplicates: SlideOps['duplicates']) {
   for (const o of ops) {
     if (o.op !== 'add_slide' || !o.id || virtual.slides.some((s) => s.id === o.id)) continue
@@ -790,7 +1029,9 @@ type Kinds = { refused: string[]; already: string[] }
 const personsWords = (input: AssistantInput) => [...(input.conversation ?? []).filter((t) => t.role === 'user').map((t) => t.text), input.instruction].join('\n')
 function done(input: AssistantInput, state: DeckState, ops: AssistOperation[], slideOps: SlideOps, applied: string[], notes: string[], kinds: Kinds, units: number, families: Family[], written: number, virtual?: Presentation, traced: string[] = []): AssistantOutcome {
   // VALIDATE: the same server checks as always (template ids and plan, palettes, locks, hand-edited slides, the content sanitiser, picture placements)
-  const compiled = compileAssist(virtual ?? input.doc, { reply: '', operations: ops, unsupported: [], onTopic: true }, input.ent, state.onlySlideId ? 'slide' : 'deck', state.onlySlideId ?? undefined, [...(input.material ?? []).map((m) => m.text), ...traced], state.recent, undefined, { doc: input.doc, words: personsWords(input) })
+  const compiled = compileAssist(virtual ?? input.doc, { reply: '', operations: ops, unsupported: [], onTopic: true }, input.ent, state.onlySlideId ? 'slide' : 'deck', state.onlySlideId ?? undefined, [...(input.material ?? []).map((m) => m.text), ...traced], state.recent, undefined, { doc: input.doc, words: `${personsWords(input)}\n${memoryWords(input.memory)}` })
+  // the deck's FINAL design: every design change of the message, stacked in order (stackTheme); one theme, so the answer and its checks are about all of them
+  if (virtual && !same(virtual.theme, input.doc.theme)) compiled.theme = virtual.theme
   // refused first (what the person must know), then already, then info; one text, one kind
   const all = [...new Set([...notes, ...compiled.notes])]
   const refused = new Set([...kinds.refused, ...compiled.refused]), already = new Set([...kinds.already, ...compiled.already].filter((t) => !refused.has(t)))

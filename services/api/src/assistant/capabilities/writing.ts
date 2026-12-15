@@ -10,6 +10,7 @@ import { insertionPoints, isClosingRow } from '../resolve.ts'
 import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
 import { addSlideNote } from './template-notes.ts'
+import { memoryWords } from '../memory/blocks.ts'
 import { inPlaceBoxes, linesOf, rewriteInPlace } from './in-place.ts'
 import { emptySlideOps, type Capability, type Preflight, type RunCtx, type Step, type Unmet } from './types.ts'
 
@@ -397,6 +398,8 @@ export const layout: Capability<z.infer<typeof VALUES.layout>> = {
         }),
         (id, c) => {
           if (c.layout === slideOf(ctx, id)!.layoutId) return `it kept the ${c.layout} layout; it needs a different one`
+          // a new layout shows the SAME words in another arrangement: it may shorten them or reuse them as a label, never bring in words the slide did not have (C33, 2026-12-15)
+          { const was = slideOf(ctx, id)!.content; if (was) { const vocab = (x: SlideContent) => textOf(x).join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2); const had = new Set(vocab(was)); const fresh = [...new Set(vocab(c).filter((w) => !had.has(w)))]; if (fresh.length > Math.max(3, had.size * 0.1)) return `it brings in words the slide did not have (${fresh.slice(0, 6).join(', ')}): a new layout keeps the slide's own words (shorten them to fit, never add)` } }
           if (v.layout && c.layout !== v.layout) return `it must use the ${v.layout} layout`
           // a picture layout for a slide with no picture would show an empty picture box: refused unless the person asked for that layout by name
           if (PICTURE_LAYOUTS.has(c.layout) && !v.layout && !hasPicture(slideOf(ctx, id)!)) return `the ${c.layout} layout needs a picture and this slide has none: choose a layout without a picture`
@@ -459,7 +462,7 @@ export const addSlide: Capability<z.infer<typeof VALUES.add_slide>> = {
     let missing = v.count
     let why = problems ?? []
     // a figure found nowhere (not in the message, the deck or the sources) is sent back once to be written without it, instead of the whole slide being dropped later (R27)
-    const corpus = figureCorpus(ctx.virtual, ctx.instruction, ctx.material.map((m) => m.text))
+    const corpus = figureCorpus(ctx.virtual, `${ctx.instruction}\n${memoryWords(ctx.memory)}`, ctx.material.map((m) => m.text))
     for (let attempt = 0; attempt < 2 && missing > 0; attempt++) {
       const out = await ask(missing, why)
       const reasons: string[] = []

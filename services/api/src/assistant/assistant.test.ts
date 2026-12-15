@@ -857,7 +857,7 @@ describe('reading the message first (reading.ts)', () => {
     expect(seen.read).toHaveLength(0)
   })
   it('the reading keeps quoted words exactly and drops nulls the model sends', () => {
-    expect(readingSchema.parse({ request: 'Put "Confidential" in the footer.', relation: null, assumptions: null })).toEqual({ request: 'Put "Confidential" in the footer.', relation: 'new', assumptions: [], parts: [] })
+    expect(readingSchema.parse({ request: 'Put "Confidential" in the footer.', relation: null, assumptions: null })).toEqual({ request: 'Put "Confidential" in the footer.', relation: 'new', assumptions: [], parts: [], remember: [], forget: [] })
   })
 })
 

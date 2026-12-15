@@ -6,6 +6,7 @@ import { slideContentSchema } from '@prompttoppt/validation'
 import { tablesFromPipes, tableText } from '../../sources/tables.ts'
 import { COLOUR_NAMES } from '../resolve.ts'
 import { VALUES } from '../understand.ts'
+import { numberOf } from '../state.ts'
 import { figuresInTextNotIn } from '../../generation/policy.ts'
 import type { Capability, DataTable, Passage, RunCtx, Step } from './types.ts'
 
@@ -967,6 +968,12 @@ export const visual: Capability<V> = {
       for (const content of b.content) { const id = ctx.newId(); ops.push({ op: 'add_slide', id, afterSlideId: prev, content }); added.push(id); prev = id }
       const what = [v.make.includes('chart') ? 'a chart' : '', v.make.includes('table') ? 'a table' : '', v.make.includes('kpis') ? 'figure cards' : ''].filter(Boolean).join(' and ').replace(/ and (?=.* and )/, ', ')
       return { ops, added, written: b.content.length + (readText ? 1 : 0), traced: b.traced, slideOps: { datasets: [b.dataset] }, notes: [...(fellBack ? ['There was no chart on this slide to change, so this is a new one.'] : []), `Made ${what} from ${fromWhere}, using ${srcs.length > 1 ? 'their' : 'its'} own figures.`, ...(readWhere.length ? [`The figures were read from the text of ${readWhere.join('; ')}, and each one was checked against it.`] : []), ...(readWhere.length && textMissing ? [`Not included: ${textMissing}.`] : []), ...b.notes] }
+    }
+    // a table of WORDS ("a table comparing Newton's three laws"): no figure was asked for and none fits, so it is a new table slide written from the deck's own words (C39, 2026-12-15)
+    if (v.make.length === 1 && v.make[0] === 'table' && !/\d/.test(ctx.instruction)) {
+      const { addSlide } = await import('./writing.ts')
+      const here = ctx.state.focus.current ? numberOf(ctx.state, ctx.state.focus.current) : 0
+      return addSlide.run(ctx, [], { count: 1, where: here ? 'after' : 'end', ...(here ? { after: { by: 'number', n: here } } : {}), about: ctx.instruction, layout: 'table' } as never)
     }
     return { ops: [], refused: [`I could not match your request to the data I found (${problems[0] ?? 'no matching columns'}). Tell me which figures to show.`] }
   },

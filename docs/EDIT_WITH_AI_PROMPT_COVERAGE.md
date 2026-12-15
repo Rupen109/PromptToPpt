@@ -110,6 +110,7 @@ Status: **handled** = done and checked; **said** = honestly refused with the way
 3. **Numbering points that are separate boxes** (a list that starts at 2, 3…): today refused, because each box would show 1.
 4. **Glowing text:** a coloured soft shadow with no offset would look like a glow.
 5. **Email the deck** straight from the chat (today: Share / invite is offered).
+6. **"Improve the hierarchy" of a designed slide** (make the title stand out more than the body: size ratio, weight): today it is read as "tidy", and a slide that follows its design gets "nothing to tidy" with a layout suggestion (R29). Honest, but not what was asked.
 
 ## 4. What this QA found and fixed (2026-12-15)
 
@@ -143,6 +144,43 @@ First run: 30 of 47. The "check after the edit" itself had two holes, both fixed
 | (harness) R04/R14 "text not readable" | the harness read text against the slide background, not the box it sits on | `groundOf` in e2e/ai-full-qa-lib.mjs: the filled shape under the text first |
 
 Honest by design, cases corrected: R15 (an animated template keeps its artwork's colours, so the colour change is asked first), R17 (background removal works on the person's own uploads; a stock picture is refused, said). Still a capability gap, answered honestly: R29 "improve hierarchy" ("nothing to tidy", with a layout suggestion).
+
+### Round 3: the everyday catalogue (C), the long list of features (W) and brand requests (BR): 155 prompts
+
+First run (code before this round): 130 of 155. What it found, fixed where it starts:
+
+| Found (real model) | Root cause | Fix (structural) |
+|---|---|---|
+| BR19 "apply my brand, make it dark and add slide numbers": dark, but the brand's fonts lost; BR02 "only our brand fonts, keep the colours" changed the colours | every whole-deck design change of a message was made from the deck as it was BEFORE the message, and only one survived | **design changes stack in order** (pipeline.ts `stackTheme`): each step's design is put on the working deck at once, the next builds on it, the answer carries the final design; plus `brandParts`: "only X" / "keep X" decide which parts of the brand |
+| W13 "hide the subtitle" DELETED it; W65 "morph the picture to the left" deleted the picture | the plan chose delete | a delete the words never asked for never happens: with a direction it is a move, with "hide" it is hide, otherwise it is asked first (`objectWords`, `unaskedDelete`) |
+| W11 "send the picture behind the text": "already behind" | the plan was the other way round | the mover and the other object are read from the sentence and turned round when inverted |
+| W93 "mirror the title": "Done", the words changed | sent to the words writer | "mirror / flip" is a flip of the object, refused for text with the reason (`flipIsObject`) |
+| W115 "take the brand off slide 2": "the deck shows no logo" | read as the deck's logo | "take the brand off" is the slide's own brand (`brandOff`) |
+| BR08 "use my Acme Live kit on this deck" made a theme; BR09 a missing "Nova" kit applied the default kit | the named kit went to the wrong task | a kit named in the message is the kit applied, never another; managing kits only when asked (`kitNamed`) |
+| C14 "center the title": refused (would cover the picture) | planned as a move of the box | "centre the title" is its text, as the toolbar's Centre (`centreIsText`); a move asked in words is still refused when it would cover (scenario element-move-collision) |
+| C33 "less crowded": more words | the new layout brought in words | a new layout may not bring in words the slide did not have |
+| C37 "replace all pictures": two added | read as "add a picture" | the deck-wide refresh (`allPictures`) |
+| C39 "a table comparing Newton's three laws": refused (no figures) | only data tables were possible | a table of words is a new table slide written from the deck |
+| W119 "use this slide's background on the rest of this section": asked "which colour?" | my own colour question (round 1) did not know "this slide's" | a slide named as the source counts as the colour said |
+| (harness) C25 "Done" found inside "SlidesDone"; C34 / C35 plans never confirmed | loose checks | strict Done check; confirm the plan |
+
+Found on the re-run of the fixed code (the second look):
+
+| Found | Root cause | Fix |
+|---|---|---|
+| W65: a 3-part plan, confirmed, answered "Done — 2 changes applied"; the third part dropped in silence | the confirmed plan carried an object part with NO operation (`ops: []`), and a part that produced nothing was not said | **every planned part is accounted for** (pipeline.ts `merge`): a part that ran and produced nothing is named as not done; after "Go ahead" an empty object part gets its objects step from what was said before "yes"; a direction in the part's own words is a move |
+| C37: the confirmed picture refresh shortened words on some slides | the refresh's overflow pass shortened words that overflow in today's engine (and matched them to slides by position) | a pictures-only refresh never changes a word (generation/pipeline.ts) |
+| W11: "behind the text" with a title and a body: "which object?" | one object was required | behind ALL of them = behind the back-most (in front of all = the front-most) |
+| W119: "the rest of this section" went to the next section's divider | numbers counted by the model | "this section" is the section of the slide on screen, by the editor's own rule (`thisSection`) |
+| C33 again: "less crowded" now said "nothing needed changing" | a tidy of a slide that follows its design finds nothing | "less crowded / too much text / cluttered" = fewer words, every point kept (`crowdedIsShorter`) |
+| W93 again: "mirror" became the object's words rewrite | a second route to a rewrite | that route is a flip too |
+| W65 (third look): the move asked "which object do you mean?" | the plan aimed at "the selected object" with nothing selected, though the message names "the picture" | nothing selected + exactly one kind of object named = that kind (`namedObject`) |
+| W11 (third look): still "which object?" | "the text" came as a KIND with two of it on the slide, which asks | the object something goes behind / in front of: a kind = all of that kind |
+| C34: "make the deck look more premium" planned rewrites of five slides, and one refusal showed "imagePrompt: Invalid input…" | a look request went to the whole-deck transform; a schema message was put in the answer | a request about the LOOK is a design (`lookIsDesign`); reasons are said in plain words, never a schema message (`plainWhy`) |
+| C37: "words changed" after the refresh | (harness) the deck was judged while the refresh job was still running | the harness waits for a running rebuild; 2 of 4 pictures kept (no different one found) is by design and named when the refresh ends |
+| MEM04: "remember that our company is called Zentora" rewrote slide 1 | the read step is optional; on the free keys 16 of 51 read steps passed their 8-second limit and were skipped | the read step stays optional for the PLAN, but the same call keeps going for its MEMORY notes, collected when the answer is ready (+3 s); explicit phrasings ("remember that…", "never use…", "always… in all my decks", "forget that / what I told you") are read by code when no reading came; a message only to remember changes no slide and is acknowledged |
+
+All the word rules live in ONE ordered step, `wordsDecide` (pipeline.ts): each reads only the message, changes only what the words settle, and never re-reads a confirmed plan.
 
 ## 5. Live QA (paid key, limited)
 

@@ -3,6 +3,7 @@ import { neutralise } from '../ai/prompts.ts'
 import type { ConversationTurn } from '../ai/ai-assist.ts'
 import { sourceBriefBlock } from './context.ts'
 import { slideIndexText, type DeckState } from './state.ts'
+import { memoryBlock, type MemoryContext } from './memory/blocks.ts'
 
 /**
  * STEP 0 of the assistant: READ the message before deciding anything (the way people talk to a chat assistant is not the way the rules are written).
@@ -21,10 +22,17 @@ export const readingSchema = z.preprocess((v) => (v && typeof v === 'object' ? O
   assumptions: z.array(z.string().max(160)).max(3).default([]),
   /** the separate requests in the message, in order, each in a few words (one request = one part): the understanding step must account for every one */
   parts: z.array(z.string().min(1).max(200)).max(12).default([]),
+  /**
+   * LASTING things the person said in this message that should hold for later messages (docs/ASSISTANT_MEMORY.md): who the deck is for, facts about them, how it should read,
+   * their rules. Proposals only: code keeps a note only when it is in their own words (assistant/memory/notes.ts). Empty for an ordinary one-off request.
+   */
+  remember: z.array(z.object({ text: z.string().min(1).max(200), kind: z.enum(['about', 'style', 'rule']).catch('about'), scope: z.enum(['deck', 'all']).catch('deck'), replaces: z.string().max(40).optional().catch(undefined) })).max(3).default([]).catch([]),
+  /** ids of <memory> notes the person takes back ("you can use green again") */
+  forget: z.array(z.string().max(40)).max(5).default([]).catch([]),
 }))
 export type Reading = z.output<typeof readingSchema>
 
-export function readingPrompt(s: DeckState, instruction: string, conversation: ConversationTurn[] = []) {
+export function readingPrompt(s: DeckState, instruction: string, conversation: ConversationTurn[] = [], memory?: MemoryContext) {
   const n = (id: string) => s.slides.find((r) => r.id === id)?.n
   const focus = {
     slideOnScreen: s.focus.current ? n(s.focus.current) ?? null : null,
@@ -47,12 +55,14 @@ HOW TO RESTATE
 5. When something easy to change back is left open, choose the sensible default and add it to assumptions in a few words (at most 3): how many ("add some slides" = 2), where ("in between" = spread between the existing slides; "at last" = at the end), which slide (nothing named = the slide on screen, or the slides just changed when they carry on about them), "update the format" of slides = give each of them a different layout and keep the words. "Make slide N more professional / cleaner / look better" with no layout named = tidy how slide N looks, keeping its layout and every word (never "a new layout"). Never assume content, names or numbers.
 6. Never add requests they did not make, never leave one out, and keep their order. A message with several requests is restated as several sentences.
 7. parts: the separate requests in the message, in order, each as a short phrase in plain English ("make slide 3 shorter", "dark theme", "add a thank-you slide at the end"). One request = one part; a message with one request has one part. Two things said about the same slide in one breath ("make the title bold and bigger") are ONE part, and so are the details of ONE thing being made or changed (a chart with its colours, what to highlight and the table beside it: "a bar chart in blue and purple, highlight the highest, a table below" is one part).
+8. remember: ONLY when the message states something meant to LAST beyond this request: who the deck is for or about them ("our audience is CFOs", "we are a bakery in Pune") = "about"; how it should read ("keep it formal", "British spelling", "no jargon") = "style"; a standing rule ("never change slide 1", "no green") = "rule". Write each in their own words, short. scope "all" only when they say it is for all their decks ("always", "in all my decks", "from now on"). A one-off request ("make slide 3 shorter", "make it blue") is NOT remembered. When it changes a <memory> note, give that note's id in "replaces". forget: the ids of <memory> notes they take back ("you can use green again", "forget that"). Most messages: both empty.
 
-Reply with ONLY JSON: {"request":"<the request, restated>","relation":"new"|"follow_up"|"correction"|"undo"|"question"|"chat","assumptions":["<a default you chose>"],"parts":["<one request>", "..."]}`,
+Reply with ONLY JSON: {"request":"<the request, restated>","relation":"new"|"follow_up"|"correction"|"undo"|"question"|"chat","assumptions":["<a default you chose>"],"parts":["<one request>", "..."],"remember":[{"text":"<their words>","kind":"about"|"style"|"rule","scope":"deck"|"all","replaces":"<id>"}],"forget":["<id>"]}`,
     prompt: [
       `<slides>\n${neutralise(slideIndexText(s))}\n</slides>`,
       `<focus>${JSON.stringify(focus)}</focus>`,
       ...(s.sources.length ? [sourceBriefBlock(s.sources)] : []),
+      ...(memoryBlock(memory, true) ? [memoryBlock(memory, true)] : []),
       ...(conversation.length ? [`<conversation>\n${conversation.slice(-6).map((t) => `${t.role}: ${neutralise(t.text)}`).join('\n')}\n</conversation>`] : []),
       `<message>\n${neutralise(instruction)}\n</message>`,
     ].join('\n'),

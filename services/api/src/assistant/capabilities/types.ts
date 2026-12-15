@@ -146,6 +146,8 @@ export interface RunCtx {
   brand: { name: string | null; primary: string | null; accent: string | null; headingFont: string | null; bodyFont: string | null; logo: { url: string; aspect: number } | null; /** its light or dark and corners (null = the deck's own) */ look?: { mode: 'light' | 'dark' | null; radius: number | null } | undefined } | null
   /** page texts and deck sources a text task may use as facts */
   material: { id: string; title: string; text: string }[]
+  /** what this person told the assistant earlier (memory/, docs/ASSISTANT_MEMORY.md): code-held rules read from it (a rejected colour) */
+  memory?: import('../memory/blocks.ts').MemoryContext | undefined
   newId: () => string
   /** a plan the person has confirmed (set by the pipeline from the request, never from a model's answer) */
   confirm?: Restructure | undefined

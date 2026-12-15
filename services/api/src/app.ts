@@ -13,6 +13,7 @@ import { noteServerError } from './alerts/watch.ts'
 import { images } from './routes/images.ts'
 import { editorMedia } from './routes/editor-media.ts'
 import { brand } from './routes/brand.ts'
+import { assistantMemoryRoutes } from './routes/assistant-memory.ts'
 import { comments } from './routes/comments.ts'
 import { publicAnalytics, shareAnalytics } from './routes/share-analytics.ts'
 import { db } from './db/index.ts'
@@ -188,6 +189,7 @@ app.route('/api/v1/projects', projects)
 app.route('/api/v1/sources', sources)
 app.route('/api/v1/file-templates', fileTemplates)
 app.route('/api/v1/brand', brand)
+app.route('/api/v1/assistant-memory', assistantMemoryRoutes)
 app.route('/api/v1', billing)
 app.route('/api/v1', images)
 app.route('/api/v1', editorMedia)

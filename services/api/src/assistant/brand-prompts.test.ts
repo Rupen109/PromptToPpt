@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composeSlide, getTheme } from '@prompttoppt/theme'
+import { composeSlide, getTheme, isDark } from '@prompttoppt/theme'
 import type { Presentation, SlideContent } from '@prompttoppt/validation'
 import { runAssistant, type AssistantDeps } from './pipeline.ts'
 import { refusalNote } from './not-supported.ts'
@@ -243,5 +243,27 @@ describe('a saved kit\'s look in Edit with AI (owner 2026-12-13)', () => {
     const yes = first.kind === 'ask' ? first.question.options[0]!.confirm : undefined
     await runAssistant({ doc: deck(), ent: gold, instruction: 'Yes, go ahead', activeSlideId: 's1', brand: kit, brandKits: [], kits, confirm: yes, conversation: [{ role: 'user', text: 'save this deck as a brand kit called Deck QA' }] } as never, fake({}))
     expect(made[0]).toMatchObject({ name: 'Deck QA', lookMode: 'light', lookRadius: theme.radius })
+  })
+})
+
+describe('design changes in one message STACK in order (BR19, 2026-12-15: "apply my brand, make it dark" lost the brand\'s fonts)', () => {
+  it('brand, then dark, then slide numbers: the final design has all three', async () => {
+    const d = deck(); d.theme = { ...d.theme, fonts: { heading: 'Playfair Display', body: 'Lora' } }
+    const tasks = [{ family: 'brand', targets: [], values: {} }, { family: 'palette', targets: [], values: { mode: 'dark' } }, { family: 'footer', targets: [], values: { mode: 'number' } }]
+    const r = done(await runAssistant({ doc: d, ent: gold, instruction: 'Yes, go ahead', conversation: [{ role: 'user', text: 'apply my brand, make it dark and add slide numbers' }], confirm: { kind: 'proceed', tasks }, activeSlideId: 's1', brand: kit } as never, fake({ tasks: [] as never })))
+    const t = r.compiled.theme!
+    expect(t.fonts).toEqual({ heading: 'Playfair Display', body: 'Inter' }) // the brand's fonts
+    expect(isDark(t.colors.background)).toBe(true) // dark
+    expect(t.style?.footer).toBe('number') // slide numbers
+  })
+})
+
+describe('every planned part is accounted for (W65, 2026-12-15: "Done — 2 changes" for a 3-part plan, the third dropped in silence)', () => {
+  it('an object part with no operation but a direction in its words is a move; one with nothing to go on is named as not done', async () => {
+    const d = deck()
+    const moved = await runAssistant({ doc: d, ent: gold, instruction: 'x', activeSlideId: 's2' } as never, fake({ tasks: [{ family: 'element', targets: [{ by: 'number', n: 2 }], values: { elements: [{ by: 'role', role: 'title' }], ops: [] }, phrase: 'move the title to the left' }] as never }))
+    expect(JSON.stringify(moved)).toMatch(/already is like that|Moved/) // (a move to the left was made: the title is already there)
+    const empty = await runAssistant({ doc: d, ent: gold, instruction: 'x', activeSlideId: 's2' } as never, fake({ tasks: [{ family: 'element', targets: [{ by: 'number', n: 2 }], values: { elements: [{ by: 'role', role: 'title' }], ops: [] }, phrase: 'make it nicer' }] as never }))
+    expect(JSON.stringify(empty)).toMatch(/I couldn't do \\"make it nicer\\"|could not work out|not told/)
   })
 })

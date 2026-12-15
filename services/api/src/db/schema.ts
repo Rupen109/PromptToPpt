@@ -21,6 +21,8 @@ export const user = pgTable('user', {
   /** "Which of these best describes you?" (packages/validation persona.ts), chosen by the person on their first visit; null = not asked yet */
   persona: text('persona'),
   personaAt: timestamp('persona_at'),
+  /** Edit with AI remembers this person's notes across all their decks (docs/ASSISTANT_MEMORY.md); they can turn it off in the AI panel's Memory */
+  aiMemory: boolean('ai_memory').notNull().default(true),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 })
@@ -865,6 +867,27 @@ export const aiChatMessage = pgTable(
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (t) => [index('ai_chat_deck_idx').on(t.presentationId, t.createdAt)],
+)
+
+/**
+ * What Edit with AI remembers (docs/ASSISTANT_MEMORY.md): lasting notes the person SAID in a deck's chat (who it is for, facts about them, how it should read, their rules),
+ * per person. `presentationId` set = that deck's note; null = a personal note used in all their decks. Clearing a chat keeps these; deleting the deck or the account removes them.
+ */
+export const assistantMemory = pgTable(
+  'assistant_memory',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    presentationId: text('presentation_id').references(() => presentation.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<'about' | 'style' | 'rule'>().notNull(),
+    text: text('text').notNull(),
+    /** 'chat' = taken from a message; 'panel' = written or edited by the person in the Memory panel */
+    source: text('source').$type<'chat' | 'panel'>().notNull().default('chat'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+    lastUsedAt: timestamp('last_used_at').notNull().defaultNow(),
+  },
+  (t) => [index('assistant_memory_owner_idx').on(t.userId, t.presentationId)],
 )
 
 

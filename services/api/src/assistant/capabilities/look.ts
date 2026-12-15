@@ -7,7 +7,7 @@ import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
 import { colourSceneNote, isSceneSlide, templatePictureScenes } from './template-notes.ts'
 import { colourWord } from './colour-words.ts'
-import { awayFrom, familyOf, unwantedFamily } from './unwanted-colour.ts'
+import { awayFrom, familyOf, rememberedUnwanted, unwantedFamily } from './unwanted-colour.ts'
 import { kitByName } from './brand-kit.ts'
 import { mapFont } from '../../brand/fonts.ts'
 import { allowedPlacements } from '../../ai/ai-assist.ts'
@@ -31,12 +31,13 @@ export const palette: Capability<z.infer<typeof VALUES.palette>> = {
       v = { primary: p.primary, accent: p.accent!, mode: v.mode ?? p.mode }
       fromNote = `Took the colours from ${pic.title}: ${p.primary} and ${p.accent}${p.accentDerived ? ' (it has one colour family, so the second is a shade of it)' : ''}, ${v.mode} like the picture.`
     }
-    const unwanted = fromNote ? null : unwantedFamily(ctx.instruction)
-    if (!v.primary && !v.accent && !v.mode && !v.background && !unwanted) return { ops: [], refused: ['Tell me which colours you would like (for example "navy and gold").'] }
+    const remembered = fromNote || unwantedFamily(ctx.instruction) ? null : rememberedUnwanted(ctx.memory?.notes ?? [], ctx.instruction)
+    const unwanted = fromNote ? null : unwantedFamily(ctx.instruction) ?? remembered
+    if (!v.primary && !v.accent && !v.mode && !v.background && (!unwanted || remembered)) return { ops: [], refused: ['Tell me which colours you would like (for example "navy and gold").'] }
     const c = ctx.virtual.theme.colors
     const now = isDark(c.background) ? 'dark' : 'light'
     // asking for the mode the deck is already in changes nothing: said so, not "done"
-    if (v.mode && !v.primary && !v.accent && !unwanted && v.mode === now) return { ops: [], already: [`The presentation is already in ${now} mode.`] }
+    if (v.mode && !v.primary && !v.accent && (!unwanted || remembered) && v.mode === now) return { ops: [], already: [`The presentation is already in ${now} mode.`] }
     // every slide is a scene of an animated template, whose artwork keeps its own colours: the change would show on NOTHING the person sees now. Asked first, never a "Done" with no visible change
     const scenes = ctx.virtual.slides.filter(isSceneSlide).length
     if (scenes > 0 && scenes === ctx.virtual.slides.length && ctx.confirm?.kind !== 'proceed') {
@@ -52,7 +53,7 @@ export const palette: Capability<z.infer<typeof VALUES.palette>> = {
       if (familyOf(primary) === unwanted) { primary = awayFrom(primary, unwanted); moved.push(`the main colour is now ${primary}`) }
       const sec = makeColors({ primary, accent, mode }).secondary
       if (familyOf(accent) === unwanted || familyOf(sec) === unwanted) { accent = awayFrom(primary, unwanted); moved.push(`the second colour is now ${accent}`) }
-      if (moved.length) notes.push(`No ${unwanted} is left in the deck colours: ${moved.join(' and ')}.`)
+      if (moved.length) notes.push(`No ${unwanted} is left in the deck colours${remembered ? ', as you asked me to remember' : ''}: ${moved.join(' and ')}.`)
     }
     // said, not silent: a colour that had to be changed to stay readable, and slides whose own background colour keeps hiding the deck's
     if (v.primary && primary === v.primary) {
