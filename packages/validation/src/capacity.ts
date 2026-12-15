@@ -90,7 +90,10 @@ export function lengthBounds(before: TextLength, length: 'longer' | 'shorter'): 
 export function lengthProblem(before: TextLength, after: TextLength, length: 'longer' | 'shorter'): string | null {
   const b = lengthBounds(before, length)
   if (length === 'longer' && (after.words < b.words.atLeast! || after.chars < b.chars.atLeast!)) return `it has ${after.words} words (${after.chars} letters); it needs at least ${b.words.atLeast} words and ${b.chars.atLeast} letters (more detail, not just other words)`
-  if (length === 'shorter' && (after.words > b.words.atMost! || after.chars > b.chars.atMost!)) return `it has ${after.words} words (${after.chars} letters); it needs at most ${b.words.atMost} words and ${b.chars.atMost} letters (fewer and shorter words)`
+  // shorter = clearly shorter: one measure meets its cut and the other is within 5% of its own (L01, 2026-12-15: 25 of 29 words but 191 of 186 letters was refused)
+  const near = (v: number, cap: number) => v <= Math.floor(cap * 1.05)
+  const shortEnough = (after.words <= b.words.atMost! && near(after.chars, b.chars.atMost!)) || (after.chars <= b.chars.atMost! && near(after.words, b.words.atMost!))
+  if (length === 'shorter' && !shortEnough) return `it has ${after.words} words (${after.chars} letters); it needs at most ${b.words.atMost} words and ${b.chars.atMost} letters (fewer and shorter words)`
   return null
 }
 /** the length of a slide content's visible text */

@@ -195,6 +195,12 @@ describe('the pipeline: the real chats that went wrong', () => {
     expect(asks[1]?.join(' ')).toMatch(/figures \(45\) that are not in input\.deck/)
     expect(r.compiled.additions).toHaveLength(1)
   })
+  it('a thank-you slide asked for ONLY IF MISSING when the deck already ends with one: said, not a second (LM05, 2026-12-15); asked plainly, it is added', async () => {
+    const said = await run({ tasks: [{ family: 'add_slide', targets: [], values: { count: 1, where: 'end', about: 'thank you' } }] }, () => ({ slides: [{ content: { layout: 'thank-you', title: 'Thank you', subtitle: 'Questions?' } }] }), { instruction: 'add a thank you slide at the end if there is not one already' })
+    expect(JSON.stringify(said.out)).toMatch(/already ends with a closing slide \(slide 12/)
+    const again = await run({ tasks: [{ family: 'add_slide', targets: [], values: { count: 1, where: 'end', about: 'thank you' } }] }, () => ({ slides: [{ content: { layout: 'thank-you', title: 'Thank you', subtitle: 'Questions?' } }] }), { instruction: 'add a thank you slide at the end' })
+    expect(done(again.out).compiled.additions).toHaveLength(1)
+  })
   it('"add 2 slides after slide 3": both go after slide 3 in order (the second follows the first)', async () => {
     const { out } = await run({ tasks: [{ family: 'add_slide', targets: [], values: { count: 2, where: 'after', after: { by: 'number', n: 3 } } }] }, () => ({ slides: [{ content: tb('One') }, { content: tb('Two') }] }))
     expect(done(out).compiled.additions.map((a) => [a.id, a.afterSlideId])).toEqual([['new1', 's3'], ['new2', 'new1']])

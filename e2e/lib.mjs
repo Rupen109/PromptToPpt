@@ -19,8 +19,10 @@ const GOOGLE_TRANSLATE = /translate\.google\.com|translate\.googleapis\.com|tran
  */
 async function answerWelcome(page) {
   await page.addLocatorHandler(page.getByRole('heading', { name: 'What do you make presentations for?' }), async () => {
-    await page.getByRole('radio', { name: /Something else/ }).click()
-    await page.getByRole('button', { name: 'Continue' }).click()
+    // (the answer is picked again until Continue is enabled: a slow page once left it disabled, and the click timed out and ended a whole QA run)
+    const go = page.getByRole('button', { name: 'Continue' })
+    for (let i = 0; i < 5 && !(await go.isEnabled().catch(() => false)); i++) { await page.getByRole('radio', { name: /Something else/ }).click({ timeout: 5000 }).catch(() => {}); await page.waitForTimeout(400) }
+    await go.click({ timeout: 15000 })
     await page.getByRole('heading', { name: 'What do you make presentations for?' }).waitFor({ state: 'detached', timeout: 15000 })
   })
 }

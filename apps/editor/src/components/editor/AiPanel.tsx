@@ -339,7 +339,8 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     const aiMsg: Msg = { role: 'ai', reply: lead ? `${lead} ${shown.reply}` : shown.reply, applied: shown.applied, notes: shown.notes, ...(res.steps?.length || checked ? { steps: [...(res.steps ?? []), checked ? (attention.length ? `Checked the changed slides: ${attention.length} to look at` : 'Checked the changed slides') : ''].filter(Boolean).slice(0, 12) } : {}), ...(attention.length ? { attention } : {}), ...(res.retry?.length ? { retry: res.retry } : {}), ...(res.upgrade ? { upgrade: res.upgrade } : {}), ...(res.continueWith ? { continueWith: res.continueWith } : {}), ...(res.continuation ? { continuation: res.continuation } : {}), ...(res.uiAction ? { action: res.uiAction } : {}), credits: res.creditsCharged, images: res.images, ...(res.ask ? (res.options ? { options: res.options } : { askAbout: op.instruction }) : {}), ...undoInfo }
     setMsgs((m) => [...m, aiMsg])
     // in the person's language (docs/EDIT_WITH_AI_NEXT_FEATURES.md §1): the answer built from the checks is shown, then its translation replaces it; saved once, translated
-    if (res.replyLanguage) void inTheirLanguage(presentationId, aiMsg, res.replyLanguage).then((t) => { setMsgs((m) => m.map((x) => (x === aiMsg ? t : x))); remember(userMsg, t) })
+    // (the person's message is saved at once; the answer when its translation is ready, so a reload meanwhile never loses the message)
+    if (res.replyLanguage) { remember(userMsg); void inTheirLanguage(presentationId, aiMsg, res.replyLanguage).then((t) => { setMsgs((m) => m.map((x) => (x === aiMsg ? t : x))); remember(t) }) }
     else remember(userMsg, aiMsg)
     void forgetOp(op.id)
     void refresh()

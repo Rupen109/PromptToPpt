@@ -842,6 +842,9 @@ function wordsDecide<I extends { tasks: Task[] }>(intent: I, input: AssistantInp
     (x) => kitNamed(x, t), // "use my Acme Live kit" = apply THAT kit (never another), not make a theme from it
     (x) => crowdedIsShorter(x, t), // "make this slide less crowded" = fewer words (every point kept), not a tidy that finds nothing
     (x) => hierarchyFocus(x, t), // "improve the hierarchy" = the title clearly larger than the body (a tidy finds nothing on a designed slide)
+    (x) => namedLayout(x, t), // "turn slide 5 into one big number" = the big-number layout, never another the writer picks
+    (x) => numbersAfterMove(x, t, input.doc.slides.length), // "swap 3 and 5, then make the NEW slide 3 a timeline" = the slide that is 3rd after the swap
+    (x) => themeMode(x, t), // "change the theme to dark" = dark mode, even when the plan forgot it
     (x) => thisSection(x, t), // "the rest of this section" = the section the slide on screen is in (the editor's own section rule), never numbers the model counted
     (x) => lookIsDesign(x, t), // "make the deck LOOK more premium" = a design (template), not a rewrite of every slide's words
   ]
@@ -959,6 +962,50 @@ export function hierarchyFocus<I extends { tasks: Task[] }>(intent: I, instructi
   const tidy = intent.tasks.filter((x) => x.family === 'polish' || x.family === 'layout')
   if (!tidy.length) return intent
   return { ...intent, tasks: [...intent.tasks.filter((x) => !tidy.includes(x)), { family: 'polish', targets: tidy[0]!.targets, values: { focus: 'hierarchy' } } as unknown as Task] }
+}
+
+/**
+ * A layout NAMED in the message is the layout used (P02, 2026-12-15: "turn slide 5 into one big number" became a title-and-points slide, said as "changed the layout"):
+ * a layout task that names none, and a message that names exactly one kind of slide, gets that one (the writer is then held to it: writing.ts layout check).
+ */
+const LAYOUT_WORDS: [RegExp, string][] = [
+  [/\bbig\s+number\b|\bone\s+(big|large|huge)\s+(number|figure|stat)\b|\bhero\s+(number|stat)\b/i, 'big-number'], [/\btimeline\b/i, 'timeline'], [/\broad\s?map\b/i, 'roadmap'],
+  [/\b(process|step[\s-]by[\s-]step|steps)\b/i, 'process'], [/\bagenda\b/i, 'agenda'], [/\b2\s?x\s?2\b|\bmatrix\b|\bquadrants?\b/i, 'matrix'], [/\bswot\b/i, 'swot'], [/\bfunnel\b/i, 'funnel'],
+  [/\bpillars?\b/i, 'pillars'], [/\barchitecture\b|\bsystem diagram\b/i, 'architecture'], [/\bcase study\b/i, 'case-study'], [/\bquote\b/i, 'quote'], [/\bpricing\b|\bprice (plans|tiers)\b/i, 'pricing'],
+  [/\bteam\b/i, 'team'], [/\btwo[\s-]columns?\b|\bside[\s-]by[\s-]side\b|\bcomparison\b/i, 'comparison'], [/\bsection (divider|break)\b/i, 'section-divider'], [/\b(kpi|metric|stat)s?\b|\bfigure cards\b/i, 'metrics'],
+]
+export function namedLayout<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction)) return intent
+  const named = [...new Set(LAYOUT_WORDS.filter(([re]) => re.test(instruction)).map(([, l]) => l))]
+  if (named.length !== 1) return intent
+  return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'layout' && !(x.values as { layout?: string; like?: number }).layout && !(x.values as { like?: number }).like ? { ...x, values: { ...x.values, layout: named[0] } } as Task : x)) }
+}
+
+/**
+ * Slide numbers said AFTER a move in the same message ("swap slides 3 and 5, THEN make the new slide 3 a timeline") are the numbers of the new order (MX03, 2026-12-15: the old
+ * slide 3, now 5th, was changed). The new order is worked out from the move (a swap, or a move to the start or the end); later tasks' numbers are mapped back to the slides meant.
+ */
+export function numbersAfterMove<I extends { tasks: Task[] }>(intent: I, instruction: string, total: number): I {
+  if (!/\b(then|after that|afterwards|the new slide|new slide \d)\b/i.test(instruction)) return intent
+  const mv = intent.tasks.find((x) => x.family === 'move_slide')
+  if (!mv) return intent
+  const nums = (mv.targets as Ref[]).filter((r) => r.by === 'number').map((r) => (r as { n: number }).n)
+  const where = (mv.values as { where?: string }).where
+  const order = Array.from({ length: total }, (_, i) => i + 1) // order[k] = the OLD number of the slide at new position k+1
+  if (where === 'swap' && nums.length === 2) { const [a, b] = nums as [number, number]; if (a <= total && b <= total) { order[a - 1] = b; order[b - 1] = a } }
+  else if ((where === 'end' || where === 'start') && nums.length === 1 && nums[0]! <= total) { const k = nums[0]!; order.splice(k - 1, 1); if (where === 'end') order.push(k); else order.unshift(k) }
+  else return intent
+  const at = intent.tasks.indexOf(mv)
+  return { ...intent, tasks: intent.tasks.map((x, i) => (i > at && x.family !== 'move_slide' ? { ...x, targets: (x.targets as Ref[]).map((r) => (r.by === 'number' && (r as { n: number }).n <= total ? { ...r, n: order[(r as { n: number }).n - 1]! } : r)) } as Task : x)) }
+}
+
+/** "change the theme to dark / make the deck light": the mode, when the palette task left it out (MX04, 2026-12-15: the colours changed and the deck stayed light) */
+export function themeMode<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction)) return intent
+  const dark = /\b(theme|deck|presentation|everything|whole thing|all (the )?slides)\b[^.,;]{0,25}\bdark\b|\bdark\s+(theme|mode)\b/i.test(instruction)
+  const light = /\b(theme|deck|presentation|everything|whole thing|all (the )?slides)\b[^.,;]{0,25}\blight\b|\blight\s+(theme|mode)\b/i.test(instruction)
+  if (dark === light) return intent
+  return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'palette' && !(x.values as { mode?: string }).mode && !(x.values as { background?: string }).background ? { ...x, values: { ...x.values, mode: dark ? 'dark' : 'light' } } as Task : x)) }
 }
 
 /** shapes in the person's own words: a shape picked without one ("update the shape of this image") was made up by the model, so the shape is asked (R21, 2026-12-15) */

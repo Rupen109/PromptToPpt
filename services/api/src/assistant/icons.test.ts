@@ -329,3 +329,30 @@ describe('a reason the person reads, never a schema message (C34, 2026-12-15)', 
     expect(plainWhy('it has 40 words and the slide had 20.')).toBe('it has 40 words and the slide had 20')
   })
 })
+
+describe('a layout named in the message is the layout used (P02, 2026-12-15)', () => {
+  it('"one big number" = big-number; two kinds named, or one already chosen, keep the plan', async () => {
+    const { namedLayout } = await import('./pipeline.ts')
+    const t = (values: object) => ({ tasks: [{ family: 'layout', targets: [{ by: 'number', n: 5 }], values }] }) as never
+    const v = (r: unknown) => (r as { tasks: { values: { layout?: string } }[] }).tasks[0]!.values
+    expect(v(namedLayout(t({}), 'Turn slide 5 into one big number with a short line under it')).layout).toBe('big-number')
+    expect(v(namedLayout(t({}), 'make slide 4 a timeline')).layout).toBe('timeline')
+    expect(v(namedLayout(t({}), 'make it a timeline or a roadmap')).layout).toBeUndefined()
+    expect(v(namedLayout(t({ layout: 'process' }), 'make it a timeline')).layout).toBe('process')
+  })
+})
+
+describe('numbers after a move, and the theme mode said (MX03 / MX04, 2026-12-15)', () => {
+  it('"swap 3 and 5, then make the new slide 3 a timeline" changes the slide that is 3rd after the swap (old 5)', async () => {
+    const { numbersAfterMove } = await import('./pipeline.ts')
+    const t = { tasks: [{ family: 'move_slide', targets: [{ by: 'number', n: 3 }, { by: 'number', n: 5 }], values: { where: 'swap' } }, { family: 'layout', targets: [{ by: 'number', n: 3 }], values: { layout: 'timeline' } }] } as never
+    expect((numbersAfterMove(t, 'Swap slides 3 and 5, then make the new slide 3 a timeline', 11) as { tasks: { targets: unknown[] }[] }).tasks[1]!.targets).toEqual([{ by: 'number', n: 5 }])
+    expect((numbersAfterMove(t, 'Swap slides 3 and 5 and make slide 3 a timeline', 11) as { tasks: { targets: unknown[] }[] }).tasks[1]!.targets).toEqual([{ by: 'number', n: 3 }])
+  })
+  it('"change the theme to dark, keep slide 1 light" = dark mode on the palette task', async () => {
+    const { themeMode } = await import('./pipeline.ts')
+    const t = { tasks: [{ family: 'palette', targets: [], values: { primary: '#123456' } }] } as never
+    expect((themeMode(t, 'Change the theme to dark, keep slide 1 light, and make the logo bigger') as { tasks: { values: { mode?: string } }[] }).tasks[0]!.values.mode).toBe('dark')
+    expect((themeMode(t, 'use navy and gold') as { tasks: { values: { mode?: string } }[] }).tasks[0]!.values.mode).toBeUndefined()
+  })
+})

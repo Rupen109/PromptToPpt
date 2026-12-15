@@ -98,7 +98,10 @@ async function runCase(c) {
       await settled()
       await sleep(1500)
       const post = (await get()).document
-      const shown = await lastShown()
+      // the answer is saved after the person's message (a translated answer a few seconds later): wait until the saved chat ends with an answer
+      let shown = await lastShown()
+      for (let k = 0; k < 15; k++) { const chat = (await (await call('GET', `/presentations/${id}/chat`)).json()).data ?? []; if (chat.length && chat[chat.length - 1].role !== 'user') break; await new Promise((res) => setTimeout(res, 2000)); shown = await lastShown() }
+      shown = await lastShown()
       const tr = { prompt: label, http: resp.status(), serverReply: d.reply ?? d.error?.message ?? JSON.stringify(body).slice(0, 300), ask: !!d.ask, options: (d.options ?? []).map((o) => o.label), proposals: (d.images ?? []).length, creditsCharged: d.creditsCharged ?? 0, upgrade: d.upgrade ?? null, shown: shown.text, shownRole: shown.role, balanceBefore: bal0, balanceAfter: await balance(), lightAfter: post.slides.filter((s) => (bgLum(post, s) ?? 0) > 170).length / post.slides.length, added: post.slides.length - pre.slides.length, layoutsAfter: post.slides.map(layoutOf) }
       turns.push(tr)
       return tr

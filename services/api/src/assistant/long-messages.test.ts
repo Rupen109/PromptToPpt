@@ -44,3 +44,20 @@ describe('a long message within the limit keeps its reading and its plan', () =>
     expect(text).toMatch(/lock slide 11; lock slide 12; lock slide 13; lock slide 14; lock slide 15/)
   })
 })
+
+describe('items the person lists for a new slide are all on it (P06, 2026-12-15)', async () => {
+  const { listedItems } = await import('./capabilities/writing.ts')
+  it('a short list after a colon is read; a sentence after a colon is not', () => {
+    expect(listedItems('Add a timeline slide after this one: Q1 beta, Q2 launch, Q3 scale')).toEqual(['Q1 beta', 'Q2 launch', 'Q3 scale'])
+    expect(listedItems('Add a pricing slide with three plans: Basic ₹999, Pro ₹2,499, Enterprise custom')).toEqual(['Basic ₹999', 'Pro ₹2,499', 'Enterprise custom'])
+    expect(listedItems('Rewrite slide 3: make it clear and short for the board members who will read it')).toEqual([])
+  })
+})
+
+describe('"shorter" means clearly shorter (L01, 2026-12-15)', async () => {
+  const { lengthProblem } = await import('@prompttoppt/validation')
+  it('one measure under its cut and the other within 5% of its own is shorter; neither is not', () => {
+    expect(lengthProblem({ words: 33, chars: 207 }, { words: 25, chars: 191 }, 'shorter')).toBeNull() // (29 words / 186 letters allowed: 25 words, 191 letters)
+    expect(lengthProblem({ words: 33, chars: 207 }, { words: 32, chars: 200 }, 'shorter')).toMatch(/it needs at most 29 words and 186 letters/)
+  })
+})

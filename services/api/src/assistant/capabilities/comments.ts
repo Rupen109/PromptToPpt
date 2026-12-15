@@ -29,8 +29,11 @@ export const commentCap: Capability<z.infer<typeof VALUES.comment>> = {
       // ON an object: the one named ("comment on the chart"), found the same way as every object request, else the selected one; else a comment on the slide.
       // The thread names the object, so its pin follows it (comment-pin.ts); the object must be saved already (the comment is checked against the saved deck).
       let el: SlideElement | undefined
-      if (v.on) {
-        const found = resolveElements(ctx.state, [slide.id], [v.on], ['comment'])
+      // the object named in the message ("a comment ON THE TABLE"), when the plan left it out and nothing is selected: never dropped in silence (W117, 2026-12-15)
+      const named = /\bon\s+(?:the|this|that)\s+(table|chart|graph|picture|image|photo|title|subtitle|logo)\b/i.exec(ctx.instruction)?.[1]?.toLowerCase()
+      const on = v.on ?? (named && !ctx.selection.elementIds.length ? (named === 'title' || named === 'subtitle' ? { by: 'role', role: named } : { by: 'type', type: named === 'graph' ? 'chart' : named === 'picture' || named === 'photo' || named === 'logo' ? 'image' : named }) as never : undefined)
+      if (on) {
+        const found = resolveElements(ctx.state, [slide.id], [on], ['comment'])
         if (!found.ok) return 'ask' in found ? { ops: [], ask: found.ask } : { ops: [], refused: [found.refuse] }
         if (found.items.length !== 1) return { ops: [], ask: { text: `${found.items.length} objects match on slide ${slideNo(ctx, slide.id)}. Select the one you mean, then ask again.`, options: [] } }
         el = found.items[0]!.element

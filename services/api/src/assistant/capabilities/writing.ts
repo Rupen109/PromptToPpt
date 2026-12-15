@@ -428,6 +428,17 @@ const ADD_RULES = `Return {"slides":[{"content":{...}}]} with exactly input.coun
 Layout JSON shapes:
 ${LAYOUT_SHAPES}`
 
+/** the items a message LISTS after a colon ("a timeline: Q1 beta, Q2 launch, Q3 scale"): short ones only (a sentence after a colon is not a list) */
+export function listedItems(message: string): string[] {
+  const after = /:\s*([^\n]+)$/.exec(message)?.[1]
+  if (!after) return []
+  const items = after.split(/\s*(?:,(?!\d{3}\b)|;|\band\b)\s*/i) // (a comma inside a number, "₹2,499", is not a separator).map((x) => x.trim().replace(/[.!]+$/, '')).filter(Boolean)
+  return items.length >= 2 && items.every((x) => x.split(/\s+/).length <= 6) ? items : []
+}
+/** words as they read, punctuation aside ("Result: 40% faster" shows "result 40% faster") */
+const plainWords = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}%₹$€£]+/gu, ' ').replace(/\s+/g, ' ').trim()
+const shown = (c: SlideContent) => plainWords(textOf(c).join(' '))
+
 export const addSlide: Capability<z.infer<typeof VALUES.add_slide>> = {
   family: 'add_slide', values: VALUES.add_slide, scope: 'none', cost: 'writing',
   async run(ctx, _ids, v, problems) {
@@ -446,6 +457,11 @@ export const addSlide: Capability<z.infer<typeof VALUES.add_slide>> = {
     const closingAsked = v.layout === 'thank-you' || /\b(thank|thanks|closing|ending|q\s*&\s*a|questions)\b/i.test(v.about ?? ctx.instruction)
     const hasClosing = ctx.state.slides.some(isClosingRow)
     const points = insertionPoints(ctx.state, v.count, v.where, afterId, closingAsked)
+    // a closing slide asked for when the deck already ends with one: said, not a second one, unless they ask for another (LM05, 2026-12-15: "…if there isn't one already" added a second)
+    const lastRow = ctx.state.slides[ctx.state.slides.length - 1]
+    const onlyIfMissing = /\bif\s+(there\s+)?(is\s*n['o]?t|isn['’]?t|is\s+no|there\s+is\s+no|not\s+(already|there)|none|missing)\b|\bunless\b[^.]{0,30}\b(already|one)\b|\bif\s+(it'?s\s+)?not\s+already\b/i.test(ctx.instruction)
+    if (closingAsked && onlyIfMissing && v.count === 1 && v.where !== 'after' && v.where !== 'start' && lastRow && isClosingRow(lastRow))
+      return { ops: [], already: [`The deck already ends with a closing slide (slide ${lastRow.n}${lastRow.title ? `, "${lastRow.title.slice(0, 40)}"` : ''}), so I did not add another. Say "add another thank-you slide" if you want a second one.`] }
     const titleAt = (id: string | null) => (id ? slideTitle(ctx.virtual.slides.find((s) => s.id === id)?.content) : '')
     const nextOf = (id: string | null) => { const i = id ? ctx.virtual.slides.findIndex((s) => s.id === id) : -1; return slideTitle(ctx.virtual.slides[i + 1]?.content) }
     const ask = (count: number, why: string[]) => ctx.write({
@@ -469,6 +485,9 @@ export const addSlide: Capability<z.infer<typeof VALUES.add_slide>> = {
       for (const [i, s] of out.slides.slice(0, missing).entries()) {
         const parsed = parseContent(s.content)
         const madeUp = parsed.ok && attempt === 0 ? figuresNotInSources(parsed.content, corpus) : []
+        // the items the person LISTED for ONE new slide ("a timeline: Q1 beta, Q2 launch, Q3 scale") are all on it: sent back once with the missing ones (P06, 2026-12-15)
+        const left = parsed.ok && attempt === 0 && v.count === 1 ? listedItems(ctx.instruction).filter((it) => !shown(parsed.content).includes(plainWords(it))) : []
+        if (left.length) { reasons.push(`New slide ${i + 1} was rejected: it leaves out what the person listed: ${left.map((x) => `"${x}"`).join(', ')}. Put every listed item on the slide, in their words.`); continue }
         if (madeUp.length) { reasons.push(`New slide ${i + 1} was rejected: it has figures (${madeUp.slice(0, 5).join(', ')}) that are not in input.deck or the sources; write it again without any figure, year or number that is not there.`); continue }
         if (parsed.ok && parsed.content.layout === 'thank-you' && hasClosing && !closingAsked) reasons.push(`New slide ${i + 1} was rejected: the deck already ends with a closing slide, and a new slide must carry content about input.about, not a second thank-you.`)
         else if (parsed.ok) made.push(parsed.content); else reasons.push(`New slide ${i + 1} was rejected: ${parsed.why}.`)
@@ -489,7 +508,8 @@ export const addSlide: Capability<z.infer<typeof VALUES.add_slide>> = {
       added.push(id); prevAnchor = anchor; prevId = id
     })
     const tplNote = ops.length ? addSlideNote(ctx.virtual) : null
-    const refused = missing > 0 ? [`I could only make ${made.length} of the ${v.count} slides you asked for.`] : []
+    const stillLeft = v.count === 1 && made[0] ? listedItems(ctx.instruction).filter((it) => !shown(made[0]!).includes(plainWords(it))) : []
+    const refused = [...(missing > 0 ? [`I could only make ${made.length} of the ${v.count} slides you asked for.`] : []), ...(stillLeft.length ? [`The new slide leaves out ${stillLeft.map((x) => `"${x}"`).join(', ')} from your list: add ${stillLeft.length === 1 ? 'it' : 'them'} by asking, or type ${stillLeft.length === 1 ? 'it' : 'them'} in.`] : [])]
     return { ops, added, written: ops.length, refused, ...(tplNote ? { notes: [tplNote] } : {}) }
   },
 }
