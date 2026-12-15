@@ -83,9 +83,10 @@ export function planPolish(slide: Slide, theme: Theme, aspect: Presentation['asp
     for (const g of groups) {
       const xs = g.map((e) => e.x)
       let to = Math.min(...xs)
-      if (Math.abs(to - M) <= NEAR_MARGIN && to !== M) to = M
-      if (g.length < 2 && to === g[0]!.x) continue
-      for (const e of g) if (e.x !== to && to + e.width <= W && !clashes(e, { ...e, x: to })) { set(e, { x: to }); n.aligned++ }
+      // (a pixel off is lined up already: never a nudge nobody sees, which the check after the edit would count as no change)
+      if (Math.abs(to - M) <= NEAR_MARGIN && Math.abs(to - M) > 1) to = M
+      if (g.length < 2 && Math.abs(to - g[0]!.x) <= 1) continue
+      for (const e of g) if (Math.abs(e.x - to) > 1 && to + e.width <= W && !clashes(e, { ...e, x: to })) { set(e, { x: to }); n.aligned++ }
     }
     // 4. body text in nearly the same size: one size (the most used), when every box still fits
     const bodies = [...els.values()].filter((e): e is TextElement => text(e) && movable(e) && (e as TextElement).role === 'body')
@@ -119,13 +120,15 @@ export function planPolish(slide: Slide, theme: Theme, aspect: Presentation['asp
       let y = st[0]!.y
       const plan = st.map((e) => { const at = Math.round(y); y += e.height + gap; return [e, at] as const })
       if (plan.some(([e, at]) => at !== e.y && clashes(e, { ...e, y: at }))) continue
-      for (const [e, at] of plan) if (at !== e.y) { set(e, { y: at }); n.spaced++ }
+      for (const [e, at] of plan) if (Math.abs(at - e.y) > 1) { set(e, { y: at }); n.spaced++ }
     }
   }
 
   for (const [id, patch] of patches) {
     const before = slide.elements.find((e) => e.id === id)!
-    const real = Object.fromEntries(Object.entries(patch).filter(([k, v]) => (before as unknown as Record<string, unknown>)[k] !== v))
+    // a nudge of a pixel is no change anyone sees, and the check after the edit counts it as none: never made, so a tidy that finds nothing really changes nothing
+    const GEOMETRY = new Set(['x', 'y', 'width', 'height'])
+    const real = Object.fromEntries(Object.entries(patch).filter(([k, v]) => { const was = (before as unknown as Record<string, unknown>)[k]; return GEOMETRY.has(k) && typeof v === 'number' && typeof was === 'number' ? Math.abs(v - was) > 1 : was !== v }))
     if (Object.keys(real).length) out.changes.push({ slideId: slide.id, elementId: id, patch: real as NonNullable<ElementChange['patch']>, verb: 'Tidied {}', desc: describeElement(before) })
   }
   const say = (k: number, one: string, many: string) => (k ? [k === 1 ? one : many.replace('#', String(k))] : [])
@@ -144,4 +147,43 @@ export function planPolish(slide: Slide, theme: Theme, aspect: Presentation['asp
 export function polishLeftovers(slide: Slide, theme: Theme, aspect: Presentation['aspectRatio'] = '16:9'): string[] {
   const left = slideAttention(slide, theme, aspect).filter((a) => !a.fix)
   return [...new Set(left.map((a) => a.code))]
+}
+
+/** the size step between a title and its body text that reads as a clear hierarchy */
+export const HIERARCHY_RATIO = 1.6
+
+/**
+ * "IMPROVE THE HIERARCHY" of a slide (docs/EDIT_WITH_AI_NEXT_FEATURES.md §2; R29): the title clearly larger than the body text (at least HIERARCHY_RATIO), by code, on a
+ * designed or a hand-arranged slide. The title grows within its box first (never past what fits); if it cannot, the body text comes down, never below readable type.
+ * Already so = `already` with the real numbers. Locked boxes, and a slide with no title or no body, are said.
+ */
+export function planHierarchy(slide: Slide, theme: Theme): { changes: ElementChange[]; did: string[]; already?: string; why?: string } {
+  if (slide.locked) return { changes: [], did: [], why: 'the slide is locked' }
+  const live = slide.elements.filter((e): e is TextElement => e.type === 'text' && !e.hidden && !!words(e as TextElement))
+  const title = live.find((e) => e.role === 'title')
+  const bodies = live.filter((e) => e.role === 'body' || e.role === 'caption' || e.role === 'heading')
+  if (!title) return { changes: [], did: [], why: 'the slide has no title to make stand out' }
+  if (!bodies.length) return { changes: [], did: [], why: 'the slide has only a title, so there is nothing for it to stand out from' }
+  const biggest = Math.max(...bodies.map((b) => b.fontSize))
+  const ratio = title.fontSize / biggest
+  if (ratio >= HIERARCHY_RATIO) return { changes: [], did: [], already: `The title is already ${ratio.toFixed(1)}× the size of the body text (${title.fontSize} and ${biggest}), so it stands out.` }
+  const changes: ElementChange[] = []
+  const did: string[] = []
+  const want = Math.ceil(biggest * HIERARCHY_RATIO)
+  // the title up, as far as its box lets it (never past what fits)
+  const fs = title.locked ? null : fitTextSize({ ...title, fontSize: want } as TextElement, theme, slide, want, title.fontSize + 1)
+  if (fs !== null && fs > title.fontSize) {
+    changes.push({ slideId: slide.id, elementId: title.id, desc: describeElement(title), patch: { fontSize: fs }, verb: `Made {} larger (${title.fontSize} → ${fs})` })
+    did.push(`the title grew from ${title.fontSize} to ${fs}`)
+  }
+  const titleNow = fs ?? title.fontSize
+  // still not enough: the body text down to the ratio, never below readable
+  const bodyTarget = Math.max(SMALL_TEXT_PX, Math.floor(titleNow / HIERARCHY_RATIO))
+  for (const b of bodies) {
+    if (b.locked || b.fontSize <= bodyTarget) continue
+    changes.push({ slideId: slide.id, elementId: b.id, desc: describeElement(b), patch: { fontSize: bodyTarget }, verb: `Made {} a little smaller (${b.fontSize} → ${bodyTarget})` })
+  }
+  if (changes.length > (fs !== null && fs > title.fontSize ? 1 : 0)) did.push(`the body text went to ${bodyTarget}`)
+  if (!changes.length) return { changes: [], did: [], why: `the title cannot grow in its box and the body text is already as small as reads well (${biggest})` }
+  return { changes, did }
 }

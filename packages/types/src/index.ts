@@ -124,6 +124,7 @@ export type AIRequestType =
   | 'deck_critic'
   | 'ai_assist'
   | 'assist_read'
+  | 'assist_translate'
   | 'assist_understand'
   | 'assist_vision'
   | 'assist_write'

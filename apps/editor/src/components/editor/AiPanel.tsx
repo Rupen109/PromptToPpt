@@ -24,7 +24,7 @@ import { useUi } from '@/editor/ui'
 
 type Msg =
   | { role: 'user'; text: string }
-  | { role: 'ai'; reply: string; applied: string[]; notes: string[]; upgrade?: string; continueWith?: string; /** a prepared present / export / share: one button, the person's click is the confirmation */ action?: UiAction; credits: number; images?: AiImageProposal[]; askAbout?: string; options?: { label: string; reply: string; confirm?: Restructure }[]; /** a long job done in parts: progress and the button for the next part */ continuation?: AiContinuation; /** what the request did, in the past ("Read your request · Rewrote 3 slides"), from the server */ steps?: string[]; undo?: string; /** the undo record of this answer (kept in memory when too big to save with the chat) */ undoId?: string; revertedUndo?: string[]; /** problems this answer brought into the slides it changed (pass E): shown under it with Show and a certain fix */ attention?: Attention[]; /** parts whose AI call failed: "Try again" sends just them */ retry?: { text: string; slideId?: string }[] }
+  | { role: 'ai'; reply: string; applied: string[]; notes: string[]; /** the answer as built (English) when it is shown translated: the assistant's own context stays exact */ original?: { reply: string; applied: string[]; notes: string[] }; upgrade?: string; continueWith?: string; /** a prepared present / export / share: one button, the person's click is the confirmation */ action?: UiAction; credits: number; images?: AiImageProposal[]; askAbout?: string; options?: { label: string; reply: string; confirm?: Restructure }[]; /** a long job done in parts: progress and the button for the next part */ continuation?: AiContinuation; /** what the request did, in the past ("Read your request · Rewrote 3 slides"), from the server */ steps?: string[]; undo?: string; /** the undo record of this answer (kept in memory when too big to save with the chat) */ undoId?: string; revertedUndo?: string[]; /** problems this answer brought into the slides it changed (pass E): shown under it with Show and a certain fix */ attention?: Attention[]; /** parts whose AI call failed: "Try again" sends just them */ retry?: { text: string; slideId?: string }[] }
   | { role: 'error'; text: string }
 
 /** What the assistant changed (newest last), per presentation, kept for the whole page session so closing the panel does not lose it; rebuilt from the saved chat after a reload. */
@@ -69,7 +69,25 @@ function conversationOf(msgs: Msg[]) {
   // sized by the limits the server uses (ASSIST_LIMITS): the history can never be the reason a new message is refused
   return clipConversation(msgs.filter((m) => m.role !== 'error').map((m) => (m.role === 'user'
     ? { role: 'user' as const, text: m.text }
-    : { role: 'assistant' as const, text: [m.reply, m.applied.length ? `Changes made: ${m.applied.join('; ')}` : '', ...m.notes, m.options?.length ? `Choices offered: ${m.options.map((o) => o.label).join(' | ')}` : ''].filter(Boolean).join(' ') })))
+    : { role: 'assistant' as const, text: [(m.original ?? m).reply, (m.original ?? m).applied.length ? `Changes made: ${(m.original ?? m).applied.join('; ')}` : '', ...(m.original ?? m).notes, m.options?.length ? `Choices offered: ${m.options.map((o) => o.label).join(' | ')}` : ''].filter(Boolean).join(' ') })))
+}
+/**
+ * An answer in the person's language: its reply, change lines, notes and button LABELS (what a button sends stays as it is: it is an instruction to the assistant).
+ * The English answer is kept as `original` for the assistant's own context. Any failure or a slow translation (20 s) keeps the English answer.
+ */
+async function inTheirLanguage(deckId: string, m: Extract<Msg, { role: 'ai' }>, lang: string): Promise<Extract<Msg, { role: 'ai' }>> {
+  const labels = (m.options ?? []).map((o) => o.label)
+  const lines = [m.reply, ...m.applied, ...m.notes, ...labels]
+  try {
+    const got = await Promise.race([api.translateAnswer(deckId, lang, lines), new Promise<null>((res) => setTimeout(() => res(null), 20_000))])
+    if (!got || !got.translated || got.lines.length !== lines.length) return m
+    let k = 0
+    const next = () => got.lines[k++]!
+    const reply = next(), applied = m.applied.map(next), notes = m.notes.map(next), options = m.options?.map((o) => ({ ...o, label: next() }))
+    return { ...m, reply, applied, notes, ...(options ? { options } : {}), original: { reply: m.reply, applied: m.applied, notes: m.notes } }
+  } catch {
+    return m
+  }
 }
 /** an error saved before errors were written for people (a raw list of validation issues) is shown in words */
 const errorText = (t: string) => (/^\s*[[{]/.test(t) ? 'Something went wrong with that request, so nothing was changed. Please try again.' : t)
@@ -320,7 +338,9 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     }
     const aiMsg: Msg = { role: 'ai', reply: lead ? `${lead} ${shown.reply}` : shown.reply, applied: shown.applied, notes: shown.notes, ...(res.steps?.length || checked ? { steps: [...(res.steps ?? []), checked ? (attention.length ? `Checked the changed slides: ${attention.length} to look at` : 'Checked the changed slides') : ''].filter(Boolean).slice(0, 12) } : {}), ...(attention.length ? { attention } : {}), ...(res.retry?.length ? { retry: res.retry } : {}), ...(res.upgrade ? { upgrade: res.upgrade } : {}), ...(res.continueWith ? { continueWith: res.continueWith } : {}), ...(res.continuation ? { continuation: res.continuation } : {}), ...(res.uiAction ? { action: res.uiAction } : {}), credits: res.creditsCharged, images: res.images, ...(res.ask ? (res.options ? { options: res.options } : { askAbout: op.instruction }) : {}), ...undoInfo }
     setMsgs((m) => [...m, aiMsg])
-    remember(userMsg, aiMsg)
+    // in the person's language (docs/EDIT_WITH_AI_NEXT_FEATURES.md §1): the answer built from the checks is shown, then its translation replaces it; saved once, translated
+    if (res.replyLanguage) void inTheirLanguage(presentationId, aiMsg, res.replyLanguage).then((t) => { setMsgs((m) => m.map((x) => (x === aiMsg ? t : x))); remember(userMsg, t) })
+    else remember(userMsg, aiMsg)
     void forgetOp(op.id)
     void refresh()
     if (verifiedReport) void reportOutcome(verifiedReport)

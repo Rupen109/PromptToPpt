@@ -20,6 +20,8 @@ export interface SlideOps {
   moves: { slideId: string; afterSlideId: string | null }[]
   duplicates: { slideId: string; newId: string }[]
   locks: { slideId: string; locked: boolean }[]
+  /** slides hidden from Present, or shown again */
+  hides: { slideId: string; hidden: boolean }[]
   /** how slides arrive (the type and the options asked for) */
   transitions: { slideId: string; to: TransitionSpec }[]
   /** speaker notes of slides arranged by hand or imported, written as they are (capabilities/writing.ts, in place) */
@@ -52,7 +54,7 @@ export interface SlideOps {
   /** datasets to keep in the deck (Presentation.datasets): the checked figures a chart or table was made from, with where they came from */
   datasets: Dataset[]
 }
-export const emptySlideOps = (): SlideOps => ({ slideBrands: [], removals: [], moves: [], duplicates: [], locks: [], transitions: [], speakerNotes: [], gradients: [], blurs: [], patterns: [], clearPictures: [], cutouts: [], elementChanges: [], swaps: [], brandThemes: [], select: [], uploads: [], backgroundCopies: [], backgroundOps: [], datasets: [] })
+export const emptySlideOps = (): SlideOps => ({ slideBrands: [], removals: [], moves: [], duplicates: [], locks: [], hides: [], transitions: [], speakerNotes: [], gradients: [], blurs: [], patterns: [], clearPictures: [], cutouts: [], elementChanges: [], swaps: [], brandThemes: [], select: [], uploads: [], backgroundCopies: [], backgroundOps: [], datasets: [] })
 
 /** present / export / share, prepared by the assistant and done only when the person presses the button the chat shows */
 export type UiAction = { kind: 'present'; fromSlide: number } | { kind: 'export'; format: 'pptx' | 'pdf' | 'png' | 'jpg' | 'html'; /** only these slides (ids), and their numbers when the answer was made (for the button) */ slideIds?: string[]; slides?: number[] } | { kind: 'share'; email?: string | undefined; /** invite them to view and comment only */ role?: 'viewer' | undefined }
@@ -146,6 +148,8 @@ export interface RunCtx {
   brand: { name: string | null; primary: string | null; accent: string | null; headingFont: string | null; bodyFont: string | null; logo: { url: string; aspect: number } | null; /** its light or dark and corners (null = the deck's own) */ look?: { mode: 'light' | 'dark' | null; radius: number | null } | undefined } | null
   /** page texts and deck sources a text task may use as facts */
   material: { id: string; title: string; text: string }[]
+  /** makes a QR code image of a web address and stores it (the route): its URL, or null */
+  makeQr?: ((address: string, dark: string) => Promise<string | null>) | undefined
   /** what this person told the assistant earlier (memory/, docs/ASSISTANT_MEMORY.md): code-held rules read from it (a rejected colour) */
   memory?: import('../memory/blocks.ts').MemoryContext | undefined
   newId: () => string

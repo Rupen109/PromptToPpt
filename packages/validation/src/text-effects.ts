@@ -6,11 +6,14 @@ export const TEXT_SHADOWS = {
   soft: { dy: 3, blur: 10, alpha: 0.35 },
   strong: { dy: 6, blur: 18, alpha: 0.6 },
 } as const
-export type TextShadow = keyof typeof TEXT_SHADOWS
+export type TextShadow = keyof typeof TEXT_SHADOWS | 'glow'
+/** a GLOW: no offset, a soft halo in a colour (neon text); the same numbers on screen and in the PowerPoint file (its own glow effect) */
+export const TEXT_GLOW = { inner: 6, outer: 18, alpha: 0.9, pptSize: 8 } as const
 
 /** the CSS text-shadow of a named shadow (straight down, black, as PowerPoint's outer shadow at 90°) */
-export function textShadowCss(s: TextShadow | undefined): string | undefined {
+export function textShadowCss(s: TextShadow | undefined, glowHex?: string): string | undefined {
   if (!s) return undefined
+  if (s === 'glow') { const c = glowHex ?? '#FFD54F'; return `0 0 ${TEXT_GLOW.inner}px ${c}, 0 0 ${TEXT_GLOW.outer}px ${c}` }
   const t = TEXT_SHADOWS[s]
   return `0 ${t.dy}px ${t.blur}px rgba(0,0,0,${t.alpha})`
 }

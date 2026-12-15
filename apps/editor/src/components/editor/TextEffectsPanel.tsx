@@ -27,10 +27,20 @@ export function TextEffectsPanel({ slide, selection, theme, gate }: { slide: Sli
     <div data-testid="text-effects-panel" className="basis-full flex flex-col gap-1.5 px-2 py-2 border-t border-border mt-1 text-xs text-slate-600">
       <div role="group" aria-label="Text shadow" className="flex items-center gap-1">
         <span className="w-20 shrink-0">Shadow</span>
-        {([[null, 'None'], ['soft', 'Soft'], ['strong', 'Strong']] as const).map(([v, label]) => (
+        {([[null, 'None'], ['soft', 'Soft'], ['strong', 'Strong'], ['glow', 'Glow']] as const).map(([v, label]) => (
           <button key={label} type="button" aria-pressed={shadow === v} disabled={!editable} onClick={() => set({ textShadow: v }, 'shadow')} className={`${chip} ${shadow === v ? 'bg-slate-100 border-slate-300 text-slate-900' : ''}`}>{label}</button>
         ))}
       </div>
+      {shadow === 'glow' && (
+        <div role="group" aria-label="Glow colour" className="flex items-center gap-1 flex-wrap">
+          <span className="w-20 shrink-0">Glow colour</span>
+          {OUTLINE_COLOURS.map((c) => {
+            const on = (first.textGlow ?? 'accent') === c.v
+            return <button key={c.v} type="button" aria-label={`Glow ${c.label}`} title={`${c.label} glow`} aria-pressed={on} disabled={!editable} onClick={() => set({ textGlow: c.v as NonNullable<TextElement['textGlow']> }, 'glow')}
+              className="w-5 h-5 rounded-full border border-slate-300 mx-0.5" style={{ background: colourOf(c.v), outline: on ? '2px solid #2563eb' : undefined, outlineOffset: 1 }} />
+          })}
+        </div>
+      )}
       <div role="group" aria-label="Text outline" className="flex items-center gap-1 flex-wrap">
         <span className="w-20 shrink-0">Outline</span>
         <button type="button" aria-pressed={!outline} disabled={!editable} onClick={() => set({ textOutline: null }, 'outline')} className={`${chip} ${!outline ? 'bg-slate-100 border-slate-300 text-slate-900' : ''}`}>None</button>

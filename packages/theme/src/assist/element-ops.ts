@@ -17,7 +17,7 @@ export type ElementOp =
       /** ONLY these words of the text get bold / italic / underline / colour ("make 'revenue' bold"); the rest of the box is left as it is */
       words?: string | undefined
       /** a marker colour behind the words (or all the text): the typing bar's own five, or none; the whole box: a shadow under the letters, an outline round them */
-      highlight?: 'yellow' | 'green' | 'pink' | 'blue' | 'orange' | 'none' | undefined; shadow?: 'none' | 'soft' | 'strong' | undefined; outline?: string | undefined; outlineWidth?: number | undefined
+      highlight?: 'yellow' | 'green' | 'pink' | 'blue' | 'orange' | 'none' | undefined; shadow?: 'none' | 'soft' | 'strong' | 'glow' | undefined; /** a glow's colour (neon text) */ glowColor?: string | undefined; outline?: string | undefined; outlineWidth?: number | undefined
       /** words or the person's own number (line spacing 0.7-2.2, letter spacing in px, paragraph gap in multiples of the size, weight 300-900): code turns words into numbers */
       lineSpacing?: 'tighter' | 'looser' | number | undefined; letterSpacing?: 'tighter' | 'wider' | 'normal' | number | undefined; paragraphSpacing?: 'less' | 'more' | number | undefined; weight?: 'lighter' | 'bolder' | number | undefined
       /** the letters' case: upper/normal is a display setting; lower/sentence/title change the letters of the person's own words (acronyms kept) */ textCase?: 'upper' | 'normal' | 'lower' | 'sentence' | 'title' | undefined
@@ -406,9 +406,9 @@ export function standOf(slide: Slide, el: SlideElement): ElementChange['stand'] 
  * place: the same kind, role and place in reading order. Used by the editor to apply the change and by every check (editor and server) to verify it. Never for a deletion or an
  * addition (their object is meant to be gone, or new).
  */
-export function standIn(slide: Slide, c: Pick<ElementChange, 'elementId' | 'stand' | 'remove' | 'add' | 'addChart' | 'addTable' | 'copy' | 'addIcon'>): SlideElement | undefined {
+export function standIn(slide: Slide, c: Pick<ElementChange, 'elementId' | 'stand' | 'remove' | 'add' | 'addChart' | 'addTable' | 'copy' | 'addIcon' | 'addText'>): SlideElement | undefined {
   const own = slide.elements.find((x) => x.id === c.elementId)
-  if (own || !c.stand || c.remove || c.add || c.addChart || c.addTable || c.copy || c.addIcon) return own
+  if (own || !c.stand || c.remove || c.add || c.addChart || c.addTable || c.copy || c.addIcon || c.addText) return own
   return sameKind(slide, kindKey(c.stand))[c.stand.nth]
 }
 
@@ -487,7 +487,8 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       if (!fmt.ok) return fmt
       // effects (packages/validation text-effects.ts, the editor's Effects panel and the typing bar's markers): a shadow and an outline for the box, a highlight for words
       const fx: string[] = []
-      if (o.shadow !== undefined) { patch.textShadow = o.shadow === 'none' ? null : o.shadow; fx.push(o.shadow === 'none' ? 'took the shadow off {}' : `gave {} a ${o.shadow} shadow`) }
+      if (o.shadow === 'glow') { const c = o.glowColor === 'text' ? 'textPrimary' : o.glowColor ?? 'accent'; patch.textShadow = 'glow'; patch.textGlow = c as never; fx.push(`made {} glow in ${colourWord(doc, c)}`) } // (neon text: a soft halo, PowerPoint's own glow in the file)
+      else if (o.shadow !== undefined) { patch.textShadow = o.shadow === 'none' ? null : o.shadow; fx.push(o.shadow === 'none' ? 'took the shadow off {}' : `gave {} a ${o.shadow} shadow`) }
       if (o.outline !== undefined) {
         if (o.outline === 'none') { patch.textOutline = null; fx.push('took the outline off {}') }
         else { const c = o.outline === 'text' ? 'textPrimary' : o.outline; patch.textOutline = { color: c, width: Math.round(clampN(o.outlineWidth ?? Math.max(1, Math.round(el.fontSize / 30)), 0.5, TEXT_OUTLINE_MAX) * 10) / 10 }; fx.push(`gave {} a ${colourWord(doc, c)} outline`) }
@@ -990,7 +991,7 @@ function pictureLook(doc: Presentation, el: SlideElement, o: Extract<ElementOp, 
 const axisKey = (a: { category?: string | undefined; value?: string | undefined } | null | undefined) => JSON.stringify([a?.category?.trim() || '', a?.value?.trim() || ''])
 export function alreadyAsked(el: SlideElement, c: ElementChange): boolean {
   if (c.group) return false // (judged on the slide, by groupAlready)
-  if (c.remove || c.add || c.addChart || c.addTable || c.copy || c.effect || c.layer || c.addIcon) return false
+  if (c.remove || c.add || c.addChart || c.addTable || c.copy || c.effect || c.layer || c.addIcon || c.addText) return false
   if (c.icon && !iconAlready(el, c.icon)) return false
   const p = c.patch ?? {}
   const geo = (['x', 'y', 'width', 'height'] as const).every((k) => p[k] === undefined || Math.abs((el as unknown as Record<string, number>)[k]! - p[k]!) <= 1)
@@ -1510,4 +1511,22 @@ function autoAxisTitle(el: Extract<SlideElement, { type: 'chart' }>, axis: 'cate
   const one = el.series.length === 1 ? el.series[0]!.name.trim() : ''
   if (!one || /^(series|value|values)\s*\d*$/i.test(one)) return null
   return `${one}${el.unit && !one.includes(el.unit) ? ` (${el.unit.trim()})` : ''}`.slice(0, 60)
+}
+
+/**
+ * A SOURCE LINE under a chart or a table ("Source: Annual report 2025"), docs/EDIT_WITH_AI_NEXT_FEATURES.md §2: a small text box right under the object, its left edge and width,
+ * the deck's secondary text colour, in the person's own words. No room under it (the slide ends) = said, nothing squeezed. `newId` names the new box.
+ */
+export function planSourceLine(doc: Presentation, slide: Slide, el: SlideElement, words: string, newId: string): Planned {
+  const desc = describeElement(el)
+  if (slide.locked) return { ok: false, why: 'its slide is locked' }
+  if (el.type !== 'chart' && el.type !== 'table') return { ok: false, why: `a source line goes under a chart or a table, and ${desc} is neither` }
+  const raw = words.replace(/\s+/g, ' ').trim().replace(/^["“]|["”]$/g, '')
+  if (!raw) return { ok: false, why: 'I was not told the source to write' }
+  const text = /^source[s]?\s*[:\-]/i.test(raw) ? raw : `Source: ${raw}`
+  const H = doc.aspectRatio ? CANVAS[doc.aspectRatio].height : 1080
+  const fontSize = 18, gap = 8, height = Math.round(fontSize * 1.6)
+  const y = Math.round(el.y + el.height + gap)
+  if (y + height > H - 16) return { ok: false, why: `there is no room under ${desc} for a source line (the slide ends there). Make ${desc} a little smaller first, then ask again` }
+  return { ok: true, change: { slideId: slide.id, elementId: newId, desc, addText: { x: Math.round(el.x), y, width: Math.round(el.width), height, text: text.slice(0, 200), fontSize, color: 'textSecondary', role: 'caption' }, verb: `Added a source line under {}: "${text.slice(0, 80)}"` } }
 }

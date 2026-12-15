@@ -242,6 +242,8 @@ export interface AiEditResult {
 export type AiImageProposal = AiAssistResult['images'][number]
 export interface AiAssistResult {
   reply: string
+  /** the language the person wrote in, when it is not English (docs/EDIT_WITH_AI_NEXT_FEATURES.md §1): the editor translates the answer it builds into it */
+  replyLanguage?: string
   /** it was stopped before anything was applied (pass C): by the person's Stop, or by the request's deadline */
   stopped?: 'person' | 'deadline'
   /** what the request did, in the past ("Read your request", "Rewrote 3 slides"): kept on the answer */
@@ -972,6 +974,8 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     /** the deck's source registry: status, what can be taken from each source, what was made from it */
     deckSources: (id: string) => request<DeckSource[]>(`/api/v1/presentations/${encodeURIComponent(id)}/sources`),
     aiChips: (id: string, slideId?: string) => request<{ group: 'Edit' | 'Design' | 'Create' | 'Animations'; family: string; text: string }[]>(`/api/v1/presentations/${encodeURIComponent(id)}/assistant/chips${slideId ? `?slideId=${encodeURIComponent(slideId)}` : ''}`),
+    /** an answer's lines in the person's language (each checked to keep its numbers and quoted words; English lines back on any failure) */
+    translateAnswer: (id: string, lang: string, lines: string[]) => request<{ lines: string[]; translated: boolean }>(`/api/v1/presentations/${encodeURIComponent(id)}/ai-assist/translate`, { method: 'POST', body: JSON.stringify({ lang, lines }) }),
     saveAiChat: (id: string, messages: Record<string, unknown>[]) => request<{ saved: boolean }>(`/api/v1/presentations/${encodeURIComponent(id)}/chat`, { method: 'POST', body: JSON.stringify({ messages }) }),
     clearAiChat: (id: string) => request<{ cleared: boolean }>(`/api/v1/presentations/${encodeURIComponent(id)}/chat`, { method: 'DELETE' }),
     /** What Edit with AI remembers for this person (docs/ASSISTANT_MEMORY.md): this deck's brief and notes, their notes for all decks, and the switch */

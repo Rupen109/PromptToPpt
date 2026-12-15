@@ -187,6 +187,12 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
       if (!!s.locked !== e.locked) return no(e, 'not_applied', { slideId: e.slideId })
       return e.wasLocked === e.locked ? same(e, [e.locked ? 'already locked' : 'already unlocked'], { slideId: e.slideId }) : ok(e, [e.locked ? 'the slide is locked' : 'the slide is unlocked'], { slideId: e.slideId })
     }
+    case 'hide': {
+      const s = slideOf(doc, e.slideId)
+      if (!s) return no(e, 'missing_slide', { slideId: e.slideId })
+      if (!!s.hidden !== e.hidden) return no(e, 'not_applied', { slideId: e.slideId })
+      return e.wasHidden === e.hidden ? same(e, [e.hidden ? 'already hidden' : 'already shown'], { slideId: e.slideId }) : ok(e, [e.hidden ? 'the slide is hidden in Present' : 'the slide is shown again'], { slideId: e.slideId })
+    }
     case 'transition': {
       const s = slideOf(doc, e.slideId)
       if (!s) return no(e, 'missing_slide', { slideId: e.slideId })
@@ -249,6 +255,14 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
         const key = (x: SlideElement) => JSON.stringify(x.type === 'text' ? x.paragraphs : x.type === 'chart' ? [x.chartType, x.labels, x.series] : x.type === 'table' ? [x.header, x.rows] : x.type === 'image' ? x.src : x.type === 'shape' ? [x.shape, x.fill] : x.type)
         const right = !src || (el.type === src.type && key(el) === key(src))
         return right ? ok(e, ['the copy is on the slide'], { slideId: c.slideId, elementId: c.elementId }) : no(e, 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: ['the copy is not like the original'] })
+      }
+      if (c.addText) {
+        // a new text box (a source line): an object with its id, showing exactly those words, where it was planned
+        const a = c.addText
+        if (!el) return no(e, s.locked ? 'locked' : 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: [s.locked ? 'the slide is locked' : 'the text is not on the slide'] })
+        const shows = el.type === 'text' ? el.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ') : ''
+        const right = el.type === 'text' && shows === a.text && Math.abs(el.x - a.x) <= 1 && Math.abs(el.y - a.y) <= 1
+        return right ? ok(e, [`"${a.text}" is under the object`], { slideId: c.slideId, elementId: c.elementId }) : no(e, 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: ['the text is not as planned'] })
       }
       if (c.addIcon) {
         // a new icon: an object with its id, an icon showing what was planned, where it was planned

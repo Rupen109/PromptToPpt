@@ -38,7 +38,7 @@ export function assetIdFromUrl(url: string): string | null {
  * added twice) are the asset they already have. Only uploads share: a brand-kit picture or a template's picture keeps its own asset, because those are removed with their kit
  * or template.
  */
-export async function storeAsset(userId: string, kind: 'logo' | 'brand' | 'template', bytes: Buffer, mime: 'image/png' | 'image/jpeg', label: string, opts: { upload?: boolean } = {}): Promise<string> {
+export async function storeAsset(userId: string, kind: 'logo' | 'brand' | 'template' | 'qr', bytes: Buffer, mime: 'image/png' | 'image/jpeg', label: string, opts: { upload?: boolean } = {}): Promise<string> {
   const fileHash = opts.upload ? createHash('sha256').update(bytes).digest('hex') : null
   if (fileHash) {
     const [had] = await db.select({ id: generatedAsset.id }).from(generatedAsset).where(and(eq(generatedAsset.userId, userId), eq(generatedAsset.kind, kind), eq(generatedAsset.fileHash, fileHash), eq(generatedAsset.status, 'ready'), isNull(generatedAsset.deletedAt))).limit(1)

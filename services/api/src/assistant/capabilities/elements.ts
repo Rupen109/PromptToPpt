@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { alreadyAsked, effectAlready, groupAlready, layerAlready, planDistribute, planGroup, newOverlaps, describeElement, planChartFromTable, planCopy, planElementChange, planLayer, planShapeAdd, planShapeRow, planNewChart, planCrop, planCopyLook, type ElementOp } from '@prompttoppt/theme'
+import { alreadyAsked, effectAlready, groupAlready, layerAlready, planDistribute, planGroup, newOverlaps, describeElement, planChartFromTable, planCopy, planElementChange, planLayer, planShapeAdd, planShapeRow, planNewChart, planCrop, planCopyLook, type ElementOp, planSourceLine } from '@prompttoppt/theme'
 import { planEffect } from '../effects-plan.ts'
 import { figuresInTextNotIn, figuresOf } from '../../generation/policy.ts'
 import type { ElementChange, PaintedEffect, SlideElement, TextElement } from '@prompttoppt/validation'
@@ -7,6 +7,7 @@ import { numberOf, type DeckState } from '../state.ts'
 import { COLOUR_NAMES, needsObjects, resolveElements } from '../resolve.ts'
 import { z as zod } from 'zod'
 import { VALUES } from '../understand.ts'
+import { inOwnWords } from '../memory/notes.ts'
 import type { Capability, RunCtx, Step } from './types.ts'
 import { lockedSlides } from './preflight.ts'
 import { rewriteInPlace } from './in-place.ts'
@@ -323,6 +324,11 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
           const dim = op.dimension ?? 'both'
           planned = planElementChange(ctx.virtual, workSlide, working, { op: 'resize', width: dim === 'height' ? working.width : size.width, height: dim === 'width' ? working.height : size.height } as ElementOp, templateText)
           if (planned.ok) planned.change.verb = `Made {} ${dim === 'both' ? 'the same size as' : dim === 'width' ? 'as wide as' : 'as tall as'} ${size.desc}`
+        } else if (op.op === 'source_line') {
+          // a source line under a chart or table, in the person's OWN words (never a source the model made up): asked for when the message names none
+          const said = op.text.replace(/^\s*source[s]?\s*[:\-]\s*/i, '')
+          if (!inOwnWords(said, ctx.instruction)) { refused.push(`Slide ${n}: tell me the source to write under ${describeElement(el)} (for example "add a source under the chart: Annual report 2025"), and I will add it.`); continue }
+          planned = planSourceLine(ctx.virtual, workSlide, working, said, ctx.newId())
         } else if (op.op === 'copy_look') {
           // the object whose look is copied: on the slide named, else on this slide, else the one object the reference names in the deck; never the object itself
           const from = op.from as { by: string }

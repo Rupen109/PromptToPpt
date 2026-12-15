@@ -151,7 +151,7 @@ function InlineText({ el, theme, slide, onCommit }: { el: TextElement; theme: Th
         display: 'flex', flexDirection: 'column', justifyContent: { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[el.valign], textAlign: TEXT_ALIGN_CSS[el.align], unicodeBidi: 'plaintext', color: base.colorHex, fontSize: el.fontSize, lineHeight: el.lineHeight ?? 1.3,
         fontFamily: `'${heading ? slideTheme(theme, slide).fonts.heading : slideTheme(theme, slide).fonts.body}', system-ui, sans-serif`, // (the slide's own brand fonts: the same as the slide draws them) fontWeight: base.weight, fontStyle: base.italic ? 'italic' : undefined,
         ...(el.uppercase ? { textTransform: 'uppercase' as const } : {}), ...(el.letterSpacing ? { letterSpacing: el.letterSpacing } : {}),
-        ...(el.textShadow ? { textShadow: textShadowCss(el.textShadow) } : {}), ...(el.textOutline ? { WebkitTextStroke: `${el.textOutline.width}px ${resolve(el.textOutline.color)}` } : {}), // (typing shows the box's effects, as the slide does)
+        ...(el.textShadow ? { textShadow: textShadowCss(el.textShadow, resolve(el.textGlow ?? 'accent')) } : {}), ...(el.textOutline ? { WebkitTextStroke: `${el.textOutline.width}px ${resolve(el.textOutline.color)}` } : {}), // (typing shows the box's effects, as the slide does)
         ['--pt-gap' as string]: `${gap}px`, ['--pt-indent' as string]: `${el.fontSize * 0.9}px`, ['--pt-bullet' as string]: JSON.stringify(el.bullet ?? '•'),
       }}
     >

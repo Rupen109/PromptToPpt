@@ -47,7 +47,8 @@ export function download(blob: Blob, filename: string) {
 }
 
 /** The deck positions (0-based) an export takes: the slides asked for, in deck order, or all of them. */
-const picked = (doc: Presentation, slideIds?: readonly string[]) => doc.slides.map((s, i) => (slideIds && !slideIds.includes(s.id) ? -1 : i)).filter((i) => i >= 0)
+// the whole deck = the PRESENTED slides (a hidden slide is skipped, as PowerPoint's PDF does); a slide chosen by name is exported even when hidden
+const picked = (doc: Presentation, slideIds?: readonly string[]) => doc.slides.map((s, i) => (slideIds ? (slideIds.includes(s.id) ? i : -1) : s.hidden && doc.slides.some((x) => !x.hidden) ? -1 : i)).filter((i) => i >= 0)
 
 /**
  * Renders the slides (all, or the ones at `which`) at their full canvas size, off-screen, and hands each live node to `fn`. A slide keeps its own number in the footer ("07 / 12" when

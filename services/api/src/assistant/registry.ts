@@ -108,7 +108,7 @@ export function capabilitiesGreeting(): string {
 /** The chip groups of the assistant panel. EXHAUSTIVE over the families: a new capability must say where it is offered, or it does not compile. `null` = never a chip (answers, not actions). */
 export type ChipGroup = 'Edit' | 'Design' | 'Create' | 'Animations'
 const CHIP_GROUP: Record<Family, ChipGroup | null> = {
-  text: 'Edit', layout: 'Design', add_slide: 'Create', remove_slide: 'Edit', move_slide: 'Edit', duplicate_slide: 'Edit', lock_slide: null,
+  text: 'Edit', layout: 'Design', add_slide: 'Create', remove_slide: 'Edit', move_slide: 'Edit', duplicate_slide: 'Edit', lock_slide: null, hide_slide: null, qr_code: 'Create',
   background: 'Design', readability: 'Edit', polish: 'Design', picture: 'Create', refresh_pictures: 'Create',
   palette: 'Design', template: 'Design', fonts: 'Design', motion: 'Animations', transition: 'Animations', restructure: 'Edit', combine: null, repair: 'Edit', footer: 'Design', icons: 'Design',
   undo: null, rewrite_deck: null, transform: 'Edit', enrich: 'Create', element: 'Edit', brand: 'Design', workflow: null, brand_kit: null, comment: null, history: null, visual: 'Create', source_text: null,

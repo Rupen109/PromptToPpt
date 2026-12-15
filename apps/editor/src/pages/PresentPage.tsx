@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { CANVAS, MORPH_DEFAULTS } from '@prompttoppt/validation'
+import { CANVAS, MORPH_DEFAULTS, presentedIndex, presentedSlides } from '@prompttoppt/validation'
 import type { LoadedPresentation } from '@prompttoppt/api-client'
 import { MorphLayer, SlideCanvas, easingCss, transitionStyle, useSlidePlayer, type MorphHandle } from '@prompttoppt/ui'
 import { api } from '@/lib/api'
@@ -45,7 +45,8 @@ export function PresentPage() {
     navigate(`/edit/${id}`, { replace: true })
   }, [locked, id, navigate, upgrade])
   useEffect(() => {
-    api.getPresentation(id).then((p) => { setI((x) => Math.min(x, Math.max(0, p.document.slides.length - 1))); setDeck(p) }).catch(() => setFailed(true)) // (a start slide past the end: the last slide)
+    // hidden slides are skipped (presentedSlides); the start slide is counted over the whole deck, as the editor numbers it
+    api.getPresentation(id).then((p) => { setI((x) => presentedIndex(p.document.slides, Math.max(0, x))); setDeck({ ...p, document: { ...p.document, slides: presentedSlides(p.document.slides) } }) }).catch(() => setFailed(true)) // (a start slide past the end: the last slide)
   }, [id])
   useEffect(() => {
     const on = () => setSize({ w: window.innerWidth, h: window.innerHeight })

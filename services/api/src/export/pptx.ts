@@ -2,7 +2,7 @@ import sharp from 'sharp'
 import { xmlSafeFile } from './xml-safe.ts'
 import PptxGenJS from 'pptxgenjs'
 import { resolveColor, slideBase, slideTheme } from '@prompttoppt/theme'
-import { CANVAS, PICTURE_SHADOWS, patternSvg, pictureRadius, pptRoundAdj, TEXT_SHADOWS, flipOf, pptDash, pptLineMultiple, turnOf, canGoHorizontal, canStack, canThreeD, hasAxes, canHighlight, isHighlighted, chartColor, columnShares, chartLookOn, chartShowsFigures, isRunBold, isRunItalic, deckChartColors, highlightText, cellSpans, alignOf, scatterXs, legendPlace, linearTrend, flattenShape, shapeDef, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
+import { CANVAS, PICTURE_SHADOWS, patternSvg, pictureRadius, pptRoundAdj, TEXT_SHADOWS, TEXT_GLOW, flipOf, pptDash, pptLineMultiple, turnOf, canGoHorizontal, canStack, canThreeD, hasAxes, canHighlight, isHighlighted, chartColor, columnShares, chartLookOn, chartShowsFigures, isRunBold, isRunItalic, deckChartColors, highlightText, cellSpans, alignOf, scatterXs, legendPlace, linearTrend, flattenShape, shapeDef, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
 import { gradientPng, imageSize, parseColor } from './png.ts'
 import { roundPictures, type PictureRounding } from './picture-geometry.ts'
 import { inkStackedLabels } from './chart-labels.ts'
@@ -125,7 +125,8 @@ function addText(slide: PptxGenJS.Slide, el: TextElement, theme: Theme, sl: Slid
   const runs: PptxGenJS.TextProps[] = []
   // the box's effects as the screen draws them (packages/validation text-effects.ts): an outline on every letter, a shadow under them, a highlight behind words
   const outline = el.textOutline ? { color: hex6(resolveColor(el.textOutline.color, theme, sl)), size: pt(el.textOutline.width) } : null
-  const sh = el.textShadow ? TEXT_SHADOWS[el.textShadow] : null
+  const sh = el.textShadow && el.textShadow !== 'glow' ? TEXT_SHADOWS[el.textShadow] : null
+  const glow = el.textShadow === 'glow' ? { color: hex6(resolveColor(el.textGlow ?? 'accent', theme, sl)), opacity: TEXT_GLOW.alpha, size: TEXT_GLOW.pptSize } : null // (PowerPoint's own glow effect)
   el.paragraphs.forEach((p, pi) => {
     const last = pi === el.paragraphs.length - 1
     p.runs.forEach((r, ri) => {
@@ -149,6 +150,7 @@ function addText(slide: PptxGenJS.Slide, el: TextElement, theme: Theme, sl: Slid
     ...(el.letterSpacing ? { charSpacing: Math.round((el.letterSpacing / 2) * 10) / 10 } : {}), rotate: turnPpt(el),
     ...(el.opacity < 1 ? { transparency: transparency(el.opacity) } : {}), wrap: true, fit: 'none',
     ...(sh ? { shadow: { type: 'outer' as const, angle: 90, offset: Math.round((sh.dy / 2) * 10) / 10, blur: Math.round((sh.blur / 2) * 10) / 10, color: '000000', opacity: sh.alpha } } : {}),
+    ...(glow ? { glow } : {}),
   })
 }
 
@@ -410,6 +412,7 @@ export async function buildPptx(doc: Presentation, load: ImageLoader, opts: { sl
   const rounded: Map<string, PictureRounding>[] = []
   for (const sl of slides) {
     const slide = pptx.addSlide()
+    if (sl.hidden) slide.hidden = true // hidden in Present here: PowerPoint skips it too (show="0"), and it is still in the file
     const roundedNow = new Map<string, PictureRounding>(); rounded.push(roundedNow)
     const elementList: { id: string; type: SlideElement['type'] }[] = []
     const own = new Set((sl.effects ?? []).map((e) => e.elementId)) // an object with effects of its own plays those instead of the theme's automatic entrance

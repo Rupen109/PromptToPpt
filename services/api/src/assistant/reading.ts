@@ -32,6 +32,8 @@ export const readingSchema = z.preprocess((v) => (v && typeof v === 'object' ? O
    * their rules. Proposals only: code keeps a note only when it is in their own words (assistant/memory/notes.ts). Empty for an ordinary one-off request.
    */
   remember: z.array(z.object({ text: z.string().min(1).max(200), kind: z.enum(['about', 'style', 'rule']).catch('about'), scope: z.enum(['deck', 'all']).catch('deck'), replaces: z.string().max(40).optional().catch(undefined) })).max(3).default([]).catch([]),
+  /** the language the MESSAGE is written in (ISO 639-1, e.g. "hi", "es"); "en" for English and for Hindi or other languages typed in Roman letters (the answer is then English) */
+  language: z.string().max(12).optional().catch(undefined),
   /** ids of <memory> notes the person takes back ("you can use green again") */
   forget: z.array(z.string().max(40)).max(5).default([]).catch([]),
 }))
@@ -62,7 +64,9 @@ HOW TO RESTATE
 7. parts: the separate requests in the message, in order, each as a short phrase in plain English ("make slide 3 shorter", "dark theme", "add a thank-you slide at the end"). One request = one part; a message with one request has one part. Two things said about the same slide in one breath ("make the title bold and bigger") are ONE part, and so are the details of ONE thing being made or changed (a chart with its colours, what to highlight and the table beside it: "a bar chart in blue and purple, highlight the highest, a table below" is one part).
 8. remember: ONLY when the message states something meant to LAST beyond this request: who the deck is for or about them ("our audience is CFOs", "we are a bakery in Pune") = "about"; how it should read ("keep it formal", "British spelling", "no jargon") = "style"; a standing rule ("never change slide 1", "no green") = "rule". Write each in their own words, short. scope "all" only when they say it is for all their decks ("always", "in all my decks", "from now on"). A one-off request ("make slide 3 shorter", "make it blue") is NOT remembered. When it changes a <memory> note, give that note's id in "replaces". forget: the ids of <memory> notes they take back ("you can use green again", "forget that"). Most messages: both empty.
 
-Reply with ONLY JSON: {"request":"<the request, restated>","relation":"new"|"follow_up"|"correction"|"undo"|"question"|"chat","assumptions":["<a default you chose>"],"parts":["<one request>", "..."],"remember":[{"text":"<their words>","kind":"about"|"style"|"rule","scope":"deck"|"all","replaces":"<id>"}],"forget":["<id>"]}`,
+9. language: the language the message is written in, as an ISO code ("hi", "gu", "es", "ar"…); "en" for English and for any language typed in Roman letters ("slide 3 chhota karo").
+
+Reply with ONLY JSON: {"request":"<the request, restated>","relation":"new"|"follow_up"|"correction"|"undo"|"question"|"chat","assumptions":["<a default you chose>"],"parts":["<one request>", "..."],"remember":[{"text":"<their words>","kind":"about"|"style"|"rule","scope":"deck"|"all","replaces":"<id>"}],"forget":["<id>"],"language":"<iso>"}`,
     prompt: [
       `<slides>\n${neutralise(slideIndexText(s))}\n</slides>`,
       `<focus>${JSON.stringify(focus)}</focus>`,

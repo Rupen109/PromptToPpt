@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Lock, Maximize } from '@prompttoppt/ui/icons'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { CANVAS } from '@prompttoppt/validation'
+import { CANVAS, presentedSlides } from '@prompttoppt/validation'
 import { ApiError, type PublicDeck } from '@prompttoppt/api-client'
 import { SlideCanvas, transitionStyle, useSlidePlayer } from '@prompttoppt/ui'
 import { useParams } from 'react-router'
@@ -25,7 +25,7 @@ export function SharedViewPage() {
 
   // the proof that the password was entered lives only for this browser tab
   const proofKey = `prompttoppt:share:${token}`
-  const load = (access?: string) => api.getPublicDeck(token, access).then((d) => { setDeck(d); setFailed(null) }).catch((e) => {
+  const load = (access?: string) => api.getPublicDeck(token, access).then((d) => { setDeck({ ...d, document: { ...d.document, slides: presentedSlides(d.document.slides) } }); setFailed(null) }) /* (hidden slides are not shown on the shared link) */.catch((e) => {
     if (e instanceof ApiError && e.code === 'PASSWORD_REQUIRED') { try { sessionStorage.removeItem(proofKey) } catch { /* ignore */ } setFailed('password') }
     else setFailed(e instanceof ApiError && e.code === 'LINK_EXPIRED' ? 'expired' : 'gone')
   })

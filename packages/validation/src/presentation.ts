@@ -349,7 +349,9 @@ export const textElementSchema = z.object({
   /** space between paragraphs, in multiples of the font size (default 0.5) */
   paraGap: z.number().min(0).max(2).optional(),
   /** a shadow under the letters of the whole box (text-effects.ts) */
-  textShadow: z.enum(['soft', 'strong']).optional(),
+  textShadow: z.enum(['soft', 'strong', 'glow']).optional(),
+  /** the colour of a `glow` (a theme colour or hex; none = the accent) */
+  textGlow: z.union([z.enum(['textPrimary', 'textSecondary', 'primary', 'secondary', 'accent', 'onPrimary']), hex]).optional(),
   /** an outline round the letters of the whole box: a theme colour or hex, and its width in slide pixels */
   textOutline: z.object({ color: z.union([z.enum(['textPrimary', 'textSecondary', 'primary', 'secondary', 'accent', 'onPrimary']), hex]), width: z.number().min(0.5).max(12) }).optional(),
   /** the grey prompt the EDITOR shows while this box is empty ("Click to add title"): a box of a new slide that nobody has typed in yet. Never drawn in thumbnails, Present, the shared view or any export. */
@@ -544,6 +546,8 @@ export type ValidationIssue = z.infer<typeof validationIssueSchema>
 
 export const slideSchema = z.object({
   id: idSchema,
+  /** skipped in Present, on the shared view and in PDF / picture exports, and marked hidden in the PowerPoint file (as PowerPoint does); still in the deck and the editor */
+  hidden: z.boolean().optional(),
   layoutId: layoutIdSchema,
   /** the semantic content the layout was composed from — enables re-layout / swap design without losing content */
   content: z.lazy(() => slideContentSchema).optional(),
@@ -979,3 +983,18 @@ export const outlineSchema = z.object({
 export type Outline = z.infer<typeof outlineSchema>
 
 export const slideWriteSchema = z.object({ slide: slideContentSchema })
+
+/**
+ * The slides that are PRESENTED: every slide but the hidden ones (Present, the shared view, PDF and picture downloads). A deck whose every slide is hidden presents all of
+ * them (never an empty show). `presentedIndex` maps a slide number of the whole deck (Present's `?slide=`) to the first presented slide at or after it.
+ */
+export function presentedSlides<S extends { hidden?: boolean | undefined }>(slides: readonly S[]): S[] {
+  const shown = slides.filter((s) => !s.hidden)
+  return shown.length ? shown : [...slides]
+}
+export function presentedIndex<S extends { hidden?: boolean | undefined }>(slides: readonly S[], index: number): number {
+  const shown = presentedSlides(slides)
+  if (shown.length === slides.length) return Math.min(index, slides.length - 1)
+  const at = slides.slice(index).find((s) => !s.hidden) ?? shown[shown.length - 1]!
+  return Math.max(0, shown.indexOf(at))
+}

@@ -13,7 +13,7 @@ const NAV: readonly (readonly [group: string, items: readonly Item[]])[] = [
   ['', [['/admin', 'Home']]],
   ['Money', [['/admin/sales', 'Sales & payments'], ['/admin/subscriptions', 'Plans & subscriptions'], ['/admin/margin', 'Cost & margin']]],
   ['Customers', [['/admin/support', 'Support', 'support'], ['/admin/reviews', 'Reviews', 'reviews']]],
-  ['Product', [['/admin/presentations', 'Presentations'], ['/admin/prompts', 'Prompts'], ['/admin/images', 'Images'], ['/admin/exports', 'Exports'], ['/admin/posts', 'Blog, news & guides']]],
+  ['Product', [['/admin/presentations', 'Presentations'], ['/admin/prompts', 'Prompts'], ['/admin/assist-review', 'Edit with AI review'], ['/admin/images', 'Images'], ['/admin/exports', 'Exports'], ['/admin/posts', 'Blog, news & guides']]],
   ['System', [['/admin/ai-usage', 'AI usage'], ['/admin/health', 'Health'], ['/admin/ai-sources', 'AI sources'], ['/admin/flags', 'Feature flags'], ['/admin/audit', 'Audit log']]],
 ]
 const ALL_PATHS: string[] = NAV.flatMap(([, items]) => items.map(([to]) => to))

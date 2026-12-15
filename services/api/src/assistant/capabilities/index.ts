@@ -1,7 +1,8 @@
 import type { Family } from '../understand.ts'
 import { element } from './elements.ts'
 import { background, brand, fonts, motion, palette, picture, readability, refreshPictures, template } from './look.ts'
-import { duplicateSlide, enrich, lockSlide, moveSlide, removeSlide, rewriteDeck, undo } from './slides.ts'
+import { qrCode } from './qr.ts'
+import { duplicateSlide, enrich, hideSlide, lockSlide, moveSlide, removeSlide, rewriteDeck, undo } from './slides.ts'
 import type { Capability } from './types.ts'
 import { addSlide, combine, layout, text } from './writing.ts'
 import { transition } from './transitions.ts'
@@ -20,7 +21,7 @@ import { icons } from './icons.ts'
 /** The registry: every task family the assistant can do, and the one capability that does it. */
 export const CAPABILITIES: Record<Family, Capability<any>> = {
   text, layout, add_slide: addSlide,
-  remove_slide: removeSlide, move_slide: moveSlide, duplicate_slide: duplicateSlide, lock_slide: lockSlide,
+  remove_slide: removeSlide, move_slide: moveSlide, duplicate_slide: duplicateSlide, lock_slide: lockSlide, hide_slide: hideSlide, qr_code: qrCode,
   background, readability, polish, picture, refresh_pictures: refreshPictures,
   palette, template, fonts, motion, transition, restructure, combine, repair, footer,
   undo, rewrite_deck: rewriteDeck, enrich, transform,

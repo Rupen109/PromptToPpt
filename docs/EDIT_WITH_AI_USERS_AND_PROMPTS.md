@@ -154,6 +154,8 @@ People type in their own language, in Roman script (Hinglish), or a mix. What mu
 
 ## 6. What we still miss (to beat competitors), in order of value
 
+**Built 2026-12-15 (owner-approved):** #1 answers in the person's language, #2 the weekly chat review, #3 hide a slide, #5 a source line, #7 improve the hierarchy, #8 QR code, #9 glow text. Still open: #4 another size from the chat, #6 logo wall, #10 numbering separate boxes, #11 email from the chat, #12 compliance mode.
+
 | # | Missing | Who needs it | Effort |
 |---|---|---|---|
 | 1 | **Answers in the person's language** (today every reply is English; the slides already follow the language asked) | everyone outside English, most of India | medium: translate the code-built reply with the site's existing translator, cached |

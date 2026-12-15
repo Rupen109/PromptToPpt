@@ -887,3 +887,14 @@ describe('remix: reading the slide count out of the instruction', () => {
     expect(slidesInText('')).toBeNull()
   })
 })
+
+describe('hide a slide in Present (docs/EDIT_WITH_AI_NEXT_FEATURES.md §2)', async () => {
+  const { presentedSlides, presentedIndex } = await import('@prompttoppt/validation')
+  it('presented slides skip the hidden ones; every slide hidden = all shown; the start slide maps to the next presented one', () => {
+    const s = [{ id: 'a' }, { id: 'b', hidden: true }, { id: 'c' }]
+    expect(presentedSlides(s).map((x) => x.id)).toEqual(['a', 'c'])
+    expect(presentedSlides([{ id: 'a', hidden: true }]).map((x) => x.id)).toEqual(['a'])
+    expect(presentedIndex(s, 1)).toBe(1) // (slide 2 is hidden: Present starts at slide 3, the 2nd presented one)
+    expect(presentedIndex(s, 0)).toBe(0)
+  })
+})

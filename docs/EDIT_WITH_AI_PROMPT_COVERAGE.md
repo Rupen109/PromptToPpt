@@ -55,7 +55,6 @@ Also handled without a family: **review** ("check my deck", "is it consistent wi
 | music, voice-over, sound | SlidesDone decks are silent; I can write what to say in the speaker notes |
 | live polls, voting, live captions, live data (weather, feeds, synced sheets) | nothing on a slide changes while you present; I can add a slide with a question and its answers |
 | 3D cube or flip transitions | a slide can arrive with fade, slide, zoom, push, wipe or morph |
-| glowing or neon text | text can have a soft or strong shadow, or an outline in any colour |
 | the logo bigger, smaller, at the top, animated, a 2nd version | the logo is one picture along the bottom of every slide (left, centre or right, or off) |
 | a motion path drawn by hand | draw it in the Animation pane (line, arc, turn or circle paths can be added) |
 | anything else no family does | "I can't do that yet: <the person's words>", in one fixed shape, never a nearby action |
@@ -70,7 +69,7 @@ Status: **handled** = done and checked; **said** = honestly refused with the way
 | Design | change the font of the whole deck to Georgia | handled | HN33 |
 | Design | make this slide dark | handled | HN34 |
 | Design | make the deck look more professional | handled (plan first, then done) | HN56 |
-| Design | make the text glow like neon lights | said (shadow or outline offered) | HN17 |
+| Design | make the text glow like neon lights | handled (built 2026-12-15: a glow in a colour, PowerPoint's own glow in the file) | HN17, GP02 |
 | Design | make the left side of this comparison red and the right side green | handled | HN54 |
 | Design | add a footer that says Acme Confidential | handled | HN42 |
 | Slides | add a slide after this one with a 2x2 matrix of our main risks | handled | HN32 |
@@ -79,7 +78,7 @@ Status: **handled** = done and checked; **said** = honestly refused with the way
 | Slides | duplicate this slide and change the title of the copy to Q4 plan | handled | HN41 |
 | Slides | cut this deck down to 5 slides | asked (plan first) | HN38 |
 | Slides | turn this slide into a timeline | handled | HN50 |
-| Slides | hide this slide when I present | said (move it to the end or delete it) | HN40 (was: 'Ready to present') |
+| Slides | hide this slide when I present | handled (built 2026-12-15: skipped in Present, the shared view and PDF; hidden in the PowerPoint file) | HN40, GP01 |
 | Words | add speaker notes to every slide | handled (plan first) | HN31 |
 | Words | replace the word team with crew everywhere | handled (plan first) | HN45 |
 | Words | translate this slide into Hindi | handled | HN46 |
@@ -104,7 +103,7 @@ Status: **handled** = done and checked; **said** = honestly refused with the way
 | Other | turn the deck into an mp4, sync with Canva, a 3D model, curved text, a QR code | said | HN12, HN16, HN15, HN11, HN18 |
 | Vague | change the color / move it to the left / delete that / make it like the other one (nothing selected) | asked | HN21-HN24 (was: moved 12 objects, deleted slide 4, removed a picture) |
 
-**Real gaps worth building** (honestly refused today, but people will ask; for the owner to choose):
+**Real gaps worth building** (status 2026-12-15 late: items 1, 2, 4 and 6 BUILT; see docs/EDIT_WITH_AI_NEXT_FEATURES.md):
 1. **Hide a slide in Present** (skip it without deleting): asked often in PowerPoint terms.
 2. **A QR code from a link:** can be made by code (no AI picture), then placed like a picture.
 3. **Numbering points that are separate boxes** (a list that starts at 2, 3…): today refused, because each box would show 1.

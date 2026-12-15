@@ -142,8 +142,10 @@ export const CATALOGUE: Entry[] = [
   { say: 'add a live poll so the audience can vote', read: { unsupported: ['live'] } },
   { say: 'record a voice-over for each slide', read: { unsupported: ['audio'] } },
   { say: 'add subtitles that show what I say while I present', read: { unsupported: ['live'] } },
-  { say: 'make the title glow like neon', read: { unsupported: ['text_glow'] } },
-  { say: 'hide this slide when I present', read: { unsupported: ['hide_slide'] } },
+  { say: 'make the title glow like neon', read: { tasks: [T('element', [], {})] } },
+  { say: 'hide this slide when I present', read: { tasks: [T('hide_slide', [], { hidden: true })] } },
+  { say: 'add a QR code for https://slidesdone.app on the last slide', read: { tasks: [T('qr_code', [{ by: 'last' } as never], { url: 'https://slidesdone.app' })] } },
+  { say: 'show slide 4 again in the presentation', read: { tasks: [T('hide_slide', [n(4)], { hidden: false })] } },
   { say: 'connect this chart to my Google Sheet so it updates by itself', read: { unsupported: ['live'] } },
   { say: 'show the live stock price on this slide', read: { unsupported: ['live'] } },
   // ── icons and stickers (docs/ICONS.md): the model names what they show, code picks them

@@ -13,6 +13,7 @@ import { marginRoutes } from '../admin/routes/margin.ts'
 import { presentationsRoutes } from '../admin/routes/presentations.ts'
 import { exportsRoutes } from '../admin/routes/exports.ts'
 import { promptsRoutes } from '../admin/routes/prompts.ts'
+import { assistReviewRoutes } from '../admin/routes/assist-review.ts'
 import { performanceRoutes } from '../admin/routes/performance.ts'
 import { providersRoutes } from '../admin/routes/providers.ts'
 import { aiSourcesRoutes } from '../admin/routes/ai-sources.ts'
@@ -70,6 +71,7 @@ admin.route('/margin', marginRoutes)
 admin.route('/presentations', presentationsRoutes)
 admin.route('/exports', exportsRoutes)
 admin.route('/prompts', promptsRoutes)
+admin.route('/assist-review', assistReviewRoutes)
 admin.route('/performance', performanceRoutes)
 admin.route('/providers', providersRoutes)
 admin.route('/ai-sources', aiSourcesRoutes)

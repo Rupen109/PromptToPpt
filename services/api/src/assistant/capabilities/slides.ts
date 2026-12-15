@@ -78,6 +78,16 @@ export const lockSlide: Capability<z.infer<typeof VALUES.lock_slide>> = {
   },
 }
 
+/** "hide slide 4 when I present" / "show slide 4 again": skipped in Present, the shared view and PDF / picture exports; still in the deck (one Undo) */
+export const hideSlide: Capability<z.infer<typeof VALUES.hide_slide>> = {
+  family: 'hide_slide', values: VALUES.hide_slide, scope: 'slides', cost: 'action',
+  async run(ctx, ids, v) {
+    const change = ids.filter((id) => !!ctx.virtual.slides.find((s) => s.id === id)?.hidden !== v.hidden)
+    if (!change.length) return { ops: [], already: [v.hidden ? 'Those slides are already hidden in Present.' : 'Those slides are not hidden.'] }
+    return { ops: [], slideOps: { hides: change.map((id) => ({ slideId: id, hidden: v.hidden })) }, applied: [`${v.hidden ? 'Hid' : 'Showed'} ${list(change.map((id) => n(ctx, id)))} in Present${v.hidden ? '' : ' again'}`] }
+  },
+}
+
 export const undo: Capability<z.infer<typeof VALUES.undo>> = {
   family: 'undo', values: VALUES.undo, scope: 'none', cost: 'free',
   async run(ctx, ids, v): Promise<Step> {

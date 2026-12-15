@@ -52,6 +52,8 @@ export interface AssistantInput {
   conversation?: ConversationTurn[] | undefined
   /** what this person told the assistant earlier: the deck's brief and their notes (memory/, docs/ASSISTANT_MEMORY.md); absent = nothing remembered */
   memory?: MemoryContext | undefined
+  /** makes and stores a QR code image (the route) */
+  makeQr?: RunCtx['makeQr']
   activeSlideId?: string | undefined
   onlySlideId?: string | undefined
   recent?: RecentChange[] | undefined
@@ -131,7 +133,7 @@ const PHASE: Partial<Record<Family, number>> = {
   add_slide: 0, duplicate_slide: 0, combine: 0, restructure: 0, remove_slide: 0, move_slide: 0,
   text: 1, enrich: 1, repair: 1,
   layout: 2, element: 2, readability: 2,
-  palette: 3, template: 3, fonts: 3, background: 3, brand: 3, footer: 3, picture: 3, refresh_pictures: 3, lock_slide: 3,
+  palette: 3, template: 3, fonts: 3, background: 3, brand: 3, footer: 3, picture: 3, refresh_pictures: 3, lock_slide: 3, hide_slide: 3, qr_code: 3,
   motion: 4, transition: 4,
 }
 const phaseOf = (f: Family) => PHASE[f] ?? 5
@@ -382,7 +384,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     return rest as T
   }
   const ctxFor = (found?: Conflict[]): RunCtx => ({
-    memory: input.memory, state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, earlierData: input.earlierData, sourcePieces: input.sourcePieces, maxSlides: input.maxSlides, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], attached: input.attached ?? [], pictureColors: input.pictureColors, brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, confirm: input.confirm,
+    memory: input.memory, makeQr: input.makeQr, state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, earlierData: input.earlierData, sourcePieces: input.sourcePieces, maxSlides: input.maxSlides, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], attached: input.attached ?? [], pictureColors: input.pictureColors, brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, confirm: input.confirm,
     resolveAnchor: (refs) => resolveTargets(state, refs, { instruction: input.instruction, addedByTask, anchor: true }),
     write: writeWith(found),
     ...(deps.progress ? { progress: deps.progress } : {}),
@@ -839,6 +841,7 @@ function wordsDecide<I extends { tasks: Task[] }>(intent: I, input: AssistantInp
     (x) => brandParts(x, t), // "only our brand fonts, keep the colours" = fonts on, colours off
     (x) => kitNamed(x, t), // "use my Acme Live kit" = apply THAT kit (never another), not make a theme from it
     (x) => crowdedIsShorter(x, t), // "make this slide less crowded" = fewer words (every point kept), not a tidy that finds nothing
+    (x) => hierarchyFocus(x, t), // "improve the hierarchy" = the title clearly larger than the body (a tidy finds nothing on a designed slide)
     (x) => thisSection(x, t), // "the rest of this section" = the section the slide on screen is in (the editor's own section rule), never numbers the model counted
     (x) => lookIsDesign(x, t), // "make the deck LOOK more premium" = a design (template), not a rewrite of every slide's words
   ]
@@ -947,6 +950,15 @@ export function lookIsDesign<I extends { tasks: Task[] }>(intent: I, instruction
 export function plainWhy(why: string): string {
   const w = why.replace(/[.\s]+$/, '')
   return /invalid input|expected (string|number|array|object)|received undefined|^[a-z][A-Za-z]*(\.\d+)?(\.[a-zA-Z]+)*:/.test(w) ? 'the new version did not fit this slide\'s layout' : w
+}
+
+/** "improve the hierarchy / make the title stand out": the tidy step with that focus (R29: a designed slide got "nothing to tidy" for it) */
+const HIERARCHY = /\bhierarch(y|ies)\b|\b(title|heading)s?\b[^.]{0,30}\bstand out\b|\bstand out\b[^.]{0,30}\b(title|heading)s?\b|\bemphasi[sz]e the (title|heading)/i
+export function hierarchyFocus<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !HIERARCHY.test(instruction)) return intent
+  const tidy = intent.tasks.filter((x) => x.family === 'polish' || x.family === 'layout')
+  if (!tidy.length) return intent
+  return { ...intent, tasks: [...intent.tasks.filter((x) => !tidy.includes(x)), { family: 'polish', targets: tidy[0]!.targets, values: { focus: 'hierarchy' } } as unknown as Task] }
 }
 
 /** shapes in the person's own words: a shape picked without one ("update the shape of this image") was made up by the model, so the shape is asked (R21, 2026-12-15) */

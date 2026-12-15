@@ -41,7 +41,7 @@ const AdminLayout = lazy(() => import('@/pages/admin/AdminLayout'))
 const PostEdit = lazy(() => import('@/pages/admin/sections/PostEdit'))
 const section = (name: string) => lazy(() => import(`@/pages/admin/sections/${name}.tsx`))
 const Today = section('Today')
-const sections = { sales: section('Sales'), subscriptions: section('PlansPage'), margin: section('CostPage'), support: section('Support'), reviews: section('Reviews'), presentations: section('PresentationsPage'), prompts: section('Prompts'), images: section('Images'), exports: section('Exports'), posts: section('Posts'), 'ai-usage': section('AiUsage'), health: section('Health'), 'ai-sources': section('AiSources'), flags: section('Flags'), audit: section('Audit') }
+const sections = { sales: section('Sales'), subscriptions: section('PlansPage'), margin: section('CostPage'), support: section('Support'), reviews: section('Reviews'), presentations: section('PresentationsPage'), prompts: section('Prompts'), 'assist-review': section('AssistReview'), images: section('Images'), exports: section('Exports'), posts: section('Posts'), 'ai-usage': section('AiUsage'), health: section('Health'), 'ai-sources': section('AiSources'), flags: section('Flags'), audit: section('Audit') }
 /** pages that were merged into another (2026-12-04): old bookmarks land on the right tab */
 const MOVED: Record<string, string> = { tokens: 'ai-usage?by=requestType', models: 'ai-usage', users: 'ai-usage?by=user', countries: 'ai-usage', errors: 'health', performance: 'health', providers: 'health?tab=services', grants: 'subscriptions?tab=grants', cloud: 'margin?tab=google', morph: 'presentations?tab=morph' }
 

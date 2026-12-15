@@ -1,6 +1,6 @@
 import { applyBackground } from '@/editor/background'
 import { ChevronDown, MoreHorizontal } from '@prompttoppt/ui/icons'
-import { Lock, MessageSquare } from '@prompttoppt/ui/icons'
+import { EyeOff, Lock, MessageSquare } from '@prompttoppt/ui/icons'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Slide, Theme } from '@prompttoppt/validation'
 import { api } from '@/lib/api'
@@ -51,7 +51,7 @@ const RailItem = memo(function RailItem({ slide: s, index: i, total, title, them
         onDragEnd={() => on.dragEnd()}
         onClick={() => on.open(s.id)}
         onContextMenu={(e) => { e.preventDefault(); on.menu(s.id, e.clientX, e.clientY) }}
-        aria-label={`Slide ${i + 1}`}
+        aria-label={`Slide ${i + 1}${s.hidden ? ' (hidden in Present)' : ''}`}
         aria-current={active}
         data-testid={`thumb-${i}`}
         className={`relative block w-full rounded-md p-0.5 ${active ? 'ring-2 ring-primary' : 'ring-1 ring-border hover:ring-slate-400'} ${dragging ? 'opacity-40' : ''}`}
@@ -60,7 +60,8 @@ const RailItem = memo(function RailItem({ slide: s, index: i, total, title, them
         <Here slideId={s.id} />
         <Bubble slideId={s.id} index={i} />
         {s.locked && <span aria-label="Locked" className="absolute right-1.5 top-1.5 z-10 text-[11px] inline-flex"><Lock aria-hidden size={12} /></span>}
-        <SlideCanvas slide={s} theme={theme} aspect={aspect} width={172} watermark={watermark} footer={{ index: i, total, title }} />
+        {s.hidden && <span aria-label="Hidden in Present" title="Hidden in Present" data-testid={`thumb-hidden-${i}`} className={`absolute ${s.locked ? 'right-6' : 'right-1.5'} top-1.5 z-10 text-[11px] inline-flex bg-white/90 rounded px-0.5`}><EyeOff aria-hidden size={12} /></span>}
+        <div className={s.hidden ? 'opacity-45' : undefined}><SlideCanvas slide={s} theme={theme} aspect={aspect} width={172} watermark={watermark} footer={{ index: i, total, title }} /></div>
       </button>
       {!readOnly && <button aria-label={`Slide ${i + 1} options`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); on.menu(s.id, r.right + 4, r.top) }} className="absolute right-1 bottom-1 z-10 w-6 h-6 pointer-coarse:w-9 pointer-coarse:h-9 rounded bg-white/90 border border-border text-xs hover:bg-white grid place-items-center"><MoreHorizontal aria-hidden size={14} /></button>}
     </div>
@@ -153,6 +154,8 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
       { label: 'Speaker notes', onClick: () => { setActiveSlide(slideId); toggleNotes(true) } },
       ...(useUi.getState().canExport ? [{ label: 'Download this slide…', onClick: () => { setActiveSlide(slideId); useUi.getState().openExport('current') } }] : []),
       { label: slide.locked ? 'Unlock slide' : 'Lock slide', onClick: () => apply('Lock slide', (d) => C.setSlideLocked(d, slideId, !slide.locked)) },
+      // skipped when presenting, on the shared view and in PDF / picture downloads; still here and in the deck
+      { label: slide.hidden ? 'Show slide in Present' : 'Hide slide in Present', onClick: () => apply(slide.hidden ? 'Show slide' : 'Hide slide', (d) => C.setSlideHidden(d, slideId, !slide.hidden)) },
       { type: 'divider' },
       // a locked slide is never deleted (commands.ts deleteSlide); the menu says so instead of offering it
       { label: 'Delete slide', danger: true, disabled: doc.slides.length <= 1 || !!slide.locked, ...(slide.locked ? { hint: 'Unlock first' } : {}), onClick: () => { const why = C.cannotDeleteSlide(doc, slideId); if (why) { notify(why, { key: 'slide-locked' }); return } apply('Delete slide', (d) => C.deleteSlide(d, slideId)); if (activeSlideId === slideId) setActiveSlide(doc.slides[Math.max(0, i - 1)]?.id ?? null); select([]) } },

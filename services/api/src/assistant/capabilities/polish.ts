@@ -1,4 +1,4 @@
-import { planPolish, polishLeftovers, slideAttention } from '@prompttoppt/theme'
+import { planHierarchy, planPolish, polishLeftovers, slideAttention } from '@prompttoppt/theme'
 import type { ElementChange } from '@prompttoppt/validation'
 import { lockedSlides } from './preflight.ts'
 import { numberOf } from '../state.ts'
@@ -22,11 +22,26 @@ const LEFTOVER: Record<string, string> = {
 export const polish: Capability<z.infer<typeof VALUES.polish>> = {
   family: 'polish', values: VALUES.polish, scope: 'slides', cost: 'action',
   preflight: lockedSlides,
-  async run(ctx, ids) {
+  async run(ctx, ids, v) {
     const elementChanges: ElementChange[] = []
     const ops: AssistOperation[] = []
     const notes: string[] = [], already: string[] = [], refused: string[] = [], applied: string[] = []
     const theme = ctx.virtual.theme, aspect = ctx.virtual.aspectRatio
+    // "improve the hierarchy": the title clearly larger than the body text, by code (packages/theme polish.ts planHierarchy); said with the real sizes
+    if (v?.focus === 'hierarchy') {
+      for (const id of ids) {
+        const s = ctx.virtual.slides.find((x) => x.id === id)
+        const n = numberOf(ctx.state, id) || ctx.virtual.slides.findIndex((x) => x.id === id) + 1
+        if (!s) continue
+        const h = planHierarchy(s, theme)
+        if (h.already) { already.push(`Slide ${n}: ${h.already}`); continue }
+        if (h.why) { refused.push(`Slide ${n}: I left it: ${h.why}.`); continue }
+        elementChanges.push(...h.changes)
+        applied.push(`Made the title stand out on slide ${n}`)
+        notes.push(`Slide ${n}: ${h.did.join(', ')}. Every word is kept.`)
+      }
+      return { ops, applied, notes, already, refused, slideOps: { elementChanges } }
+    }
     for (const id of ids) {
       const s = ctx.virtual.slides.find((x) => x.id === id)
       const n = numberOf(ctx.state, id) || ctx.virtual.slides.findIndex((x) => x.id === id) + 1

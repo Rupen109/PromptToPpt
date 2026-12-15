@@ -24,7 +24,7 @@ const PART: Record<ThemePart, string> = { colours: 'colours', fonts: 'fonts', st
 interface Row { e: Expectation; c: Check }
 
 /** a group key: results that read as one sentence ("Rewrote the text on slides 1, 3 and 5") */
-const groupOf = (e: Expectation): string => (e.kind === 'background_copy' ? `background_copy:${e.fromSlideId}` : e.kind === 'edit' ? `edit:${e.change}` : e.kind === 'lock' ? `lock:${e.locked}` : e.kind === 'transition' ? `transition:${e.to.type}` : e.kind === 'element' ? `element:${e.change.verb}` : e.kind === 'picture_swap' && e.replaced ? (e.source === 'photo' ? 'swap:photo' : 'swap:replace') : e.kind === 'background_op' ? `background_op:${JSON.stringify(e.op)}` : e.kind)
+const groupOf = (e: Expectation): string => (e.kind === 'background_copy' ? `background_copy:${e.fromSlideId}` : e.kind === 'edit' ? `edit:${e.change}` : e.kind === 'lock' ? `lock:${e.locked}` : e.kind === 'hide' ? `hide:${e.hidden}` : e.kind === 'transition' ? `transition:${e.to.type}` : e.kind === 'element' ? `element:${e.change.verb}` : e.kind === 'picture_swap' && e.replaced ? (e.source === 'photo' ? 'swap:photo' : 'swap:replace') : e.kind === 'background_op' ? `background_op:${JSON.stringify(e.op)}` : e.kind)
 
 const DONE: Record<string, (rows: Row[], num: (r: Row) => number, doc: Presentation, group: string) => string> = {
   theme: (rows) => {
@@ -65,6 +65,8 @@ const DONE: Record<string, (rows: Row[], num: (r: Row) => number, doc: Presentat
   transition: (rows, num) => { const to = (rows[0]!.e as Extract<Expectation, { kind: 'transition' }>).to; return `Set how ${listOf(rows.map(num))} ${rows.length > 1 ? 'arrive' : 'arrives'}: ${TRANSITION_WORD[to.type]}` },
   'lock:true': (rows, num) => `Locked ${listOf(rows.map(num))} (the AI will not change it)`,
   'lock:false': (rows, num) => `Unlocked ${listOf(rows.map(num))}`,
+  'hide:true': (rows, num) => `Hid ${listOf(rows.map(num))} in Present (it stays in the deck; "show it again" brings it back)`,
+  'hide:false': (rows, num) => `Showed ${listOf(rows.map(num))} in Present again`,
   removal: (rows) => `Deleted ${listOf(rows.map((r) => (r.e as Extract<Expectation, { kind: 'removal' }>).slideNo))}`,
   revert: () => 'Put back my last change',
   element: (rows, num, _doc, group) => {
@@ -82,7 +84,7 @@ const SAME: Record<string, string> = {
   transition: 'already arrived like that',
   speaker_notes: 'already had those speaker notes',
   theme: 'The design is already like that', background: 'already had that background', background_op: 'already had that background', clear_pictures: 'had no picture to remove', readability: 'was already readable',
-  'lock:true': 'was already locked', 'lock:false': 'was not locked', move: 'was already there', edit: 'already read like that', element: 'was already like that',
+  'lock:true': 'was already locked', 'lock:false': 'was not locked', 'hide:true': 'was already hidden', 'hide:false': 'was not hidden', move: 'was already there', edit: 'already read like that', element: 'was already like that',
 }
 
 const WHY = (reason: SkipReason, plural: boolean, where: string, what: string): string => {

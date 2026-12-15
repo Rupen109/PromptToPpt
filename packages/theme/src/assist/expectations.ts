@@ -79,6 +79,7 @@ export function expectationsFromChanges(before: Presentation, r: AnswerChanges):
   ;(r.transitions ?? []).forEach((t, i) => add({ key: `transition:${i}`, kind: 'transition', slideId: t.slideId, to: t.to, already: transitionMatches(slideOf(before, t.slideId)?.transition, t.to) }))
   ;(r.speakerNotes ?? []).forEach((x, i) => add({ key: `speaker_notes:${i}`, kind: 'speaker_notes', slideId: x.slideId, text: x.text, already: (slideOf(before, x.slideId)?.speakerNotes ?? '').trim() === x.text.trim() }))
   ;(r.locks ?? []).forEach((l, i) => add({ key: `lock:${i}`, kind: 'lock', slideId: l.slideId, locked: l.locked, wasLocked: !!slideOf(before, l.slideId)?.locked }))
+  ;(r.hides ?? []).forEach((h, i) => add({ key: `hide:${i}`, kind: 'hide', slideId: h.slideId, hidden: h.hidden, wasHidden: !!slideOf(before, h.slideId)?.hidden }))
   ;(r.removals ?? []).forEach((id, i) => add({ key: `removal:${i}`, kind: 'removal', slideId: id, slideNo: before.slides.findIndex((s) => s.id === id) + 1 }))
   if ((r.reverts ?? []).length) add({ key: 'revert', kind: 'revert', theme: (r.reverts ?? []).some((x) => x.part === 'all' || x.part === 'theme'), slideIds: [...new Set((r.reverts ?? []).map((x) => x.slideId).filter((x): x is string => !!x))] })
   if ((r.images ?? []).length) add({ key: 'proposal', kind: 'proposal', count: r.images!.length })

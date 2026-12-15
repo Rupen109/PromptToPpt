@@ -21,9 +21,7 @@ export const NOT_YET: Unsupported[] = [
   // (a shadow on a shape or on text is supported now: shape_style.shadow, text_style.shadow; this line once made the model refuse them)
   // the company logo is drawn by the layout engine along the bottom of every slide (theme.brand.logo: a picture, its shape, left / centre / right): not these
   { id: 'logo', label: 'logo bigger, smaller, at the top, animated or a 2nd version', instead: 'the logo is one picture along the bottom of every slide: I can put it at the left, centre or right, or take it off (to change the picture itself, edit your brand kit in the Brand tab)' },
-  { id: 'hide_slide', label: 'hiding slides', instead: 'move it to the end or delete it (Ctrl+Z brings it back)' },
   { id: 'transition_3d', label: '3D cube or flip transitions', instead: 'a slide can arrive with fade, slide, zoom, push, wipe or morph' },
-  { id: 'text_glow', label: 'glowing or neon text', instead: 'text can have a soft or strong shadow, or an outline in any colour' },
   { id: 'hand_path', label: 'draw a motion path by hand', instead: 'draw it in the Animation pane (I can add a line, arc, turn or circle path)', objects: true },
 ]
 

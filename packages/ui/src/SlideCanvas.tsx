@@ -142,7 +142,7 @@ export function ElementDrawing({ el: given, theme, slide, play = false, credit =
         fontWeight: weight, fontStyle: el.role === 'quote' ? 'italic' : undefined, overflowWrap: 'anywhere',
         ...(el.uppercase ? { textTransform: 'uppercase' as const } : {}), ...(el.letterSpacing ? { letterSpacing: el.letterSpacing } : {}),
         // effects of the whole box (text-effects.ts): a shadow under the letters, an outline round them (centred on their edges, as PowerPoint draws it)
-        ...(el.textShadow ? { textShadow: textShadowCss(el.textShadow) } : {}),
+        ...(el.textShadow ? { textShadow: textShadowCss(el.textShadow, resolveColor(el.textGlow ?? 'accent', theme, slide)) } : {}),
         ...(el.textOutline ? { WebkitTextStroke: `${el.textOutline.width}px ${resolveColor(el.textOutline.color, theme, slide)}` } : {}),
         ...(byP ? {} : a()),
       }
