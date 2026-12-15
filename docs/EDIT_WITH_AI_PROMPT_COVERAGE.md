@@ -127,6 +127,23 @@ Run: e2e/ai-full-qa.mjs HN01-HN58 (53 cases) on decks made from our own template
 
 Locked in: scenarios `vague-delete-that`, `vague-move-it`, `text-numbered-list` (honest now); unit tests in icons.test.ts; the prompt guard was raised 20 tokens on purpose for the five new "cannot do" items.
 
+### Round 2: what real people typed (R cases: 47 prompts typed in our editor, replayed on copies of their decks)
+
+First run: 30 of 47. The "check after the edit" itself had two holes, both fixed in the shared code, so they are fixed for every request, not one:
+
+| Found (real model) | Root cause | Fix (structural) |
+|---|---|---|
+| R06 "change the fonts style": **"Done — changed the fonts"**, fonts unchanged | the model picked the pair the deck already had; and the check compared themes as TEXT, so the saved deck's `{body, heading}` (Postgres key order) looked different from the change's `{heading, body}`: an unchanged design was "expected", "found", and claimed | `same()` (packages/validation docdiff.ts) compares data in any key order, used by the expectations and the editor's change tracking; "change the fonts" with no font named moves off the deck's own pair and says which (look.ts) |
+| R03 "make theme light" → "revert it": "put it back" said, 12 slides came back different (other text sizes) | the undo of a design change kept only the old theme and drew every slide again: a deck made by an older engine came back in today's type scale | the editor keeps the deck from right before each answer (memory, like the one after it): a design undo puts every slide nobody touched since back EXACTLY; slides changed since keep that work (commands.ts `revertAssist`, AiPanel) |
+| R26 "green color is not good": "Done", accent and secondary still green | the model changed the main colour only; the secondary colour is made from the accent | a colour the message REJECTS ("not good", "no", "get rid of", "change X to…") is gone from every deck colour, by code, and said (capabilities/unwanted-colour.ts) |
+| R14 "change theme to light": "every slide has its own background colour, so the new colours do not change them", and every slide turned white | the note counted every plain slide background, though designed slides are drawn again in the new colours | `keepsOwnBackground` (packages/theme background-state.ts): the editor's own rule, so only slides that really keep their colour are named |
+| R21 "update the shape of this image": "the picture is not a shape" | no shape was said, and a shape change on a picture was refused | `shapeNotSaid` asks which shape (pipeline.ts); a shape named for a picture becomes its own cut (circle, hexagon, arch…) instead of a refusal (element-ops.ts) |
+| R18 "add 2 more slides": a content slide after the old thank-you page, then a SECOND thank-you | new slides went after the last slide, and nothing stopped a second closing slide | new slides go before the closing slide unless a closing slide is asked for; an unasked second thank-you is written again as content (resolve.ts `insertionPoints`, writing.ts) |
+| R27/R28 "add 4 more slides": 3 added (one had a year found nowhere; said) | the figure check ran only after writing, so the slide was dropped | the same check runs inside the writer's retry: that slide is written once more without the figure; the final check stays |
+| (harness) R04/R14 "text not readable" | the harness read text against the slide background, not the box it sits on | `groundOf` in e2e/ai-full-qa-lib.mjs: the filled shape under the text first |
+
+Honest by design, cases corrected: R15 (an animated template keeps its artwork's colours, so the colour change is asked first), R17 (background removal works on the person's own uploads; a stock picture is refused, said). Still a capability gap, answered honestly: R29 "improve hierarchy" ("nothing to tidy", with a layout suggestion).
+
 ## 5. Live QA (paid key, limited)
 
 **Account:** qa-honesty-live@slidesdone.app, made with the server's own account command (no e-mail, no invitation), Gold for two days; deleted after the run. **Decks:** made on the live site from our own templates. **Limit:** 10 cases, about 30 paid model calls.

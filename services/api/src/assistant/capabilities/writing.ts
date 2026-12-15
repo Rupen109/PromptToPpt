@@ -1,12 +1,12 @@
 import { z } from 'zod'
 import { slideTitle } from '@prompttoppt/theme'
 import { LAYOUT_IDS, contentLength, lengthBounds, pointLists, slideContentSchema, textGoalFit, textGoalProblem, wantedCounts, type SlideContent, type TextGoal, withoutIcons } from '@prompttoppt/validation'
-import { LAYOUT_MAX_POINTS } from '../../ai/ai-assist.ts'
+import { LAYOUT_MAX_POINTS, figureCorpus } from '../../ai/ai-assist.ts'
 import { LAYOUT_SHAPES } from '../../ai/prompts.ts'
 import { figuresNotInSources, figuresOf } from '../../generation/policy.ts'
 import { textOf } from '../../generation/quality.ts'
 import { MAX_SLIDE_CHARS } from '../planner.ts'
-import { insertionPoints } from '../resolve.ts'
+import { insertionPoints, isClosingRow } from '../resolve.ts'
 import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
 import { addSlideNote } from './template-notes.ts'
@@ -439,7 +439,10 @@ export const addSlide: Capability<z.infer<typeof VALUES.add_slide>> = {
       if (!r.ok) return { ops: [], refused: ['refuse' in r ? r.refuse : r.ask.text] }
       afterId = r.ids.at(-1)
     }
-    const points = insertionPoints(ctx.state, v.count, v.where, afterId)
+    // a closing slide is one they ASKED for ("add a thank you slide"): it goes last; any other new slide goes before the deck's closing slide, and is never a second one (R18)
+    const closingAsked = v.layout === 'thank-you' || /\b(thank|thanks|closing|ending|q\s*&\s*a|questions)\b/i.test(v.about ?? ctx.instruction)
+    const hasClosing = ctx.state.slides.some(isClosingRow)
+    const points = insertionPoints(ctx.state, v.count, v.where, afterId, closingAsked)
     const titleAt = (id: string | null) => (id ? slideTitle(ctx.virtual.slides.find((s) => s.id === id)?.content) : '')
     const nextOf = (id: string | null) => { const i = id ? ctx.virtual.slides.findIndex((s) => s.id === id) : -1; return slideTitle(ctx.virtual.slides[i + 1]?.content) }
     const ask = (count: number, why: string[]) => ctx.write({
@@ -455,12 +458,17 @@ export const addSlide: Capability<z.infer<typeof VALUES.add_slide>> = {
     const made: SlideContent[] = []
     let missing = v.count
     let why = problems ?? []
+    // a figure found nowhere (not in the message, the deck or the sources) is sent back once to be written without it, instead of the whole slide being dropped later (R27)
+    const corpus = figureCorpus(ctx.virtual, ctx.instruction, ctx.material.map((m) => m.text))
     for (let attempt = 0; attempt < 2 && missing > 0; attempt++) {
       const out = await ask(missing, why)
       const reasons: string[] = []
       for (const [i, s] of out.slides.slice(0, missing).entries()) {
         const parsed = parseContent(s.content)
-        if (parsed.ok) made.push(parsed.content); else reasons.push(`New slide ${i + 1} was rejected: ${parsed.why}.`)
+        const madeUp = parsed.ok && attempt === 0 ? figuresNotInSources(parsed.content, corpus) : []
+        if (madeUp.length) { reasons.push(`New slide ${i + 1} was rejected: it has figures (${madeUp.slice(0, 5).join(', ')}) that are not in input.deck or the sources; write it again without any figure, year or number that is not there.`); continue }
+        if (parsed.ok && parsed.content.layout === 'thank-you' && hasClosing && !closingAsked) reasons.push(`New slide ${i + 1} was rejected: the deck already ends with a closing slide, and a new slide must carry content about input.about, not a second thank-you.`)
+        else if (parsed.ok) made.push(parsed.content); else reasons.push(`New slide ${i + 1} was rejected: ${parsed.why}.`)
       }
       if (out.slides.length < missing) reasons.push(`You returned ${out.slides.length} slide${out.slides.length === 1 ? '' : 's'}; ${missing} are needed.`)
       missing = v.count - made.length

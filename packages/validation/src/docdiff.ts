@@ -27,7 +27,18 @@ export interface DocDiff {
 }
 type Dir = 'forward' | 'backward'
 
-export const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b)
+/**
+ * Two saved values are the same when they hold the same data, in any key order: Postgres (jsonb) stores object keys in its own order ({body, heading}), while code builds them
+ * in another ({heading, body}), so a text comparison called unchanged fonts "changed" and Edit with AI said Done for nothing (2026-12-15). Keys holding undefined are absent, as in JSON.
+ */
+export function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i]))
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>
+  const kx = Object.keys(x).filter((k) => x[k] !== undefined), ky = Object.keys(y).filter((k) => y[k] !== undefined)
+  return kx.length === ky.length && kx.every((k) => same(x[k], y[k]))
+}
 const ids = (xs: { id: string }[]) => xs.map((x) => x.id)
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i])
 

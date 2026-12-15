@@ -295,6 +295,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   let attachRefusals: string[] = []
   if (!input.confirm) ({ intent, notes: attachRefusals } = applyAttachmentUses(intent, input.attached ?? []))
   if (!input.confirm) intent = foldVisualSlides(retargetVisualToSelection(intent, state, input.instruction))
+  if (!input.confirm) intent = wholeDeckText(intent, input)
   if (intent.kind === 'help') return { kind: 'answer', text: describeCapabilities(capCtx, intent.help ?? 'all') } // generated from the registry, the plan and the flags: never the model's words
   if (intent.kind === 'edit' && intent.review && intent.tasks.length === 0) intent = { ...intent, kind: 'review' } // a review focus and nothing to change IS a review, whatever kind the model wrote
   if (intent.kind === 'review' && intent.review === 'story') {
@@ -310,7 +311,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (intent.kind === 'off_topic') return { kind: 'off_topic' }
   if (intent.kind === 'question') return intent.answer ? { kind: 'answer', text: intent.answer } : { kind: 'chat' }
   if (intent.clarity === 'ask' && intent.question) return { kind: 'ask', question: { text: intent.question, options: [] } }
-  const vague = vagueTarget(input, intent.tasks) ?? colourNotSaid(input, intent.tasks)
+  const vague = vagueTarget(input, intent.tasks) ?? colourNotSaid(input, intent.tasks) ?? shapeNotSaid(input, intent.tasks)
   if (vague) return { kind: 'ask', question: { text: vague, options: [] } }
 
   // PLAN: every task's values checked and its slides resolved before anything runs or is charged; a question stops here for free
@@ -708,6 +709,30 @@ export function colourNotSaid(input: Pick<AssistantInput, 'instruction' | 'conve
   const v = (x: { values?: Record<string, unknown> }) => x.values ?? {}
   const picksColour = tasks.some((x) => (x.family === 'background' && (v(x)['color'] !== undefined || v(x)['gradient'] !== undefined)) || (x.family === 'palette' && (v(x)['primary'] !== undefined || v(x)['accent'] !== undefined)))
   return picksColour ? 'Which colour would you like, and for what? For example "make the background dark blue" or "make the titles our brand colour".' : null
+}
+
+/**
+ * "update the text color to red" (no slide, no object, nothing selected, nothing said before) is ALL the text of the deck: the catalogue's own reading. The objects step sometimes
+ * narrowed it to the title of the slide on screen, and the answer truthfully said so while the request was the whole deck (R02, 2026-12-15). Read by code from the words.
+ */
+const ALL_TEXT = /\b(text|font)\s+colou?rs?\b|\bcolou?rs?\s+of\s+(the\s+|all\s+(the\s+)?)?(text|font|words)\b|\ball\s+(the\s+)?text\b/i
+const SOME_TEXT = /\b(slides?|page|this|that|these|those|it|title|titles|heading|headings|subtitle|bullets?|points?|box|boxes|caption|label|here|first|last|table|chart|shape|picture)\b|\d/i
+export function wholeDeckText<I extends { tasks: Task[] }>(intent: I, input: Pick<AssistantInput, 'instruction' | 'conversation' | 'selection'>): I {
+  const t = input.instruction
+  if ((input.selection?.elementIds?.length ?? 0) > 0 || (input.conversation ?? []).some((x) => x.role === 'user') || !/^[\x00-\x7F]*$/.test(t) || !ALL_TEXT.test(t) || SOME_TEXT.test(t.replace(ALL_TEXT, ' '))) return intent
+  const colours = (x: Task) => ((x.values as { ops?: { op?: string; color?: unknown }[] }).ops ?? []).some((o) => o.op === 'text_style' && o.color !== undefined)
+  return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'element' && colours(x) ? { ...x, targets: [{ by: 'all' }], values: { ...x.values, elements: [{ by: 'all_text' }] } } as Task : x)) }
+}
+
+/** shapes in the person's own words: a shape picked without one ("update the shape of this image") was made up by the model, so the shape is asked (R21, 2026-12-15) */
+const SHAPE_SAID = /\b(circle|circular|round|rounded|oval|ellipse|hexagon|hex|arch|diagonal|slant|triangle|square|rectangle|rect|star|diamond|heart|pentagon|octagon|ring|pill|corners?|cloud|badge|ribbon|arrow|chevron|semicircle|plain|normal|no shape)\b/i
+export function shapeNotSaid(input: Pick<AssistantInput, 'instruction' | 'conversation'>, tasks: { family: string; values?: Record<string, unknown> }[]): string | null {
+  const t = input.instruction
+  if (!/^[\x00-\x7F]*$/.test(t) || !/\bshapes?\b/i.test(t) || SHAPE_SAID.test(t)) return null
+  if ((input.conversation ?? []).some((x) => x.role === 'user' && SHAPE_SAID.test(x.text))) return null
+  const ops = tasks.flatMap((x) => (x.family === 'element' ? ((x.values?.['ops'] as { op?: string; clip?: string; corners?: string }[] | undefined) ?? []) : []))
+  const picksShape = ops.some((o) => o.op === 'shape_kind' || (o.op === 'picture_style' && (o.clip !== undefined || o.corners !== undefined)))
+  return picksShape ? 'Which shape would you like? A picture can be a circle, an arch, a hexagon or a diagonal cut, or have rounded corners; a shape can be any shape from Insert → Shapes. For example "make this picture a circle".' : null
 }
 
 /** a slide named BY NUMBER needs a number in the person's own words (a digit, "first", "slide two"); with none anywhere in the conversation the model made it up, and the slide

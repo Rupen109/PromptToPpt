@@ -25,6 +25,8 @@ export const images = (s) => (s.elements ?? []).filter((e) => e.type === 'image'
 export const runs = (doc, s) => texts(s).flatMap((e) => (e.paragraphs ?? []).flatMap((p) => (p.runs ?? []).filter((r) => (r.text ?? '').trim()).map((r) => ({ el: e, text: r.text, color: hexOf(doc, r.color ?? p.color ?? e.color ?? 'textPrimary', s), bold: !!r.bold || (e.weight ?? 400) >= 700, size: r.fontSize ?? e.fontSize }))))
 export const allRuns = (doc) => doc.slides.flatMap((s) => runs(doc, s))
 export const bgOf = (doc, s) => { const b = s.background; if (!b) return hexOf(doc, 'background'); if (b.type === 'color') return hexOf(doc, b.value); return JSON.stringify(b) }
+/** what a text box is read against: the topmost filled shape under its middle (a badge, a card), else the slide background (a text on a coloured box is not "unreadable on the slide") */
+export const groundOf = (doc, s, el) => { const at = s.elements.indexOf(el), cx = el.x + el.width / 2, cy = el.y + el.height / 2; for (let i = at - 1; i >= 0; i--) { const e = s.elements[i]; if (e.type !== 'shape' || !e.fill || (e.opacity ?? 1) < 0.9 || /^#[0-9a-f]{6}[0-9a-f]{2}$/i.test(e.fill) && parseInt(e.fill.slice(7), 16) < 230) continue; if (cx >= e.x && cx <= e.x + e.width && cy >= e.y && cy <= e.y + e.height) { const h = hexOf(doc, e.fill, s); if (h?.startsWith('#')) return h.slice(0, 7) } } return bgOf(doc, s) }
 export const bgLum = (doc, s) => { const b = bgOf(doc, s); return b?.startsWith('#') ? lum(b) : null }
 /** the slide's words: every string in its content (not notes or sources), else its text boxes */
 export function words(s) {

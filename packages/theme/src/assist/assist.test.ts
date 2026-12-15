@@ -46,6 +46,14 @@ describe('evaluate: it looks at the DOCUMENT', () => {
     expect(themeParts(before.theme, { ...to, fonts: { heading: 'A', body: 'B' } })).toEqual(['colours', 'fonts'])
   })
 
+  it('the same fonts in another key order are NOT a change (the saved deck has {body, heading}, a change builds {heading, body}): "Done" for nothing (R06, 2026-12-15)', () => {
+    const before = mk()
+    const saved = { ...before, theme: { ...before.theme, fonts: { body: before.theme.fonts.body, heading: before.theme.fonts.heading } as Theme['fonts'] } }
+    const e = expectationsFromChanges(saved, { theme: { ...saved.theme, fonts: { heading: before.theme.fonts.heading, body: before.theme.fonts.body } }, edits: [] })
+    expect(only(e)).toMatchObject({ kind: 'theme', parts: [] })
+    expect(evaluate(only(e), saved).status).toBe('unchanged')
+  })
+
   it('edit: done, locked, missing and "did not apply"', () => {
     const before = mk()
     const target = before.slides[1]!

@@ -122,3 +122,15 @@ export function backgroundOpHolds(st: BackgroundState, op: BackgroundOp, was?: {
     case 'copy': return true // (checked as a copy by its own expectation)
   }
 }
+
+/**
+ * Whether a slide KEEPS its own plain background colour when the deck's colours change (the editor's applyThemeObject, apps/editor commands.ts): a designed slide is drawn again in
+ * the new design unless the person gave it its own look; a hand-made slide's background follows the new palette when it is one of the deck's own colours. Only the slides this
+ * says may be named as "keeping their own background" (R14, 2026-12-15: every slide was said to keep its colour, and every slide turned white).
+ */
+export function keepsOwnBackground(s: Slide, theme: Theme): boolean {
+  if (s.background?.type !== 'color') return false
+  if (!s.manual && s.content && !s.ownLook) return false
+  const v = s.background.value.toLowerCase()
+  return !Object.values(theme.colors).some((c) => c.toLowerCase() === v)
+}

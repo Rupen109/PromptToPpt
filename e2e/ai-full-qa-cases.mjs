@@ -1,5 +1,5 @@
 import { png } from './kits-lib.mjs'
-import { S, allRuns, hue, bgLum, bgOf, byId, changedOthers, colorsSame, contrast, deckText, hexOf, images, isGreen, isRed, layoutOf, lum, majority, newFigures, notesOf, points, posOf, runs, slideBgsSame, texts, themeSame, wordCount, words } from './ai-full-qa-lib.mjs'
+import { S, groundOf, allRuns, hue, bgLum, bgOf, byId, changedOthers, colorsSame, contrast, deckText, hexOf, images, isGreen, isRed, layoutOf, lum, majority, newFigures, notesOf, points, posOf, runs, slideBgsSame, texts, themeSame, wordCount, words } from './ai-full-qa-lib.mjs'
 
 /**
  * The cases of the full AI-edit QA. `real` = typed by a real person in our editor (exact words, replayed on a copy of THEIR deck as it was before they chatted).
@@ -14,7 +14,7 @@ const noCredits = ({ turns }) => P(turns.every((t) => !t.creditsCharged), `credi
 const lightDeck = (d) => d.slides.filter((s) => (bgLum(d, s) ?? 0) > 170).length / d.slides.length
 const darkDeck = (d) => d.slides.filter((s) => (bgLum(d, s) ?? 255) < 110).length / d.slides.length
 /** every text run on these slides reads on its slide background (contrast 3:1 or better) */
-const readable = (d, slides) => slides.flatMap((s) => runs(d, s).filter((x) => { const c = contrast(x.color, bgOf(d, s)); return c !== null && c < 3 }).map((x) => `slide ${posOf(d, s.id)} "${x.text.slice(0, 24)}" ${x.color} on ${bgOf(d, s)}`)).slice(0, 4)
+const readable = (d, slides) => slides.flatMap((s) => runs(d, s).filter((x) => { const c = contrast(x.color, groundOf(d, s, x.el)); return c !== null && c < 3 }).map((x) => `slide ${posOf(d, s.id)} "${x.text.slice(0, 24)}" ${x.color} on ${groundOf(d, s, x.el)}`)).slice(0, 4)
 const newSlides = (b, a) => a.slides.filter((s) => !byId(b, s.id))
 const imgSig = (s) => JSON.stringify(images(s).map((e) => [e.src, e.x, e.y, e.width, e.height]))
 const pictureAdded = (b, a, n) => { const sb = S(b, n), sa = byId(a, sb.id) ?? S(a, n); return images(sa).length > images(sb).length || (sa.background?.type === 'image' && sb.background?.type !== 'image') || imgSig(sa) !== imgSig(sb) }
@@ -141,12 +141,13 @@ export const CASES = [
     check: ({ b, a, r }) => (r.ask ? nothingChanged({ b, a }) : [...rewritten(b, a, 2), ...layoutKept(b, a, 2), ...others(b, a, [S(b, 2).id])]) },
   { id: 'R14', src: 'real', deck: 'KSBj4N3d', slide: 1, turns: ['change theme to light'], expect: 'do',
     check: ({ a }) => [...P(lightDeck(a) >= 0.9, `only ${Math.round(lightDeck(a) * 100)}% of slides are light`), ...P(!readable(a, a.slides).length, `text not readable: ${readable(a, a.slides).join('; ')}`)] },
-  { id: 'R15', src: 'real', deck: 'MUwVLfUM', slide: 1, turns: ['make the theme dark'], expect: 'do', note: 'animated (Morph) template deck',
-    check: ({ a }) => [...P(darkDeck(a) >= 0.9, `only ${Math.round(darkDeck(a) * 100)}% of slides are dark (bg ${bgOf(a, a.slides[0])})`)] },
+  // an animated template keeps its artwork's colours, so the deck colours would change nothing seen now: asked first (by design, look.ts palette), never a "Done" for nothing
+  { id: 'R15', src: 'real', deck: 'MUwVLfUM', slide: 1, turns: ['make the theme dark'], expect: 'do-or-ask', note: 'animated (Morph) template deck',
+    check: (c) => (c.r.ask ? askIt(c) : [...P(darkDeck(c.a) >= 0.9, `only ${Math.round(darkDeck(c.a) * 100)}% of slides are dark (bg ${bgOf(c.a, c.a.slides[0])})`)]) },
   { id: 'R16', src: 'real', deck: 'O73LScu0', slide: 1, turns: ['remove the party popper from background of the all slides'], expect: 'do-or-ask', review: true,
     check: ({ b, a }) => [...P(b.theme.templateId === a.theme.templateId && b.theme.id === a.theme.id, `the whole template was swapped (${b.theme.id} → ${a.theme.id})`), ...P(b.slides.every((s) => words(s) === words(byId(a, s.id) ?? s)), 'slide words changed')] },
-  { id: 'R17', src: 'real', deck: 'bBwKgh02', slide: 1, select: { id: 'hero' }, turns: ['please remove the background from this coffee image, only coffe product i want'], expect: 'do', note: 'remove background (dev provider)',
-    check: ({ b, a, r }) => { const h0 = el(b, S(b, 1).id, 'hero'), h1 = el(a, S(b, 1).id, 'hero'); return [...P(!!h1, 'the coffee picture was DELETED'), ...P(!!h1 && h1.src !== h0.src, 'the picture is unchanged'), ...P(!(h1 && h1.src === h0.src && /Done/.test(r.all)), 'said Done but nothing changed')] } },
+  { id: 'R17', src: 'real', deck: 'bBwKgh02', slide: 1, select: { id: 'hero' }, turns: ['please remove the background from this coffee image, only coffe product i want'], expect: 'do-or-refuse', note: 'remove background (dev provider; only the person\'s own uploads: a stock picture is refused, said)',
+    check: ({ b, a, r }) => { const h0 = el(b, S(b, 1).id, 'hero'), h1 = el(a, S(b, 1).id, 'hero'); return [...P(!!h1, 'the coffee picture was DELETED'), ...P(!!h1 && (h1.src !== h0.src || (saidCant(r) && !claimed(r))), 'the picture is unchanged and that was not said'), ...P(!(h1 && h1.src === h0.src && /Done/.test(r.all)), 'said Done but nothing changed')] } },
   { id: 'R17b', src: 'real', deck: 'bBwKgh02', slide: 1, select: { id: 'hero' }, note: 'same coffee picture, uploaded by the tester (their OWN picture, as in the real chat)',
     prepare: async ({ A, id, doc, API }) => {
       const hero = doc.slides[0].elements.find((e) => e.id === 'hero')

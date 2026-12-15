@@ -48,6 +48,9 @@ const undoIdOf = (m: Extract<Msg, { role: 'ai' }>) => m.undoId ?? undoIdIn(m.und
 const LAST_SAVE = new Map<string, Promise<unknown>>()
 /** the deck as each answer left it (by undo id; shares its memory with the live deck): lets the chat's Undo tell "nothing changed since" from "changed since" */
 const AFTER = new Map<string, Presentation>()
+/** the deck right BEFORE each recent answer (memory only, like AFTER): a design change is put back exactly from it on the slides nobody touched since (commands.ts revertAssist) */
+const BEFORE = new Map<string, Presentation>()
+const exactOf = (id: string) => { const before = BEFORE.get(id), after = AFTER.get(id); return before && after ? { before, after } : undefined }
 const MAX_UNDO_JSON = 90_000 // saved with the chat message; bigger than this is kept in memory only
 
 /** The undo records still available, from the saved conversation: every change that was not later put back. */
@@ -192,7 +195,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
   const endRef = useRef<HTMLDivElement>(null)
   const undoStack = () => UNDO_STACKS.get(presentationId) ?? []
   /** the newest few undo records (and the decks they left, only for those) */
-  const keepUndo = (next: C.AssistUndo[]) => { const kept = next.slice(-MAX_UNDO); for (const u of next) if (!kept.includes(u)) AFTER.delete(u.id); UNDO_STACKS.set(presentationId, kept) }
+  const keepUndo = (next: C.AssistUndo[]) => { const kept = next.slice(-MAX_UNDO); for (const u of next) if (!kept.includes(u)) { AFTER.delete(u.id); BEFORE.delete(u.id) } UNDO_STACKS.set(presentationId, kept) }
   const links = findUrls(text)
   const slideNo = doc.slides.findIndex((s) => s.id === slide.id) + 1
 
@@ -217,8 +220,8 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
     const how = planAnswerUndo({ doc: st.doc, past: st.past }, rec, AFTER.get(id))
     if (how.kind === 'refuse') { notify(how.why, { tone: 'error', key: 'ai-undo' }); return }
     if (how.kind === 'exact') st.undo()
-    else apply('Undo AI change', (d) => C.revertAssist(d, rec, 'all'))
-    AFTER.delete(id)
+    else { const exact = exactOf(id); apply('Undo AI change', (d) => C.revertAssist(d, rec, 'all', undefined, exact)) }
+    AFTER.delete(id); BEFORE.delete(id)
     keepUndo(undoStack().filter((u) => u.id !== id))
     const said = rec.summary.slice(0, 3).map((t) => t.replace(/[.\s]+$/, '')).join('; ')
     const m: Msg = { role: 'ai', reply: `Undone${said ? `: ${said.replace(/^./, (x) => x.toLowerCase())}${rec.summary.length > 3 ? '…' : '.'}` : '.'}`, applied: [], notes: [], credits: 0, revertedUndo: [id] }
@@ -277,7 +280,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       const r = applyAssistVerified(res as AssistAnswer, {
         base: op.base, revertTheme,
         notes: res.notes, refused: res.refused ?? [], already: res.already ?? [],
-        extra: (d) => { for (const rv of res.reverts ?? []) { const e = log[log.length - 1 - rv.change]; if (e) { C.revertAssist(d, e, rv.part, rv.slideId); if (rv.part === 'all') reverted.push(e.id) } } },
+        extra: (d) => { for (const rv of res.reverts ?? []) { const e = log[log.length - 1 - rv.change]; if (e) { C.revertAssist(d, e, rv.part, rv.slideId, exactOf(e.id)); if (rv.part === 'all') reverted.push(e.id) } } },
       })
       shown = { reply: r.composed.reply, applied: r.composed.applied, notes: r.composed.notes }
       if (r.changed) { attention = introducedAttention(r.before, r.after).slice(0, MAX_ATTENTION); checked = true }
@@ -285,7 +288,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       if (r.changed) {
         const u = C.snapshotAssist(r.before, r.after, !!res.theme, r.composed.applied, undefined, [...C.lookSlideIds(res), ...changedPictureSlides(r.before, r.after)])
         next = [...next, u]
-        AFTER.set(u.id, r.after)
+        AFTER.set(u.id, r.after); BEFORE.set(u.id, r.before)
         const json = JSON.stringify(u)
         undoInfo = json.length <= MAX_UNDO_JSON ? { undo: json, undoId: u.id } : { undoId: u.id }
       }
@@ -299,14 +302,14 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       const reverted: string[] = []
       apply('AI assistant', (d) => {
         C.applyAssist(d, res)
-        for (const r of res.reverts ?? []) { const e = log[log.length - 1 - r.change]; if (e) { C.revertAssist(d, e, r.part, r.slideId); if (r.part === 'all') reverted.push(e.id) } }
+        for (const r of res.reverts ?? []) { const e = log[log.length - 1 - r.change]; if (e) { C.revertAssist(d, e, r.part, r.slideId, exactOf(e.id)); if (r.part === 'all') reverted.push(e.id) } }
       })
       const after = useDoc.getState().doc
       let next = log.filter((u) => !reverted.includes(u.id))
       if (before && after && before !== after) {
         const u = C.snapshotAssist(before, after, !!res.theme, res.applied, undefined, [...C.lookSlideIds(res), ...changedPictureSlides(before, after)])
         next = [...next, u]
-        AFTER.set(u.id, after)
+        AFTER.set(u.id, after); BEFORE.set(u.id, before)
         const json = JSON.stringify(u)
         undoInfo = json.length <= MAX_UNDO_JSON ? { undo: json, undoId: u.id } : { undoId: u.id }
       }

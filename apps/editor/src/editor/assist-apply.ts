@@ -1,6 +1,6 @@
 import { produce } from 'immer'
 import { collateralChanges, collateralNote, compose, evaluateAll, type Check, type Composed, type Expectation } from '@prompttoppt/theme'
-import type { Presentation, Theme } from '@prompttoppt/validation'
+import { same, type Presentation, type Theme } from '@prompttoppt/validation'
 import { assistSteps, type AssistChanges, type D } from './commands'
 import { useDoc } from './store'
 
@@ -90,7 +90,6 @@ const OBJECT_STEPS = new Set(['element', 'picture_swap'])
 /** what a property step also touches without overwriting anything: it works on the live slide, so the person's objects stay (a new background only recolours text for contrast) */
 const NOT_A_PROPERTY = new Set(['elements', 'manual', 'ownLook', 'validation'])
 const PROPERTY_STEPS = new Set(['background', 'background_copy', 'background_op', 'blur', 'gradient', 'pattern', 'slide_brand', 'transition', 'lock', 'speaker_notes'])
-const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
 /** what the person changed between `base` and `now`: whole slides, and single objects (by id) */
 export function changedSince(base: Presentation, now: Presentation): { slides: Set<string>; objects: Set<string>; fields: Map<string, Set<string>> } {

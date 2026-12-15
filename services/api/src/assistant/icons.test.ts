@@ -152,3 +152,38 @@ describe('a colour nobody said (owner QA HN21: "change the color" changed a back
     expect(colourNotSaid({ instruction: 'change the color' }, [{ family: 'element', values: {} }])).toBeNull()
   })
 })
+
+describe('a shape nobody said (R21, 2026-12-15: "update the shape of this image" was refused as "the picture is not a shape")', () => {
+  it('asks which shape; a named shape goes ahead', async () => {
+    const { shapeNotSaid } = await import('./pipeline.ts')
+    const pic = [{ family: 'element', values: { ops: [{ op: 'shape_kind', to: 'ellipse' }] } }]
+    expect(shapeNotSaid({ instruction: 'update the shape of the this image' }, pic)).toMatch(/Which shape would you like\? A picture can be a circle/)
+    expect(shapeNotSaid({ instruction: 'make the shape of this image a circle' }, pic)).toBeNull()
+    expect(shapeNotSaid({ instruction: 'change the shape to a hexagon' }, pic)).toBeNull()
+    expect(shapeNotSaid({ instruction: 'move this shape left' }, [{ family: 'element', values: { ops: [{ op: 'move', dx: -50 }] } }])).toBeNull()
+  })
+  it('a shape named for a picture becomes its own cut shape', async () => {
+    const { planElementChange } = await import('@prompttoppt/theme')
+    const doc = { theme: { colors: {} }, aspectRatio: '16:9', slides: [] } as never
+    const img = { id: 'p', type: 'image', src: 'https://x.test/a.jpg', x: 0, y: 0, width: 400, height: 300, zIndex: 1, rotation: 0, clip: 'none' } as never
+    const slide = { id: 's', elements: [img] } as never
+    const r = planElementChange(doc, slide, img, { op: 'shape_kind', to: 'hexagon' } as never)
+    expect(r.ok && r.change.patch).toMatchObject({ clip: 'hex' })
+    const no = planElementChange(doc, slide, img, { op: 'shape_kind', to: 'star5' } as never)
+    expect(!no.ok && no.why).toMatch(/a picture cannot be a star: it can be a circle/)
+  })
+})
+
+describe('"update the text color to red": all the text of the deck (R02, 2026-12-15: it changed the title of slide 1 only)', () => {
+  it('a general text colour request goes to every slide and all text; a named slide, object or selection keeps its own scope', async () => {
+    const { wholeDeckText } = await import('./pipeline.ts')
+    const narrow = { tasks: [{ family: 'element', targets: [], values: { elements: [{ by: 'role', role: 'title' }], ops: [{ op: 'text_style', color: '#FF0000' }] } }] } as never
+    const wide = (instruction: string, extra: object = {}) => (wholeDeckText(narrow, { instruction, ...extra }) as { tasks: { targets: unknown[]; values: { elements: unknown[] } }[] }).tasks[0]!
+    expect(wide('update the text color to red')).toMatchObject({ targets: [{ by: 'all' }], values: { elements: [{ by: 'all_text' }] } })
+    expect(wide('make all the text white')).toMatchObject({ targets: [{ by: 'all' }] })
+    expect(wide('change the text colour of the title to red').targets).toEqual([])
+    expect(wide('update the text color on slide 2 to red').targets).toEqual([])
+    expect(wide('make this text red').targets).toEqual([])
+    expect(wide('update the text color to red', { selection: { slideIds: [], elementIds: ['e1'] } }).targets).toEqual([])
+  })
+})

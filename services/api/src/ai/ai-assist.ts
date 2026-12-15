@@ -377,9 +377,14 @@ export const LAYOUT_MAX_POINTS: Record<string, number> = { 'title-body': 6, 'spl
 /** how many slides one assistant answer may add (a longer job is done in parts: capabilities/extract-all.ts) */
 export const MAX_ADDED_SLIDES = 5
 
+/** everything a figure may be traced to: the person's words, the deck's words and the attached sources (one corpus for the final check and a writer's early re-ask) */
+export function figureCorpus(doc: Presentation, words: string, pageTexts: string[] = []): string {
+  return [words, JSON.stringify(doc.slides.map((x) => withoutIcons(x.content) ?? (Array.isArray(x.elements) ? x.elements : []).map((e) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ') : '')))), ...pageTexts].join('\n')
+}
+
 export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<Entitlements, 'features'>, scope: 'deck' | 'slide', focusSlideId?: string, pageTexts: string[] = [], recent: RecentChange[] = [], instruction?: string, trace: { doc?: Presentation; words?: string } = {}): CompiledAssist {
   // everything a figure may be traced to: the person's own words, the deck AS THE PERSON HAS IT (never a deck that already holds what is being checked), the attached sources and pages
-  const corpus = [instruction ?? '', trace.words ?? '', JSON.stringify((trace.doc ?? doc).slides.map((x) => withoutIcons(x.content) ?? (Array.isArray(x.elements) ? x.elements : []).map((e) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ') : '')))), ...pageTexts].join('\n')
+  const corpus = figureCorpus(trace.doc ?? doc, [instruction ?? '', trace.words ?? ''].join('\n'), pageTexts)
   const untraced = (c: SlideContent, n: number | null): string | null => { const bad = figuresNotInSources(c, corpus); return bad.length ? `${n ? `Slide ${n}: I` : 'I'} did not use that ${n ? 'rewrite' : 'slide'}: its figures (${bad.slice(0, 5).join(', ')}) are not in your message, your deck or your sources, and I never make up numbers. Tell me the figures and I will use them.` : null }
   let theme: Theme = structuredClone(doc.theme)
   let themeChanged = false

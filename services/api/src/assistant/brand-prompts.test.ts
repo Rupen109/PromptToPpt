@@ -87,6 +87,44 @@ describe('a font the person NAMES is used, or the closest one is used AND said (
     const r = done(await ask({ pair: 'playfair' }, { family: 'fonts' }))
     expect(JSON.stringify(r.compiled)).toMatch(/Playfair Display/)
   })
+  it('"change the fonts" when the pair picked is the deck\'s own: another pair, and that is said (R06: it said Done and nothing changed)', async () => {
+    const own = deck(); own.theme = { ...own.theme, fonts: { body: 'Lora', heading: 'Playfair Display' } }
+    const r = done(await ask({ pair: 'playfair' }, { doc: own, family: 'fonts', instruction: 'change the fonts style' }))
+    expect(JSON.stringify(r.compiled)).toMatch(/Plus Jakarta Sans/)
+    expect(r.notes.join(' ')).toMatch(/already used Playfair Display, so I changed it to Plus Jakarta Sans/)
+    // naming the deck's own font keeps it: the check then says it is already so
+    const named = done(await ask({ pair: 'playfair' }, { doc: own, family: 'fonts', instruction: 'use Playfair for the fonts' }))
+    expect(JSON.stringify(named.compiled)).toMatch(/Playfair Display/)
+  })
+})
+
+describe('"make the theme light": only slides that really keep their own background are said to (R14: "every slide keeps its colour" and every slide turned white)', () => {
+  it('designed slides follow the new colours: no "own background" note', async () => {
+    const r = done(await ask({ mode: 'light' }, { family: 'palette', instruction: 'change theme to light', doc: { ...deck(), theme: getTheme('midnight') } as Presentation }))
+    expect(r.notes.join(' ')).not.toMatch(/its own background colour/)
+  })
+  it('a hand-made slide with a colour of its own is named, the others are not', async () => {
+    const d = { ...deck(), theme: getTheme('midnight') } as Presentation
+    d.slides[1] = { ...d.slides[1]!, manual: true, background: { type: 'color', value: '#123456' } } as never
+    const r = done(await ask({ mode: 'light' }, { family: 'palette', instruction: 'change theme to light', doc: d }))
+    expect(r.notes.join(' ')).toMatch(/1 slide has its own background colour/)
+  })
+})
+
+describe('"green color is not good": no deck colour stays green (R26: the accent stayed green and it said Done)', () => {
+  it('the model changes only the main colour: the green accent goes too, and that is said', async () => {
+    const { familyOf } = await import('./capabilities/unwanted-colour.ts')
+    const d = deck(); d.theme = { ...d.theme, colors: { ...d.theme.colors, primary: '#0B6E2E', accent: '#138808' } }
+    const r = done(await ask({ primary: '#1D4ED8' }, { doc: d, family: 'palette', instruction: 'green color is not good, update it' }))
+    const colors = (r.compiled.theme ?? newTheme(r))!.colors as Record<string, string>
+    expect(Object.entries(colors).filter(([, v]) => familyOf(v) === 'green')).toEqual([])
+    expect(r.notes.join(' ')).toMatch(/No green is left in the deck colours: the second colour is now #/)
+  })
+  it('the model gives no colour at all: still done by code, never "tell me which colours"', async () => {
+    const d = deck(); d.theme = { ...d.theme, colors: { ...d.theme.colors, primary: '#0B6E2E', accent: '#138808' } }
+    const r = done(await ask({}, { doc: d, family: 'palette', instruction: 'I dont like the green' }))
+    expect(JSON.stringify(r.compiled.theme?.colors)).not.toMatch(/#0B6E2E|#138808/i)
+  })
 })
 
 describe('a message that mixes a design change and an object change', () => {

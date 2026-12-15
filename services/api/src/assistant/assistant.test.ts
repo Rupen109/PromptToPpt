@@ -71,10 +71,10 @@ describe('stage 1: the deck state is facts, not guesses', () => {
     const p = understandPrompt(s, 'update layout of slides 7-10', [], { examples: false }) // the ALWAYS-sent part (the per-message examples have their own bound below and in catalogue.test.ts)
     const withExamples = understandPrompt(s, 'update layout of slides 7-10')
     expect(withExamples.prompt).toContain('<examples>')
-    expect((withExamples.system.length + withExamples.prompt.length) / 4).toBeLessThan(3820 + 450)
+    expect((withExamples.system.length + withExamples.prompt.length) / 4).toBeLessThan(3830 + 450)
     expect(p.prompt).toContain('7 | split-image-text | Architect of Pokhran-II')
     expect(p.prompt).not.toContain('One idea') // no slide text
-    expect((p.system.length + p.prompt.length) / 4).toBeLessThan(4020) // (4000 until 2026-12-15: four honest "cannot do" items (sound, live audience, 3D transitions, glowing text: owner QA, each was "done" as something nearby) added about 30, with other labels trimmed; 3950 until 2026-12-14: the icons family (icons and stickers, docs/ICONS.md) added about 48, after trimming a repeated phrase of the element line; 3900 until 2026-12-09: the palette family's exact "background" value ("use the dark green" could not be said before) added about 21, raised on purpose and only for that; 3850 until 2026-12-03 evening: the polish family (one slide made tidier, pass F) added about 48; 3780 until 2026-12-03: the background engine's values (overlay and its strength, darker/lighter, a gradient's direction, a picture's fit and position, reset) added about 60; 3730 until 2026-12-02 evening: the source_text family (the exact words of a page) added about 26; 3700 until 2026-12-02: the visual task's "all" value, for every chart / table of a source, added about 15; 3500 until 2026-11-26: the transform family's guide line added about 130) ≈ tokens: the cheap call stays cheap (the guide is the STATIC part of the prompt, which providers cache when it repeats; 4500 with timing, paths and picture shapes). NEXT TIME do not raise this: split the object-operations guide into a second call used only when the model picks the object family (docs/AI_EDIT_HONESTY_AND_SCENARIOS.md section 24). Every capability's guide text is sent with EVERY message (2600 before the object and brand families, 3000 before shapes/tables/charts, 3500 with transitions): raise this deliberately, per family, never silently. (2600 before the object and brand families, which add the closed list of object operations)
+    expect((p.system.length + p.prompt.length) / 4).toBeLessThan(4030) // (4020 until 2026-12-15 evening: the element line's TEXT COLOUR hint "every slide = targets all" put BACK: trimming it on 2026-12-14 made "update the text color to red" change slide 1 only and say Done (real QA R02): do not trim it again; 4000 until 2026-12-15: four honest "cannot do" items (sound, live audience, 3D transitions, glowing text: owner QA, each was "done" as something nearby) added about 30, with other labels trimmed; 3950 until 2026-12-14: the icons family (icons and stickers, docs/ICONS.md) added about 48, after trimming a repeated phrase of the element line; 3900 until 2026-12-09: the palette family's exact "background" value ("use the dark green" could not be said before) added about 21, raised on purpose and only for that; 3850 until 2026-12-03 evening: the polish family (one slide made tidier, pass F) added about 48; 3780 until 2026-12-03: the background engine's values (overlay and its strength, darker/lighter, a gradient's direction, a picture's fit and position, reset) added about 60; 3730 until 2026-12-02 evening: the source_text family (the exact words of a page) added about 26; 3700 until 2026-12-02: the visual task's "all" value, for every chart / table of a source, added about 15; 3500 until 2026-11-26: the transform family's guide line added about 130) ≈ tokens: the cheap call stays cheap (the guide is the STATIC part of the prompt, which providers cache when it repeats; 4500 with timing, paths and picture shapes). NEXT TIME do not raise this: split the object-operations guide into a second call used only when the model picks the object family (docs/AI_EDIT_HONESTY_AND_SCENARIOS.md section 24). Every capability's guide text is sent with EVERY message (2600 before the object and brand families, 3000 before shapes/tables/charts, 3500 with transitions): raise this deliberately, per family, never silently. (2600 before the object and brand families, which add the closed list of object operations)
   })
 })
 
@@ -128,7 +128,8 @@ describe('stage 3: references become real slides by code', () => {
     expect(resolveTargets(one, [{ by: 'added_by_task', task: 0 }], { instruction: 'x', anchor: true })).toMatchObject({ ok: false })
   })
   it('new slides go at the end, the start, after a slide, or spread through the middle in order', () => {
-    expect(insertionPoints(s, 1, 'end')).toEqual(['s12'])
+    expect(insertionPoints(s, 1, 'end')).toEqual(['s11']) // before the thank-you page (R18)
+    expect(insertionPoints(s, 1, 'end', undefined, true)).toEqual(['s12']) // a closing slide asked for goes last
     expect(insertionPoints(s, 2, 'start')).toEqual([null, null])
     expect(insertionPoints(s, 1, 'after', 's3')).toEqual(['s3'])
     const spread = insertionPoints(s, 4, 'spread')
@@ -177,6 +178,22 @@ describe('the pipeline: the real chats that went wrong', () => {
     const r = done(out)
     expect(r.compiled.additions).toMatchObject([{ id: 'new1', afterSlideId: 's12', content: { layout: 'thank-you' } }])
     expect(r.compiled.backgrounds).toEqual([{ slideId: 'new1', color: '#7C2D12' }])
+  })
+  it('"add 2 more slides" on a deck that ends with a thank-you page: content slides BEFORE it, and a second thank-you is written again as content (R18, 2026-12-15)', async () => {
+    const { out } = await run({ tasks: [{ family: 'add_slide', targets: [], values: { count: 2, where: 'end' } }] }, (_c, _input, problems) => (problems
+      ? { slides: [{ content: tb('Next steps') }] }
+      : { slides: [{ content: tb('Outlook') }, { content: { layout: 'thank-you', title: 'Thank You', subtitle: 'Questions' } }] }))
+    const r = done(out)
+    expect(r.compiled.additions.map((a) => [a.afterSlideId, a.content.layout])).toEqual([['s11', 'title-body'], ['new1', 'title-body']])
+  })
+  it('a new slide with a figure found nowhere is written again once without it, not dropped (R27, 2026-12-15)', async () => {
+    const asks: string[][] = []
+    const { out } = await run({ tasks: [{ family: 'add_slide', targets: [], values: { count: 1, where: 'end', about: 'history' } }] }, (_c, input, problems) => { asks.push(input.problems ?? []); return problems
+      ? { slides: [{ content: tb('Our history') }] }
+      : { slides: [{ content: { ...tb('Our history'), bullets: ['Grew 45% a year', 'Grew fast'] } }] } })
+    const r = done(out)
+    expect(asks[1]?.join(' ')).toMatch(/figures \(45\) that are not in input\.deck/)
+    expect(r.compiled.additions).toHaveLength(1)
   })
   it('"add 2 slides after slide 3": both go after slide 3 in order (the second follows the first)', async () => {
     const { out } = await run({ tasks: [{ family: 'add_slide', targets: [], values: { count: 2, where: 'after', after: { by: 'number', n: 3 } } }] }, () => ({ slides: [{ content: tb('One') }, { content: tb('Two') }] }))
@@ -642,7 +659,7 @@ describe('writer answers are accepted slide by slide', () => {
       const st = buildState(deck(), { activeSlideId: 's2' })
       const one = understandPrompt(st, 'x'), two = objectsPrompt(st, 'x', [{ index: 0, targets: [] }])
       const tokens = (p: { system: string; prompt: string }) => (p.system.length + p.prompt.length) / 4
-      expect(tokens(one)).toBeLessThan(4020) // (the same bound as stage 1's prompt test)
+      expect(tokens(one)).toBeLessThan(4030) // (the same bound as stage 1's prompt test)
       expect(two.prompt).toMatch(/"selected"/); expect(two.prompt).toMatch(/objectsOnCurrentSlide/)
     })
   })
@@ -704,14 +721,23 @@ describe('W0 slice 1: "done" means the REQUEST is met (real chats: "5 points tot
     expect(seen[0].slides[0].goal.mayAddPoints).toEqual({ bullets: 6 })
     expect(editOf(done(out), 's2').bullets).toHaveLength(4)
   })
-  it('"4 slides after slide 6" with one withheld (an invented figure): the other three still go right after slide 6, never to the end', async () => {
+  it('"4 slides after slide 6" with one withheld (an invented figure, again on the one retry): the other three still go right after slide 6, never to the end', async () => {
     let i = 0
-    const { out } = await run({ tasks: [{ family: 'add_slide', targets: [], values: { count: 4, where: 'after', after: { by: 'number', n: 6 }, about: 'more' } }] }, () => ({ slides: [0, 1, 2, 3].map(() => ({ content: { layout: 'title-body', title: `New ${++i}`, bullets: i === 2 ? ['Revenue grew 42% to $9.7 million', 'b point', 'c point'] : ['a point', 'b point', 'c point'], speakerNotes: '', sources: [] } })) }), { instruction: 'add 4 more slides after slide 6' })
+    const fig = ['Revenue grew 42% to $9.7 million', 'b point', 'c point'], plain = ['a point', 'b point', 'c point']
+    // the slide with the invented figure is sent back once (R27); this writer invents it again, so the final check withholds it and says so
+    const { out } = await run({ tasks: [{ family: 'add_slide', targets: [], values: { count: 4, where: 'after', after: { by: 'number', n: 6 }, about: 'more' } }] }, (_c, input) => ({ slides: Array.from({ length: input.count }, () => ({ content: { layout: 'title-body', title: `New ${++i}`, bullets: i === 2 || i === 5 ? fig : plain, speakerNotes: '', sources: [] } })) }), { instruction: 'add 4 more slides after slide 6' })
     const r = done(out)
     expect(r.compiled.additions).toHaveLength(3)
-    // new2 was withheld: new3 takes its place right after new1, new4 after new3; nothing falls to the end
-    expect(r.compiled.additions.map((a) => [a.id, a.afterSlideId])).toEqual([['new1', 's6'], ['new3', 'new1'], ['new4', 'new3']])
+    // the retried slide (new4) was withheld: nothing falls to the end, the three others follow slide 6 in order
+    expect(r.compiled.additions.map((a) => [a.id, a.afterSlideId])).toEqual([['new1', 's6'], ['new2', 'new1'], ['new3', 'new2']])
     expect(r.notes.join(' ')).toMatch(/I never make up numbers/)
+  })
+  it('the same, when the retry comes back without the figure: all four are added, in order after slide 6', async () => {
+    let i = 0
+    const { out } = await run({ tasks: [{ family: 'add_slide', targets: [], values: { count: 4, where: 'after', after: { by: 'number', n: 6 }, about: 'more' } }] }, (_c, input) => ({ slides: Array.from({ length: input.count }, () => ({ content: { layout: 'title-body', title: `New ${++i}`, bullets: i === 2 ? ['Revenue grew 42% to $9.7 million', 'b point', 'c point'] : ['a point', 'b point', 'c point'], speakerNotes: '', sources: [] } })) }), { instruction: 'add 4 more slides after slide 6' })
+    const r = done(out)
+    expect(r.compiled.additions.map((a) => a.afterSlideId)).toEqual(['s6', 'new1', 'new2', 'new3'])
+    expect(r.notes.join(' ')).not.toMatch(/I never make up numbers/)
   })
   it('W1: a timed script ("30 seconds") is the notes at a normal speaking pace: too short is sent back once with the exact gap, the reply calls the length an estimate', async () => {
     const base = { layout: 'title-body', title: 'Early life', bullets: ['First point here', 'Second point here', 'Third point here'], sources: [] }

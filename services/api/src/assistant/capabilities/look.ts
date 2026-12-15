@@ -1,12 +1,13 @@
 import { z } from 'zod'
 import { addressIsInMessage } from '../../attachments/roles.ts'
 import { lockedSlides } from './preflight.ts'
-import { DESIGNS, FONT_PAIRS, PREMIUM_THEME_IDS, THEMES, applyBrandToTheme, siteLookChange, backgroundRefusal, backgroundState, isDark, makeColors, slideTitle, type BrandInput, type BrandPick } from '@prompttoppt/theme'
+import { DESIGNS, FONT_PAIRS, keepsOwnBackground, PREMIUM_THEME_IDS, THEMES, applyBrandToTheme, siteLookChange, backgroundRefusal, backgroundState, isDark, makeColors, slideTitle, type BrandInput, type BrandPick } from '@prompttoppt/theme'
 import { describeSlides, parseSlideRange, type BackgroundOp, type SlideBrand, type SlideContent } from '@prompttoppt/validation'
 import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
 import { colourSceneNote, isSceneSlide, templatePictureScenes } from './template-notes.ts'
 import { colourWord } from './colour-words.ts'
+import { awayFrom, familyOf, unwantedFamily } from './unwanted-colour.ts'
 import { kitByName } from './brand-kit.ts'
 import { mapFont } from '../../brand/fonts.ts'
 import { allowedPlacements } from '../../ai/ai-assist.ts'
@@ -30,11 +31,12 @@ export const palette: Capability<z.infer<typeof VALUES.palette>> = {
       v = { primary: p.primary, accent: p.accent!, mode: v.mode ?? p.mode }
       fromNote = `Took the colours from ${pic.title}: ${p.primary} and ${p.accent}${p.accentDerived ? ' (it has one colour family, so the second is a shade of it)' : ''}, ${v.mode} like the picture.`
     }
-    if (!v.primary && !v.accent && !v.mode && !v.background) return { ops: [], refused: ['Tell me which colours you would like (for example "navy and gold").'] }
+    const unwanted = fromNote ? null : unwantedFamily(ctx.instruction)
+    if (!v.primary && !v.accent && !v.mode && !v.background && !unwanted) return { ops: [], refused: ['Tell me which colours you would like (for example "navy and gold").'] }
     const c = ctx.virtual.theme.colors
     const now = isDark(c.background) ? 'dark' : 'light'
     // asking for the mode the deck is already in changes nothing: said so, not "done"
-    if (v.mode && !v.primary && !v.accent && v.mode === now) return { ops: [], already: [`The presentation is already in ${now} mode.`] }
+    if (v.mode && !v.primary && !v.accent && !unwanted && v.mode === now) return { ops: [], already: [`The presentation is already in ${now} mode.`] }
     // every slide is a scene of an animated template, whose artwork keeps its own colours: the change would show on NOTHING the person sees now. Asked first, never a "Done" with no visible change
     const scenes = ctx.virtual.slides.filter(isSceneSlide).length
     if (scenes > 0 && scenes === ctx.virtual.slides.length && ctx.confirm?.kind !== 'proceed') {
@@ -42,15 +44,23 @@ export const palette: Capability<z.infer<typeof VALUES.palette>> = {
     }
     const sceneNote = colourSceneNote(ctx.virtual)
     const mode = v.background ? (isDark(v.background) ? 'dark' : 'light') : v.mode ?? now
-    const primary = v.primary ?? c.primary, accent = v.accent ?? c.accent
+    let primary = v.primary ?? c.primary, accent = v.accent ?? c.accent
     const notes: string[] = [...(fromNote ? [fromNote] : []), ...(sceneNote ? [sceneNote] : [])]
+    // a colour they REJECTED ("the green is not good") is gone from every deck colour, the accent (and the secondary made from it) too: never a "Done" with green still there (R26)
+    if (unwanted) {
+      const moved: string[] = []
+      if (familyOf(primary) === unwanted) { primary = awayFrom(primary, unwanted); moved.push(`the main colour is now ${primary}`) }
+      const sec = makeColors({ primary, accent, mode }).secondary
+      if (familyOf(accent) === unwanted || familyOf(sec) === unwanted) { accent = awayFrom(primary, unwanted); moved.push(`the second colour is now ${accent}`) }
+      if (moved.length) notes.push(`No ${unwanted} is left in the deck colours: ${moved.join(' and ')}.`)
+    }
     // said, not silent: a colour that had to be changed to stay readable, and slides whose own background colour keeps hiding the deck's
-    if (v.primary) {
+    if (v.primary && primary === v.primary) {
       const got = makeColors({ primary, accent, mode, ...(v.background ? { ground: v.background } : {}) }).primary
       if (got.toUpperCase() !== v.primary.toUpperCase()) notes.push(`${v.primary.toUpperCase()} is too dark to read as a headline colour on a ${mode} slide, so the main colour became ${got.toUpperCase()}. To see ${v.primary.toUpperCase()} itself, ask for it as the background.`)
     }
     if (!v.background) {
-      const own = ctx.virtual.slides.filter((s) => s.background?.type === 'color').length
+      const own = ctx.virtual.slides.filter((s) => keepsOwnBackground(s, ctx.virtual.theme)).length
       if (own > 0) notes.push(`${own === ctx.virtual.slides.length ? 'Every slide has' : `${own} slide${own === 1 ? ' has' : 's have'}`} its own background colour, so the new deck colours do not change ${own === 1 ? 'it' : 'them'}. Tell me the background colour you want (a colour name or a code like #023020) and I will set it on every slide.`)
     }
     return { ops: [{ op: 'set_colors', primary, accent, mode, ...(v.background ? { background: v.background } : {}) }], ...(notes.length ? { notes } : {}) }
@@ -92,10 +102,20 @@ export const template: Capability<z.infer<typeof VALUES.template>> = {
 export const fonts: Capability<z.infer<typeof VALUES.fonts>> = {
   family: 'fonts', values: VALUES.fonts, scope: 'deck', cost: 'action', deckWide: true,
   async run(ctx, _ids, v) {
-    if (v.pair && !v.font) return { ops: [{ op: 'set_fonts', pair: v.pair }] }
+    const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    if (v.pair && !v.font) {
+      // "change the fonts" with no font named, and the pair picked is the one the deck already has: another pair, said, never "Done" for nothing and never "already like
+      // that" for a request to change (R06, 2026-12-15). A pair whose font they named ("use Playfair") stays as asked; the check then says it is already so.
+      const [h, b] = FONT_PAIRS[v.pair as keyof typeof FONT_PAIRS], cur = ctx.virtual.theme.fonts
+      if (cur.heading === h && cur.body === b && !norm(ctx.instruction).includes(norm(h)) && !norm(ctx.instruction).includes(norm(v.pair))) {
+        const other = (h === 'Plus Jakarta Sans' ? 'playfair' : 'jakarta') as keyof typeof FONT_PAIRS
+        const [oh, ob] = FONT_PAIRS[other]
+        return { ops: [{ op: 'set_fonts', pair: other }], notes: [`The deck already used ${h}, so I changed it to ${oh}${ob !== oh ? ` with ${ob} for the body text` : ''}.`] }
+      }
+      return { ops: [{ op: 'set_fonts', pair: v.pair }] }
+    }
     // a font they NAMED: the same matcher as a website's or a new deck's fonts (brand/fonts.ts); a font we do not have is said with the one used, never swapped silently
     // the font must be one the person NAMED in their message (as footer words and a website's address must be): never a name the model made up ("uploaded", "brand font")
-    const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
     if (!norm(ctx.instruction).includes(norm(v.font!))) return { ops: [], refused: ['I did not change the fonts: tell me the name of the font you want (like Montserrat), and I will use it or the closest one I have.'] }
     const m = mapFont(v.font!, 'heading')
     const pair = Object.entries(FONT_PAIRS).find(([, [h]]) => h === m.family)
@@ -393,7 +413,7 @@ function lookNotes(ctx: RunCtx, look: { mode: 'light' | 'dark' | null; radius: n
   const out: string[] = []
   if (change.mode) {
     out.push(`${w.mode(change.mode)}, so the presentation is ${change.mode} now.`)
-    const own = ctx.virtual.slides.filter((x) => x.background?.type === 'color' && (x.ownLook || x.manual)).length
+    const own = ctx.virtual.slides.filter((x) => keepsOwnBackground(x, ctx.virtual.theme)).length
     if (own) out.push(`${own === ctx.virtual.slides.length ? 'Every slide has' : `${own} slide${own === 1 ? ' has' : 's have'}`} its own background colour, which stays. Tell me the background colour you want and I will set it on every slide.`)
   }
   if (change.radius !== null) out.push(change.radius === 0 ? `Corners are square, ${w.corners}.` : `Corners are rounded ${w.corners} (${change.radius} px).`)

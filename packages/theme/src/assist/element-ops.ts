@@ -595,6 +595,12 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
     case 'same_size':
       return { ok: false, why: 'a size taken from other objects is planned by the capability (as a resize)' }
     case 'shape_kind': {
+      // a picture takes a shape as its own cut (a circle, a hexagon…), never a refusal for a shape it can have (R21, 2026-12-15)
+      if (el.type === 'image') {
+        const clip = ({ ellipse: 'circle', ring: 'circle', hexagon: 'hex', semicircle: 'arch', arc: 'arch', rect: 'none', parallelogram: 'diagonal' } as const)[o.to as 'ellipse']
+        if (clip) return planElementChange(doc, slide, el, { op: 'picture_style', clip } as ElementOp, templateText)
+        return { ok: false, why: `a picture cannot be a ${o.to.replace(/\d+$/, '')}: it can be a circle, an arch, a hexagon or a diagonal cut, or have rounded corners` }
+      }
       if (el.type !== 'shape') return { ok: false, why: `${desc} is not a shape` }
       if (!isShapeKind(o.to)) return { ok: false, why: `"${o.to}" is not one of the shapes I can draw` }
       const patch: NonNullable<ElementChange['patch']> = { shape: o.to }

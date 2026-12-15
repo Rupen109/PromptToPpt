@@ -1170,8 +1170,16 @@ export function snapshotAssist(before: Presentation, after: Presentation, themeC
 /** Ids of every slide the change touched (rewritten or added). */
 export const undoSlideIds = (u: AssistUndo) => [...new Set([...Object.keys(u.contents), ...Object.keys(u.backgrounds ?? {}), ...Object.keys(u.placed ?? {}), ...Object.keys(u.locks ?? {}), ...Object.keys(u.transitions ?? {}), ...Object.keys(u.speakerNotes ?? {}), ...Object.keys(u.objects ?? {}), ...(u.moved ?? []), ...(u.removed ?? []).map((r) => r.slide.id), ...u.added])]
 
-/** Puts back (all of, or part of) an assistant change. Slides first (added ones are removed), then the design so everything is recomposed together. */
-export function revertAssist(d: D, undo: AssistUndo, part: 'all' | 'theme' | 'slide', slideId?: string) {
+/**
+ * Puts back (all of, or part of) an assistant change. Slides first (added ones are removed), then the design so everything is recomposed together.
+ * `exact` = the deck right before and right after that answer (kept in memory for the session): a design change is then put back EXACTLY on every slide nobody touched since,
+ * instead of drawn again in the old design (R03, 2026-12-15: a deck made with an older type scale came back with other text sizes, so "put it back" was not true). A slide changed
+ * since keeps that later work and is drawn again in the old design, as before.
+ */
+export function revertAssist(d: D, undo: AssistUndo, part: 'all' | 'theme' | 'slide', slideId?: string, exact?: { before: Presentation; after: Presentation }) {
+  const untouched = exact && undo.theme && part !== 'slide'
+    ? new Set(d.slides.filter((s) => { const a = exact.after.slides.find((x) => x.id === s.id); return !!a && JSON.stringify(plain(s)) === JSON.stringify(a) }).map((s) => s.id))
+    : null
   const ids = part === 'theme' ? [] : part === 'slide' ? (slideId ? [slideId] : []) : undoSlideIds(undo)
   // deleted slides come back where they were, then the old order and locks are restored
   for (const r of [...(undo.removed ?? [])].sort((a, b) => a.index - b.index)) if (ids.includes(r.slide.id) && !d.slides.some((s) => s.id === r.slide.id)) d.slides.splice(Math.min(r.index, d.slides.length), 0, structuredClone(r.slide) as Draft<Slide>)
@@ -1212,6 +1220,11 @@ export function revertAssist(d: D, undo: AssistUndo, part: 'all' | 'theme' | 'sl
   }
   // the design as it was BEFORE that change, exactly: a logo that change put on goes again (a template switch keeps the logo; an undo must not)
   if ((part === 'theme' || part === 'all') && undo.theme) applyThemeObject(d, structuredClone(undo.theme), { keepBrand: false })
+  // slides nobody touched since that answer: exactly as they were before it (a design-only undo leaves the answer's other slide changes alone)
+  if (untouched && exact) {
+    const others = part === 'theme' ? new Set(undoSlideIds(undo)) : new Set<string>()
+    d.slides.forEach((s, i) => { const was = exact.before.slides.find((x) => x.id === s.id); if (was && untouched.has(s.id) && !others.has(s.id)) d.slides[i] = structuredClone(was) as Draft<Slide> })
+  }
 }
 
 /**

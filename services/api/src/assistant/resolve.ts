@@ -99,7 +99,13 @@ export function resolveTargets(s: DeckState, refs: Ref[], o: { instruction: stri
 }
 
 /** Where new slides go: after a given slide, at the start or end, or spread through the middle ("4 slides in between"). Returns the slide each new one follows (null = the very start). */
-export function insertionPoints(s: DeckState, count: number, where: 'end' | 'start' | 'after' | 'spread', afterId?: string): (string | null)[] {
+/** the deck's closing slide: a thank-you page, or a last slide that says thanks or asks for questions */
+export const isClosingRow = (r: { layout: string; title: string }) => r.layout === 'thank-you' || /^\s*(thank|thanks|questions|q\s*&\s*a|any questions)\b/i.test(r.title)
+/**
+ * Where new slides go. "At the end" is before the deck's closing slide (a thank-you page stays last: R18, 2026-12-15 put new slides after it); `closing` = the new slide IS a closing
+ * slide (asked for), which goes last.
+ */
+export function insertionPoints(s: DeckState, count: number, where: 'end' | 'start' | 'after' | 'spread', afterId?: string, closing = false): (string | null)[] {
   const total = s.slides.length
   if (where === 'start') return Array.from({ length: count }, () => null)
   if (where === 'after' && afterId) return Array.from({ length: count }, () => afterId)
@@ -107,7 +113,9 @@ export function insertionPoints(s: DeckState, count: number, where: 'end' | 'sta
     // evenly through the middle: never before the cover, never after the closing slide
     return Array.from({ length: count }, (_, i) => s.slides[Math.min(total - 2, Math.max(0, Math.round(((i + 1) * (total - 1)) / (count + 1)) - 1))]!.id)
   }
-  return Array.from({ length: count }, () => s.slides[total - 1]?.id ?? null)
+  const last = s.slides[total - 1]
+  const at = !closing && total >= 2 && last && isClosingRow(last) ? s.slides[total - 2]! : last
+  return Array.from({ length: count }, () => at?.id ?? null)
 }
 
 

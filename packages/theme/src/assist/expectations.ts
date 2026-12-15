@@ -1,4 +1,4 @@
-import { withoutIcons, type Presentation, type Slide, type Theme } from '@prompttoppt/validation'
+import { same, withoutIcons, type Presentation, type Slide, type Theme } from '@prompttoppt/validation'
 import { contrastRatio, isDark } from '../color'
 import { effectiveBackground, resolveColor } from '../validate'
 import { backgroundOpHolds, backgroundPrint, backgroundState, backgroundTone } from '../background-state'
@@ -13,7 +13,6 @@ import { alreadyAsked, effectAlready, groupAlready, layerAlready } from './eleme
 import { transitionMatches } from './evaluate'
 export type { AnswerChanges, Expectation, ExpectationKind, ThemePart } from '@prompttoppt/validation'
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const slideOf = (d: Presentation, id: string): Slide | undefined => d.slides.find((s) => s.id === id)
 /** pictures a "remove the pictures" can take off a slide: its background picture, and on a hand-made slide the photos placed on it */
 export function removablePictures(s: Slide): boolean {

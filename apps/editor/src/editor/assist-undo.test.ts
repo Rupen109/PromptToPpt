@@ -81,3 +81,25 @@ describe('"undo that" after "apply my brand" puts the design back EXACTLY (owner
     expect(doc().theme.brand?.logo?.src).toBe('https://x.test/logo.png')
   })
 })
+
+describe('"put the design back" is exact on the slides nobody touched since (R03, 2026-12-15)', () => {
+  it('a deck drawn with older text sizes comes back with ITS sizes, not redrawn ones; a slide edited since keeps that edit', () => {
+    // the deck as an older engine drew it: other text sizes than today's
+    useDoc.getState().apply('older engine', (d) => { for (const s of d.slides) for (const e of s.elements) if (e.type === 'text') (e as { fontSize: number }).fontSize = 61 })
+    const before = doc()
+    useDoc.getState().apply('AI assistant', (d) => C.applyThemeObject(d, structuredClone(getTheme('midnight'))))
+    const after = doc()
+    const rec = C.snapshotAssist(before, after, true, ['Changed the design'])
+    useDoc.getState().apply('hand', (d) => C.replaceContent(d, 's2', { ...(d.slides[2]!.content as SlideContent), title: 'Mine' } as SlideContent))
+    useDoc.getState().apply('Undo AI change', (d) => C.revertAssist(d, rec, 'all', undefined, { before, after }))
+    expect(doc().theme).toEqual(before.theme)
+    expect(doc().slides[0]).toEqual(before.slides[0])
+    expect(doc().slides[1]).toEqual(before.slides[1])
+    expect(titleOf('s2')).toBe('Mine') // edited after the answer: kept, drawn in the old design
+    // without the decks (a reload since): drawn again in the old design, as before
+    useDoc.getState().load(before, 1)
+    useDoc.getState().apply('AI assistant', (d) => C.applyThemeObject(d, structuredClone(getTheme('midnight'))))
+    useDoc.getState().apply('Undo AI change', (d) => C.revertAssist(d, rec, 'all'))
+    expect(doc().theme).toEqual(before.theme)
+  })
+})
