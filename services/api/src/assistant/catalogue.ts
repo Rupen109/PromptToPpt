@@ -144,6 +144,8 @@ export const CATALOGUE: Entry[] = [
   { say: 'add subtitles that show what I say while I present', read: { unsupported: ['live'] } },
   { say: 'make the title glow like neon', read: { unsupported: ['text_glow'] } },
   { say: 'hide this slide when I present', read: { unsupported: ['hide_slide'] } },
+  { say: 'connect this chart to my Google Sheet so it updates by itself', read: { unsupported: ['live'] } },
+  { say: 'show the live stock price on this slide', read: { unsupported: ['live'] } },
   // ── icons and stickers (docs/ICONS.md): the model names what they show, code picks them
   { say: 'add icons to each point', read: { tasks: [T('icons', [], { action: 'each' })] } },
   { say: 'replace the numbers with 3D icons', read: { tasks: [T('icons', [], { action: 'each', kind: '3d' })] } },

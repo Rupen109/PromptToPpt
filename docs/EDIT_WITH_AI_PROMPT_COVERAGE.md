@@ -113,7 +113,7 @@ Status: **handled** = done and checked; **said** = honestly refused with the way
 
 ## 4. What this QA found and fixed (2026-12-15)
 
-Run: e2e/ai-full-qa.mjs HN01-HN58 (53 cases) on decks made from our own templates, real model, local (free keys). First run: 34 of 53 PROD READY; after the fixes: **53 of 53**. The harness now fails a case on its own when the AI was busy, and when "Done" is claimed for something that cannot be done, whatever the case's own check says.
+Run: e2e/ai-full-qa.mjs HN01-HN58 (53 cases) on decks made from our own templates, real model, local (free keys). First run: 34 of 53 PROD READY. Final full run on the last code: 50 of 53, the other three re-run (two were "AI busy" on the free keys, one check was too strict) and pass: **53 of 53**. Regression on the icon cases (IC01, 02, 04, 07, 08, 12, 15): all pass. The harness now fails a case on its own when the AI was busy, and when "Done" is claimed for something that cannot be done, whatever the case's own check says.
 
 | Found (real model) | Root cause | Fix (structural) |
 |---|---|---|
@@ -121,11 +121,16 @@ Run: e2e/ai-full-qa.mjs HN01-HN58 (53 cases) on decks made from our own template
 | "spin like a 3D cube" said "already like that"; live poll added a slide; voice-over / subtitles became a notes plan; neon glow became "Done" with a shadow; "hide this slide" opened Present | the thing asked was not on the "cannot do" list, so a nearby action was taken | `audio`, `live`, `transition_3d`, `text_glow`, `hide_slide` added to not-supported.ts (each with the way forward) + catalogue examples |
 | "remove all the animations" said "already has no animation" with 64 on the deck | the check and the clear command only knew the slide's added effects, not the entrance each object was drawn with | an object's animation = its effects AND its own entrance: `clearEffects` removes both (the Animation pane's "None" too), `effectAlready` counts both |
 | "number the points" said Done and showed 1. 1. 1. | each point is its own text box, so each box restarts at 1 | refused with the reason when a numbered list would span separate one-line boxes (elements.ts); the old scenario that expected "Done" there was wrong and now expects the honest answer |
+| "change the color" (no colour said) changed a background to a colour the model picked, "Done" | the colour came from the model, not the person | `colourNotSaid` (pipeline.ts): a message about a colour that names none (no name, code, dark / light / brand / match…) is asked "which colour, and for what?" (English-alphabet messages; other languages go to the model) |
+| "connect this chart to my Google Sheet" added a slide nobody asked for | the live part was refused but a nearby task ran | catalogue examples point live-data requests at the `live` item |
 | (harness) a busy AI or a refused-thing "Done" could pass | the verdict trusted each case's own check | judged for every case in ai-full-qa.mjs |
 
 Locked in: scenarios `vague-delete-that`, `vague-move-it`, `text-numbered-list` (honest now); unit tests in icons.test.ts; the prompt guard was raised 20 tokens on purpose for the five new "cannot do" items.
 
 ## 5. Live QA (paid key, limited)
 
-LIVE_PLACEHOLDER
+**Account:** qa-honesty-live@slidesdone.app, made with the server's own account command (no e-mail, no invitation), Gold for two days; deleted after the run. **Decks:** made on the live site from our own templates. **Limit:** 10 cases, about 30 paid model calls.
+
+**Baseline on the live code (before these fixes were pushed), 2026-12-15:** 3 of 10 pass (IC01 icons, HN22 "move it to the left", HN44 "remove all animations"). The same faults as local showed on the live model: "delete that" deleted slide 4; "spin like a 3D cube" took the slide's transition OFF and said "Partly done"; a live poll added a slide and said "Done"; neon glow said "Done" with a shadow; "change the color" recoloured a background; voice-over became a notes plan; "number the points" left the slide unchanged. Every one of them is fixed in the commits after 20ab5ef; the live run is to be repeated after they are deployed.
+
 

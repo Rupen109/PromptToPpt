@@ -139,3 +139,16 @@ describe('"this <thing>" names a thing (owner QA HN54: "make the left side of th
     expect(vagueTarget({ instruction: 'delete that' }, [{ family: 'remove_slide' }])).toMatch(/Delete what/)
   })
 })
+
+describe('a colour nobody said (owner QA HN21: "change the color" changed a background to a colour the model picked)', () => {
+  it('asks which colour; a named colour, a code, dark/light/brand, or another language goes ahead', async () => {
+    const { colourNotSaid } = await import('./pipeline.ts')
+    const bg = [{ family: 'background', values: { color: '#123456' } }]
+    expect(colourNotSaid({ instruction: 'change the color' }, bg)).toMatch(/Which colour would you like/)
+    expect(colourNotSaid({ instruction: 'make the background navy' }, bg)).toBeNull()
+    expect(colourNotSaid({ instruction: 'use #FF0000 for the background' }, bg)).toBeNull()
+    expect(colourNotSaid({ instruction: 'make it dark' }, bg)).toBeNull()
+    expect(colourNotSaid({ instruction: 'बैकग्राउंड का रंग बदलो' }, bg)).toBeNull()
+    expect(colourNotSaid({ instruction: 'change the color' }, [{ family: 'element', values: {} }])).toBeNull()
+  })
+})

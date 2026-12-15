@@ -310,7 +310,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (intent.kind === 'off_topic') return { kind: 'off_topic' }
   if (intent.kind === 'question') return intent.answer ? { kind: 'answer', text: intent.answer } : { kind: 'chat' }
   if (intent.clarity === 'ask' && intent.question) return { kind: 'ask', question: { text: intent.question, options: [] } }
-  const vague = vagueTarget(input, intent.tasks)
+  const vague = vagueTarget(input, intent.tasks) ?? colourNotSaid(input, intent.tasks)
   if (vague) return { kind: 'ask', question: { text: vague, options: [] } }
 
   // PLAN: every task's values checked and its slides resolved before anything runs or is charged; a question stops here for free
@@ -693,6 +693,21 @@ export function vagueTarget(input: Pick<AssistantInput, 'instruction' | 'convers
   return tasks.some((x) => x.family === 'remove_slide')
     ? 'Delete what? Select the object on the slide and ask again, or say "delete this slide" (or its number).'
     : 'Which object do you mean? Select it on the slide (click it) and ask again, or name it, for example "move the picture to the left".'
+}
+
+/**
+ * A colour is the person's to say: "change the color" names none, and the model then picks one itself (owner QA 2026-12-15, HN21: a background colour nobody asked for, "Done").
+ * A background or deck-colour change whose message names no colour (a name, a code, or dark / light / brand / match / back to the design…) gets a question instead. Only for
+ * messages in the English alphabet (other languages name colours in their own words, which the model reads).
+ */
+const COLOUR_SAID = /#[0-9a-f]{3,6}\b|\b(red|blue|green|yellow|orange|purple|violet|pink|black|white|gr[ae]y|brown|navy|teal|cyan|magenta|gold|golden|silver|beige|maroon|olive|lime|indigo|turquoise|coral|cream|peach|mint|lavender|dark|darker|light|lighter|brand|theme|deck|same|match|matching|gradient|pastel|neon|bright|brighter|muted|warm|warmer|cool|cooler|colou?rful|vibrant|transparent|default|original|design|reset|back|primary|accent|picture|photo|image|logo|website|night|day)\b/i
+export function colourNotSaid(input: Pick<AssistantInput, 'instruction' | 'conversation'>, tasks: { family: string; values?: Record<string, unknown> }[]): string | null {
+  const t = input.instruction
+  if (!/^[\x00-\x7F]*$/.test(t) || !/\b(colou?rs?|shades?|tints?|background|palette)\b/i.test(t) || COLOUR_SAID.test(t)) return null // (only a message that talks about a colour and names none)
+  if ((input.conversation ?? []).some((x) => x.role === 'user' && COLOUR_SAID.test(x.text))) return null
+  const v = (x: { values?: Record<string, unknown> }) => x.values ?? {}
+  const picksColour = tasks.some((x) => (x.family === 'background' && (v(x)['color'] !== undefined || v(x)['gradient'] !== undefined)) || (x.family === 'palette' && (v(x)['primary'] !== undefined || v(x)['accent'] !== undefined)))
+  return picksColour ? 'Which colour would you like, and for what? For example "make the background dark blue" or "make the titles our brand colour".' : null
 }
 
 /** a slide named BY NUMBER needs a number in the person's own words (a digit, "first", "slide two"); with none anywhere in the conversation the model made it up, and the slide
