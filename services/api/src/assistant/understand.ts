@@ -255,7 +255,8 @@ export const intentSchema = z.preprocess(dropNulls, z.object({
   review: z.enum(['all', 'text', 'design', 'story', 'brand']).optional(),
   /** for kind "help": what the person wants to know about the assistant itself (the answer is generated from the capability registry, never written by the model) */
   help: z.enum(['all', 'slide', 'plan']).optional(),
-  tasks: z.array(taskSchema).max(14).default([]), // (more than the assistant does in one go: the rest is offered as the next step, see MAX_STEP in pipeline.ts)
+  // (clipped, never refused: a message with more requests than one step does is not a failure, the rest is offered as the next step (MAX_STEP in pipeline.ts); 30 = the read step's parts)
+  tasks: z.array(taskSchema).transform((ts) => ts.slice(0, 30)).default([]),
   clarity: z.enum(['act', 'ask']).default('act'),
   /** asked only when acting could do something very different from what the person meant */
   question: z.string().max(240).optional(),

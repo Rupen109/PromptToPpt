@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { composeSlide, getTheme } from '@prompttoppt/theme'
+import { ASSIST_LIMITS } from '@prompttoppt/validation'
+import { aiAssistInput } from '../ai/ai-assist.ts'
+import { MAX_READ_PARTS, readBudget, readingSchema } from './reading.ts'
+import { intentSchema } from './understand.ts'
+import { runAssistant } from './pipeline.ts'
+
+/**
+ * Long messages (owner 2026-12-15): too long = a plain message to shorten it or attach the text; within the limit = every request is read, the first ten are done and the
+ * rest is offered as the next step. A long message must never lose its reading, its parts check or its plan just for being long.
+ */
+describe('a message over the limit', () => {
+  it('is refused with a plain sentence that says what to do (shorten it, or attach the long text)', () => {
+    const r = aiAssistInput.safeParse({ instruction: 'x'.repeat(ASSIST_LIMITS.instruction + 1), requestId: 'r1' })
+    expect(r.success).toBe(false)
+    expect(JSON.stringify(r.error?.issues)).toMatch(/longer than 4,000 characters\. Attach long text as/)
+  })
+})
+
+describe('a long message within the limit keeps its reading and its plan', () => {
+  it('a long restatement and many parts are clipped, never a reason to drop the reading', () => {
+    const r = readingSchema.parse({ request: 'Restated. '.repeat(400), parts: Array.from({ length: 40 }, (_, i) => `request ${i + 1}`) })
+    expect(r.request.length).toBe(2000)
+    expect(r.parts).toHaveLength(MAX_READ_PARTS)
+  })
+  it('the read step gets more room and time for a long message, the usual for a short one', () => {
+    expect(readBudget(40)).toEqual({ tokens: 464, extraMs: 100 })
+    expect(readBudget(4000)).toEqual({ tokens: 1784, extraMs: 10_000 })
+  })
+  it('more tasks than one step does are kept (the rest is the next step), never a failed answer', () => {
+    const tasks = Array.from({ length: 22 }, (_, i) => ({ family: 'lock_slide', targets: [{ by: 'number', n: (i % 3) + 1 }], values: { locked: i % 2 === 0 } }))
+    expect(intentSchema.parse({ kind: 'edit', clarity: 'act', tasks }).tasks).toHaveLength(22)
+  })
+  it('15 requests: the first ten are done, the other five are named and offered as the next step', async () => {
+    const theme = getTheme('cobalt')
+    const tb = (t: string) => ({ layout: 'title-body', title: t, bullets: ['First point here', 'Second point here'], speakerNotes: '', sources: [] })
+    const doc = { schemaVersion: 1, id: 'd', title: 'X', aspectRatio: '16:9', language: 'en', theme, sources: [], slides: Array.from({ length: 16 }, (_, i) => ({ id: `s${i + 1}`, locked: false, validation: { status: 'passed', issues: [] }, ...composeSlide(tb(`Slide ${i + 1}`) as never, theme, '16:9', () => `e${i}${Math.random().toString(36).slice(2, 7)}`) })) } as never
+    const tasks = Array.from({ length: 15 }, (_, i) => ({ family: 'lock_slide', targets: [{ by: 'number', n: i + 1 }], values: { locked: true }, phrase: `lock slide ${i + 1}` }))
+    const out = await runAssistant({ doc, ent: { features: {} } as never, instruction: tasks.map((t) => t.phrase).join(', '), activeSlideId: 's1' } as never, { understand: async () => intentSchema.parse({ kind: 'edit', clarity: 'act', tasks }), write: async () => { throw new Error('x') }, authorize: async () => {}, newId: () => 'n' } as never)
+    const o = out as { kind: string; ask?: unknown; question?: { text: string }; later?: string[]; notes?: string[] }
+    // (ten or more changes are shown as a plan first: the plan says what is done now and what comes next)
+    const text = o.kind === 'ask' ? o.question!.text : (o.notes ?? []).join(' ')
+    expect(text).toMatch(/lock slide 11; lock slide 12; lock slide 13; lock slide 14; lock slide 15/)
+  })
+})

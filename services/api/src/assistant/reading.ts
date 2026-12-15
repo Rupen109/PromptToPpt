@@ -13,15 +13,20 @@ import { memoryBlock, type MemoryContext } from './memory/blocks.ts'
  * The understanding step then reads that restatement NEXT TO the person's own words (exact names, numbers, colours and text always come from their words).
  * A reading that fails or times out is simply skipped: the request is understood from the message alone, as before.
  */
+/** a long message's limits (clipped, never a reason to drop the reading): its restatement, and how many separate requests are listed */
+export const MAX_READ_REQUEST = 2000, MAX_READ_PARTS = 30
+/** the read step's answer and time grow with the message (a 4,000-character message restated needs more than a one-liner) */
+export const readBudget = (chars: number) => ({ tokens: Math.min(1800, 450 + Math.ceil(chars / 3)), extraMs: Math.min(10_000, Math.floor(chars * 2.5)) })
 export const RELATIONS = ['new', 'follow_up', 'correction', 'undo', 'question', 'chat'] as const
 export const readingSchema = z.preprocess((v) => (v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null)) : v), z.object({
   /** the request, restated: one clear standalone sentence or two, in English */
-  request: z.string().min(1).max(600),
+  /** (clipped, never refused: a long message's restatement is long, and a reading lost for its length loses the parts check and the memory of exactly the messages that need them) */
+  request: z.string().min(1).transform((t) => t.slice(0, MAX_READ_REQUEST)),
   relation: z.enum(RELATIONS).default('new'),
   /** the defaults chosen where the message left something open (how many, where, which slide) */
   assumptions: z.array(z.string().max(160)).max(3).default([]),
   /** the separate requests in the message, in order, each in a few words (one request = one part): the understanding step must account for every one */
-  parts: z.array(z.string().min(1).max(200)).max(12).default([]),
+  parts: z.array(z.string().min(1).transform((t) => t.slice(0, 200))).transform((ps) => ps.slice(0, MAX_READ_PARTS)).default([]),
   /**
    * LASTING things the person said in this message that should hold for later messages (docs/ASSISTANT_MEMORY.md): who the deck is for, facts about them, how it should read,
    * their rules. Proposals only: code keeps a note only when it is in their own words (assistant/memory/notes.ts). Empty for an ordinary one-off request.

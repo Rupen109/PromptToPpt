@@ -585,7 +585,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
         {longPaste !== null && (
           // a paste that does not fit a message is never cut off silently: it is offered as a source, read in full
           <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900 space-y-2" data-testid="long-paste">
-            <p>That text is {longPaste.length.toLocaleString('en')} characters, longer than a message can be ({ASSIST_LIMITS.instruction.toLocaleString('en')}). Attach it as a source and it is read in full; then say what to do with it.</p>
+            <p>That text is {longPaste.length.toLocaleString('en')} characters, longer than a message can be ({ASSIST_LIMITS.instruction.toLocaleString('en')}). Write a shorter message with what you want changed (one or two requests at a time works best), or attach this text as a source: it is read in full, then say what to do with it.</p>
             {attachError && <p className="text-red-700">{attachError}</p>}
             <div className="flex gap-2">
               <button type="button" disabled={attaching} onClick={async () => {
@@ -620,7 +620,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
           // said before a credit is spent: a very long message is never refused, it is done in order and the rest is listed
           <p data-testid="many-changes" className="text-[11px] text-amber-800" aria-live="polite">That looks like about {countRequests(text)} changes. I do {ASSIST_LIMITS.changesPerMessage} per message, in a sensible order, then list what is left so you can send it next.</p>
         )}
-        {text.length > ASSIST_LIMITS.instruction * 0.8 && <p className={`text-[11px] ${text.length >= ASSIST_LIMITS.instruction ? 'text-red-700' : 'text-slate-500'}`} aria-live="polite">{text.length.toLocaleString('en')} / {ASSIST_LIMITS.instruction.toLocaleString('en')} characters · attach longer text as a source</p>}
+        {text.length > ASSIST_LIMITS.instruction * 0.8 && <p className={`text-[11px] ${text.length >= ASSIST_LIMITS.instruction ? 'text-red-700' : 'text-slate-500'}`} aria-live="polite">{text.length.toLocaleString('en')} / {ASSIST_LIMITS.instruction.toLocaleString('en')} characters{text.length >= ASSIST_LIMITS.instruction ? ' · that is the limit: shorten it, or attach the long text as a source' : ' · a shorter message works best; attach long text as a source'}</p>}
         <p className="text-[11px] text-slate-500"><span className="pointer-coarse:hidden">Enter to send · Shift+Enter for a new line</span>{links.length > 0 && <> (includes reading {links.length === 1 ? 'the linked page' : `${links.length} linked pages`})</>}<span className="pointer-coarse:hidden"> · </span>changes apply live<span className="pointer-coarse:hidden"> (⌘Z to undo)</span></p>
       </div>
       </>)}

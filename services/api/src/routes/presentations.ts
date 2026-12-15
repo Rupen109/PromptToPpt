@@ -56,7 +56,7 @@ import { byUser, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
 import { chooseModel } from './models.ts'
 import { elementOpsAnswer, intentSchema } from '../assistant/understand.ts'
-import { readingSchema, type Reading } from '../assistant/reading.ts'
+import { readBudget, readingSchema, type Reading } from '../assistant/reading.ts'
 import { joinParts } from '../assistant/context.ts'
 import { deckSourceRegistry } from '../sources/registry.ts'
 import { versionInfo } from '../sources/versions.ts'
@@ -862,11 +862,12 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
         // the reading only helps the PLAN: past its cap the message is understood on its own. The same call keeps going a little longer for its MEMORY notes, collected once
         // the answer is ready (docs/ASSISTANT_MEMORY.md): on a slow key a third of the readings came after the cap, and "this deck is for CFOs" was then never remembered
         read: (p) => {
-          lateRead = gateway.run({ route: 'fast', requestType: 'assist_read', ...p, schema: readingSchema, ctx, maxOutputTokens: 450, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.read, signal: AbortSignal.any([AbortSignal.timeout(ASSIST_TIMEOUT_MS.readLate), run.signal]) })
+          const budget = readBudget(input.instruction.length) // (a long message gets the room and the time its restatement needs)
+          lateRead = gateway.run({ route: 'fast', requestType: 'assist_read', ...p, schema: readingSchema, ctx, maxOutputTokens: budget.tokens, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.read + budget.extraMs, signal: AbortSignal.any([AbortSignal.timeout(ASSIST_TIMEOUT_MS.readLate + budget.extraMs), run.signal]) })
           lateRead.catch(() => {})
-          return within(lateRead, ASSIST_TIMEOUT_MS.readTotal).then((r) => { if (!r) throw new Error('reading past its cap'); return r })
+          return within(lateRead, ASSIST_TIMEOUT_MS.readTotal + budget.extraMs).then((r) => { if (!r) throw new Error('reading past its cap'); return r })
         },
-        understand: (p, o) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: intentSchema, ctx, maxOutputTokens: Math.min(3000, 900 + 250 * (o?.parts ?? 0)), thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }), // (a long message, read into many parts, needs a longer answer)
+        understand: (p, o) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: intentSchema, ctx, maxOutputTokens: Math.min(6000, 900 + 250 * (o?.parts ?? 0)), thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }), // (a long message, read into many parts, needs a longer answer)
         understandOps: (p) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: elementOpsAnswer, ctx, maxOutputTokens: 1200, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }),
         write: (p, schema, route) => { if (p.prompt.includes('<source')) materialSeen = true; return gateway.run({ route, ...(route === 'quality' ? { model: picked.id } : {}), requestType: 'assist_write', ...p, schema, ctx, maxOutputTokens: 8000, timeoutMs: ASSIST_TIMEOUT_MS.write, signal: run.signal }) },
         authorize: async (units) => { if (units > 1) { extra = perSlide * (units - 1); await reserveCredits(userId, extra, 'ai_assist', moreRef, { strict: true }) } },
