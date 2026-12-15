@@ -932,9 +932,10 @@ export function namedObject<I extends { tasks: Task[] }>(intent: I, instruction:
  * transform that rewrites words (C34, 2026-12-15: a premium "look" planned rewrites of five slides). Anything about the words, the story or the audience keeps the transform.
  */
 const LOOK_WORDS = /\b(look|looks|looking|design|style|styling|feel|visual(ly)?|aesthetic)\b/i
-const WORD_GOALS = /\b(words?|text|content|wording|story|storyline|rewrite|write|tone|pitch|talk|minutes?|executives?|investors?|audience|simpler|engaging|persuasive|clearer|shorter|longer|flow|structure|ending)\b/i
+const WORD_GOALS = /\b(fonts?|typefaces?|words?|text|content|wording|story|storyline|rewrite|write|tone|pitch|talk|minutes?|executives?|investors?|audience|simpler|engaging|persuasive|clearer|shorter|longer|flow|structure|ending)\b/i
 export function lookIsDesign<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !LOOK_WORDS.test(instruction) || WORD_GOALS.test(instruction) || !intent.tasks.some((x) => x.family === 'transform')) return intent
+  // (a website's look or the slides' layouts have their own paths: brand from a site, layouts)
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !LOOK_WORDS.test(instruction) || WORD_GOALS.test(instruction) || /\b(website|site|layouts?|[a-z0-9-]+\.(com|io|in|co|org|net|app|ai))\b/i.test(instruction) || !intent.tasks.some((x) => x.family === 'transform')) return intent
   if (intent.tasks.some((x) => x.family === 'template')) return { ...intent, tasks: intent.tasks.filter((x) => x.family !== 'transform') }
   return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'transform' ? { family: 'template', targets: [], values: { mood: instruction.slice(0, 200) } } as unknown as Task : x)) }
 }

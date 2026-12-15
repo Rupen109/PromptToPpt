@@ -182,6 +182,17 @@ Found on the re-run of the fixed code (the second look):
 
 All the word rules live in ONE ordered step, `wordsDecide` (pipeline.ts): each reads only the message, changes only what the words settle, and never re-reads a confirmed plan.
 
+### Final local result (2026-12-15, real model, free keys)
+
+| Suite | Result |
+|---|---|
+| HN honesty (53) | 53 of 53 |
+| R real prompts (47) | 46 of 47; R29 "improve hierarchy" is answered honestly ("nothing to tidy") and is on the gap list (section 3, item 6) |
+| C / W / BR (155) | 154 of 155; W117 ("add a comment on the table") could not be judged: the free keys ran out of quota for the main model ("every key is resting"), to be checked in the live run |
+| MEM memory (6) | 6 of 6 (said, used later, forgotten, kept after clearing the chat, personal across decks) |
+| Final regression on the final code: every case a new word rule can touch (31) + the open ones | 34 of 35 (W117 again, quota) |
+| Unit and scenario tests, whole repo | all pass (API 2234, theme 2004, editor 933 incl. 474 scenarios); typecheck and lint clean |
+
 ## 5. Live QA (paid key, limited)
 
 **Account:** qa-honesty-live@slidesdone.app, made with the server's own account command (no e-mail, no invitation), Gold for two days; deleted after the run. **Decks:** made on the live site from our own templates. **Limit:** 10 cases, about 30 paid model calls.

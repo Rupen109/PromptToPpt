@@ -318,6 +318,7 @@ describe('"make the deck look more premium" is a design, not a rewrite (C34, 202
     expect((lookIsDesign(t, 'make the deck look more premium') as { tasks: unknown[] }).tasks).toEqual([{ family: 'template', targets: [], values: { mood: 'make the deck look more premium' } }])
     expect((lookIsDesign(t, 'make the deck more premium for investors') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('transform')
     expect((lookIsDesign(t, 'make the words and the look more professional') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('transform')
+    expect((lookIsDesign(t, 'change the fonts style') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('transform') // (fonts are not a template mood)
   })
 })
 
