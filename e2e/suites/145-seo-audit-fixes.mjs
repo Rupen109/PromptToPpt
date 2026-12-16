@@ -391,7 +391,8 @@ export default async function () {
       const sources = [...r.html.matchAll(/<a href="(https:\/\/[^"]+)" rel="nofollow noopener noreferrer"/g)].map((m) => new URL(m[1]).hostname)
       expect(sources.length >= 6, `only ${sources.length} source links`)
       for (const h of sources) expect(h === host || h.endsWith(`.${host}`), `a source link goes to ${h}, not to ${host}`)
-      const rows = (text.match(/Source:/g) ?? []).length + (text.match(/Not stated on their site/g) ?? []).length
+      // ("Source (MagicSlides):" since 2026-12-16, each link named by its page)
+      const rows = (text.match(/Source(?:\s*\([^)]*\))?\s*:/g) ?? []).length + (text.match(/Not stated on their site/g) ?? []).length
       expect(rows >= 7, `only ${rows} of 7 rows are sourced or marked not stated`)
       // no review or rating markup (we have no reviews of other tools, and fake review markup is a policy violation)
       expect(!allNodes(r.html).some((n) => ['Review', 'AggregateRating', 'Rating'].some((t) => typesOf(n).includes(t))), 'the page carries review or rating markup')
@@ -494,7 +495,7 @@ export default async function () {
     expect(text.includes('support@slidesdone.app'), 'the corrections address is missing')
     // it makes no claim of a human check, and no outbound link: the news is read on our pages
     expect(!/reviewed by (an|our) editor|human[- ]checked|fact[- ]checked by (a|our) (journalist|editor)/i.test(text), 'the page claims a human check')
-    expect(![...r.html.matchAll(/<a [^>]*href="(https?:\/\/[^"]+)"/g)].some((m) => !m[1].includes('slidesdone.app') && !m[1].startsWith(WEB)), 'the page links to an outside site')
+    expect(![...r.html.split('<footer')[0].matchAll(/<a [^>]*href="(https?:\/\/[^"]+)"/g)] /* (the page's own words: the site footer's links to our own social profiles are not the news) */.some((m) => !m[1].includes('slidesdone.app') && !m[1].startsWith(WEB)), 'the page links to an outside site')
     expect(hasType(r.html, 'BreadcrumbList') && allNodes(r.html).some((n) => typesOf(n).includes('FAQPage')), 'breadcrumb and FAQ data are missing')
     expect(danglingRefs(r.html).length === 0, `dangling @id: ${danglingRefs(r.html)}`)
     const list = await get('/trending')
