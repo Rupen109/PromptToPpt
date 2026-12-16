@@ -44,7 +44,9 @@ describe('shipped blog articles', () => {
   it('keep to the product-claims register: no price or credit number, no timing promise, no claim the product does not meet', () => {
     for (const a of BLOG_ARTICLES) {
       const text = a.body
-      expect(text, `${a.slug}: a price`).not.toMatch(/[$₹€£]\s?\d/)
+      // (prices change: an article may print them only with the day they were checked, written in the article itself, e.g. a comparison of plans)
+      if (a.pricesCheckedOn) expect(text, `${a.slug}: prices without the day they were checked`).toContain(a.pricesCheckedOn)
+      else expect(text, `${a.slug}: a price`).not.toMatch(/[$₹€£]\s?\d/)
       expect(text, `${a.slug}: a credit amount`).not.toMatch(/\b\d[\d,.]*\s+credits\b/i)
       expect(text, `${a.slug}: a timing promise`).not.toMatch(/\b(in (a few )?(seconds|minutes)|in under a minute|instantly|in a minute|within a minute)\b/i)
       expect(text, `${a.slug}: a claim the product does not meet`).not.toMatch(/without (a )?(watermark|login|sign-?up)|free export|exports? to google slides/i)

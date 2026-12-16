@@ -12,7 +12,7 @@ import type { BlogArticle } from './index.ts'
 const article: BlogArticle = {
   slug: 'magicslides-alternatives',
   title: 'MagicSlides Alternatives: 10 AI Presentation Makers Compared Honestly',
-  summary: 'What MagicSlides does well, why people look elsewhere, ten alternatives compared on what matters, and why editing by asking is where SlidesDone stands out. Checked on 16 December 2026.',
+  summary: 'SlidesDone vs MagicSlides on price (from ₹300 a month, free plan, Edit with AI on every plan), why people switch, and ten MagicSlides alternatives compared on what matters.',
   seoTitle: 'MagicSlides Alternatives: 10 Tools Compared',
   seoDescription: 'Ten MagicSlides alternatives compared honestly: where you edit, AI edits, your own sources, real PowerPoint files and plan limits. Checked December 2026.',
   tags: ['comparisons', 'ai presentations', 'tools'],
@@ -21,47 +21,73 @@ const article: BlogArticle = {
   featured: false,
   sortOrder: 6,
   plannedFor: '2026-12-16',
+  // the prices printed in the article were read on this day (seed-blog.test.ts: an article with prices must carry the date it says they were checked)
+  pricesCheckedOn: '16 December 2026',
   authorName: 'Rupen Bhimani',
-  body: `MagicSlides is one of the best-known AI presentation makers, especially with Google Slides users. It turns a topic, a document, a web page or a YouTube video into a deck, and it is a good tool for that. But it is not the right fit for everyone, and the AI presentation market has changed a lot in 2026.
+  body: `You asked an AI for a presentation, and it gave you one. Then you wanted slide 3 shorter, the chart on slide 5 as a timeline, and the whole thing in your brand colours. That second part, changing the deck after the first draft, is where AI presentation makers really differ, and it is why many MagicSlides users start looking around.
 
-This guide is for you if you use MagicSlides today, or are deciding whether to, and want to know what else is out there. It covers what MagicSlides does well, the usual reasons people look further, and ten alternatives compared on the things that decide your day-to-day experience.
+MagicSlides is a good tool, especially if you live in Google Slides. But if you want to keep improving a deck by simply asking, pay in rupees, or start free, there are better fits. Here are ten alternatives, starting with the one we built for exactly that.
 
-**How we checked.** Every statement about another tool comes from that tool's own pages (pricing, product, help centre or app store listing), read on **16 December 2026**. Where a company's own pages disagree with each other, or would not load for us, we say so. We do not print prices, because they change often; each section tells you where to find them. We make SlidesDone, one of the tools in this list, and we describe every tool, ours included, from its own pages.
+## Pricing: SlidesDone vs MagicSlides
 
-## The quick answer
+| | SlidesDone | MagicSlides |
+|---|---|---|
+| Free plan | **Yes**: 5 decks a month, with Edit with AI | No free plan on its pricing page |
+| Starting price | **₹300 a month** (Pro) | $8 a month (Essential), charged in US dollars |
+| Edit with AI (change the deck by asking) | **On every plan, the free one included** | Listed only on Premium, $29 a month |
+| First paid plan includes | 15 decks a month, up to 15 slides each, Edit with AI, PowerPoint, PDF and JPG export | 10 decks a month, up to 10 slides each |
+| Paying in India | **In rupees** | In US dollars |
 
-| If you mostly want… | Look at |
-|---|---|
-| Decks that land in Google Slides, made inside Google Slides | MagicSlides, SlidesAI, Plus AI, or Gemini in Google Slides |
-| AI inside PowerPoint itself | Microsoft Copilot in PowerPoint, Plus AI, SlidesAI, Beautiful.ai |
-| Editing a deck by asking, on every plan, with a reply that says exactly what changed | SlidesDone |
-| A deck, a document and a web page from one prompt | Gamma |
-| Strict, auto-formatted on-brand slides for a team | Beautiful.ai |
-| A team workspace with collaboration and viewer analytics | Pitch, Presentations.AI, Decktopus |
-| Presentations alongside social posts and other designs | Canva |
-
-The rest of this article explains each one.
+Prices as shown on each company's pricing page on 16 December 2026. SlidesDone's Gold (₹700) and Premium (₹1,300) plans add longer decks, more credits, brand kits and Morph animations; every plan is on the [pricing page](/pricing). Outside India, SlidesDone's prices are shown in US dollars.
 
 ## What MagicSlides does well
 
 MagicSlides started in 2022 as a Google Slides add-on, built by an Indian company, and it still shows that heritage:
 
 - **Many ways in.** Its home page lists a topic, pasted text, a web link, PDF, Word, YouTube, audio, video and Excel (turned into charts). It can also turn a picture of a slide into an editable slide.
-- **Google Slides first.** Its FAQ says it creates presentations in Google Slides by default, and you can download a PowerPoint file. Its Google Slides add-on had a rating of 4.7 from about 1,500 reviews on the Google Workspace Marketplace on the day we checked.
+- **Google Slides first.** Its FAQ says it creates presentations in Google Slides by default, and you can download a PowerPoint file. Its Google Slides add-on is rated 4.7 from about 1,500 reviews on the Google Workspace Marketplace.
 - **Many places to use it.** Besides the web app and the add-on, it lists a ChatGPT app, a Figma plugin, a Chrome extension, Android and iOS apps, a Telegram bot, Zapier and an API.
-- **Clear plans.** Three paid monthly plans (Essential, Pro and Premium), with Essential described as being for students and occasional decks.
 
-On Trustpilot it had a score of 4.5 from 61 reviews when we checked. People praise the time it saves and how easy it is; some complaints mention download problems and slides that still needed manual work.
+On Trustpilot it scores 4.5 from 61 reviews. People praise the time it saves and how easy it is; some complaints mention download problems and slides that still needed manual work.
 
 ## Why people look for a MagicSlides alternative
 
-These are the common reasons, each with what MagicSlides' own pages say on the day we checked:
+The usual reasons, from what MagicSlides' own pages say:
 
 1. **Editing with AI after the first draft.** Its pricing page lists "AI edits" and an advanced editor on the Premium plan, not on Essential or Pro. Other pages describe editing or regenerating single slides. If you want to keep changing a deck by asking ("make slide 3 shorter", "turn this into a timeline") on a lower plan, check exactly what your plan includes.
 2. **Longer decks.** The Essential and Pro plans cap the number of slides per presentation and presentations per month; Premium lists support for longer decks.
 3. **Working in PowerPoint.** We found no PowerPoint add-in: its PowerPoint page describes making the deck in MagicSlides and downloading the file. If your company lives in PowerPoint, an add-in or Copilot may suit you better.
 4. **A designed look and brand control.** Decks land in Google Slides, which is ideal if you design there, and less so if you want a library of designed templates, your own PowerPoint template, or a brand kit applied for you.
-5. **Different numbers on different pages.** Its pages give different counts for languages (136+ on the home page, 100+ on the plan cards) and templates, and its own iOS and Android help pages said "coming soon" while the apps were already in the stores. Not a problem in itself, but worth checking the pricing page before you buy.
+
+## Where SlidesDone stands out: editing with AI
+
+Making the first draft is the easy part, and most tools do it well. The real work starts after it: shortening a slide, changing a layout, adding a slide in the middle, fixing the colours, moving a picture. This is where the tools differ most, and where SlidesDone is strongest.
+
+**On every plan, the free one included.** MagicSlides' pricing page lists "AI edits" on its Premium plan. In SlidesDone, **Edit with AI** is part of every plan, so you can keep improving a deck by asking from the first day.
+
+**It changes anything on the deck, in plain words:**
+
+- **Words**: *make slide 3 shorter*, *rewrite this in a friendlier tone*, *translate the deck into Hindi*, *add speaker notes to every slide*.
+- **Slides**: *add a slide about pricing after slide 4*, *merge slides 3 and 4*, *move slide 2 to the end*, *hide slide 6 when I present*.
+- **Layouts**: *make slide 5 a timeline*, *show this as two columns*, *turn slide 4 into one big number*.
+- **Look**: *make the deck dark*, *use our brand colours*, *give slide 2 a navy background*, *make the title glow*.
+- **Pictures and objects**: *add a photo of a coffee cup to slide 3*, *make the picture round*, *make the title bigger*, *align these to the left*.
+- **Data and motion**: *make a chart from my attached sheet*, *add a QR code to our website*, *make the bullets appear one by one*.
+- **Many changes in one message**: *make the deck dark, add a thank-you slide and turn slide 3 into a timeline*.
+
+**It never says "Done" when it is not.** After each change, SlidesDone checks the slides themselves. The reply lists exactly what changed; if part of a request could not be done, it says which part and why. One **Undo** puts the whole change back.
+
+![Edit with AI: the request, the reply that lists what changed, and the change on the slide](/guide-media/ai-panel-done.jpg "Ask in plain words. The reply lists exactly what changed, and Undo takes it all back.")
+
+**It asks when it should, and only then.** "Delete that" with nothing selected gets a short question, never a guess. A clear request is simply done.
+
+**It remembers what you tell it.** Say *this deck is for hospital CFOs* or *never change our figures* once, and later requests follow it. You can see and clear what it remembers at any time.
+
+**It answers in your language.** Write in Hindi, Spanish, Arabic or another language, and the reply comes back in the same language.
+
+**It uses your facts.** With your file attached, new slides and charts are built from it, and it does not invent statistics, names or results.
+
+More examples in the [Edit with AI guide](/guides/edit-with-ai).
 
 ## First decide which kind of tool you want
 
@@ -73,15 +99,6 @@ The biggest difference between these tools is not the AI. It is where your deck 
 2. **Tools with their own editor** have their own designs and editing, and export to PowerPoint or PDF. SlidesDone, Gamma, Beautiful.ai, Pitch, Presentations.AI, Decktopus and Canva are here.
 3. **AI built into the office app**: Copilot in PowerPoint and Gemini in Google Slides, which come with a Microsoft 365 or Google subscription.
 
-Then compare the six things that decide your experience:
-
-- **Input**: can it build from what you actually have (a topic, a file, a link, a recording)?
-- **Where you edit**: its own editor, Google Slides or PowerPoint?
-- **Editing by asking**: can you change slides in plain words after the first draft, and on which plan?
-- **Your facts**: does it use your material and avoid inventing figures?
-- **Output**: an editable PowerPoint file, Google Slides, PDF, a share link?
-- **Plan limits**: is there a free plan, a mark on free decks, a cap on slides or decks?
-
 ## The 10 alternatives
 
 ### 1. SlidesDone
@@ -91,14 +108,13 @@ Then compare the six things that decide your experience:
 SlidesDone is a web app with its own editor and a library of designed templates. You describe the deck, or attach your material, and check a **Here's what I understood** card (audience, goal, length and sections) before anything is written.
 
 - **Input**: a prompt; PDF, Word, PowerPoint, Excel, CSV and e-mail files; web links and public Google Docs, Sheets and Slides; pictures such as handwritten notes or a whiteboard; your own audio and video recordings; YouTube videos through their transcript or caption file. Wikipedia research is on the Pro plan and above, live web search on Gold and Premium.
-- **Editing by asking**: **Edit with AI** is on every plan, the free one included. Ask for words, layouts, slides, colours, pictures, objects and animations in plain language; the reply says exactly what changed. More on this below, in *Where SlidesDone stands out*.
+- **Editing by asking**: **Edit with AI** is on every plan, the free one included. Ask for words, layouts, slides, colours, pictures, objects and animations in plain language; the reply says exactly what changed. More above, in *Where SlidesDone stands out*.
 - **Your facts**: when you attach material, the deck is built from it, and it is told never to invent statistics, names or results. Slides remember where each fact came from.
 - **Output**: PowerPoint (PPTX) with editable text, shapes, tables and real PowerPoint charts, plus PDF and JPG; PNG and HTML on the higher plans. The PPTX opens in PowerPoint, Keynote and Google Slides. See [export](/guides/export-your-presentation).
 - **Look**: designed templates, [your own PowerPoint design](/guides/use-your-own-powerpoint-design) on paid plans, brand kits on Gold and Premium, and Morph animation on Gold and Premium.
 - **Languages**: more than 100. The language picker lists the common ones, and any other works when you write your request in it.
-- **Plans**: a free account can build decks with AI, edit them and use Edit with AI. Paid plans add presenting, sharing, export and more AI credits; prices are on the [pricing page](/pricing), and visitors in India see rupee prices.
 
-For a side-by-side with MagicSlides, including prices with their sources, see [MagicSlides alternative: SlidesDone compared](/alternatives/magicslides).
+For a full side-by-side with MagicSlides, see [MagicSlides alternative: SlidesDone compared](/alternatives/magicslides).
 
 ### 2. Gamma
 
@@ -162,36 +178,6 @@ Presentations.AI builds from a topic, text, PDF, Word, web links, Google Docs, E
 
 **Canva** can draft a presentation in its own editor, and in December 2026 it introduced a new AI assistant, Cora, which press coverage says can build and edit presentations and social campaigns. Canva's pages would not load for us on the day, so check its pricing and help pages yourself; it is the obvious choice if you already design everything else in Canva.
 
-## Where SlidesDone stands out: editing with AI
-
-Making the first draft is the easy part, and most tools do it well. The real work starts after it: shortening a slide, changing a layout, adding a slide in the middle, fixing the colours, moving a picture. This is where the tools differ most, and where SlidesDone is strongest.
-
-**On every plan, the free one included.** MagicSlides' pricing page lists "AI edits" on its Premium plan. In SlidesDone, **Edit with AI** is part of every plan, so you can keep improving a deck by asking from the first day.
-
-**It changes anything on the deck, in plain words:**
-
-- **Words**: *make slide 3 shorter*, *rewrite this in a friendlier tone*, *translate the deck into Hindi*, *add speaker notes to every slide*.
-- **Slides**: *add a slide about pricing after slide 4*, *merge slides 3 and 4*, *move slide 2 to the end*, *hide slide 6 when I present*.
-- **Layouts**: *make slide 5 a timeline*, *show this as two columns*, *turn slide 4 into one big number*.
-- **Look**: *make the deck dark*, *use our brand colours*, *give slide 2 a navy background*, *make the title glow*.
-- **Pictures and objects**: *add a photo of a coffee cup to slide 3*, *make the picture round*, *make the title bigger*, *align these to the left*.
-- **Data and motion**: *make a chart from my attached sheet*, *add a QR code to our website*, *make the bullets appear one by one*.
-- **Many changes in one message**: *make the deck dark, add a thank-you slide and turn slide 3 into a timeline*.
-
-**It never says "Done" when it is not.** After each change, SlidesDone checks the slides themselves. The reply lists exactly what changed; if part of a request could not be done, it says which part and why. One **Undo** puts the whole change back.
-
-![Edit with AI: the request, the reply that lists what changed, and the change on the slide](/guide-media/ai-panel-done.jpg "Ask in plain words. The reply lists exactly what changed, and Undo takes it all back.")
-
-**It asks when it should, and only then.** "Delete that" with nothing selected gets a short question, never a guess. A clear request is simply done.
-
-**It remembers what you tell it.** Say *this deck is for hospital CFOs* or *never change our figures* once, and later requests follow it. You can see and clear what it remembers at any time.
-
-**It answers in your language.** Write in Hindi, Spanish, Arabic or another language, and the reply comes back in the same language.
-
-**It uses your facts.** With your file attached, new slides and charts are built from it, and it does not invent statistics, names or results.
-
-More examples in the [Edit with AI guide](/guides/edit-with-ai).
-
 ## SlidesDone and MagicSlides side by side
 
 | | MagicSlides | SlidesDone |
@@ -204,9 +190,6 @@ More examples in the [Edit with AI guide](/guides/edit-with-ai).
 | Replies in your language | Not described on its pricing or home page | Yes |
 | PowerPoint file | Download a PPTX | PPTX with editable text, tables and real PowerPoint charts |
 | Google Slides | Its default output, and a Google Slides add-on | The PPTX opens in Google Slides |
-| Free plan | Its other pages mention a free plan; its pricing page lists only paid plans | A free account that builds decks with AI, edits them and includes Edit with AI |
-
-Prices with their sources are on [the comparison page](/alternatives/magicslides) and on each company's own pricing page.
 
 ## How to choose in practice: a fair test
 
@@ -222,7 +205,10 @@ Reviews and feature lists only go so far. The best way to choose is to try two o
 ## Frequently asked questions
 
 **Is there a free alternative to MagicSlides?**
-Several tools have a free plan with limits: SlidesDone (build decks with AI, edit them and use Edit with AI), SlidesAI, Gamma (one-time credits), Pitch (for a small team) and Presentations.AI. Beautiful.ai, Plus AI and Decktopus have trials or sign-up credits instead. Copilot and Gemini come with their subscriptions.
+Yes. SlidesDone has a free plan that includes Edit with AI. Its paid plans start at ₹300 a month. SlidesAI, Gamma (one-time credits), Pitch (for a small team) and Presentations.AI also have free plans with limits; Beautiful.ai, Plus AI and Decktopus offer trials or sign-up credits instead.
+
+**Which is the cheapest way to edit a deck with AI?**
+SlidesDone: Edit with AI is part of every plan, the free one included. MagicSlides lists AI edits on its $29-a-month Premium plan.
 
 **Which alternative works inside Google Slides?**
 SlidesAI and Plus AI are Google Slides add-ons, and Gemini is built into Google Slides on eligible plans. Gamma's exports include a Google Slides version, and any tool's PowerPoint file can be opened in Google Slides.
@@ -240,6 +226,6 @@ Beautiful.ai, Pitch and Copilot (with your organisation's templates) are built a
 
 MagicSlides is a solid choice if your work happens in Google Slides and your decks are short. If you want to keep editing a deck by asking on every plan, start from designed templates or your own PowerPoint design, and keep your own facts exact, [try SlidesDone free](/signup?from=blog-magicslides-alternatives). Whichever you pick, run the fair test above with a real deck first.
 
-*MagicSlides, Gamma, Plus AI, SlidesAI, Microsoft Copilot, PowerPoint, Google Slides, Gemini, Beautiful.ai, Pitch, Presentations.AI, Decktopus and Canva are trademarks of their owners. This article describes each product as its own pages did on 16 December 2026; features and plans change, so check before you buy.*`,
+*Features and prices as shown on each company's own pages on 16 December 2026; they change, so check before you buy. MagicSlides and the other product names are trademarks of their owners.*`,
 }
 export default article
