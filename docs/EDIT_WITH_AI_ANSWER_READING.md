@@ -98,6 +98,23 @@ The first full run on the new code passed 244 of 251 before it was stopped to ta
 
 There is one colour table now (`COLOUR_NAMES` in resolve.ts), shared by the answer reader, charts, brand kits and visuals.
 
-## 6. Results
+## 6. Third round (the 258 cases after the quota reset, 2026-12-16)
+
+240 of 247 passed. What failed, and the fix:
+
+| Case | What happened | Why | Fixed |
+|---|---|---|---|
+| HN45 "replace the word team with crew everywhere" | **every text box on every slide became one word**, with "Done — 63 changes" | the plan wrote the person's "exact words" into all 63 boxes | an exact **find and replace by code** (`replace_words`: whole words only; case and formatting kept; a word that is not there is said, "The word "team" is not in your deck"). The person's exact words now go into ONE box only. Requests like "change the title to Q3 results" are never read as a find and replace |
+| R16 "remove the party popper from the background of all slides" | a delete of 110 objects, titles included, was offered | there is no party popper; the plan targeted every object | a delete of every object for a named thing is asked ("I couldn't find…"), never done |
+| MEM01 "this deck is for first-year students, so keep the language simple" | a plan to rewrite every slide, and the note was saved as "the language simple" | read as a request | a message that only describes the deck is a note. Code reads who the deck is for and how it should read, always together with the read step's notes, and keeps each note once |
+| P10 "remove the pictures on slides 3 to 8" | a plan of 6 changes to confirm | the same change, one task per slide | one request for a range is done without a plan; the reply says which slides had no picture |
+| W01 "the line spacing of the text on slide 4" | only the body boxes changed | no part was named | "the text" of a slide is all its text |
+| P20 "add my name…: Riya Shah, 21CE045…" | sometimes an empty rectangle | the plan added a shape | words the person lists go on the slide, never only a shape |
+| R24 "add detailed info here" | "this timeline holds at most 6 points" | the plan chose a point count | detail with no number means longer points |
+| IC08 "make this icon orange" | a reddish orange | our table's orange (#EA580C) | a clear orange (#F97316) |
+
+For QA there is now a plan trace: `ASSIST_TRACE=1` on the local QA server logs the plan as the word rules leave it.
+
+## 7. Results
 
 (the full run on the final code; filled in when it ends)
