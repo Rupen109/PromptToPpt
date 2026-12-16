@@ -32,7 +32,7 @@ MagicSlides is a good tool, especially if you live in Google Slides. But if you 
 
 | | SlidesDone | MagicSlides |
 |---|---|---|
-| Free plan | **Yes**: 5 decks a month, with Edit with AI | No free plan on its pricing page |
+| Free plan | **Yes**: 5 decks a month, with Edit with AI | A limited free tier (its app listing says 3 decks a month), not shown on its pricing page |
 | Starting price | **₹300 a month** (Pro) | $8 a month (Essential), charged in US dollars |
 | Edit with AI (change the deck by asking) | **On every plan, the free one included** | Listed only on Premium, $29 a month |
 | First paid plan includes | 15 decks a month, up to 15 slides each, Edit with AI, PowerPoint, PDF and JPG export | 10 decks a month, up to 10 slides each |
@@ -205,7 +205,7 @@ Reviews and feature lists only go so far. The best way to choose is to try two o
 ## Frequently asked questions
 
 **Is there a free alternative to MagicSlides?**
-Yes. SlidesDone has a free plan that includes Edit with AI. Its paid plans start at ₹300 a month. SlidesAI, Gamma (one-time credits), Pitch (for a small team) and Presentations.AI also have free plans with limits; Beautiful.ai, Plus AI and Decktopus offer trials or sign-up credits instead.
+Yes. SlidesDone has a free plan that includes Edit with AI. Its paid plans start at ₹300 a month. MagicSlides itself has a limited free tier (its app listing says 3 decks a month). SlidesAI, Gamma (one-time credits), Pitch (for a small team) and Presentations.AI also have free plans with limits; Beautiful.ai, Plus AI and Decktopus offer trials or sign-up credits instead.
 
 **Which is the cheapest way to edit a deck with AI?**
 SlidesDone: Edit with AI is part of every plan, the free one included. MagicSlides lists AI edits on its $29-a-month Premium plan.
