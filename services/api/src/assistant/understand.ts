@@ -72,6 +72,21 @@ export const elementRefSchema = z.discriminatedUnion('by', [
   z.object({ by: z.literal('all_objects') }),
 ])
 export type ElementRef = z.infer<typeof elementRefSchema>
+/**
+ * An object named loosely, as models do write it: "table" or {"by":"table"} for {"by":"type","type":"table"}, "title" for {"by":"role","role":"title"}. What still does not
+ * read as an object is dropped (the step that uses it then goes by the person's words), never a reason to throw the whole answer away (W117 on the paid model, 2026-12-16:
+ * "comment on the table" failed twice with on: "table").
+ */
+const OBJECT_KINDS = { image: 'image', picture: 'image', photo: 'image', shape: 'shape', icon: 'icon', chart: 'chart', graph: 'chart', table: 'table', text: 'text' } as const
+export function looseRef(raw: unknown): unknown {
+  const word = typeof raw === 'string' ? raw : raw && typeof raw === 'object' && typeof (raw as { by?: unknown }).by === 'string' && !elementRefSchema.safeParse(raw).success ? (raw as { by: string }).by : null
+  if (word === null) return raw
+  const w = word.toLowerCase().replace(/^the\s+/, '').trim()
+  if (w in OBJECT_KINDS) return { by: 'type', type: OBJECT_KINDS[w as keyof typeof OBJECT_KINDS] }
+  if ((TEXT_ROLES as readonly string[]).includes(w)) return { by: 'role', role: w }
+  return undefined
+}
+export const looseRefSchema = z.preprocess(looseRef, elementRefSchema.optional()).catch(undefined)
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 /** the person's SAVED brand colours ("our brand colour"): read from their brand kit by code */
 const brandColour = z.enum(['brand_primary', 'brand_accent'])
@@ -197,7 +212,7 @@ export const VALUES = {
   enrich: z.object({}),
   element: z.object({ elements: z.array(elementRefSchema).max(6).default([{ by: 'selected' }]), ops: z.array(elementOpSchema).max(5).default([]) }),
   brand_kit: z.object({ action: z.enum(['create', 'update', 'delete', 'set_default', 'theme']), /** theme: a saved THEME from a kit (brand/themes.ts) */ design: z.string().max(60).optional(), mode: z.enum(['light', 'dark']).optional(), /** create: its name; else the kit meant */ name: z.string().max(60).optional(), kit: z.string().max(60).optional(), newName: z.string().max(60).optional(), primary: z.string().max(20).optional(), accent: z.string().max(20).optional(), secondary: z.string().max(20).optional(), headingFont: z.string().max(40).optional(), bodyFont: z.string().max(40).optional(), fromDeck: z.boolean().optional() }),
-  comment: z.object({ action: z.enum(['add', 'summarise', 'unresolved', 'draft_replies', 'resolve']), /** add: the words of the comment, THE PERSON's */ text: z.string().max(2000).optional(), /** add: the OBJECT it is on ("comment on the chart"), as in element tasks; absent = the selected object, else the slide */ on: z.lazy(() => elementRefSchema).optional() }),
+  comment: z.object({ action: z.enum(['add', 'summarise', 'unresolved', 'draft_replies', 'resolve']), /** add: the words of the comment, THE PERSON's */ text: z.string().max(2000).optional(), /** add: the OBJECT it is on ("comment on the chart"), as in element tasks; absent = the selected object, else the slide */ on: z.lazy(() => looseRefSchema) }),
   history: z.object({ since: z.literal('last_version').default('last_version') }),
   /** the EXACT words of a source (capabilities/source-text.ts): a page or slide number, or a section by name; `from` and `sourceId` are set by the button / the question, never guessed */
   source_text: z.object({ page: z.number().int().min(1).max(1000).optional(), about: z.string().max(200).optional(), sourceId: z.string().max(64).optional(), from: z.number().int().min(0).max(100000).optional(), after: refSchema.optional() }),

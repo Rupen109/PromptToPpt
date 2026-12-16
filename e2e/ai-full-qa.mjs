@@ -65,8 +65,9 @@ async function runCase(c) {
   const onErr = (e) => pageErrors.push(String(e).slice(0, 200))
   p.on('pageerror', onErr)
   try {
-    await p.goto(`${EDITOR}/edit/${id}`, { waitUntil: 'networkidle' })
-    await p.locator('[data-testid="stage"]').waitFor({ timeout: 30000 })
+    // (the page is ready when its slide stage shows: "no network for a moment" never comes on the live site, far away and with the editor's own background calls)
+    await p.goto(`${EDITOR}/edit/${id}`, { waitUntil: 'domcontentloaded', timeout: 60000 })
+    await p.locator('[data-testid="stage"]').waitFor({ timeout: 60000 })
     await p.getByRole('button', { name: /Edit with AI/ }).click()
     const box = p.locator(BOX)
     await box.waitFor({ timeout: 15000 })

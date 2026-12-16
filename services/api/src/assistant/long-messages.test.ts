@@ -100,3 +100,16 @@ describe('"shorter" means clearly shorter (L01, 2026-12-15)', async () => {
     expect(lengthProblem({ words: 33, chars: 207 }, { words: 32, chars: 200 }, 'shorter')).toMatch(/it needs at most 29 words and 186 letters/)
   })
 })
+
+describe('an object named loosely by the model is read, never a failed answer (W117 on the paid model, 2026-12-16)', () => {
+  const task = (on: unknown) => intentSchema.parse({ kind: 'edit', clarity: 'act', tasks: [{ family: 'comment', targets: [{ by: 'number', n: 10 }], values: { action: 'add', text: 'check these figures', on } }] }).tasks[0]!.values as { on?: unknown }
+  it('"table" and {"by":"table"} are the table; "title" is the title', () => {
+    expect(task('table').on).toEqual({ by: 'type', type: 'table' })
+    expect(task({ by: 'table' }).on).toEqual({ by: 'type', type: 'table' })
+    expect(task('the title').on).toEqual({ by: 'role', role: 'title' })
+  })
+  it('what reads as no object is dropped (the comment goes by the words), the answer is kept', () => {
+    expect(task({ by: 'comment' }).on).toBeUndefined()
+    expect(task({ by: 'type', type: 'chart' }).on).toEqual({ by: 'type', type: 'chart' })
+  })
+})
