@@ -366,6 +366,21 @@ describe('numbers after a move, and the theme mode said (MX03 / MX04, 2026-12-15
     // the person names pictures too: their picture change stays
     expect((logoIsNotAPhoto(t, 'make the logo and the pictures bigger') as { tasks: unknown[] }).tasks).toHaveLength(2)
   })
+  it('second QA round (2026-12-16): stacked = a style of the chart there; the brand fonts win; a GIF is said', async () => {
+    const { stackedIsStyle, brandFontsWin, gifIsStill } = await import('./pipeline.ts')
+    const vis = { tasks: [{ family: 'visual', targets: [{ by: 'number', n: 10 }], values: { make: ['chart'], where: 'update', chartType: 'bar', stack: 'percent' } }], unsupported: [] } as never
+    const st = stackedIsStyle(vis, 'make the chart on slide 10 a 100% stacked bar chart') as { tasks: { family: string; values: { ops?: unknown[] } }[] }
+    expect(st.tasks[0]!.family).toBe('element')
+    expect(st.tasks[0]!.values.ops).toEqual([{ op: 'chart_style', stack: 'percent' }])
+    expect((stackedIsStyle(vis, 'add a stacked bar chart from my sheet') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('visual')
+    const br = { tasks: [{ family: 'brand', targets: [], values: { colors: true, fonts: true, logo: true } }, { family: 'fonts', targets: [], values: { pair: 'playfair' } }, { family: 'palette', targets: [], values: { mode: 'dark' } }] } as never
+    expect((brandFontsWin(br, 'apply my brand, make it dark and add slide numbers') as { tasks: { family: string }[] }).tasks.map((x) => x.family)).toEqual(['brand', 'palette'])
+    expect((brandFontsWin(br, 'apply my brand but use Playfair fonts') as { tasks: unknown[] }).tasks).toHaveLength(3)
+    const gif = { tasks: [{ family: 'picture', targets: [{ by: 'number', n: 2 }], values: {} }], unsupported: [] } as never
+    const g = gifIsStill(gif, 'add an animated GIF of a dancing cat') as { tasks: unknown[]; unsupported: string[] }
+    expect(g.tasks).toHaveLength(0)
+    expect(g.unsupported).toEqual(['gif'])
+  })
   it('a new layout redraws the slide: deletes planned with it are dropped, not asked about (P05)', async () => {
     const { layoutRedraws, unaskedDelete } = await import('./pipeline.ts')
     const msg = 'Make slide 4 an architecture diagram: web app, API, database, queue'

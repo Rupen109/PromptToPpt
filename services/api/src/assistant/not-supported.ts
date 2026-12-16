@@ -9,6 +9,8 @@ export interface Unsupported { /** a short word the model copies (long wording i
 
 export const NEVER: Unsupported[] = [
   { id: 'video', label: 'video', instead: 'video is not supported in SlidesDone presentations' },
+  // (HN10, 2026-12-16: "add an animated GIF of a dancing cat" added a still picture and said Done) found by code (pipeline.ts gifIsStill), never listed to the model
+  { id: 'gif', label: 'animated GIFs', instead: 'moving pictures are not supported in SlidesDone presentations; I can add a still picture instead (say "add a photo of …")', byCode: true },
   // (owner QA 2026-12-15, HN cases: each of these was "done" as something nearby, a speaker-notes plan, a new slide, a shadow, or "already like that")
   { id: 'audio', label: 'music, voice-over, sound', instead: 'SlidesDone decks are silent; I can write what to say in the speaker notes' },
   { id: 'live', label: 'live polls, voting, captions', instead: 'nothing on a slide changes while you present; I can add a slide with a question and its answers' },

@@ -17,7 +17,7 @@ describe('the model\'s answer is read the way it was meant', () => {
     expect(task('element', { elements: [{ by: 'role', role: 'headline' }], ops: [{ op: 'delete' }] }).values['elements']).toEqual([{ by: 'role', role: 'title' }])
   })
   it('colours: a name, a short code, a code without #', () => {
-    expect(task('background', { color: 'navy' }).values['color']).toBe('#1A237E')
+    expect(task('background', { color: 'navy' }).values['color']).toBe('#1E3A8A') // (the one colour table, resolve.ts)
     expect(task('background', { color: '#abc' }).values['color']).toBe('#aabbcc')
     expect(task('background', { color: '112233' }).values['color']).toBe('#112233')
   })
@@ -53,5 +53,13 @@ describe('the model\'s answer is read the way it was meant', () => {
   it('a writer slide with its fields on the entry instead of under "content" is the same slide', () => {
     expect(slidesOut.parse({ slides: [{ slideId: 's1', layout: 'title-body', title: 'A', bullets: ['x'] }] }).slides[0]).toEqual({ slideId: 's1', content: { layout: 'title-body', title: 'A', bullets: ['x'] } })
     expect(newSlidesOut.parse({ slides: [{ layout: 'quote', quote: 'Q' }] }).slides[0]).toEqual({ content: { layout: 'quote', quote: 'Q' } })
+  })
+  it('second QA round (2026-12-16): a role that is an object kind, a stacked chart type, an export to video', () => {
+    expect(task('element', { elements: [{ by: 'role', role: 'logo' }], ops: [{ op: 'delete' }] }).values['elements']).toEqual([{ by: 'type', type: 'image' }])
+    expect(task('visual', { chartType: 'stacked_bar_100', where: 'update' }).values).toMatchObject({ chartType: 'bar', stack: 'percent' })
+    expect(task('visual', { chartType: 'stacked area' }).values).toMatchObject({ chartType: 'area', stack: 'stacked' })
+    const v = intentSchema.parse({ kind: 'edit', tasks: [{ family: 'workflow', values: { action: 'export', format: 'mp4' } }, { family: 'lock_slide', targets: [{ by: 'number', n: 1 }], values: { locked: true } }] })
+    expect(v.tasks.map((t) => t.family)).toEqual(['lock_slide'])
+    expect(v.unsupported).toContain('video')
   })
 })

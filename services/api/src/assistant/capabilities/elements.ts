@@ -12,6 +12,7 @@ import type { Capability, RunCtx, Step } from './types.ts'
 import { lockedSlides } from './preflight.ts'
 import { rewriteInPlace } from './in-place.ts'
 import { colourWord } from './colour-words.ts'
+import { familyOf } from './unwanted-colour.ts'
 
 /** Two operations on the same object as ONE change: the later values win (they were planned from the earlier result), and the wording keeps both. */
 function mergeChange(a: ElementChange, c: ElementChange): ElementChange {
@@ -91,6 +92,16 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
       if (!r.ok) { colourRefused.push(`I did not change the colour: ${r.why}.`); return undefined }
       return r.value
     }
+    // a colour the person NAMED ("make this icon orange") is that colour, even when the model wrote a deck word for it (IC08, 2026-12-16: "accent"): the deck colour's own
+    // shade when it is that colour, else the named one. Only with exactly one plain colour named and no deck or brand word in the message.
+    const named = [...new Set((ctx.instruction.toLowerCase().match(/[a-z]+/g) ?? []).filter((w) => w in COLOUR_NAMES))]
+    const plainColour = named.length === 1 && !/\b(accent|primary|secondary|theme|deck|brand|same colou?r)\b/i.test(ctx.instruction) ? COLOUR_NAMES[named[0]!]! : null
+    const asNamed = (c: string | undefined): string | undefined => {
+      if (!plainColour || c === undefined || !['primary', 'secondary', 'accent', 'text', 'surface'].includes(c)) return c
+      const r = colourWord(ctx, c, 'hex')
+      return r.ok && familyOf(r.value) !== null && familyOf(r.value) === familyOf(plainColour) ? r.value : plainColour
+    }
+    if (plainColour) rest = rest.map((o) => (o.op === 'text_style' && o.color !== undefined ? { ...o, color: asNamed(o.color) } : o.op === 'shape_style' ? { ...o, ...(o.fill !== undefined ? { fill: asNamed(o.fill as string) } : {}), ...(o.stroke !== undefined ? { stroke: asNamed(o.stroke as string) } : {}) } : o) as typeof o)
     rest = rest.flatMap((o) => {
       if (o.op === 'text_style' && o.color !== undefined) { const c = word(o.color); if (c === undefined && Object.keys(o).length === 2) return []; return [{ ...o, color: c }] }
       if (o.op === 'chart_style' && (o.seriesColor || o.highlightColor)) {

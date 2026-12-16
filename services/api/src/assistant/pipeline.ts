@@ -869,6 +869,9 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => numbersAfterMove(x, t, input.doc.slides.length), // "swap 3 and 5, then make the NEW slide 3 a timeline" = the slide that is 3rd after the swap
     (x) => themeMode(x, t), // "change the theme to dark" = dark mode, even when the plan forgot it
     (x) => logoIsNotAPhoto(x, t), // "make the logo bigger" is never a change to the slides' photos
+    (x) => gifIsStill(x, t), // "add an animated GIF" is said (moving pictures are not supported), never a still picture and "Done"
+    (x) => brandFontsWin(x, t), // "apply my brand" = the brand's fonts, never a pair the model added on its own
+    (x) => stackedIsStyle(x, t), // "make the chart a 100% stacked bar chart" = a style of the chart that is there, never rebuilt from its figures
     (x) => slideModeNotYet(x, t), // "…dark, keep slide 1 light": every slide follows the deck's mode, so that part is said, never dropped
     (x) => thisSection(x, t), // "the rest of this section" = the section the slide on screen is in (the editor's own section rule), never numbers the model counted
     (x) => lookIsDesign(x, t), // "make the deck LOOK more premium" = a design (template), not a rewrite of every slide's words
@@ -1046,6 +1049,36 @@ export function logoIsNotAPhoto<I extends { tasks: Task[]; unsupported: string[]
   const photos = intent.tasks.some(photoTask)
   if (!photos && said.every((u, i) => u === intent.unsupported[i])) return intent
   return { ...intent, tasks: intent.tasks.filter((x) => !photoTask(x)), unsupported: [...new Set([...said, ...(photos ? ['logo'] : [])])] }
+}
+
+/** "add an animated GIF of a dancing cat": a moving picture is not something a slide can hold; a still picture planned for it is not what was asked (HN10, 2026-12-16), so the GIF is said */
+export function gifIsStill<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
+  if (!/\b(gifs?|animated (picture|image|sticker)s?)\b/i.test(instruction)) return intent
+  const picture = (x: Task) => x.family === 'picture' || (x.family === 'element' && ((x.values as { ops?: { op?: string }[] }).ops ?? []).some((o) => o.op === 'add_image' || o.op === 'add_photo'))
+  return { ...intent, tasks: intent.tasks.filter((x) => !picture(x)), unsupported: [...new Set([...intent.unsupported.filter((u) => !/\bgif/i.test(u)), 'gif'])] }
+}
+
+/**
+ * "apply my brand, make it dark and add slide numbers": the brand's fonts ARE the fonts asked for. A fonts change the model added on its own (a pair it picked) is dropped when the
+ * message says nothing about fonts, or it would replace the brand's fonts, the design changes stacking in order (BR19, 2026-12-16: the body font became Lora).
+ */
+export function brandFontsWin<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  const brand = intent.tasks.find((x) => x.family === 'brand')
+  if (!brand || (brand.values as { fonts?: boolean }).fonts === false || /\b(fonts?|typefaces?|typography)\b/i.test(instruction)) return intent
+  return intent.tasks.some((x) => x.family === 'fonts') ? { ...intent, tasks: intent.tasks.filter((x) => x.family !== 'fonts') } : intent
+}
+
+/**
+ * "make the chart on slide 10 a 100% stacked bar chart": stacking the bars of a chart that is THERE is a style of that chart (element op chart_style, which also takes a trend
+ * line off and says so), never a chart rebuilt from its figures (W108, 2026-12-16: "changed the chart from its data", still side by side). Not when new data is given or attached.
+ */
+const NEW_DATA = /\b(from|using|with) (my|the|this|our|attached|these)\b.*\b(data|sheet|file|table|figures|numbers)\b|:\s*\w+\s+\d/i
+export function stackedIsStyle<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !/\bstack(ed)?\b/i.test(instruction) || !/\b(the|this|that|my|existing) (bar |column |area )?(chart|graph)\b/i.test(instruction) || NEW_DATA.test(instruction)) return intent
+  const stack = /100\s*%|percent/i.test(instruction) ? 'percent' : 'stacked'
+  return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'visual'
+    ? { family: 'element', targets: x.targets, phrase: x.phrase, values: { elements: [{ by: 'type', type: 'chart' }], ops: [{ op: 'chart_style', stack }] } } as unknown as Task
+    : x)) }
 }
 
 /**

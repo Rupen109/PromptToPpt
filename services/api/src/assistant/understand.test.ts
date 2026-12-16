@@ -26,7 +26,7 @@ describe('intentSchema: task details', () => {
     expect(colour.success).toBe(false)
     expect(colour.error!.issues[0]!.path.join('.')).toBe('tasks.0.values.color')
     // (a common colour NAME is read as that colour, never a rejected answer: 2026-12-16)
-    expect(intentSchema.parse({ tasks: [{ family: 'background', values: { color: 'brown' } }] }).tasks[0]!.values['color']).toBe('#6D4C41')
+    expect(intentSchema.parse({ tasks: [{ family: 'background', values: { color: 'brown' } }] }).tasks[0]!.values['color']).toBe('#92400E')
   })
 })
 

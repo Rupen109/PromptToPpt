@@ -83,6 +83,11 @@ export type ElementRef = z.infer<typeof elementRefStrict>
  */
 const OBJECT_KINDS = { image: 'image', picture: 'image', photo: 'image', logo: 'image', shape: 'shape', box: 'shape', icon: 'icon', sticker: 'icon', chart: 'chart', graph: 'chart', table: 'table', text: 'text', textbox: 'text', 'text box': 'text' } as const
 export function looseRef(raw: unknown): unknown {
+  // {"by":"role","role":"logo"}: a role that is not a text role but names a kind of object is that kind ("logo" is a picture; the logo rule in pipeline.ts then answers for it)
+  if (raw && typeof raw === 'object' && (raw as { by?: unknown }).by === 'role') {
+    const role = String((raw as { role?: unknown }).role ?? '').toLowerCase().trim()
+    if (!(TEXT_ROLES as readonly string[]).includes(role) && role in OBJECT_KINDS) return { by: 'type', type: OBJECT_KINDS[role as keyof typeof OBJECT_KINDS] }
+  }
   const word = typeof raw === 'string' ? raw : raw && typeof raw === 'object' && typeof (raw as { by?: unknown }).by === 'string' && !elementRefStrict.safeParse(raw).success ? (raw as { by: string }).by : null
   if (word === null) return raw
   const w = word.toLowerCase().replace(/^the\s+/, '').trim()
@@ -96,6 +101,13 @@ export function looseRef(raw: unknown): unknown {
   return typeof raw === 'string' ? undefined : raw
 }
 export const looseRefSchema = z.preprocess(looseRef, elementRefSchema.optional()).catch(undefined)
+/** a chart type written with its stacking ("stacked_bar_100", "100% stacked column", "stacked area"): the type, and the stacking as its own value */
+function stackedChartType(v: unknown): unknown {
+  const o = v as { chartType?: unknown } | null
+  if (!o || typeof o !== 'object' || typeof o.chartType !== 'string' || !/stack/i.test(o.chartType)) return v
+  const t = o.chartType.toLowerCase()
+  return { ...o, chartType: /area/.test(t) ? 'area' : 'bar', stack: /100|percent|%/.test(t) ? 'percent' : 'stacked' }
+}
 const hexColor = looseHex
 /** the person's SAVED brand colours ("our brand colour"): read from their brand kit by code */
 const brandColour = z.enum(['brand_primary', 'brand_accent'])
@@ -171,7 +183,8 @@ export const VALUES = {
   layout: z.object({ layout: layoutId.optional(), /** "make slide 5 look like slide 2": the layout of slide N (its colours follow the deck) */ like: z.number().int().min(1).max(200).optional() }),
   add_slide: z.object({ count: z.preprocess((v) => (typeof v === 'number' && v < 1 ? 1 : v), z.number().int().min(1).max(15)).default(1), where: z.enum(['end', 'start', 'after', 'spread']).default('end'), after: refSchema.optional(), about: z.string().max(300).optional(), layout: layoutId.optional() }),
   /** a chart, table or figure cards made from DATA the code finds (the message, the deck's slides, attached files, linked pages): capabilities/visual.ts */
-  visual: z.object({ make: z.array(z.enum(['chart', 'table', 'kpis'])).min(1).max(3).default(['chart']), chartType: z.enum(['bar', 'line', 'area', 'scatter', 'pie', 'doughnut']).optional(), threeD: z.boolean().optional(), horizontal: z.boolean().optional(), about: z.string().max(300).default(''), where: z.enum(['new_slide', 'this_slide', 'update']).default('new_slide'), after: refSchema.optional(), from: z.enum(['any', 'message', 'slides', 'sources', 'page']).default('any'), /** EVERY chart / table of the sources, in parts (capabilities/extract-all.ts) */ all: z.boolean().optional(), /** the one source an "all" continues with (set by the Part button, never guessed) */ sourceId: z.string().max(64).optional(), /** the person's colours for the chart (hex or theme words), in order; with a highlight, the second is the highlight's */ colors: z.array(z.string().min(1).max(20)).max(6).optional(), /** a bar in the second colour, worked out by code */ highlight: z.enum(['highest', 'lowest']).optional() }),
+  // ("stacked_bar_100", "stacked column": the chart type and its stacking, W108 2026-12-16)
+  visual: z.preprocess(stackedChartType, z.object({ make: z.array(z.enum(['chart', 'table', 'kpis'])).min(1).max(3).default(['chart']), chartType: looseEnum(['bar', 'line', 'area', 'scatter', 'pie', 'doughnut'] as const, { column: 'bar', columns: 'bar', bars: 'bar', 'bar chart': 'bar', 'column chart': 'bar', donut: 'doughnut', 'line chart': 'line', 'pie chart': 'pie' }).optional(), /** set by code from a stacked chart type: on bars or areas, stacked or 100% */ stack: z.enum(['stacked', 'percent']).optional(), threeD: z.boolean().optional(), horizontal: z.boolean().optional(), about: z.string().max(300).default(''), where: z.enum(['new_slide', 'this_slide', 'update']).default('new_slide'), after: refSchema.optional(), from: z.enum(['any', 'message', 'slides', 'sources', 'page']).default('any'), /** EVERY chart / table of the sources, in parts (capabilities/extract-all.ts) */ all: z.boolean().optional(), /** the one source an "all" continues with (set by the Part button, never guessed) */ sourceId: z.string().max(64).optional(), /** the person's colours for the chart (hex or theme words), in order; with a highlight, the second is the highlight's */ colors: z.array(z.string().min(1).max(20)).max(6).optional(), /** a bar in the second colour, worked out by code */ highlight: z.enum(['highest', 'lowest']).optional() })),
   /** icons and stickers (docs/ICONS.md): capabilities/icons.ts picks them from the catalogue; the model only names what they SHOW */
   icons: z.preprocess((raw) => {
     // the model's loose words for the same values ("top right", "3D", "emoji", "add_icon") are read, never a reason to drop the whole task
@@ -278,7 +291,17 @@ function normaliseUndo<T extends { family: Family; targets: Ref[]; values: Recor
 }
 export type Task = z.output<typeof taskSchema>
 
-export const intentSchema = z.preprocess(dropNulls, z.object({
+/** an export to a video format ("turn the deck into an mp4") is the "video" answer, not an unreadable plan (2026-12-16: rejected and asked again) */
+const VIDEO_FORMATS = /^(mp4|mov|avi|webm|gif|video|mkv|wmv)$/i
+function videoExports(v: unknown): unknown {
+  const o = dropNulls(v) as { tasks?: unknown; unsupported?: unknown } | null
+  if (!o || typeof o !== 'object' || !Array.isArray(o.tasks)) return o
+  const isVideo = (t: unknown) => { const x = t as { family?: unknown; values?: { format?: unknown } } | null; return x?.family === 'workflow' && typeof x.values?.format === 'string' && VIDEO_FORMATS.test(x.values.format.trim()) }
+  if (!o.tasks.some(isVideo)) return o
+  const said = Array.isArray(o.unsupported) ? o.unsupported : []
+  return { ...o, tasks: o.tasks.filter((t) => !isVideo(t)), unsupported: [...new Set([...said, 'video'])] }
+}
+export const intentSchema = z.preprocess(videoExports, z.object({
   kind: z.enum(['edit', 'question', 'chat', 'off_topic', 'help', 'review']).default('edit'),
   /** for kind "review": what to look at (the report is built by code from the deck, never written by the model) */
   review: z.enum(['all', 'text', 'design', 'story', 'brand']).optional(),

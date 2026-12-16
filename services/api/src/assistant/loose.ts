@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { COLOUR_NAMES } from './resolve.ts'
 
 /**
  * How the model's answer is READ before it is checked (2026-12-16). The model often means a valid value and writes it another way: "Rectangle" for rect, "centre" for center,
@@ -17,16 +18,6 @@ export function looseEnum<const T extends readonly [string, ...string[]]>(values
   return z.preprocess((v) => (typeof v === 'string' ? (byFlat.get(flat(v.trim())) ?? v) : v), z.enum(values))
 }
 
-/** common colour names as a calm, readable colour (never the harsh pure web colour); a colour the person names exactly is a code the model writes itself */
-export const COLOUR_NAMES: Record<string, string> = {
-  red: '#E53935', darkred: '#B71C1C', crimson: '#C62828', maroon: '#7B1E2B', pink: '#EC407A', rose: '#E91E63', magenta: '#D81B60',
-  orange: '#FB8C00', amber: '#FFB300', yellow: '#FDD835', gold: '#D4A017', golden: '#D4A017',
-  green: '#43A047', darkgreen: '#1B5E20', lightgreen: '#9CCC65', lime: '#C0CA33', olive: '#6B7A2A', mint: '#A5D6A7', emerald: '#2E7D32', teal: '#00897B',
-  blue: '#1E88E5', darkblue: '#0D47A1', lightblue: '#90CAF9', skyblue: '#4FC3F7', sky: '#4FC3F7', navy: '#1A237E', navyblue: '#1A237E', royalblue: '#2952CC', cyan: '#00ACC1', turquoise: '#26C6DA',
-  purple: '#8E24AA', violet: '#7E57C2', lavender: '#B39DDB', indigo: '#3949AB', plum: '#8E4585',
-  brown: '#6D4C41', beige: '#E8DCC4', tan: '#C8A97E', cream: '#FFF8E7',
-  black: '#111111', white: '#FFFFFF', grey: '#9E9E9E', gray: '#9E9E9E', darkgrey: '#424242', darkgray: '#424242', lightgrey: '#E0E0E0', lightgray: '#E0E0E0', silver: '#BDBDBD', charcoal: '#36454F',
-}
 
 /** a colour code: "#abc" and "abcdef" written out in full, a common colour name as its code */
 export const looseHex = z.preprocess((v) => {
