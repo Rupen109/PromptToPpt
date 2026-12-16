@@ -21,6 +21,7 @@ export const SEARCH_PHRASE: Record<string, string> = {
   'sales-sales-kickoff': 'Sales Kickoff', 'sales-proposal-letter': 'Sales Proposal Letter', 'sales-deal-desk': 'Deal Desk', 'sales-closing-room': 'Sales Negotiation', 'sales-clear-proposal': 'Client Proposal',
   'sales-deal-memo': 'Deal Memo', 'sales-proposal-brief': 'Proposal Brief', 'sales-close-plan': 'Mutual Close Plan', 'sales-quote-pad': 'Quote and Estimate', 'sales-deal-radar': 'Deal Pipeline Radar',
   'sales-leaderboard': 'Sales Leaderboard', 'sales-business-case': 'Business Case', 'sales-quota-line': 'Quarterly Sales Review', 'sales-battlecard': 'Competitive Battlecard',
+  'sales-territory-map': 'Sales Territory Plan', 'sales-monthly-pulse': 'Monthly Sales Report', 'sales-product-showcase': 'Product Sales Pitch', 'sales-revenue-engine': 'Sales Strategy Plan', 'sales-ramp-plan': 'Sales Onboarding Plan',
   // Marketing & Campaigns
   'marketing-campaign-pop': 'Campaign Report', 'marketing-brand-pulse': 'Brand Health Report', 'marketing-launch-day': 'Marketing Launch Plan', 'marketing-social-spark': 'Social Media Campaign Report',
   'marketing-funnel-vision': 'Marketing Funnel Report', 'marketing-content-calendar': 'Content Calendar', 'marketing-growth-loop': 'Growth Marketing Plan', 'marketing-ad-review': 'Ad Performance Review',
