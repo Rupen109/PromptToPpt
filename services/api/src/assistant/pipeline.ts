@@ -288,6 +288,8 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
 
   // STEP 2 for objects: the first step only found that the message is about objects; which objects and what to do to them is decided now, with the full operation list
   // (also after "Go ahead": a confirmed object task that carries no operation is decided now from what the person said BEFORE "yes", never run empty: W65, 2026-12-15)
+  // a task about the company LOGO is answered by the logo rule BEFORE the objects step, which otherwise asks "which objects are your logo?" (BR22, 2026-12-16)
+  if (!input.confirm) intent = logoBeforeObjects(intent, input.instruction)
   const needOps = (!input.confirm || proceed) && intent.kind === 'edit' && deps.understandOps ? intent.tasks.map((t, i) => ({ t, i })).filter(({ t }) => t.family === 'element' && !(t.values as { ops?: unknown[] }).ops?.length) : []
   if (needOps.length && deps.understandOps) {
     deps.progress?.('Finding the objects you mean')
@@ -967,7 +969,13 @@ export function brandParts<I extends { tasks: Task[] }>(intent: I, instruction: 
   if (!/^[\x00-\x7F]*$/.test(instruction) || !intent.tasks.some((x) => x.family === 'brand')) return intent
   const only = [...instruction.matchAll(new RegExp(`\\bonly\\s+(?:the\\s+|our\\s+|my\\s+)?(?:brand(?:'s)?\\s+)?${PARTS}(?:\\s+(?:and|&)\\s+(?:the\\s+)?${PARTS})?`, 'gi'))].flatMap((m) => [m[1], m[2]]).filter(Boolean).map((w) => PART_WORD[w!.toLowerCase()]!)
   const kept = [...instruction.matchAll(new RegExp(`\\b(?:keep|leave|don'?t\\s+(?:change|touch)|do\\s+not\\s+(?:change|touch)|not\\s+the|without(?:\\s+changing)?)\\s+(?:the\\s+|our\\s+|my\\s+)?${PARTS}`, 'gi'))].map((m) => PART_WORD[m[1]!.toLowerCase()]!)
-  if (!only.length && !kept.length) return intent
+  if (!only.length && !kept.length) {
+    // "apply my brand" with no part named is ALL of the brand (BR19, 2026-12-16: the plan turned the brand's fonts and logo off on its own). A separate request about the
+    // logo ("and make the logo spin") is not a part named; "add our company logo" or "our brand colours" is, and keeps its own scope.
+    const bare = instruction.replace(/\b(?:and\s+)?(?:make|have|let|get)\s+(?:the\s+|our\s+|my\s+)?logo\s+[^,.;]*/gi, ' ')
+    if (!/\b(apply|use|put)\b[^.]*\bbrand\b/i.test(bare) || /\b(logo|colou?rs?|fonts?|typefaces?)\b/i.test(bare)) return intent
+    return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'brand' && !(x.values as { remove?: boolean }).remove ? { ...x, values: { ...(x.values as Record<string, unknown>), colors: true, fonts: true, logo: true } } as Task : x)) }
+  }
   return { ...intent, tasks: intent.tasks.map((x) => {
     if (x.family !== 'brand' || (x.values as { remove?: boolean }).remove) return x
     const v = { ...(x.values as Record<string, unknown>) }
@@ -1105,6 +1113,14 @@ export function themeMode<I extends { tasks: Task[] }>(intent: I, instruction: s
   const light = /\b(theme|deck|presentation|everything|whole thing|all (the )?slides)\b[^.,;]{0,25}\blight\b|\blight\s+(theme|mode)\b/i.test(instruction)
   if (dark === light) return intent
   return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'palette' && !(x.values as { mode?: string }).mode && !(x.values as { background?: string }).background ? { ...x, values: { ...x.values, mode: dark ? 'dark' : 'light' } } as Task : x)) }
+}
+
+/** an OBJECT task whose words are about the company logo ("make the logo spin"), in a message with no picture words: the logo's own answer, never an objects question */
+export function logoBeforeObjects<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !/\blogos?\b/i.test(instruction) || /\b(picture|pictures|image|images|photo|photos)\b/i.test(instruction)) return intent
+  const aboutLogo = (x: Task) => x.family === 'element' && /\blogos?\b/i.test(x.phrase ?? '') && !((x.values as { ops?: unknown[] }).ops ?? []).length
+  if (!intent.tasks.some(aboutLogo)) return intent
+  return { ...intent, tasks: intent.tasks.filter((x) => !aboutLogo(x)), unsupported: [...new Set([...intent.unsupported, 'logo'])] }
 }
 
 /**

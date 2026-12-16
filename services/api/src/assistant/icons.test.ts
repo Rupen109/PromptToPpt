@@ -262,13 +262,14 @@ describe('"take the brand off slide 2" is the slide\'s own brand (W115, 2026-12-
 })
 
 describe('which parts of a brand the words ask for (BR02, 2026-12-15: "only our brand fonts, keep the colours" changed the colours)', () => {
-  it('"only X" = X alone; "keep X" = not X; nothing said = the plan', async () => {
+  it('"only X" = X alone; "keep X" = not X; nothing said = all of the brand', async () => {
     const { brandParts } = await import('./pipeline.ts')
     const t = { tasks: [{ family: 'brand', targets: [], values: { colors: true, fonts: false, logo: true } }] } as never
     const v = (r: unknown) => (r as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values
     expect(v(brandParts(t, 'use only our brand fonts, keep the colours as they are'))).toMatchObject({ colors: false, fonts: true, logo: false })
     expect(v(brandParts(t, 'apply my brand but keep the logo off, do not change the fonts'))).toMatchObject({ fonts: false })
-    expect(v(brandParts(t, 'apply my brand'))).toMatchObject({ colors: true, fonts: false, logo: true })
+    // (nothing said = ALL of the brand, never parts the plan turned off on its own: BR19, 2026-12-16)
+    expect(v(brandParts(t, 'apply my brand'))).toMatchObject({ colors: true, fonts: true, logo: true })
   })
 })
 
@@ -373,6 +374,17 @@ describe('numbers after a move, and the theme mode said (MX03 / MX04, 2026-12-15
     expect((deckExportIsAll(t, 'export this slide as a PDF') as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values['slides']).toBe('current')
     const whole = { tasks: [{ family: 'workflow', targets: [], values: { action: 'export', format: 'pdf' } }] } as never
     expect((deckExportIsAll(whole, 'download just this slide as a pdf') as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values['slides']).toBe('current') // (W88)
+  })
+  it('"apply my brand" is all of it unless a part is named (BR19); a logo task is answered before any objects question (BR22)', async () => {
+    const { brandParts, logoBeforeObjects } = await import('./pipeline.ts')
+    const b = { tasks: [{ family: 'brand', targets: [], values: { colors: true, fonts: false, logo: false } }] } as never
+    expect((brandParts(b, 'apply my brand, make it dark and add slide numbers') as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values).toMatchObject({ colors: true, fonts: true, logo: true })
+    expect((brandParts(b, 'apply my brand and make the logo spin on every slide') as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values).toMatchObject({ fonts: true, logo: true })
+    expect((brandParts(b, 'add our company logo to all the slides') as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values).toMatchObject({ fonts: false })
+    const l = { tasks: [{ family: 'brand', targets: [], values: {} }, { family: 'element', targets: [{ by: 'all' }], values: { elements: [], ops: [] }, phrase: 'make the logo spin on every slide' }], unsupported: [] } as never
+    const out = logoBeforeObjects(l, 'apply my brand and make the logo spin on every slide') as { tasks: { family: string }[]; unsupported: string[] }
+    expect(out.tasks.map((x) => x.family)).toEqual(['brand'])
+    expect(out.unsupported).toEqual(['logo'])
   })
   it('a delete of every object for a named thing is asked, never done (R16)', async () => {
     const { deleteNotEverything } = await import('./pipeline.ts')
