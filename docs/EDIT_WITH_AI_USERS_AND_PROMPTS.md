@@ -2,6 +2,8 @@
 
 **Owner ask (2026-12-15):** think as the people who use SlidesDone (CEO, CTO, employees, a pharma manager, students, consultants, marketing, sales…), list what each will ask the assistant, in their words and languages, including very long messages and requests that touch many slides and objects at once; test them; and list what we still miss to beat competitors. This file is the list; the QA cases are in `e2e/ai-full-qa-cases.mjs` (P = role, L = language, LM = long message, MX = mixed), results in `docs/EDIT_WITH_AI_PROMPT_COVERAGE.md`.
 
+**Result (2026-12-16, local, real model):** every role, language, long-message, mixed and gaps-pack case passes (P 26, L 15, LM 5, MX 5, GP 5); details and what was fixed in `docs/EDIT_WITH_AI_PROMPT_COVERAGE.md` §4 round 4.
+
 **How to read the status:** handled = done and checked by the QA; asked = a question first (by design); said = refused with the way forward; gap = not done today (in section 6).
 
 ## 1. People and what they ask

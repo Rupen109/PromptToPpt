@@ -202,7 +202,9 @@ export async function writeValid(
   }
   return { good, failed }
 }
-const couldNotFit = (ctx: RunCtx, failed: Map<string, string>) => [...failed.entries()].map(([id, why]) => `Slide ${numberFor(ctx, id)}: I couldn't do that (${why.replace(/[.\s]+$/, '').slice(0, 160)}), so I left it as it was.`)
+/** a reason the person can read: a slide the writer returned in a shape no layout has is said plainly (P02, 2026-12-16: "layout: Invalid discriminator value…" was shown) */
+const plainWhy = (why: string) => (/Invalid discriminator|Invalid enum|Required|Expected .* received|invalid_type|^[\w.]+: /.test(why) ? 'the new slide came back in a shape I cannot use' : why)
+const couldNotFit = (ctx: RunCtx, failed: Map<string, string>) => [...failed.entries()].map(([id, why]) => `Slide ${numberFor(ctx, id)}: I couldn't do that (${plainWhy(why).replace(/[.\s]+$/, '').slice(0, 160)}), so I left it as it was.`)
 
 const TEXT_RULES = `Return {"slides":[{"slideId":"<id>","content":{...}}]}: one entry for every slide in input.slides, with that slide's new content.
 - Do what input.request asks, visibly: never return a slide unchanged.
@@ -319,6 +321,7 @@ const LAYOUT_RULES = `Return {"slides":[{"slideId":"<id>","content":{...}}]}: ev
 - If input.layout is set, use that layout for every slide.
 - Otherwise choose for each slide the layout that suits its content: a sequence or steps → process, timeline or roadmap; two sides or options → comparison; key figures → metrics or big-number; several themes → agenda or matrix; a story or example → case-study or quote; how parts fit together → architecture; stages that narrow → funnel; strengths, weaknesses, opportunities and threats → swot; three or four core ideas → pillars; plans with their prices → pricing; a question to check understanding → quiz. Neighbouring slides get different layouts; prefer layouts the deck uses little (input.look.layoutsInUse). Use split-image-text only for a slide that already has a picture.
 - Keep the slide's own words and every fact, trimmed to the field sizes; never invent figures, names or claims.
+- input.items, when present, are the items the person listed for this slide ("an architecture diagram: web app, API, database, queue"): show EVERY one of them, in their words, as the layout's items; the slide's own words fill the rest.
 - input.problems, when present, lists what was wrong with your previous answer: fix exactly that.
 Layout JSON shapes:
 ${LAYOUT_SHAPES}`
@@ -356,6 +359,17 @@ export const layout: Capability<z.infer<typeof VALUES.layout>> = {
       if (ids.length < ids0.length) pre.push(`Slide ${v0.like} is the one being copied, so I left it as it is.`)
       v = { ...v0, layout: src.layoutId as never }
     }
+    // a layout that SHOWS a figure ("one big number", "key figures") needs a figure: from the slide or from the message, never one made up (P02, 2026-12-16: a slide with no
+    // number came back in another layout). With none, the person is asked for it; nothing is changed or charged
+    if (v.layout === 'big-number' || v.layout === 'metrics') {
+      const said = /\d/.test(ctx.instruction.replace(/\bslides?\s+\d+(\s*(,|and|to|-|–)\s*\d+)*/gi, ''))
+      const none = said ? [] : ids.filter((id) => { const c = slideOf(ctx, id)?.content; return c && !/\d/.test(textOf(c).join(' ')) }) // (any digit counts: "3 regions" can be shown big)
+      if (none.length) {
+        const ns = none.map((id) => numberFor(ctx, id)), one = ns.length === 1
+        const which = one ? `Slide ${ns[0]} has` : `Slides ${ns.slice(0, -1).join(', ')} and ${ns.at(-1)} have`
+        return { ops: [], ask: { text: `${which} no number to show${v.layout === 'big-number' ? ' big' : ''}, and I never make one up. Which number should ${one ? 'it' : 'they'} show? For example: "make slide ${ns[0]} one big number: 40% faster delivery". Nothing was changed yet.`, options: [] } }
+      }
+    }
     const t = layoutTargets(ctx, ids)
     // ONLY slides imported from a file (no layout to change) and no layout named: the request was about how they read ("make slide 2 more professional" can mean words
     // or looks), and the one thing that can be done is offered, never guessed: "Yes" rewrites their words where they are, with the person's own request (nothing charged before)
@@ -387,6 +401,8 @@ export const layout: Capability<z.infer<typeof VALUES.layout>> = {
     const ok = [...t.ok, ...t.hand]
     const overHand = new Set(t.hand)
     const ops: Step['ops'] = []
+    // the items the person listed for ONE slide whose layout they named are shown on it (P05, 2026-12-16: "an architecture diagram: web app, API, database, queue" kept the old steps)
+    const items = v.layout && ok.length === 1 ? listedItems(ctx.instruction) : []
     const groups = batches(ctx, ok)
     let finished = 0
     const say = () => ctx.progress?.(`Choosing new layouts for ${ok.length} ${ok.length === 1 ? 'slide' : 'slides'}`, finished, groups.length)
@@ -394,13 +410,15 @@ export const layout: Capability<z.infer<typeof VALUES.layout>> = {
     const results = await inParallel(groups, WRITE_AT_ONCE, (group) => writeValid(ctx, group, problems,
         (sub, why) => ctx.write({
           card: 'layout', rules: LAYOUT_RULES, route: 'quality', schema: slidesOut,
-          input: { ...(v.layout ? { layout: v.layout } : {}), slides: sub.map((id) => slideInput(ctx, id)), ...(why.length ? { problems: why } : {}) },
+          input: { ...(v.layout ? { layout: v.layout } : {}), ...(items.length ? { items } : {}), slides: sub.map((id) => slideInput(ctx, id)), ...(why.length ? { problems: why } : {}) },
         }),
         (id, c) => {
           if (c.layout === slideOf(ctx, id)!.layoutId) return `it kept the ${c.layout} layout; it needs a different one`
           // a new layout shows the SAME words in another arrangement: it may shorten them or reuse them as a label, never bring in words the slide did not have (C33, 2026-12-15)
-          { const was = slideOf(ctx, id)!.content; if (was) { const vocab = (x: SlideContent) => textOf(x).join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2); const had = new Set(vocab(was)); const fresh = [...new Set(vocab(c).filter((w) => !had.has(w)))]; if (fresh.length > Math.max(3, had.size * 0.1)) return `it brings in words the slide did not have (${fresh.slice(0, 6).join(', ')}): a new layout keeps the slide's own words (shorten them to fit, never add)` } }
+          // (a layout the person NAMED may need a few words of its own, "one big number with a short line": the rule holds for a new layout they did not name)
+          if (!v.layout) { const was = slideOf(ctx, id)!.content; if (was) { const vocab = (x: SlideContent) => textOf(x).join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2); const had = new Set(vocab(was)); const fresh = [...new Set(vocab(c).filter((w) => !had.has(w)))]; if (fresh.length > Math.max(3, had.size * 0.1)) return `it brings in words the slide did not have (${fresh.slice(0, 6).join(', ')}): a new layout keeps the slide's own words (shorten them to fit, never add)` } }
           if (v.layout && c.layout !== v.layout) return `it must use the ${v.layout} layout`
+          { const left = items.filter((it) => !isShown(c, it)); if (left.length) return `it leaves out ${left.map((x) => `"${x}"`).join(', ')}: show every item the person listed` }
           // a picture layout for a slide with no picture would show an empty picture box: refused unless the person asked for that layout by name
           if (PICTURE_LAYOUTS.has(c.layout) && !v.layout && !hasPicture(slideOf(ctx, id)!)) return `the ${c.layout} layout needs a picture and this slide has none: choose a layout without a picture`
           return null
@@ -432,12 +450,15 @@ ${LAYOUT_SHAPES}`
 export function listedItems(message: string): string[] {
   const after = /:\s*([^\n]+)$/.exec(message)?.[1]
   if (!after) return []
-  const items = after.split(/\s*(?:,(?!\d{3}\b)|;|\band\b)\s*/i) // (a comma inside a number, "₹2,499", is not a separator).map((x) => x.trim().replace(/[.!]+$/, '')).filter(Boolean)
+  // (a comma inside a number, "₹2,499", is not a separator)
+  const items = after.split(/\s*(?:,(?!\d{3}\b)|;|\band\b)\s*/i).map((x) => x.trim().replace(/[.!]+$/, '')).filter(Boolean)
   return items.length >= 2 && items.every((x) => x.split(/\s+/).length <= 6) ? items : []
 }
 /** words as they read, punctuation aside ("Result: 40% faster" shows "result 40% faster") */
 const plainWords = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}%₹$€£]+/gu, ' ').replace(/\s+/g, ' ').trim()
 const shown = (c: SlideContent) => plainWords(textOf(c).join(' '))
+/** an item the person listed is on the slide when every one of its words is ("Q1 beta" shown as "Q1 · Execute the beta": P06, 2026-12-16), in any order */
+export const isShown = (c: SlideContent, item: string) => { const on = new Set(shown(c).split(' ')); return plainWords(item).split(' ').every((w) => on.has(w)) }
 
 export const addSlide: Capability<z.infer<typeof VALUES.add_slide>> = {
   family: 'add_slide', values: VALUES.add_slide, scope: 'none', cost: 'writing',
@@ -486,7 +507,7 @@ export const addSlide: Capability<z.infer<typeof VALUES.add_slide>> = {
         const parsed = parseContent(s.content)
         const madeUp = parsed.ok && attempt === 0 ? figuresNotInSources(parsed.content, corpus) : []
         // the items the person LISTED for ONE new slide ("a timeline: Q1 beta, Q2 launch, Q3 scale") are all on it: sent back once with the missing ones (P06, 2026-12-15)
-        const left = parsed.ok && attempt === 0 && v.count === 1 ? listedItems(ctx.instruction).filter((it) => !shown(parsed.content).includes(plainWords(it))) : []
+        const left = parsed.ok && attempt === 0 && v.count === 1 ? listedItems(ctx.instruction).filter((it) => !isShown(parsed.content, it)) : []
         if (left.length) { reasons.push(`New slide ${i + 1} was rejected: it leaves out what the person listed: ${left.map((x) => `"${x}"`).join(', ')}. Put every listed item on the slide, in their words.`); continue }
         if (madeUp.length) { reasons.push(`New slide ${i + 1} was rejected: it has figures (${madeUp.slice(0, 5).join(', ')}) that are not in input.deck or the sources; write it again without any figure, year or number that is not there.`); continue }
         if (parsed.ok && parsed.content.layout === 'thank-you' && hasClosing && !closingAsked) reasons.push(`New slide ${i + 1} was rejected: the deck already ends with a closing slide, and a new slide must carry content about input.about, not a second thank-you.`)
@@ -508,7 +529,7 @@ export const addSlide: Capability<z.infer<typeof VALUES.add_slide>> = {
       added.push(id); prevAnchor = anchor; prevId = id
     })
     const tplNote = ops.length ? addSlideNote(ctx.virtual) : null
-    const stillLeft = v.count === 1 && made[0] ? listedItems(ctx.instruction).filter((it) => !shown(made[0]!).includes(plainWords(it))) : []
+    const stillLeft = v.count === 1 && made[0] ? listedItems(ctx.instruction).filter((it) => !isShown(made[0]!, it)) : []
     const refused = [...(missing > 0 ? [`I could only make ${made.length} of the ${v.count} slides you asked for.`] : []), ...(stillLeft.length ? [`The new slide leaves out ${stillLeft.map((x) => `"${x}"`).join(', ')} from your list: add ${stillLeft.length === 1 ? 'it' : 'them'} by asking, or type ${stillLeft.length === 1 ? 'it' : 'them'} in.`] : [])]
     return { ops, added, written: ops.length, refused, ...(tplNote ? { notes: [tplNote] } : {}) }
   },

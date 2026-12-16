@@ -192,6 +192,32 @@ All the word rules live in ONE ordered step, `wordsDecide` (pipeline.ts): each r
 | Final regression on the final code: every case a new word rule can touch (31) + the open ones | 34 of 35 (W117 again, quota) |
 | Unit and scenario tests, whole repo | all pass (API 2234, theme 2004, editor 933 incl. 474 scenarios); typecheck and lint clean |
 
+### Round 4: roles, languages, long and mixed messages, gaps pack (2026-12-15 to 12-16, real model, free keys)
+
+The lists are in `docs/EDIT_WITH_AI_USERS_AND_PROMPTS.md`; the cases in `e2e/ai-full-qa-cases.mjs` (P = role, L = language, LM = long message, MX = mixed, GP = gaps pack).
+
+| Suite | Result (latest run of each case) |
+|---|---|
+| P roles (26: CEO, CTO, pharma, sales, marketing, consultant, employee, HR, finance, teacher, student, founder) | 26 of 26 |
+| L languages (15: Hindi, Hinglish, Gujarati, Marathi, Tamil, Telugu, Bengali, Spanish, French, German, Portuguese, Arabic, Japanese, Chinese, mixed) | 15 of 15; replies in the person's language |
+| LM long messages (5: over the limit, a long brief, 12 to 15 requests, a numbered list, a question mixed with edits) | 5 of 5 |
+| MX many slides and objects at once (5) | 5 of 5 |
+| GP gaps pack (5: hide a slide, source line, hierarchy, glow text, QR code) | 5 of 5 |
+| Regression after the last rules (27 cases a layout, delete or logo rule can touch) | 26 of 27, then 27 of 27 after the P05 fix |
+| W117 ("add a comment on the table") | still not judged: the free keys' main-model quota is used up each run ("AI busy"); to be checked in the live run |
+
+What these rounds found and fixed:
+
+| Found | Why | Fixed |
+|---|---|---|
+| P02 "turn slide 5 into one big number" on a slide with no number: another layout, or a raw schema error shown | the writer must never invent a figure, so it answered with another layout | a big-number or key-figures layout on a slide with no number (in it or in the message) asks for the number; nothing changed or charged. A writer answer in an unusable shape is said plainly |
+| P05 "make slide 4 an architecture diagram: web app, API, database, queue": first "Should I delete it?", then the old steps kept | the model planned deletes to clear the slide; the layout writer never got the person's items | deletes planned WITH a new layout (and not asked) are dropped (`layoutRedraws`); the items listed for one slide go to the layout writer and an answer that leaves one out is sent back |
+| P06 "Q1 beta" written as "Q1 · Execute the beta testing phase" was called left out | the check wanted the item's words in a row | an item is shown when all its words are on the slide |
+| MX04 "make the logo bigger" made every picture of the deck bigger | the model read "logo" as the slides' photos | a picture change for a message about the logo (no picture words) is dropped and the logo's own answer is given; the model's own words for the logo get that answer too |
+| MX04 "change the theme to dark, keep slide 1 light" dropped the second part | every slide follows the deck's mode; nothing said so | said as not possible yet, with what can be done (`slide_mode`, found by code, never listed to the model) |
+| L01 "shorter" by 1 word | the measure | "shorter" = one measure meets its cut and the other is within 5% |
+| Translated replies saved late (the chat showed an empty message) | the save waited for the translation | the message is saved at once and updated when translated |
+
 ## 5. Live QA (paid key, limited)
 
 **Account:** qa-honesty-live@slidesdone.app, made with the server's own account command (no e-mail, no invitation), Gold for two days; deleted after the run. **Decks:** made on the live site from our own templates. **Limit:** 10 cases, about 30 paid model calls.

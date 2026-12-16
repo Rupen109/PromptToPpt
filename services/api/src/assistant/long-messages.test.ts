@@ -52,6 +52,45 @@ describe('items the person lists for a new slide are all on it (P06, 2026-12-15)
     expect(listedItems('Add a pricing slide with three plans: Basic ₹999, Pro ₹2,499, Enterprise custom')).toEqual(['Basic ₹999', 'Pro ₹2,499', 'Enterprise custom'])
     expect(listedItems('Rewrite slide 3: make it clear and short for the board members who will read it')).toEqual([])
   })
+  it('an item is shown when all its words are on the slide, in any order (P06, 2026-12-16)', async () => {
+    const { isShown } = await import('./capabilities/writing.ts')
+    const c = { layout: 'timeline', title: 'Milestones', steps: [{ label: 'Q1', detail: 'Execute beta testing phase.' }, { label: 'Q2', detail: 'Official product launch.' }], speakerNotes: '', sources: [] } as never
+    expect(isShown(c, 'Q1 beta')).toBe(true)
+    expect(isShown(c, 'Q3 scale')).toBe(false)
+  })
+})
+
+describe('a big-number layout on a slide with no number (P02, 2026-12-16)', () => {
+  const theme = getTheme('cobalt')
+  const doc = { schemaVersion: 1, id: 'd', title: 'X', aspectRatio: '16:9', language: 'en', theme, sources: [], slides: [{ id: 's1', locked: false, validation: { status: 'passed', issues: [] }, ...composeSlide({ layout: 'title-body', title: 'Why motion continues', bullets: ['Friction slows things down', 'Rest and motion are alike'], speakerNotes: '', sources: [] } as never, theme, '16:9', () => `e${Math.random().toString(36).slice(2, 7)}`) }] } as never
+  const run = (instruction: string) => {
+    let wrote = 0
+    const task = { family: 'layout', targets: [{ by: 'number', n: 1 }], values: { layout: 'big-number' } }
+    return runAssistant({ doc, ent: { features: {} } as never, instruction, activeSlideId: 's1' } as never, { understand: async () => intentSchema.parse({ kind: 'edit', clarity: 'act', tasks: [task] }), write: async () => { wrote++; return { slides: [] } }, authorize: async () => {}, newId: () => 'n' } as never).then((out) => ({ out: out as { kind: string; question?: { text: string } }, wrote }))
+  }
+  it('asks which number to show (never makes one up), nothing written', async () => {
+    const { out, wrote } = await run('Turn slide 1 into one big number with a short line under it')
+    expect(out.kind).toBe('ask')
+    expect(out.question!.text).toMatch(/no number to show big, and I never make one up/)
+    expect(wrote).toBe(0)
+  })
+  it('a number given in the message is used: the writer is asked', async () => {
+    const { wrote } = await run('Turn slide 1 into one big number: 40% faster')
+    expect(wrote).toBeGreaterThan(0)
+  })
+})
+
+describe('a layout named for one slide shows the items the person listed (P05, 2026-12-16)', () => {
+  it('the writer gets the items, and an answer that leaves one out is sent back', async () => {
+    const theme = getTheme('cobalt')
+    const doc = { schemaVersion: 1, id: 'd', title: 'X', aspectRatio: '16:9', language: 'en', theme, sources: [], slides: [{ id: 's1', locked: false, validation: { status: 'passed', issues: [] }, ...composeSlide({ layout: 'title-body', title: 'Our system', bullets: ['Open the app', 'Sell and count'], speakerNotes: '', sources: [] } as never, theme, '16:9', () => `e${Math.random().toString(36).slice(2, 7)}`) }] } as never
+    const seen: string[] = []
+    const write = async (p: { prompt: string }) => { seen.push(p.prompt); return { slides: [{ slideId: 's1', content: { layout: 'agenda', title: 'Our system', items: [{ label: 'Web app' }, { label: 'API' }, { label: 'Open the app' }], speakerNotes: '', sources: [] } }] } }
+    const task = { family: 'layout', targets: [{ by: 'number', n: 1 }], values: { layout: 'agenda' } }
+    await runAssistant({ doc, ent: { features: {} } as never, instruction: 'Make slide 1 an agenda: web app, API, database, queue', activeSlideId: 's1' } as never, { understand: async () => intentSchema.parse({ kind: 'edit', clarity: 'act', tasks: [task] }), write, authorize: async () => {}, newId: () => 'n' } as never)
+    expect(seen[0]).toContain('"items":["web app","API","database","queue"]')
+    expect(seen[1]).toMatch(/leaves out \\"database\\", \\"queue\\"/)
+  })
 })
 
 describe('"shorter" means clearly shorter (L01, 2026-12-15)', async () => {

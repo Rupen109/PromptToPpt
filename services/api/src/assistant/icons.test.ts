@@ -338,7 +338,8 @@ describe('a layout named in the message is the layout used (P02, 2026-12-15)', (
     expect(v(namedLayout(t({}), 'Turn slide 5 into one big number with a short line under it')).layout).toBe('big-number')
     expect(v(namedLayout(t({}), 'make slide 4 a timeline')).layout).toBe('timeline')
     expect(v(namedLayout(t({}), 'make it a timeline or a roadmap')).layout).toBeUndefined()
-    expect(v(namedLayout(t({ layout: 'process' }), 'make it a timeline')).layout).toBe('process')
+    expect(v(namedLayout(t({ layout: 'title-body' }), 'Turn slide 5 into one big number')).layout).toBe('big-number') // (the words win over the model's own pick)
+    expect(v(namedLayout(t({ like: 2 }), 'make it look like slide 2, a timeline')).layout).toBeUndefined()
   })
 })
 
@@ -354,5 +355,34 @@ describe('numbers after a move, and the theme mode said (MX03 / MX04, 2026-12-15
     const t = { tasks: [{ family: 'palette', targets: [], values: { primary: '#123456' } }] } as never
     expect((themeMode(t, 'Change the theme to dark, keep slide 1 light, and make the logo bigger') as { tasks: { values: { mode?: string } }[] }).tasks[0]!.values.mode).toBe('dark')
     expect((themeMode(t, 'use navy and gold') as { tasks: { values: { mode?: string } }[] }).tasks[0]!.values.mode).toBeUndefined()
+  })
+  it('"make the logo bigger" never resizes the slides\' photos: the logo answer is given instead (MX04)', async () => {
+    const { logoIsNotAPhoto } = await import('./pipeline.ts')
+    const photos = { family: 'element', targets: [{ by: 'number', n: 3 }], values: { elements: [{ by: 'type', type: 'image' }], size: 'bigger' } }
+    const t = { tasks: [{ family: 'palette', targets: [], values: { mode: 'dark' } }, photos], unsupported: [] as string[] } as never
+    const out = logoIsNotAPhoto(t, 'Change the theme to dark, keep slide 1 light, and make the logo bigger') as { tasks: { family: string }[]; unsupported: string[] }
+    expect(out.tasks.map((x) => x.family)).toEqual(['palette'])
+    expect(out.unsupported).toContain('logo')
+    // the person names pictures too: their picture change stays
+    expect((logoIsNotAPhoto(t, 'make the logo and the pictures bigger') as { tasks: unknown[] }).tasks).toHaveLength(2)
+  })
+  it('a new layout redraws the slide: deletes planned with it are dropped, not asked about (P05)', async () => {
+    const { layoutRedraws, unaskedDelete } = await import('./pipeline.ts')
+    const msg = 'Make slide 4 an architecture diagram: web app, API, database, queue'
+    const t = { tasks: [{ family: 'layout', targets: [{ by: 'number', n: 4 }], values: { layout: 'architecture' } }, { family: 'element', targets: [{ by: 'number', n: 4 }], values: { elements: [{ by: 'type', type: 'shape' }], ops: [{ op: 'delete' }] } }] } as never
+    const out = layoutRedraws(t, msg) as { tasks: { family: string }[] }
+    expect(out.tasks.map((x) => x.family)).toEqual(['layout'])
+    expect(unaskedDelete({ instruction: msg }, out.tasks)).toBeNull()
+    // asked to delete: kept
+    expect((layoutRedraws(t, 'make slide 4 a timeline and delete the shapes') as { tasks: unknown[] }).tasks).toHaveLength(2)
+  })
+  it('the model\'s own words for the logo get the logo\'s answer; "keep slide 1 light" after a dark theme is said, never dropped (MX04)', async () => {
+    const { logoIsNotAPhoto, slideModeNotYet } = await import('./pipeline.ts')
+    const msg = 'Change the theme to dark, keep slide 1 light, and make the logo bigger'
+    const t = { tasks: [{ family: 'palette', targets: [], values: { mode: 'dark' } }], unsupported: ['make the logo bigger'] } as never
+    const out = slideModeNotYet(logoIsNotAPhoto(t, msg), msg) as { unsupported: string[] }
+    expect(out.unsupported).toEqual(['logo', 'slide_mode'])
+    // no change of mode in the message: nothing to say
+    expect((slideModeNotYet({ tasks: [], unsupported: [] } as never, 'keep slide 1 light') as { unsupported: string[] }).unsupported).toEqual([])
   })
 })

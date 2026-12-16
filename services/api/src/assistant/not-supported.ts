@@ -5,7 +5,7 @@
  * - NEVER: a decision, not a gap: SlidesDone does not offer it, and the person is told what to do instead.
  */
 /** `objects`: it is about an OBJECT on a slide. Those are refused in the second step (which has the full list of object operations and a task to refuse), never in the first, where a model that sees them also flags requests it is already doing. */
-export interface Unsupported { /** a short word the model copies (long wording is not copied reliably) */ id: string; label: string; instead: string; objects?: true }
+export interface Unsupported { /** a short word the model copies (long wording is not copied reliably) */ id: string; label: string; instead: string; objects?: true; /** found by a word rule in code (pipeline.ts wordsDecide), so never listed to the model (its prompt stays small) */ byCode?: true }
 
 export const NEVER: Unsupported[] = [
   { id: 'video', label: 'video', instead: 'video is not supported in SlidesDone presentations' },
@@ -21,14 +21,16 @@ export const NOT_YET: Unsupported[] = [
   // (a shadow on a shape or on text is supported now: shape_style.shadow, text_style.shadow; this line once made the model refuse them)
   // the company logo is drawn by the layout engine along the bottom of every slide (theme.brand.logo: a picture, its shape, left / centre / right): not these
   { id: 'logo', label: 'logo bigger, smaller, at the top, animated or a 2nd version', instead: 'the logo is one picture along the bottom of every slide: I can put it at the left, centre or right, or take it off (to change the picture itself, edit your brand kit in the Brand tab)' },
+  // (MX04, 2026-12-16: "change the theme to dark, keep slide 1 light" dropped the second part in silence) every slide follows the deck's light or dark mode
+  { id: 'slide_mode', label: 'one slide light while the deck is dark (or the other way)', instead: 'every slide follows the deck\'s light or dark mode; I can give one slide its own background colour, but its text keeps the deck\'s colours', byCode: true },
   { id: 'transition_3d', label: '3D cube or flip transitions', instead: 'a slide can arrive with fade, slide, zoom, push, wipe or morph' },
   { id: 'hand_path', label: 'draw a motion path by hand', instead: 'draw it in the Animation pane (I can add a line, arc, turn or circle path)', objects: true },
 ]
 
 /** `deck`: what the first step is told (not the object-level ones); `all`: what the second step is told */
 /** the ids the second step must choose from (plus `other` with the person's own words) */
-export const UNSUPPORTED_IDS = [...NEVER, ...NOT_YET].map((x) => x.id) as [string, ...string[]]
-export const unsupportedLabels = (scope: 'deck' | 'all' = 'all'): string => [...NEVER, ...NOT_YET].filter((x) => scope === 'all' || !x.objects).map((x) => `${x.id} = ${x.label}`).join('; ')
+export const UNSUPPORTED_IDS = [...NEVER, ...NOT_YET].filter((x) => !x.byCode).map((x) => x.id) as [string, ...string[]]
+export const unsupportedLabels = (scope: 'deck' | 'all' = 'all'): string => [...NEVER, ...NOT_YET].filter((x) => !x.byCode && (scope === 'all' || !x.objects)).map((x) => `${x.id} = ${x.label}`).join('; ')
 
 /** the plain answer for one thing that cannot be done: when the model gave the id (or the label) of an item in the lists above, the way forward is added from the list (never worded by the model) */
 export function refusalNote(said: string): string {

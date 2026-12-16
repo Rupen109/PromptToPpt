@@ -812,6 +812,21 @@ export function unaskedDelete(input: Pick<AssistantInput, 'instruction' | 'confi
   return deletes ? 'Should I delete it? Your message did not say to delete anything, so nothing was changed. Say "delete it" to go ahead, or tell me what to do with it instead (for example "hide it" or "move it to the left").' : null
 }
 
+/**
+ * "make slide 4 an architecture diagram": a new layout redraws the slide from its words, so a delete of the slide's old objects planned with it is the model clearing the way, not
+ * something asked (P05, 2026-12-16: the whole message became "Should I delete it?"). Without delete words in the message, those deletes are dropped and the layout goes ahead;
+ * a delete planned alone is still asked about (unaskedDelete).
+ */
+export function layoutRedraws<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction) || ASKED_TO_DELETE.test(instruction) || !intent.tasks.some((x) => x.family === 'layout')) return intent
+  const ops = (x: Task) => ((x.values as { ops?: { op?: string }[] }).ops ?? [])
+  return { ...intent, tasks: intent.tasks.flatMap((x) => {
+    if (x.family !== 'element' || !ops(x).some((o) => o.op === 'delete')) return [x]
+    const rest = ops(x).filter((o) => o.op !== 'delete')
+    return rest.length ? [{ ...x, values: { ...x.values, ops: rest } } as Task] : []
+  }) }
+}
+
 /** "mirror the title" is a FLIP of the object (refused for text with the reason: it would read backwards), never a rewrite of its words (W93, 2026-12-15: the words were changed and "Done" said) */
 const FLIP_WORDS = /\b(mirror|mirrored|flip|flipped|reflect)\b/i, WORDING = /\b(rewrite|reword|write|translate|shorten|expand|words?|text says|spell)\b/i
 export function flipIsObject<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
@@ -828,7 +843,7 @@ export function flipIsObject<I extends { tasks: Task[] }>(intent: I, instruction
  * Where the person's OWN words decide over the model's plan (real QA 2026-12-15), in one place and one order. Each rule reads only the message, changes only what the words
  * settle, and leaves everything else to the plan; a confirmed plan is never re-read (it carries its own targets).
  */
-function wordsDecide<I extends { tasks: Task[] }>(intent: I, input: AssistantInput): I {
+function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, input: AssistantInput): I {
   const t = input.instruction
   const rules: ((x: I) => I)[] = [
     (x) => namedObject(x, t, input.selection?.elementIds?.length ?? 0), // "the selected object" with nothing selected = the one object the message names
@@ -843,8 +858,11 @@ function wordsDecide<I extends { tasks: Task[] }>(intent: I, input: AssistantInp
     (x) => crowdedIsShorter(x, t), // "make this slide less crowded" = fewer words (every point kept), not a tidy that finds nothing
     (x) => hierarchyFocus(x, t), // "improve the hierarchy" = the title clearly larger than the body (a tidy finds nothing on a designed slide)
     (x) => namedLayout(x, t), // "turn slide 5 into one big number" = the big-number layout, never another the writer picks
+    (x) => layoutRedraws(x, t), // a new layout redraws the slide: deletes planned with it (not asked) are dropped, never a "Should I delete it?"
     (x) => numbersAfterMove(x, t, input.doc.slides.length), // "swap 3 and 5, then make the NEW slide 3 a timeline" = the slide that is 3rd after the swap
     (x) => themeMode(x, t), // "change the theme to dark" = dark mode, even when the plan forgot it
+    (x) => logoIsNotAPhoto(x, t), // "make the logo bigger" is never a change to the slides' photos
+    (x) => slideModeNotYet(x, t), // "…dark, keep slide 1 light": every slide follows the deck's mode, so that part is said, never dropped
     (x) => thisSection(x, t), // "the rest of this section" = the section the slide on screen is in (the editor's own section rule), never numbers the model counted
     (x) => lookIsDesign(x, t), // "make the deck LOOK more premium" = a design (template), not a rewrite of every slide's words
   ]
@@ -978,7 +996,8 @@ export function namedLayout<I extends { tasks: Task[] }>(intent: I, instruction:
   if (!/^[\x00-\x7F]*$/.test(instruction)) return intent
   const named = [...new Set(LAYOUT_WORDS.filter(([re]) => re.test(instruction)).map(([, l]) => l))]
   if (named.length !== 1) return intent
-  return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'layout' && !(x.values as { layout?: string; like?: number }).layout && !(x.values as { like?: number }).like ? { ...x, values: { ...x.values, layout: named[0] } } as Task : x)) }
+  // (the person's words win over the model's own pick: P02 came back with title-body chosen for "one big number"; "like slide 2" keeps its own path)
+  return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'layout' && !(x.values as { like?: number }).like && (x.values as { layout?: string }).layout !== named[0] ? { ...x, values: { ...x.values, layout: named[0] } } as Task : x)) }
 }
 
 /**
@@ -1006,6 +1025,31 @@ export function themeMode<I extends { tasks: Task[] }>(intent: I, instruction: s
   const light = /\b(theme|deck|presentation|everything|whole thing|all (the )?slides)\b[^.,;]{0,25}\blight\b|\blight\s+(theme|mode)\b/i.test(instruction)
   if (dark === light) return intent
   return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'palette' && !(x.values as { mode?: string }).mode && !(x.values as { background?: string }).background ? { ...x, values: { ...x.values, mode: dark ? 'dark' : 'light' } } as Task : x)) }
+}
+
+/**
+ * "make the logo bigger / move the logo up": the company logo is not one of the slides' photos (MX04, 2026-12-15: every picture of the deck was made bigger). A photo change
+ * planned for a message about the logo, with no picture words in it, is dropped and the logo's own answer is given (not-supported.ts `logo`: what the logo can do).
+ */
+export function logoIsNotAPhoto<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !/\blogos?\b/i.test(instruction) || /\b(picture|pictures|image|images|photo|photos)\b/i.test(instruction)) return intent
+  const photoTask = (x: Task) => x.family === 'element' && ((x.values as { elements?: { by?: string; type?: string }[] }).elements ?? []).some((r) => r.type === 'image') // (a picture by type, by size or by colour)
+  // (the model's own words for it, "make the logo bigger", are given the logo's answer too: what the logo CAN do)
+  const said = intent.unsupported.map((u) => (/\blogos?\b/i.test(u) ? 'logo' : u))
+  const photos = intent.tasks.some(photoTask)
+  if (!photos && said.every((u, i) => u === intent.unsupported[i])) return intent
+  return { ...intent, tasks: intent.tasks.filter((x) => !photoTask(x)), unsupported: [...new Set([...said, ...(photos ? ['logo'] : [])])] }
+}
+
+/**
+ * "change the theme to dark, KEEP SLIDE 1 LIGHT": every slide follows the deck's mode, so the second part cannot be done and is said (MX04, 2026-12-16: dropped in silence).
+ * Only when the deck's mode changes in the same message and nothing else was planned for those slides' backgrounds.
+ */
+const KEEP_MODE = /\b(keep|leave)\s+slides?\s+\d+(\s*(,|and|&)\s*\d+)*\s+(as\s+)?(light|dark|white|bright|black)\b|\bslides?\s+\d+(\s*(,|and|&)\s*\d+)*\s+(stays?|remains?|should\s+stay)\s+(light|dark|white|bright|black)\b/i
+export function slideModeNotYet<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !KEEP_MODE.test(instruction) || intent.unsupported.includes('slide_mode')) return intent
+  if (!intent.tasks.some((x) => x.family === 'palette' && (x.values as { mode?: string }).mode) || intent.tasks.some((x) => x.family === 'background')) return intent
+  return { ...intent, unsupported: [...intent.unsupported.filter((u) => !/\b(keep|leave)\b.*\bslide\b/i.test(u)), 'slide_mode'] }
 }
 
 /** shapes in the person's own words: a shape picked without one ("update the shape of this image") was made up by the model, so the shape is asked (R21, 2026-12-15) */
