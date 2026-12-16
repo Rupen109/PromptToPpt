@@ -324,6 +324,10 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   }
   if (intent.kind === 'review' && intent.review === 'brand') return { kind: 'answer', text: brandReview(input.doc, input.brand ?? null, !!(input.ent.features as { brandKit?: boolean }).brandKit) } // (against the saved kit, computed by code: nothing changed)
   if (intent.kind === 'review') return { kind: 'answer', text: reviewDeck(input.doc, intent.review === 'story' || intent.review === 'brand' ? 'all' : intent.review ?? 'all') } // a report of facts computed from the deck by code: never the model's words, nothing changed
+  // a QUESTION whose plan carries a task that ANSWERS it ("what changed since the last version?" = history; "which comments are still open?" = comments) runs that task, never a
+  // chat reply that ignores it (W76, 2026-12-16: "Hi! Tell me what you would like to change")
+  const answersIt = (x: Task) => x.family === 'history' || (x.family === 'comment' && ['summarise', 'unresolved', 'draft_replies'].includes(String((x.values as { action?: string }).action)))
+  if ((intent.kind === 'question' || intent.kind === 'chat') && intent.tasks.length && intent.tasks.every(answersIt)) intent = { ...intent, kind: 'edit' }
   if (intent.kind === 'chat') return { kind: 'chat' }
   if (intent.kind === 'off_topic') return { kind: 'off_topic' }
   if (intent.kind === 'question') return intent.answer ? { kind: 'answer', text: intent.answer } : { kind: 'chat' }
@@ -934,6 +938,7 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => themeMode(x, t), // "change the theme to dark" = dark mode, even when the plan forgot it
     (x) => logoIsNotAPhoto(x, t), // "make the logo bigger" is never a change to the slides' photos
     (x) => pointsSaid(x, t), // a number of points is the person's to say; "add detailed info" is longer points, never a count the model chose
+    (x) => deckExportIsAll(x, t), // "export this deck as a PDF" = every slide, never only the one on screen
     (x) => gifIsStill(x, t), // "add an animated GIF" is said (moving pictures are not supported), never a still picture and "Done"
     (x) => brandFontsWin(x, t), // "apply my brand" = the brand's fonts, never a pair the model added on its own
     (x) => stackedIsStyle(x, t), // "make the chart a 100% stacked bar chart" = a style of the chart that is there, never rebuilt from its figures
@@ -1129,6 +1134,17 @@ export function pointsSaid<I extends { tasks: Task[] }>(intent: I, instruction: 
     if (x.family !== 'text' || (v.addPoints === undefined && v.totalPoints === undefined)) return x
     const { addPoints: _a, totalPoints: _t, ...rest } = v
     return { ...x, values: { ...rest, ...(!rest.length ? { length: 'longer' } : {}) } } as Task
+  }) }
+}
+
+/** "export THIS DECK as a PDF": the whole deck, never only the slide on screen (W70, 2026-12-16: "Ready to export slide 2"). A slide the person names keeps its own range. */
+export function deckExportIsAll<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/\b(deck|presentation|whole|entire|all (the )?slides|everything)\b/i.test(instruction) || /\b(this|current|that) slide\b|\bslides?\s+\d/i.test(instruction)) return intent
+  return { ...intent, tasks: intent.tasks.map((x) => {
+    const v = x.values as { action?: string; slides?: string; fromSlide?: unknown }
+    if (x.family !== 'workflow' || v.action !== 'export' || v.slides === undefined) return x
+    const { slides: _s, ...rest } = v
+    return { ...x, values: rest } as Task
   }) }
 }
 

@@ -366,6 +366,12 @@ describe('numbers after a move, and the theme mode said (MX03 / MX04, 2026-12-15
     // the person names pictures too: their picture change stays
     expect((logoIsNotAPhoto(t, 'make the logo and the pictures bigger') as { tasks: unknown[] }).tasks).toHaveLength(2)
   })
+  it('"export this deck as a PDF" is every slide (W70)', async () => {
+    const { deckExportIsAll } = await import('./pipeline.ts')
+    const t = { tasks: [{ family: 'workflow', targets: [], values: { action: 'export', format: 'pdf', slides: 'current' } }] } as never
+    expect((deckExportIsAll(t, 'export this deck as a PDF') as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values).toEqual({ action: 'export', format: 'pdf' })
+    expect((deckExportIsAll(t, 'export this slide as a PDF') as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values['slides']).toBe('current')
+  })
   it('a delete of every object for a named thing is asked, never done (R16)', async () => {
     const { deleteNotEverything } = await import('./pipeline.ts')
     const t = [{ family: 'element', values: { elements: [{ by: 'all_objects' }], ops: [{ op: 'delete' }] } }]
