@@ -147,9 +147,9 @@ const words = (t: string) => new Set((t.toLowerCase().match(/[a-z0-9#]{3,}/g) ??
  * something is missing (never a false "I didn't do X" for a part that was simply worded differently). At most as many as are missing.
  */
 export function uncoveredParts(parts: string[], intent: Intent): string[] {
-  const short = parts.length - (intent.tasks.length + intent.unsupported.length)
+  const short = parts.length - (intent.tasks.length + intent.unsupported.length + (intent.unread ?? []).length)
   if (short <= 0) return []
-  const said = [...intent.tasks.map((t) => t.phrase ?? ''), ...intent.unsupported].map(words)
+  const said = [...intent.tasks.map((t) => t.phrase ?? ''), ...intent.unsupported, ...(intent.unread ?? [])].map(words)
   const overlap = (p: string) => { const w = words(p); return Math.max(0, ...said.map((x) => [...w].filter((y) => x.has(y)).length)) }
   return parts.map((p) => ({ p, o: overlap(p) })).sort((a, b) => a.o - b.o).slice(0, short).filter((x) => x.o < Math.min(2, words(x.p).size)).map((x) => x.p)
 }
@@ -296,7 +296,10 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     const asked = got.tasks.find((r) => r.ask && needOps.some((n) => n.i === r.index))
     if (asked?.ask) return { kind: 'ask', question: { text: asked.ask, options: [] } }
     const refused = got.tasks.filter((r) => r.unsupported && needOps.some((n) => n.i === r.index))
-    intent = { ...intent, unsupported: [...intent.unsupported, ...refused.map((r) => (r.unsupported === 'other' ? r.said?.trim() || 'that' : r.unsupported!))], tasks: intent.tasks.filter((_, i) => !refused.some((r) => r.index === i)).map((t) => { const i = intent.tasks.indexOf(t); const r = byIndex.get(i); return r && !r.unsupported && needOps.some((n) => n.i === i) ? { ...t, values: { elements: r.elements.length ? r.elements : (t.values as { elements?: unknown[] }).elements ?? [], ops: r.ops } } : t }) }
+    // (a part whose objects answer could not be read, even after the repair: said in its own words as not done; the other parts go ahead)
+    const unreadOps = got.tasks.filter((r) => r.unread && !r.unsupported && needOps.some((n) => n.i === r.index))
+    intent = { ...intent, unread: [...(intent.unread ?? []), ...unreadOps.map((r) => intent.tasks[r.index]?.phrase?.trim() || r.unread!)] }
+    intent = { ...intent, unsupported: [...intent.unsupported, ...refused.map((r) => (r.unsupported === 'other' ? r.said?.trim() || 'that' : r.unsupported!))], tasks: intent.tasks.filter((_, i) => !refused.some((r) => r.index === i) && !unreadOps.some((r) => r.index === i)).map((t) => { const i = intent.tasks.indexOf(t); const r = byIndex.get(i); return r && !r.unsupported && needOps.some((n) => n.i === i) ? { ...t, values: { elements: r.elements.length ? r.elements : (t.values as { elements?: unknown[] }).elements ?? [], ops: r.ops } } : t }) }
   }
   // what is SELECTED decides where a words change lands (see retargetToSelection): never the whole slide when one of its text boxes is selected
   if (!input.confirm) intent = retargetToSelection(intent, state, input.instruction)
@@ -333,6 +336,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   const kinds: Kinds = { refused: [], already: [] }
   const refuse = (t: string) => { notes.push(t); kinds.refused.push(t) }
   intent.unsupported.map(refusalNote).forEach(refuse)
+  for (const u of intent.unread ?? []) refuse(`I couldn't work out how to do "${u}", so nothing was changed for it and it was not charged. Please say it another way, or try again.`)
   attachRefusals.forEach(refuse)
   if (missedParts.length) refuse(`I didn't do this part of your message: ${missedParts.join('; ')}. Ask for it on its own and I will.`)
   else if (shortBy > 0) refuse(`Your message had ${reading!.parts.length} parts and I could act on ${reading!.parts.length - shortBy}; tell me the part I missed on its own.`)

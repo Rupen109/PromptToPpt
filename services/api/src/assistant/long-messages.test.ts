@@ -113,3 +113,36 @@ describe('an object named loosely by the model is read, never a failed answer (W
     expect(task({ by: 'type', type: 'chart' }).on).toEqual({ by: 'type', type: 'chart' })
   })
 })
+
+describe('one unreadable part never sinks the whole message (salvage after the repair, 2026-12-16)', async () => {
+  const { intentSalvage, elementOpsSalvage } = await import('./understand.ts')
+  it('the plan: valid tasks kept, the broken one named in its own words', () => {
+    const out = intentSalvage.parse({ kind: 'edit', clarity: 'act', tasks: [
+      { family: 'lock_slide', targets: [{ by: 'number', n: 1 }], values: { locked: true }, phrase: 'lock slide 1' },
+      { family: 'make_magic', targets: [], values: {}, phrase: 'make it sparkle' },
+      { family: 'motion', targets: [], values: { preset: 'wiggle' }, phrase: 'make it wiggle' },
+    ] })
+    expect(out.tasks.map((t) => t.family)).toEqual(['lock_slide'])
+    // (a family made up = nothing does it: said as not possible; a known family with a bad detail: said as not worked out)
+    expect(out.unsupported).toEqual(['make it sparkle'])
+    expect(out.unread).toEqual(['make it wiggle'])
+  })
+  it('the objects answer: valid operations kept, loose object names read, a task with nothing valid marked unread', () => {
+    const out = elementOpsSalvage.parse({ tasks: [
+      { index: 0, elements: ['table'], ops: [{ op: 'nonsense' }, { op: 'delete' }] },
+      { index: 1, elements: [{ by: 'thing' }], ops: [{ op: 'nonsense' }], said: 'make it wobble' },
+    ] }) as { tasks: { index: number; elements: unknown[]; ops: { op: string }[]; unread?: string }[] }
+    expect(out.tasks[0]!.elements).toEqual([{ by: 'type', type: 'table' }])
+    expect(out.tasks[0]!.ops.map((o) => o.op)).toEqual(['delete'])
+    expect(out.tasks[1]!.unread).toBe('make it wobble')
+  })
+  it('end to end: the readable part is done, the unread one is said as not done', async () => {
+    const theme = getTheme('cobalt')
+    const doc = { schemaVersion: 1, id: 'd', title: 'X', aspectRatio: '16:9', language: 'en', theme, sources: [], slides: [{ id: 's1', locked: false, validation: { status: 'passed', issues: [] }, ...composeSlide({ layout: 'title-body', title: 'A', bullets: ['One point', 'Two points'], speakerNotes: '', sources: [] } as never, theme, '16:9', () => `e${Math.random().toString(36).slice(2, 7)}`) }] } as never
+    const intent = { ...intentSchema.parse({ kind: 'edit', clarity: 'act', tasks: [{ family: 'lock_slide', targets: [{ by: 'number', n: 1 }], values: { locked: true }, phrase: 'lock slide 1' }] }), unread: ['make it sparkle'] }
+    const out = await runAssistant({ doc, ent: { features: {} } as never, instruction: 'lock slide 1 and make it sparkle', activeSlideId: 's1' } as never, { understand: async () => intent, write: async () => ({ slides: [] }), authorize: async () => {}, newId: () => 'n' } as never) as { kind: string; notes?: string[]; slideOps?: { locks: unknown[] } }
+    expect(out.kind).toBe('done')
+    expect(out.slideOps!.locks).toHaveLength(1)
+    expect((out.notes ?? []).join(' ')).toMatch(/couldn't work out how to do "make it sparkle", so nothing was changed for it/)
+  })
+})

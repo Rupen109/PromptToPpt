@@ -47,6 +47,25 @@ describe('AIGateway', () => {
     expect(t.provider.calls[1]!.prompt).toContain('rejected')
   })
 
+  it('says WHAT the model wrote at the rejected place (ledger and repair prompt)', async () => {
+    const t = setup((_r, n) => (n === 1 ? '{"ok":"yes"}' : '{"ok":true}'))
+    await t.run()
+    expect(t.ledger[0]!.errorDetail).toContain('(gave "yes")')
+    expect(t.provider.calls[1]!.prompt).toContain('(gave "yes")')
+  })
+
+  it('a second invalid answer is kept by the caller\'s looser reading (salvage), recorded as "salvaged"; without one it fails as before', async () => {
+    const provider = new MockProvider(() => '{"ok":"yes","items":[1,"x",3]}')
+    const ledger: UsageRecord[] = []
+    const gateway = new AIGateway({ providers: { gemini: provider }, registry: new ModelRegistry(), recordUsage: async (r) => void ledger.push(r), sleep: async () => {}, retriesPerModel: 0 })
+    const strict = z.object({ ok: z.boolean(), items: z.array(z.number()) })
+    const loose = z.object({ ok: z.boolean().catch(false), items: z.array(z.unknown()).transform((xs) => xs.filter((x): x is number => typeof x === 'number')) })
+    const out = await gateway.run({ route: 'quality', requestType: 'outline_generation', system: 's', prompt: 'p', schema: strict, salvage: loose as never })
+    expect(out).toEqual({ ok: false, items: [1, 3] })
+    expect(ledger.map((l) => [l.status, l.errorCode])).toEqual([['error', 'invalid_output'], ['success', 'salvaged']])
+    expect(provider.calls).toHaveLength(2) // (the repair was tried first)
+  })
+
   it('records WHY an attempt failed (the schema path and message), so a rejected answer can be explained later; a success has no detail', async () => {
     const t = setup((_r, n) => (n === 1 ? '{"ok":"yes"}' : '{"ok":true}'))
     await t.run()

@@ -84,6 +84,11 @@ export interface RunInput<T> {
   /** audio / video for models that can listen or watch (sent inline) */
   media?: MediaInput[]
   schema: ZodType<T>
+  /**
+   * A looser reading, used ONLY after the repair pass failed too: it keeps what is valid of the answer, and the caller says the rest as not done (never drops it in silence).
+   * Without it, a second invalid answer fails the call. Recorded as a success with error code "salvaged" and the reason, so the weekly review still sees it.
+   */
+  salvage?: ZodType<T>
   ctx?: { userId?: string | undefined; presentationId?: string | undefined; jobId?: string | undefined; requestId?: string | undefined }
   temperature?: number
   maxOutputTokens?: number
@@ -145,6 +150,15 @@ export class AIUnavailableError extends Error {
   get answersRejected(): boolean {
     return this.causes.length > 0 && this.causes.every((c) => /model output failed validation|model returned invalid JSON/.test(c))
   }
+}
+
+/** what the model wrote at a rejected place (cut to 60 characters): in the usage ledger, so the weekly review sees WHAT was wrong, and in the repair re-ask (2026-12-16) */
+function gave(root: unknown, path: PropertyKey[]): string {
+  let v: unknown = root
+  for (const k of path) { if (v === null || typeof v !== 'object') return ''; v = (v as Record<PropertyKey, unknown>)[k] }
+  if (v === undefined) return ''
+  const t = JSON.stringify(v) ?? ''
+  return ` (gave ${t.length > 60 ? `${t.slice(0, 57)}...` : t})`
 }
 
 const stripFences = (t: string) => t.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
@@ -400,7 +414,15 @@ export class AIGateway {
           throw new ProviderError('model returned invalid JSON', 'invalid_json', false)
         }
         const checked = input.schema.safeParse(parsed)
-        if (!checked.success) throw new ProviderError(`model output failed validation: ${checked.error.issues.slice(0, 4).map((x) => `${x.path.join('.')}: ${x.message}`).join('; ')}`, 'invalid_output', false)
+        if (!checked.success) {
+          const why = `model output failed validation: ${checked.error.issues.slice(0, 4).map((x) => `${x.path.join('.')}: ${x.message}${gave(parsed, x.path)}`).join('; ')}`
+          // the second answer is wrong too: keep what is valid of it (the caller names the rest), rather than failing the whole request
+          if (repaired && input.salvage) {
+            const kept = input.salvage.safeParse(parsed)
+            if (kept.success) { await this.record(def, input, usage, modelVersion, started, 'success', 'salvaged', reported, why.slice(0, 1000)); return kept.data }
+          }
+          throw new ProviderError(why, 'invalid_output', false)
+        }
 
         await this.record(def, input, usage, modelVersion, started, 'success', undefined, reported)
         return checked.data

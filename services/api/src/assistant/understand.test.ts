@@ -22,9 +22,11 @@ describe('intentSchema: task details', () => {
     const motion = intentSchema.safeParse({ tasks: [{ family: 'motion', values: { preset: 'fade' } }] })
     expect(motion.success).toBe(false)
     expect(motion.error!.issues[0]).toMatchObject({ path: ['tasks', 0, 'values', 'preset'], message: expect.stringMatching(/^motion: /) })
-    const colour = intentSchema.safeParse({ tasks: [{ family: 'background', values: { color: 'brown' } }] })
+    const colour = intentSchema.safeParse({ tasks: [{ family: 'background', values: { color: 'sparkly' } }] })
     expect(colour.success).toBe(false)
     expect(colour.error!.issues[0]!.path.join('.')).toBe('tasks.0.values.color')
+    // (a common colour NAME is read as that colour, never a rejected answer: 2026-12-16)
+    expect(intentSchema.parse({ tasks: [{ family: 'background', values: { color: 'brown' } }] }).tasks[0]!.values['color']).toBe('#6D4C41')
   })
 })
 

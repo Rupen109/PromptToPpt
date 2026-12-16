@@ -58,7 +58,7 @@ import { enrichSlides, loadChunks } from '../ai/enrich.ts'
 import { byUser, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
 import { chooseModel } from './models.ts'
-import { elementOpsAnswer, intentSchema } from '../assistant/understand.ts'
+import { elementOpsAnswer, elementOpsSalvage, intentSalvage, intentSchema } from '../assistant/understand.ts'
 import { readBudget, readingSchema, type Reading } from '../assistant/reading.ts'
 import { joinParts } from '../assistant/context.ts'
 import { deckSourceRegistry } from '../sources/registry.ts'
@@ -870,8 +870,8 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
           lateRead.catch(() => {})
           return within(lateRead, ASSIST_TIMEOUT_MS.readTotal + budget.extraMs).then((r) => { if (!r) throw new Error('reading past its cap'); return r })
         },
-        understand: (p, o) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: intentSchema, ctx, maxOutputTokens: Math.min(6000, 900 + 250 * (o?.parts ?? 0)), thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }), // (a long message, read into many parts, needs a longer answer)
-        understandOps: (p) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: elementOpsAnswer, ctx, maxOutputTokens: 1200, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }),
+        understand: (p, o) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: intentSchema, salvage: intentSalvage, ctx, maxOutputTokens: Math.min(6000, 900 + 250 * (o?.parts ?? 0)), thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }), // (a long message, read into many parts, needs a longer answer)
+        understandOps: (p) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: elementOpsAnswer, salvage: elementOpsSalvage, ctx, maxOutputTokens: 1200, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }),
         write: (p, schema, route) => { if (p.prompt.includes('<source')) materialSeen = true; return gateway.run({ route, ...(route === 'quality' ? { model: picked.id } : {}), requestType: 'assist_write', ...p, schema, ctx, maxOutputTokens: 8000, timeoutMs: ASSIST_TIMEOUT_MS.write, signal: run.signal }) },
         authorize: async (units) => { if (units > 1) { extra = perSlide * (units - 1); await reserveCredits(userId, extra, 'ai_assist', moreRef, { strict: true }) } },
         progress: o.progress,

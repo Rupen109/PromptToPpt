@@ -1,9 +1,11 @@
 import { z } from 'zod'
 import { FONT_PAIRS, MOTIONS } from '@prompttoppt/theme'
-import { EFFECTS, LAYOUT_IDS, SHAPE_PATH_IDS, TEXT_ROLES } from '@prompttoppt/validation'
+import { EFFECTS, LAYOUT_IDS, SHAPE_LIBRARY, SHAPE_PATH_IDS, TEXT_ROLES } from '@prompttoppt/validation'
+import { atLeastOrNone, clipped, looseEnum, looseHex, looseText } from './loose.ts'
 
 /** every shape the assistant may draw: the basic kinds and the editor's own shape library (one list: the editor's) */
-const SHAPE_KINDS = z.enum(['rect', 'ellipse', 'line', 'triangle', 'ring', 'chevron', ...SHAPE_PATH_IDS])
+// (any shape by its id, its label as the shape menu shows it, or the usual word for it: "rectangle", "circle", "rounded rectangle", "arrow")
+const SHAPE_KINDS = looseEnum(['rect', 'ellipse', 'line', 'triangle', 'ring', 'chevron', ...SHAPE_PATH_IDS] as const, { ...Object.fromEntries(SHAPE_LIBRARY.map((d) => [d.label, d.id])), rectangle: 'rect', square: 'rect', box: 'rect', circle: 'ellipse', oval: 'ellipse', dot: 'ellipse', rounded: 'roundRect', pill: 'roundRect', arrow: 'arrowRight', 'right arrow': 'arrowRight', 'left arrow': 'arrowLeft', 'up arrow': 'arrowUp', 'down arrow': 'arrowDown', donut: 'ring', doughnut: 'ring' })
 import { describeElement } from '@prompttoppt/theme'
 import { neutralise } from '../ai/prompts.ts'
 import type { ConversationTurn } from '../ai/ai-assist.ts'
@@ -29,7 +31,7 @@ export const FAMILIES = [
 ] as const
 export type Family = (typeof FAMILIES)[number]
 
-const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
+const hex = looseHex
 const layoutId = z.enum(LAYOUT_IDS.filter((l) => l !== 'blank' && l !== 'morph' && l !== 'morph-template') as [string, ...string[]])
 export const MOTION_KEYS = ['none', ...Object.keys(MOTIONS)] as [string, ...string[]]
 export const FONT_KEYS = Object.keys(FONT_PAIRS) as [string, ...string[]]
@@ -55,9 +57,9 @@ export const refSchema = z.discriminatedUnion('by', [
 export type Ref = z.infer<typeof refSchema>
 
 /** WHICH elements, as the person referred to them ("this", "the title", "the picture", "all the text"). Code turns these into real elements of the resolved slides (resolve.ts); the model never names an id. */
-export const elementRefSchema = z.discriminatedUnion('by', [
+const elementRefStrict = z.discriminatedUnion('by', [
   z.object({ by: z.literal('selected') }),
-  z.object({ by: z.literal('role'), role: z.enum(TEXT_ROLES) }),
+  z.object({ by: z.literal('role'), role: looseEnum(TEXT_ROLES, { header: 'title', headline: 'title', heading_title: 'title', 'slide title': 'title', subheading: 'subtitle', 'sub title': 'subtitle', paragraph: 'body', content: 'body', bullets: 'body', 'bullet points': 'body', points: 'body', number: 'metric', stat: 'metric', figure: 'metric', quotation: 'quote' }) }),
   z.object({ by: z.literal('type'), type: z.enum(['image', 'shape', 'icon', 'chart', 'table', 'text']) }),
   z.object({ by: z.literal('all_text') }),
   /** objects whose words contain this text ("the box that says Revenue") */
@@ -71,23 +73,30 @@ export const elementRefSchema = z.discriminatedUnion('by', [
   z.object({ by: z.literal('hidden') }),
   z.object({ by: z.literal('all_objects') }),
 ])
-export type ElementRef = z.infer<typeof elementRefSchema>
+/** an object reference, read loosely first (see looseRef) */
+export const elementRefSchema = z.preprocess((v) => looseRef(v), elementRefStrict)
+export type ElementRef = z.infer<typeof elementRefStrict>
 /**
  * An object named loosely, as models do write it: "table" or {"by":"table"} for {"by":"type","type":"table"}, "title" for {"by":"role","role":"title"}. What still does not
  * read as an object is dropped (the step that uses it then goes by the person's words), never a reason to throw the whole answer away (W117 on the paid model, 2026-12-16:
  * "comment on the table" failed twice with on: "table").
  */
-const OBJECT_KINDS = { image: 'image', picture: 'image', photo: 'image', shape: 'shape', icon: 'icon', chart: 'chart', graph: 'chart', table: 'table', text: 'text' } as const
+const OBJECT_KINDS = { image: 'image', picture: 'image', photo: 'image', logo: 'image', shape: 'shape', box: 'shape', icon: 'icon', sticker: 'icon', chart: 'chart', graph: 'chart', table: 'table', text: 'text', textbox: 'text', 'text box': 'text' } as const
 export function looseRef(raw: unknown): unknown {
-  const word = typeof raw === 'string' ? raw : raw && typeof raw === 'object' && typeof (raw as { by?: unknown }).by === 'string' && !elementRefSchema.safeParse(raw).success ? (raw as { by: string }).by : null
+  const word = typeof raw === 'string' ? raw : raw && typeof raw === 'object' && typeof (raw as { by?: unknown }).by === 'string' && !elementRefStrict.safeParse(raw).success ? (raw as { by: string }).by : null
   if (word === null) return raw
   const w = word.toLowerCase().replace(/^the\s+/, '').trim()
   if (w in OBJECT_KINDS) return { by: 'type', type: OBJECT_KINDS[w as keyof typeof OBJECT_KINDS] }
   if ((TEXT_ROLES as readonly string[]).includes(w)) return { by: 'role', role: w }
-  return undefined
+  if (/^(all|every(thing)?|all[\s_]objects|objects|everything on (the|this) slide)$/.test(w)) return { by: 'all_objects' }
+  if (/^(all[\s_]text|every text|all the text)$/.test(w)) return { by: 'all_text' }
+  if (/^(selected|selection|this|it|that|the selected object)$/.test(w)) return { by: 'selected' }
+  const plural = w.replace(/s$/, '')
+  if (plural !== w && plural in OBJECT_KINDS) return { by: 'type', type: OBJECT_KINDS[plural as keyof typeof OBJECT_KINDS] }
+  return typeof raw === 'string' ? undefined : raw
 }
 export const looseRefSchema = z.preprocess(looseRef, elementRefSchema.optional()).catch(undefined)
-const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)
+const hexColor = looseHex
 /** the person's SAVED brand colours ("our brand colour"): read from their brand kit by code */
 const brandColour = z.enum(['brand_primary', 'brand_accent'])
 const fillColour = z.union([z.enum(['primary', 'secondary', 'accent', 'surface', 'background', 'text', 'onPrimary', 'none']), brandColour, hexColor])
@@ -98,11 +107,11 @@ export const elementOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('resize'), scale: z.number().min(0.1).max(10).optional(), width: z.number().min(24).max(4000).optional(), height: z.number().min(24).max(4000).optional(), overlap: z.boolean().optional() }),
   z.object({ op: z.literal('font_size'), size: z.number().min(4).max(600).optional(), delta: z.number().min(-200).max(200).optional(), scale: z.number().min(0.1).max(10).optional(), same: z.boolean().optional(), change: z.enum(['bigger', 'smaller']).optional() }),
   z.object({ op: z.literal('text_style'), words: z.string().max(200).optional(), highlight: z.enum(['yellow', 'green', 'pink', 'blue', 'orange', 'none']).optional(), shadow: z.enum(['none', 'soft', 'strong', 'glow']).optional(), /** a glow's colour (neon text) */ glowColor: lineColour.optional(), outline: z.union([z.enum(['primary', 'accent', 'text', 'onPrimary', 'none']), hexColor]).optional(), outlineWidth: z.number().min(0.5).max(12).optional(), bold: z.boolean().optional(), italic: z.boolean().optional(), underline: z.boolean().optional(), color: z.union([hexColor, z.enum(['primary', 'secondary', 'accent', 'text']), brandColour]).optional(), align: z.enum(['left', 'center', 'right', 'justify']).optional(), uppercase: z.boolean().optional(), valign: z.enum(['top', 'middle', 'bottom']).optional(), lineSpacing: z.union([z.enum(['tighter', 'looser']), z.number().min(0.7).max(2.2)]).optional(), letterSpacing: z.union([z.enum(['tighter', 'wider', 'normal']), z.number().min(-12).max(30)]).optional(), paragraphSpacing: z.union([z.enum(['less', 'more']), z.number().min(0).max(2)]).optional(), weight: z.union([z.enum(['lighter', 'bolder']), z.number().int().min(300).max(900)]).optional(), textCase: z.enum(['upper', 'normal', 'lower', 'sentence', 'title']).optional(), list: z.enum(['bullet', 'number', 'none']).optional(), fit: z.enum(['shrink', 'box']).optional() }),
-  z.object({ op: z.literal('align'), to: z.enum(['left', 'center', 'right', 'top', 'middle', 'bottom']), overlap: z.boolean().optional() }),
+  z.object({ op: z.literal('align'), to: looseEnum(['left', 'center', 'right', 'top', 'middle', 'bottom'] as const, { centre: 'center', centered: 'center', centred: 'center' }), overlap: z.boolean().optional() }),
   z.object({ op: z.literal('delete') }),
   z.object({ op: z.literal('chart_type'), to: z.enum(['bar', 'line', 'area', 'scatter', 'pie', 'doughnut']) }),
   z.object({ op: z.literal('chart_order'), order: z.enum(['high_to_low', 'low_to_high', 'a_to_z']) }),
-  z.object({ op: z.literal('table_order'), column: z.union([z.number().int().min(1).max(8), z.string().min(1).max(60)]), order: z.enum(['asc', 'desc']) }),
+  z.object({ op: z.literal('table_order'), column: z.union([z.number().int().min(1).max(8), z.string().min(1).max(60)]), order: looseEnum(['asc', 'desc'] as const, { ascending: 'asc', up: 'asc', 'a-z': 'asc', 'low to high': 'asc', 'smallest first': 'asc', descending: 'desc', down: 'desc', 'z-a': 'desc', 'high to low': 'desc', 'largest first': 'desc', 'biggest first': 'desc' }) }),
   z.object({ op: z.literal('table_rows'), action: z.enum(['add', 'remove']), at: z.enum(['start', 'end']).optional(), row: z.number().int().min(1).max(20).optional(), count: z.number().int().min(1).max(5).optional() }),
   z.object({ op: z.literal('table_columns'), action: z.enum(['add', 'remove']), at: z.enum(['start', 'end']).optional(), column: z.union([z.number().int().min(1).max(8), z.string().min(1).max(60)]).optional() }),
   z.object({ op: z.literal('table_style'), headerFill: z.union([hexColor, z.literal('none')]).optional(), headerColor: hexColor.optional(), rowFill: z.union([hexColor, z.literal('none')]).optional(), altRowFill: z.union([hexColor, z.literal('none')]).optional(), textColor: hexColor.optional(), borderColor: hexColor.optional() }),
@@ -120,7 +129,7 @@ export const elementOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('table_format'), column: z.union([z.number().int().min(1).max(8), z.string().min(1).max(60)]), format: z.enum(['thousands', 'percent', 'usd', 'inr', 'eur', 'gbp']), decimals: z.number().int().min(0).max(4).optional() }),
   /** rewrite the WORDS of the text objects named (the selection), keeping their place, size, colour and every figure: "make this more professional", "shorter", "as bullet points", "fix the grammar" */
   /** `text` = the new words THE PERSON typed ("change the title to \"Q3 results\""): written exactly as given, by code, with no writing call (a writer shortens or rewords them) */
-  z.object({ op: z.literal('rewrite_text'), request: z.string().min(2).max(300), text: z.string().min(1).max(2000).nullish() }),
+  z.object({ op: z.literal('rewrite_text'), request: looseText(z.string().min(2).max(300)), text: z.string().min(1).max(2000).nullish() }),
   z.object({ op: z.literal('group') }),
   z.object({ op: z.literal('ungroup') }),
   z.object({ op: z.literal('animate_order'), to: z.enum(['first', 'last', 'earlier', 'later']) }),
@@ -152,15 +161,15 @@ export const elementOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('distribute'), axis: z.enum(['horizontal', 'vertical']) }),
   z.object({ op: z.literal('picture_style'), overlay: z.enum(['lighter', 'darker', 'none']).optional(), clip: z.enum(['none', 'circle', 'arch', 'diagonal', 'diagonal-flip', 'hex']).optional(), corners: z.enum(['square', 'small', 'medium', 'large']).optional(), fit: z.enum(['cover', 'contain']).optional(), zoom: z.union([z.enum(['in', 'out', 'reset']), z.number().min(1).max(5)]).optional(), view: z.enum(['left', 'right', 'up', 'down', 'center']).optional(), brightness: z.enum(['brighter', 'darker']).optional(), contrast: z.enum(['more', 'less']).optional(), blackAndWhite: z.boolean().optional(), saturation: z.enum(['more', 'less', 'normal']).optional(), warmth: z.enum(['warmer', 'cooler', 'normal']).optional(), blur: z.enum(['soft', 'strong', 'none']).optional(), border: z.union([z.enum(['primary', 'accent', 'text', 'onPrimary', 'surface', 'none']), hexColor]).optional(), borderWidth: z.number().min(1).max(40).optional(), shadow: z.enum(['none', 'soft', 'strong']).optional(), resetLook: z.boolean().optional() }),
   z.object({ op: z.literal('shape_style'), fill: fillColour.optional(), gradient: z.object({ from: z.union([z.enum(['primary', 'secondary', 'accent', 'surface']), hexColor]), to: z.union([z.enum(['primary', 'secondary', 'accent', 'surface']), hexColor]), angle: z.number().min(0).max(360).optional(), radial: z.boolean().optional() }).optional(), stroke: lineColour.optional(), strokeWidth: z.number().min(0).max(40).optional(), dash: z.enum(['solid', 'dashed', 'dotted']).optional(), shadow: z.enum(['none', 'soft', 'strong']).optional(), radius: z.number().min(0).max(300).optional(), opacity: z.number().min(0).max(1).optional() }),
-  z.object({ op: z.literal('add_shape'), shape: SHAPE_KINDS, count: z.number().int().min(2).max(6).optional(), around: z.boolean().optional(), at: z.enum(['left', 'right', 'top', 'bottom', 'center', 'center_h', 'center_v']).optional(), size: z.enum(['small', 'medium', 'large']).optional(), fill: fillColour.optional(), stroke: lineColour.optional(), strokeWidth: z.number().min(0).max(40).optional(), radius: z.number().min(0).max(300).optional(), opacity: z.number().min(0).max(1).optional() }),
+  z.object({ op: z.literal('add_shape'), shape: SHAPE_KINDS, count: atLeastOrNone(2, 6), around: z.boolean().optional(), at: looseEnum(['left', 'right', 'top', 'bottom', 'center', 'center_h', 'center_v'] as const, { centre: 'center', middle: 'center', centered: 'center', centred: 'center', 'horizontal center': 'center_h', 'vertical center': 'center_v' }).optional(), size: z.enum(['small', 'medium', 'large']).optional(), fill: fillColour.optional(), stroke: lineColour.optional(), strokeWidth: z.number().min(0).max(40).optional(), radius: z.number().min(0).max(300).optional(), opacity: z.number().min(0).max(1).optional() }),
 ], { error: 'each entry of "ops" needs "op" to be EXACTLY one of the operations in the guide. When what the person asks is not one of them, do NOT invent an operation: answer {"index":N,"unsupported":"<the id of the listed item, else what they asked in a few words>"} for that task instead' })
 
 /** The values each family takes. Checked again by the capability that runs it. */
 export const VALUES = {
   /** the countable part of the request (addPoints, totalPoints, length) becomes the 'done when' goal that code checks (packages/validation capacity.ts); request is the rest, in words */
-  text: z.object({ request: z.string().min(2).max(400), addPoints: z.number().int().min(1).max(6).optional(), totalPoints: z.number().int().min(1).max(12).optional(), length: z.enum(['longer', 'shorter']).optional(), notesOnly: z.boolean().optional(), /** a timed script: how long the notes should take to SAY, in seconds ("a 30-second script" = 30, "2 minutes" = 120) */ notesSeconds: z.number().int().min(10).max(1800).optional(), useSources: z.boolean().optional() }).refine((v) => !(v.addPoints && v.totalPoints), { message: 'text: give addPoints (N MORE points) or totalPoints (N points in all), not both' }),
+  text: z.object({ request: looseText(z.string().min(2).max(400)), addPoints: z.number().int().min(1).max(6).optional(), totalPoints: z.number().int().min(1).max(12).optional(), length: z.enum(['longer', 'shorter']).optional(), notesOnly: z.boolean().optional(), /** a timed script: how long the notes should take to SAY, in seconds ("a 30-second script" = 30, "2 minutes" = 120) */ notesSeconds: z.number().int().min(10).max(1800).optional(), useSources: z.boolean().optional() }).refine((v) => !(v.addPoints && v.totalPoints), { message: 'text: give addPoints (N MORE points) or totalPoints (N points in all), not both' }),
   layout: z.object({ layout: layoutId.optional(), /** "make slide 5 look like slide 2": the layout of slide N (its colours follow the deck) */ like: z.number().int().min(1).max(200).optional() }),
-  add_slide: z.object({ count: z.number().int().min(1).max(15).default(1), where: z.enum(['end', 'start', 'after', 'spread']).default('end'), after: refSchema.optional(), about: z.string().max(300).optional(), layout: layoutId.optional() }),
+  add_slide: z.object({ count: z.preprocess((v) => (typeof v === 'number' && v < 1 ? 1 : v), z.number().int().min(1).max(15)).default(1), where: z.enum(['end', 'start', 'after', 'spread']).default('end'), after: refSchema.optional(), about: z.string().max(300).optional(), layout: layoutId.optional() }),
   /** a chart, table or figure cards made from DATA the code finds (the message, the deck's slides, attached files, linked pages): capabilities/visual.ts */
   visual: z.object({ make: z.array(z.enum(['chart', 'table', 'kpis'])).min(1).max(3).default(['chart']), chartType: z.enum(['bar', 'line', 'area', 'scatter', 'pie', 'doughnut']).optional(), threeD: z.boolean().optional(), horizontal: z.boolean().optional(), about: z.string().max(300).default(''), where: z.enum(['new_slide', 'this_slide', 'update']).default('new_slide'), after: refSchema.optional(), from: z.enum(['any', 'message', 'slides', 'sources', 'page']).default('any'), /** EVERY chart / table of the sources, in parts (capabilities/extract-all.ts) */ all: z.boolean().optional(), /** the one source an "all" continues with (set by the Part button, never guessed) */ sourceId: z.string().max(64).optional(), /** the person's colours for the chart (hex or theme words), in order; with a highlight, the second is the highlight's */ colors: z.array(z.string().min(1).max(20)).max(6).optional(), /** a bar in the second colour, worked out by code */ highlight: z.enum(['highest', 'lowest']).optional() }),
   /** icons and stickers (docs/ICONS.md): capabilities/icons.ts picks them from the catalogue; the model only names what they SHOW */
@@ -191,7 +200,7 @@ export const VALUES = {
   repair: z.object({ focus: z.enum(['all', 'text', 'design']).default('all') }),
   combine: z.object({ action: z.enum(['merge', 'split']), parts: z.number().int().min(2).max(3).optional() }),
   restructure: z.object({ action: z.enum(['empty', 'duplicates', 'reduce', 'reorder', 'sections'], { error: 'restructure needs action empty, duplicates, reduce, reorder or sections. If the person asked to CHECK or REVIEW the deck, restructure is the WRONG family: answer with kind "review" and no tasks' }), target: z.number().int().min(1).max(60).optional(), brief: z.string().max(300).optional() }).superRefine((v, ctx) => { if (v.action === 'reduce' && v.target === undefined) ctx.addIssue({ code: 'custom', path: ['target'], message: 'reduce needs target, for example {"action":"reduce","target":10}: the number of slides the deck should end with. If the person did not say a number, do not guess: answer with clarity "ask" and a short question' }) }),
-  transition: z.object({ type: z.enum(['none', 'fade', 'slide', 'zoom', 'push', 'wipe', 'morph']).optional(), /** "the same as the previous slide" */ like: z.literal('previous').optional(), direction: z.enum(['left', 'right', 'up', 'down']).optional(), speed: z.enum(['fast', 'normal', 'slow']).optional(), /** the person's exact time ("1.2 seconds") */ seconds: z.number().min(0.1).max(4).optional(), autoAdvanceSeconds: z.number().min(1).max(3600).optional() }).refine((v) => !!v.type || !!v.like, { message: 'type or like' }),
+  transition: z.object({ type: looseEnum(['none', 'fade', 'slide', 'zoom', 'push', 'wipe', 'morph'] as const, { dissolve: 'fade', 'fade in': 'fade', crossfade: 'fade', 'slide in': 'slide', cover: 'slide', 'zoom in': 'zoom', off: 'none', no: 'none', 'no transition': 'none' }).optional(), /** "the same as the previous slide" */ like: z.literal('previous').optional(), direction: z.enum(['left', 'right', 'up', 'down']).optional(), speed: z.enum(['fast', 'normal', 'slow']).optional(), /** the person's exact time ("1.2 seconds") */ seconds: z.number().min(0.1).max(4).optional(), autoAdvanceSeconds: z.number().min(1).max(3600).optional() }).refine((v) => !!v.type || !!v.like, { message: 'type or like' }),
   background: z.object({ color: z.union([hex, z.enum(['deck', 'primary', 'secondary', 'accent', 'brand_primary', 'brand_accent'])]).optional(), gradient: z.tuple([hex, hex]).optional(), radial: z.boolean().optional(), blur: z.enum(['soft', 'strong', 'none']).optional(), pattern: z.enum(['dots', 'grid', 'lines', 'diagonal', 'none']).optional(), removePicture: z.boolean().optional(), /** copy slide N's background as it is */ from: z.number().int().min(1).max(500).optional(),
     /** the background engine's own changes: an overlay over the picture or gradient (and its strength), darker / lighter / more vivid / subtler from what is there, a gradient's direction, the picture filling or shown whole and which part shows, back to the design's own */
     overlay: z.union([z.enum(['dark', 'light', 'none']), hex]).optional(), overlayPercent: z.number().int().min(5).max(95).optional(), adjust: z.enum(['darker', 'lighter', 'more_vivid', 'subtler']).optional(),
@@ -203,20 +212,20 @@ export const VALUES = {
   refresh_pictures: z.object({}),
   palette: z.object({ /** set by CODE: take the colours from this attached picture (its pixels), not from the model */ fromPicture: z.string().max(64).optional(), primary: hex.optional(), accent: hex.optional(), mode: z.enum(['light', 'dark']).optional(), /** the EXACT background colour of every slide */ background: hex.optional() }),
   template: z.object({ name: z.string().max(80).optional(), mood: z.string().max(200).optional() }),
-  fonts: z.object({ pair: z.enum(FONT_KEYS).optional(), /** a font the person NAMED, as written (code finds it, or the closest one we have, and says which) */ font: z.string().min(1).max(60).optional() }).refine((v) => !!v.pair || !!v.font, { message: 'fonts needs "pair" (one of the keys) or "font" (the font the person named, as written)' }),
+  fonts: z.preprocess((v) => { const o = v as { pair?: unknown; font?: unknown } | null; return o && typeof o === 'object' && typeof o.pair === 'string' && !(FONT_KEYS as string[]).includes(o.pair) ? { ...o, pair: undefined, font: o.font ?? o.pair } : v }, z.object({ pair: z.enum(FONT_KEYS).optional(), /** a font the person NAMED, as written (code finds it, or the closest one we have, and says which) */ font: z.string().min(1).max(60).optional() }).refine((v) => !!v.pair || !!v.font, { message: 'fonts needs "pair" (one of the keys) or "font" (the font the person named, as written)' })),
   motion: z.object({ preset: z.enum(MOTION_KEYS, { error: `motion needs preset to be exactly one of ${MOTION_KEYS.join(', ')}. When the person did not name a style ("animate every slide"), use "rise"; "turn animation off" is "none"` }) }),
   undo: z.object({ change: z.number().int().min(0).max(4).default(0), part: z.enum(['all', 'theme', 'slide']).default('all') }),
   rewrite_deck: z.object({ brief: z.string().min(10).max(3000) }),
   /** the WHOLE deck changed with judgement toward one goal (a plan is shown and confirmed first; `plan` is the confirmed plan on the way back, never from the model) */
-  transform: z.object({ goal: z.string().min(2).max(400), audience: z.string().max(120).optional(), tone: z.string().max(80).optional(), structure: z.enum(['pitch', 'story', 'sales', 'training']).optional(), minutes: z.number().int().min(1).max(180).optional(), addSlides: z.number().int().min(1).max(10).optional(), ending: z.boolean().optional(), design: z.boolean().optional(), plan: z.unknown().optional() }),
+  transform: z.object({ goal: looseText(z.string().min(2).max(400)), audience: z.string().max(120).optional(), tone: z.string().max(80).optional(), structure: z.enum(['pitch', 'story', 'sales', 'training']).optional(), minutes: z.number().int().min(1).max(180).optional(), addSlides: z.number().int().min(1).max(10).optional(), ending: z.boolean().optional(), design: z.boolean().optional(), plan: z.unknown().optional() }),
   enrich: z.object({}),
-  element: z.object({ elements: z.array(elementRefSchema).max(6).default([{ by: 'selected' }]), ops: z.array(elementOpSchema).max(5).default([]) }),
+  element: z.object({ elements: clipped(elementRefSchema, 6).default([{ by: 'selected' }]), ops: clipped(elementOpSchema, 5).default([]) }),
   brand_kit: z.object({ action: z.enum(['create', 'update', 'delete', 'set_default', 'theme']), /** theme: a saved THEME from a kit (brand/themes.ts) */ design: z.string().max(60).optional(), mode: z.enum(['light', 'dark']).optional(), /** create: its name; else the kit meant */ name: z.string().max(60).optional(), kit: z.string().max(60).optional(), newName: z.string().max(60).optional(), primary: z.string().max(20).optional(), accent: z.string().max(20).optional(), secondary: z.string().max(20).optional(), headingFont: z.string().max(40).optional(), bodyFont: z.string().max(40).optional(), fromDeck: z.boolean().optional() }),
   comment: z.object({ action: z.enum(['add', 'summarise', 'unresolved', 'draft_replies', 'resolve']), /** add: the words of the comment, THE PERSON's */ text: z.string().max(2000).optional(), /** add: the OBJECT it is on ("comment on the chart"), as in element tasks; absent = the selected object, else the slide */ on: z.lazy(() => looseRefSchema) }),
   history: z.object({ since: z.literal('last_version').default('last_version') }),
   /** the EXACT words of a source (capabilities/source-text.ts): a page or slide number, or a section by name; `from` and `sourceId` are set by the button / the question, never guessed */
   source_text: z.object({ page: z.number().int().min(1).max(1000).optional(), about: z.string().max(200).optional(), sourceId: z.string().max(64).optional(), from: z.number().int().min(0).max(100000).optional(), after: refSchema.optional() }),
-  workflow: z.object({ action: z.enum(['present', 'export', 'share', 'invite']), format: z.enum(['pptx', 'pdf', 'png', 'jpg', 'html']).optional(), fromSlide: z.union([z.number().int().min(1).max(500), z.literal('current')]).optional(), /** export: only these slides, as said ("3", "1-3, 5", "current") */ slides: z.string().max(60).optional(), email: z.string().email().max(200).optional(), /** invite: they may only view and comment ("as a viewer", "view only") */ viewOnly: z.boolean().optional() }),
+  workflow: z.object({ action: looseEnum(['present', 'export', 'share', 'invite'] as const, { download: 'export', save: 'export', slideshow: 'present', play: 'present', send: 'share', email: 'share' }), format: looseEnum(['pptx', 'pdf', 'png', 'jpg', 'html'] as const, { powerpoint: 'pptx', ppt: 'pptx', jpeg: 'jpg', image: 'png', images: 'png', web: 'html', webpage: 'html' }).optional(), fromSlide: z.union([z.number().int().min(1).max(500), z.literal('current')]).optional(), /** export: only these slides, as said ("3", "1-3, 5", "current") */ slides: z.string().max(60).optional(), email: z.string().email().max(200).optional().catch(undefined), /** (an address that is not one is not used: sharing then asks who it is for) */ /** invite: they may only view and comment ("as a viewer", "view only") */ viewOnly: z.boolean().optional() }),
   brand: z.object({ /** set by CODE: the attached picture (source id) that is the logo */ logoFrom: z.string().max(64).optional(), colors: z.boolean().default(true), fonts: z.boolean().default(true), logo: z.boolean().default(true), site: z.string().max(200).optional(), /** the name of one of THEIR uploaded pictures (or "latest") to use as the company logo, and take the deck's colours from */ logoFile: z.string().max(80).optional(), /** one of their saved kits, by its name ("my Acme kit") */ kit: z.string().max(60).optional(), /** only these slides, AS SAID ("1-5", "2, 4"); absent = the whole deck */ slides: z.string().max(60).optional(), /** take the brand OFF those slides (back to the deck's own look) */ remove: z.boolean().optional() }),
 } satisfies Record<Family, z.ZodTypeAny>
 
@@ -284,10 +293,40 @@ export const intentSchema = z.preprocess(dropNulls, z.object({
   answer: z.string().max(800).optional(),
   /** parts of the message about the presentation that no task can do (export, share, payments…) */
   unsupported: z.array(z.string().max(200)).max(4).default([]),
+  /** set by CODE only (intentSalvage): parts whose answer could not be read even after the repair; said as not done, in the person's words, never guessed */
+  unread: z.array(z.string().max(160)).max(30).default([]),
   /** what the person wants done with each item attached to THIS message (attachments/roles.ts checks it; assistant/attachments.ts turns it into tasks) */
   attachments: attachmentUsesSchema,
 }))
 export type Intent = z.output<typeof intentSchema>
+
+/** the words a part of the plan is known by: its phrase, else its family, else "one part of your message" */
+const partWords = (t: unknown): string => {
+  const o = (t && typeof t === 'object' ? t : {}) as { phrase?: unknown; about?: unknown; family?: unknown }
+  const w = typeof o.phrase === 'string' && o.phrase.trim() ? o.phrase : typeof o.about === 'string' && o.about.trim() ? o.about : typeof o.family === 'string' ? `the ${o.family.replace(/_/g, ' ')} part` : 'one part of your message'
+  return w.trim().slice(0, 160)
+}
+/**
+ * The plan kept from a SECOND invalid answer (gateway `salvage`, used only after the repair pass): every task that is valid is kept and done; each one that is not is named in
+ * `unread` and said as not done. One unreadable part never sinks the whole message (W117 live, 2026-12-16: "comment on the table" failed as a whole, twice).
+ */
+export const intentSalvage = z.unknown().transform((raw, ctx): Intent => {
+  const r = dropNulls(raw)
+  if (!r || typeof r !== 'object' || Array.isArray(r)) { ctx.addIssue({ code: 'custom', message: 'not an object' }); return z.NEVER }
+  const o = r as Record<string, unknown>
+  const kept: unknown[] = [], unread: string[] = [], invented: string[] = []
+  // (a family the model MADE UP means no family does it: "make the logo spin", "a 3D model people can rotate" — that part is said as not possible, like any unsupported part)
+  const madeUp = (t: unknown) => { const f = (t as { family?: unknown } | null)?.family; return typeof f === 'string' && !(FAMILIES as readonly string[]).includes(f) }
+  for (const t of Array.isArray(o['tasks']) ? o['tasks'] : []) { if (taskSchema.safeParse(t).success) kept.push(t); else (madeUp(t) ? invented : unread).push(partWords(t)) }
+  const strings = (v: unknown, n: number, len: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, n).map((x) => x.slice(0, len)) : [])
+  const text = (v: unknown, len: number) => (typeof v === 'string' ? v.slice(0, len) : undefined)
+  const base = intentSchema.safeParse({ ...o, tasks: kept, unsupported: strings(o['unsupported'], 4, 200), question: text(o['question'], 240), answer: text(o['answer'], 800) })
+  if (base.success) return { ...base.data, unsupported: [...base.data.unsupported, ...invented].slice(0, 8), unread: [...base.data.unread, ...unread].slice(0, 30) }
+  // the top of the answer is unreadable too: only the tasks are kept
+  const bare = intentSchema.safeParse({ kind: 'edit', clarity: 'act', tasks: kept })
+  if (!bare.success) { ctx.addIssue({ code: 'custom', message: 'nothing readable' }); return z.NEVER }
+  return { ...bare.data, unsupported: invented.slice(0, 8), unread: unread.slice(0, 30) }
+})
 
 const FAMILY_GUIDE = `text           change the WORDS of a SLIDE, all of it (rewrite, tone, translate, grammar, length, points, notes). When a TEXT OBJECT is selected and the message is about words ("rewrite this", "make this shorter", "more professional"), it is about THAT box: use family element with op rewrite_text, not this family. values: {"request":"<the change, restated>","addPoints":N (N MORE: "add 2 more points", "2 more in both side"),"totalPoints":N (N IN ALL: "5 points total"),"length":"longer" ("add more content/detail/data/info")|"shorter","notesOnly":true (only the speaker notes), "notesSeconds":N with notesOnly for a timed script ("30-second script" = 30),"useSources":true (they point at an attached document or link)}. "add more data" with no document is text, never enrich
 layout         show slides in a DIFFERENT layout / format / structure, keeping their words ("update layout", "make it a timeline", "they all look the same"). values: {"layout":"<one of the layouts, only if they named one; two columns = comparison>","like":N} ("look like slide 2": copy that slide's layout)
@@ -446,17 +485,39 @@ ${listed(opts.attached).length ? ATTACHED_RULE : ''}Reply with ONLY JSON: {"kind
  * STEP 2 (only when the model chose the object family): which objects, and what to do to them, with the full list of operations. The first step stays short for every other message.
  * Answers for each object task: the objects and operations, or one short question when it is unclear which object or what to do.
  */
-export const elementOpsAnswer = z.preprocess(dropNulls, z.object({
-  tasks: z.array(z.object({
+const opsTaskAnswer = z.object({
     index: z.number().int().min(0).max(10),
-    elements: z.array(elementRefSchema).max(6).default([]),
-    ops: z.array(elementOpSchema).max(5).default([]),
+    elements: clipped(elementRefSchema, 6).default([]),
+    ops: clipped(elementOpSchema, 5).default([]),
     ask: z.string().max(240).optional(),
     /** what cannot be done: the id of a listed item, or `other` (then `said` holds the person's own words) */
     unsupported: z.string().max(160).optional(),
     said: z.string().max(160).optional(),
-  }).superRefine((t, ctx) => { if (!t.ops.length && !t.ask && !t.unsupported) ctx.addIssue({ code: 'custom', path: ['ops'], message: 'every task needs at least one operation in "ops", or "ask" with one short question when it is unclear which object or what to do, or "unsupported" when what they ask is not one of the operations' }) }).transform((t) => (t.unsupported && !(UNSUPPORTED_IDS as string[]).includes(t.unsupported) && t.unsupported !== 'other' ? { ...t, unsupported: 'other', said: t.said ?? t.unsupported } : t))).min(1).max(6),
+    /** set by CODE only (elementOpsSalvage): what this part was, when its answer could not be read */
+    unread: z.string().max(160).optional(),
+  }).superRefine((t, ctx) => { if (!t.ops.length && !t.ask && !t.unsupported && !t.unread) ctx.addIssue({ code: 'custom', path: ['ops'], message: 'every task needs at least one operation in "ops", or "ask" with one short question when it is unclear which object or what to do, or "unsupported" when what they ask is not one of the operations' }) }).transform((t) => (t.unsupported && !(UNSUPPORTED_IDS as string[]).includes(t.unsupported) && t.unsupported !== 'other' ? { ...t, unsupported: 'other', said: t.said ?? t.unsupported } : t))
+export const elementOpsAnswer = z.preprocess(dropNulls, z.object({
+  tasks: z.array(opsTaskAnswer).min(1).transform((ts) => ts.slice(0, 6)), // (more than the six asked about: the extra ones are not ours, never a failed answer)
 }))
+/**
+ * The object answer kept from a SECOND invalid answer (gateway `salvage`): a valid task as it is; an invalid one keeps its valid objects and operations (objects named loosely
+ * are read); one with no valid operation left is marked `unread` and said as not done. Never a reason to fail the whole message.
+ */
+export const elementOpsSalvage = z.unknown().transform((raw, ctx): z.output<typeof elementOpsAnswer> => {
+  const r = dropNulls(raw) as { tasks?: unknown } | null
+  const out: z.output<typeof opsTaskAnswer>[] = []
+  for (const t of Array.isArray(r?.tasks) ? r.tasks.slice(0, 6) : []) {
+    const ok = opsTaskAnswer.safeParse(t)
+    if (ok.success) { out.push(ok.data); continue }
+    const o = (t && typeof t === 'object' ? t : {}) as { index?: unknown; elements?: unknown; ops?: unknown; said?: unknown }
+    if (typeof o.index !== 'number' || !Number.isInteger(o.index) || o.index < 0 || o.index > 10) continue
+    const elements = (Array.isArray(o.elements) ? o.elements : []).map(looseRef).filter((e) => elementRefSchema.safeParse(e).success).slice(0, 6) as ElementRef[]
+    const ops = (Array.isArray(o.ops) ? o.ops : []).filter((x) => elementOpSchema.safeParse(x).success).slice(0, 5).map((x) => elementOpSchema.parse(x))
+    out.push(ops.length ? { index: o.index, elements, ops } as z.output<typeof opsTaskAnswer> : { index: o.index, elements: [], ops: [], unread: typeof o.said === 'string' && o.said.trim() ? o.said.slice(0, 160) : 'that part' } as z.output<typeof opsTaskAnswer>)
+  }
+  if (!out.length) { ctx.addIssue({ code: 'custom', message: 'nothing readable' }); return z.NEVER }
+  return { tasks: out }
+})
 export type ElementOpsAnswer = z.output<typeof elementOpsAnswer>
 
 export function objectsPrompt(s: DeckState, instruction: string, tasks: { index: number; targets: unknown[]; /** the part of the message this task is about (the first step's phrase): the operations are for THAT part only */ about?: string }[], conversation: ConversationTurn[] = [], reading?: Reading | null) {
