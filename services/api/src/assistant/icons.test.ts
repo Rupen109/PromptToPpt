@@ -366,6 +366,12 @@ describe('numbers after a move, and the theme mode said (MX03 / MX04, 2026-12-15
     // the person names pictures too: their picture change stays
     expect((logoIsNotAPhoto(t, 'make the logo and the pictures bigger') as { tasks: unknown[] }).tasks).toHaveLength(2)
   })
+  it('a number of points is the person\'s to say: "add detailed info here" = longer points (R24)', async () => {
+    const { pointsSaid } = await import('./pipeline.ts')
+    const t = { tasks: [{ family: 'text', targets: [{ by: 'current' }], values: { request: 'add detail', totalPoints: 8 } }] } as never
+    expect((pointsSaid(t, 'add detailed info here in academemic pursuits') as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values).toEqual({ request: 'add detail', length: 'longer' })
+    expect((pointsSaid(t, 'make it 8 points in total') as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values['totalPoints']).toBe(8)
+  })
   it('second QA round (2026-12-16): stacked = a style of the chart there; the brand fonts win; a GIF is said', async () => {
     const { stackedIsStyle, brandFontsWin, gifIsStill } = await import('./pipeline.ts')
     const vis = { tasks: [{ family: 'visual', targets: [{ by: 'number', n: 10 }], values: { make: ['chart'], where: 'update', chartType: 'bar', stack: 'percent' } }], unsupported: [] } as never

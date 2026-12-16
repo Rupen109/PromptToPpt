@@ -869,6 +869,7 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => numbersAfterMove(x, t, input.doc.slides.length), // "swap 3 and 5, then make the NEW slide 3 a timeline" = the slide that is 3rd after the swap
     (x) => themeMode(x, t), // "change the theme to dark" = dark mode, even when the plan forgot it
     (x) => logoIsNotAPhoto(x, t), // "make the logo bigger" is never a change to the slides' photos
+    (x) => pointsSaid(x, t), // a number of points is the person's to say; "add detailed info" is longer points, never a count the model chose
     (x) => gifIsStill(x, t), // "add an animated GIF" is said (moving pictures are not supported), never a still picture and "Done"
     (x) => brandFontsWin(x, t), // "apply my brand" = the brand's fonts, never a pair the model added on its own
     (x) => stackedIsStyle(x, t), // "make the chart a 100% stacked bar chart" = a style of the chart that is there, never rebuilt from its figures
@@ -1049,6 +1050,22 @@ export function logoIsNotAPhoto<I extends { tasks: Task[]; unsupported: string[]
   const photos = intent.tasks.some(photoTask)
   if (!photos && said.every((u, i) => u === intent.unsupported[i])) return intent
   return { ...intent, tasks: intent.tasks.filter((x) => !photoTask(x)), unsupported: [...new Set([...said, ...(photos ? ['logo'] : [])])] }
+}
+
+/**
+ * "add detailed info here": a NUMBER of points is the person's to say. A point count the model chose on its own (R24, 2026-12-16: "8 points in all" on a timeline that holds 6,
+ * then a question) is dropped; "detail / more info / more content" with no number is longer, richer points.
+ */
+const NUMBER_SAID = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|a few|several|couple)\b/i
+export function pointsSaid<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  // (only when the message asks for DETAIL with no number: anything else keeps the plan's count, which the capacity check still guards)
+  if (!/^[\x00-\x7F]*$/.test(instruction) || NUMBER_SAID.test(instruction) || !/\b(detail(ed|s)?|more (info|information|content|data|depth)|elaborate|in depth|deeper)\b/i.test(instruction)) return intent
+  return { ...intent, tasks: intent.tasks.map((x) => {
+    const v = x.values as { addPoints?: number; totalPoints?: number; length?: string }
+    if (x.family !== 'text' || (v.addPoints === undefined && v.totalPoints === undefined)) return x
+    const { addPoints: _a, totalPoints: _t, ...rest } = v
+    return { ...x, values: { ...rest, ...(!rest.length ? { length: 'longer' } : {}) } } as Task
+  }) }
 }
 
 /** "add an animated GIF of a dancing cat": a moving picture is not something a slide can hold; a still picture planned for it is not what was asked (HN10, 2026-12-16), so the GIF is said */
