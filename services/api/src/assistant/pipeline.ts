@@ -177,6 +177,12 @@ interface Planned { index: number; task: Task; cap: Capability<any>; values: any
  * Price units of a message (docs/MARGIN_POLICY.md, 2026-11-26: pay for the work done): 0 = free (undo); 1 = the base AI edit, which covers understanding the message,
  * any work done by code alone (colours, theme, moves) and the FIRST written slide; then 1 more for each further slide the AI writes (charged at the `ai_write_slide` price).
  */
+/**
+ * The word rules read English words: they act when every LETTER of the message is Latin script. Symbols, digits and typography never stop them ("revenue ₹48 Cr", curly quotes,
+ * dashes: P01, 2026-12-16, the rule was skipped for the ₹ sign); a message in another script (Hindi, Arabic, Japanese…) goes to the model as before.
+ */
+export const latinWords = (t: string): boolean => !/[^\p{Script=Latin}\P{L}]/u.test(t)
+
 export function priceUnits(planned: { cap: Capability<any>; estimate: number }[]): number {
   if (planned.every((p) => p.cap.cost === 'free')) return 0
   const written = planned.filter((p) => p.cap.cost === 'writing').reduce((a, p) => a + p.estimate, 0)
@@ -310,6 +316,8 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (!input.confirm) ({ intent, notes: attachRefusals } = applyAttachmentUses(intent, input.attached ?? []))
   if (!input.confirm) intent = foldVisualSlides(retargetVisualToSelection(intent, state, input.instruction))
   if (!input.confirm) intent = wordsDecide(intent, input)
+  // (a part the plan does is never also said as "can't do": HN41, 2026-12-16, "I can't do that yet: duplicate this slide" beside the duplicate)
+  if (!input.confirm && intent.unsupported.length) intent = { ...intent, unsupported: intent.unsupported.filter((u) => !doneByATask(u, intent)) }
   // QA trace (never on in production): the plan as the word rules leave it, to explain a wrong answer (ASSIST_TRACE=1 on the local QA server)
   if (process.env['ASSIST_TRACE'] === '1') console.error('[assist-trace] plan', JSON.stringify({ instruction: input.instruction, kind: intent.kind, tasks: intent.tasks, unsupported: intent.unsupported, unread: intent.unread }))
   else if (proceed && needOps.length) intent = objectWords(namedObject(intent, said, input.selection?.elementIds?.length ?? 0), said)
@@ -735,7 +743,7 @@ export function vagueTarget(input: Pick<AssistantInput, 'instruction' | 'convers
 const COLOUR_SAID = /#[0-9a-f]{3,6}\b|\b(this|that|current|previous|next|first|last|other)\s+slides?'?s?\b|\b(of|from|as)\s+(the\s+)?(slide\s*\d+|this slide|that slide)\b|\bslide\s*\d+'?s\b|\bcopy\b|\blike\s+(slide|this|that)\b|\b(red|blue|green|yellow|orange|purple|violet|pink|black|white|gr[ae]y|brown|navy|teal|cyan|magenta|gold|golden|silver|beige|maroon|olive|lime|indigo|turquoise|coral|cream|peach|mint|lavender|dark|darker|light|lighter|brand|theme|deck|same|match|matching|gradient|pastel|neon|bright|brighter|muted|warm|warmer|cool|cooler|colou?rful|vibrant|transparent|default|original|design|reset|back|primary|accent|picture|photo|image|logo|website|night|day)\b/i
 export function colourNotSaid(input: Pick<AssistantInput, 'instruction' | 'conversation'>, tasks: { family: string; values?: Record<string, unknown> }[]): string | null {
   const t = input.instruction
-  if (!/^[\x00-\x7F]*$/.test(t) || !/\b(colou?rs?|shades?|tints?|background|palette)\b/i.test(t) || COLOUR_SAID.test(t)) return null // (only a message that talks about a colour and names none)
+  if (!latinWords(t) || !/\b(colou?rs?|shades?|tints?|background|palette)\b/i.test(t) || COLOUR_SAID.test(t)) return null // (only a message that talks about a colour and names none)
   if ((input.conversation ?? []).some((x) => x.role === 'user' && COLOUR_SAID.test(x.text))) return null
   const v = (x: { values?: Record<string, unknown> }) => x.values ?? {}
   const picksColour = tasks.some((x) => (x.family === 'background' && (v(x)['color'] !== undefined || v(x)['gradient'] !== undefined)) || (x.family === 'palette' && (v(x)['primary'] !== undefined || v(x)['accent'] !== undefined)))
@@ -750,7 +758,7 @@ const ALL_TEXT = /\b(text|font)\s+colou?rs?\b|\bcolou?rs?\s+of\s+(the\s+|all\s+(
 const SOME_TEXT = /\b(slides?|page|this|that|these|those|it|title|titles|heading|headings|subtitle|bullets?|points?|box|boxes|caption|label|here|first|last|table|chart|shape|picture)\b|\d/i
 export function wholeDeckText<I extends { tasks: Task[] }>(intent: I, input: Pick<AssistantInput, 'instruction' | 'conversation' | 'selection'>): I {
   const t = input.instruction
-  if ((input.selection?.elementIds?.length ?? 0) > 0 || (input.conversation ?? []).some((x) => x.role === 'user') || !/^[\x00-\x7F]*$/.test(t) || !ALL_TEXT.test(t) || SOME_TEXT.test(t.replace(ALL_TEXT, ' '))) return intent
+  if ((input.selection?.elementIds?.length ?? 0) > 0 || (input.conversation ?? []).some((x) => x.role === 'user') || !latinWords(t) || !ALL_TEXT.test(t) || SOME_TEXT.test(t.replace(ALL_TEXT, ' '))) return intent
   const colours = (x: Task) => ((x.values as { ops?: { op?: string; color?: unknown }[] }).ops ?? []).some((o) => o.op === 'text_style' && o.color !== undefined)
   return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'element' && colours(x) ? { ...x, targets: [{ by: 'all' }], values: { ...x.values, elements: [{ by: 'all_text' }] } } as Task : x)) }
 }
@@ -760,7 +768,7 @@ export function wholeDeckText<I extends { tasks: Task[] }>(intent: I, input: Pic
  * 2026-12-16: "added a rectangle", none of the words) becomes a words change of those slides, with the message as the request. Not when a shape is asked for.
  */
 export function listedWordsAreText<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !/\b(add|put|write|include|insert)\b/i.test(instruction) || SHAPE_WORDS.test(instruction) || !/:\s*\S/.test(instruction)) return intent
+  if (!latinWords(instruction) || !/\b(add|put|write|include|insert)\b/i.test(instruction) || SHAPE_WORDS.test(instruction) || !/:\s*\S/.test(instruction)) return intent
   const onlyShapes = (x: Task) => x.family === 'element' && ((x.values as { ops?: { op?: string }[] }).ops ?? []).length > 0 && ((x.values as { ops: { op?: string }[] }).ops).every((o) => o.op === 'add_shape')
   if (!intent.tasks.some(onlyShapes)) return intent
   return { ...intent, tasks: intent.tasks.map((x) => (onlyShapes(x) ? { family: 'text', targets: x.targets, phrase: x.phrase ?? instruction.slice(0, 160), values: { request: instruction.slice(0, 400) } } as unknown as Task : x)) }
@@ -795,7 +803,7 @@ export function replaceWords<I extends { tasks: Task[] }>(intent: I, instruction
  */
 const THE_TEXT = /\b(the|all( the)?) (text|words)\b/i, A_PART = /\b(title|titles|heading|headings|subtitle|subtitles|body|bullets?|points?|caption|captions|label|labels|quote|numbers?|box|boxes|selected)\b/i
 export function slideAllText<I extends { tasks: Task[] }>(intent: I, instruction: string, selected: number): I {
-  if (selected > 0 || !/^[\x00-\x7F]*$/.test(instruction) || !THE_TEXT.test(instruction) || A_PART.test(instruction)) return intent
+  if (selected > 0 || !latinWords(instruction) || !THE_TEXT.test(instruction) || A_PART.test(instruction)) return intent
   const styling = (x: Task) => { const ops = (x.values as { ops?: { op?: string }[] }).ops ?? []; return ops.length > 0 && ops.every((o) => o.op === 'text_style' || o.op === 'font_size') }
   return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'element' && styling(x) ? { ...x, values: { ...x.values, elements: [{ by: 'all_text' }] } } as Task : x)) }
 }
@@ -807,7 +815,7 @@ export function slideAllText<I extends { tasks: Task[] }>(intent: I, instruction
 const CENTRE_TEXT = /\bcent(er|re)(ed)?\b/i, TEXT_THING = /\b(title|titles|heading|headings|subtitle|text|words|caption|label|quote)\b/i
 const MOVE_WORDS = /\b(move|put|place|position|middle|slide|page|horizontally|vertically|both ways)\b/i
 export function centreIsText<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !CENTRE_TEXT.test(instruction) || !TEXT_THING.test(instruction) || MOVE_WORDS.test(instruction)) return intent
+  if (!latinWords(instruction) || !CENTRE_TEXT.test(instruction) || !TEXT_THING.test(instruction) || MOVE_WORDS.test(instruction)) return intent
   const fix = (o: { op?: string; to?: string }) => (o.op === 'move' && (o.to === 'center' || o.to === 'center_h') ? { op: 'align', to: 'center' } : o)
   return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'element' && Array.isArray((x.values as { ops?: unknown[] }).ops) ? { ...x, values: { ...x.values, ops: ((x.values as { ops: { op?: string; to?: string }[] }).ops).map(fix) } } as Task : x)) }
 }
@@ -824,7 +832,7 @@ type ObjRef = { by?: string; type?: string; role?: string }
 const nounOf = (n: string) => (/picture|image|photo/i.test(n) ? 'image' : /logo|icon|sticker/i.test(n) ? 'icon' : /text|title|subtitle|heading|words/i.test(n) ? 'text' : /shape|box/i.test(n) ? 'shape' : /chart|graph/i.test(n) ? 'chart' : 'table')
 const refIs = (r: ObjRef | undefined, kind: string) => !!r && ((r.by === 'type' && r.type === kind) || (kind === 'text' && (r.by === 'role' || r.by === 'all_text')) || (kind === 'image' && r.by === 'type' && r.type === 'image'))
 export function objectWords<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction)) return intent
+  if (!latinWords(instruction)) return intent
   const hide = HIDE_WORDS.test(instruction) && !DELETE_WORDS.test(instruction)
   const layer = LAYER_SENTENCE.exec(instruction)
   const emptyWithDir = intent.tasks.some((x) => x.family === 'element' && !((x.values as { ops?: unknown[] }).ops ?? []).length && /\b(left|right|top|bottom|up|down)\b/i.test((x as { phrase?: string }).phrase ?? ''))
@@ -857,7 +865,7 @@ export function objectWords<I extends { tasks: Task[] }>(intent: I, instruction:
 /** "replace all the pictures with better ones" is the deck-wide picture refresh (asked first, every word kept), not new pictures added to a few slides (C37, 2026-12-15) */
 const ALL_PICTURES = /\b(replace|change|refresh|update|swap|redo|improve)\b[^.]*\b(all|every)\s+(the\s+|of\s+the\s+)?(pictures?|photos?|images?)\b|\b(all|every)\s+(the\s+)?(pictures?|photos?|images?)\b[^.]*\b(better|new|different|replace|change)\b/i
 export function allPictures<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !ALL_PICTURES.test(instruction) || /\d|\bslides?\s+(one|two|three|four|five)\b/i.test(instruction)) return intent
+  if (!latinWords(instruction) || !ALL_PICTURES.test(instruction) || /\d|\bslides?\s+(one|two|three|four|five)\b/i.test(instruction)) return intent
   if (!intent.tasks.some((x) => x.family === 'picture') || intent.tasks.some((x) => x.family === 'refresh_pictures')) return intent
   const rest = intent.tasks.filter((x) => x.family !== 'picture')
   return { ...intent, tasks: [...rest, { family: 'refresh_pictures', targets: [], values: {} } as unknown as Task] }
@@ -866,7 +874,7 @@ export function allPictures<I extends { tasks: Task[] }>(intent: I, instruction:
 /** an object DELETE the message never asked for (no delete / remove / erase / clear / take off): asked first, nothing changed; a deleted object is the one change a person cannot see to undo (W13, W65) */
 const ASKED_TO_DELETE = /\b(delete|remove|erase|get rid|clear|take\b[^.]{0,40}?\b(off|out|away)|drop|cut|without|discard|lose)\b/i
 export function unaskedDelete(input: Pick<AssistantInput, 'instruction' | 'confirm'>, tasks: { family: string; values?: Record<string, unknown> }[]): string | null {
-  if (input.confirm || !/^[\x00-\x7F]*$/.test(input.instruction) || ASKED_TO_DELETE.test(input.instruction)) return null
+  if (input.confirm || !latinWords(input.instruction) || ASKED_TO_DELETE.test(input.instruction)) return null
   const deletes = tasks.some((x) => x.family === 'element' && ((x.values?.['ops'] as { op?: string }[] | undefined) ?? []).some((o) => o.op === 'delete'))
   return deletes ? 'Should I delete it? Your message did not say to delete anything, so nothing was changed. Say "delete it" to go ahead, or tell me what to do with it instead (for example "hide it" or "move it to the left").' : null
 }
@@ -878,7 +886,7 @@ export function unaskedDelete(input: Pick<AssistantInput, 'instruction' | 'confi
  */
 const SHAPE_WORDS = /\b(shapes?|boxes|box|circles?|rectangles?|arrows?|lines?|connectors?)\b/i
 export function layoutRedraws<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction) || ASKED_TO_DELETE.test(instruction) || !intent.tasks.some((x) => x.family === 'layout')) return intent
+  if (!latinWords(instruction) || ASKED_TO_DELETE.test(instruction) || !intent.tasks.some((x) => x.family === 'layout')) return intent
   const ops = (x: Task) => ((x.values as { ops?: { op?: string }[] }).ops ?? [])
   return { ...intent, tasks: intent.tasks.flatMap((x) => {
     // (shapes planned to draw the diagram by hand are dropped too, unless the message asks for shapes: the layout IS the diagram; P05 live, 2026-12-16, "Partly done: no room for 4 shapes")
@@ -905,7 +913,7 @@ export function deleteNotEverything(input: Pick<AssistantInput, 'instruction' | 
 const FLIP_WORDS = /\b(mirror|mirrored|flip|flipped|reflect)\b/i, WORDING = /\b(rewrite|reword|write|translate|shorten|expand|words?|text says|spell)\b/i
 export function flipIsObject<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
   const rewrites = (x: Task) => x.family === 'element' && ((x.values as { ops?: { op?: string }[] }).ops ?? []).some((o) => o.op === 'rewrite_text')
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !FLIP_WORDS.test(instruction) || WORDING.test(instruction) || !intent.tasks.some((x) => x.family === 'text' || rewrites(x))) return intent
+  if (!latinWords(instruction) || !FLIP_WORDS.test(instruction) || WORDING.test(instruction) || !intent.tasks.some((x) => x.family === 'text' || rewrites(x))) return intent
   const role = /\bsubtitle\b/i.test(instruction) ? 'subtitle' : /\b(title|heading)\b/i.test(instruction) ? 'title' : null
   const axis = /\b(upside|vertical|vertically|top to bottom)\b/i.test(instruction) ? 'vertical' : 'horizontal'
   // (the words writer, or the object's own words rewrite: both are a flip of that object)
@@ -940,6 +948,7 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => themeMode(x, t), // "change the theme to dark" = dark mode, even when the plan forgot it
     (x) => logoIsNotAPhoto(x, t), // "make the logo bigger" is never a change to the slides' photos
     (x) => pointsSaid(x, t), // a number of points is the person's to say; "add detailed info" is longer points, never a count the model chose
+    (x) => copyGetsTitle(x, t), // "duplicate this slide and change the title of the copy to Q4 plan" = the copy gets that title, exactly
     (x) => deckExportIsAll(x, t), // "export this deck as a PDF" = every slide, never only the one on screen
     (x) => gifIsStill(x, t), // "add an animated GIF" is said (moving pictures are not supported), never a still picture and "Done"
     (x) => brandFontsWin(x, t), // "apply my brand" = the brand's fonts, never a pair the model added on its own
@@ -954,7 +963,7 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
 /** "take the brand off slide 2" is the slide's OWN brand going back to the deck's look (brand.remove), not the deck's logo (W115, 2026-12-15: "the deck shows no logo, nothing to take off") */
 const BRAND_OFF = /\b(take|remove|strip|get rid of|drop|clear)\b[^.]*\bbrand(ing)?\b|\bbrand(ing)?\b[^.]*\b(off|removed)\b/i
 export function brandOff<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !BRAND_OFF.test(instruction) || /\blogo\b/i.test(instruction)) return intent
+  if (!latinWords(instruction) || !BRAND_OFF.test(instruction) || /\blogo\b/i.test(instruction)) return intent
   const slides = /\bslides?\s+([\d\s,\-–to and]+)/i.exec(instruction)?.[1]?.replace(/\s+(and|to)\s+/gi, (m) => (/to/i.test(m) ? '-' : ',')).replace(/\s+/g, '').replace(/[,\-]+$/, '')
   return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'footer' && (x.values as { logo?: string }).logo === 'none' ? { family: 'brand', targets: [], values: { remove: true, ...(slides ? { slides } : {}) } } as unknown as Task : x)) }
 }
@@ -966,7 +975,7 @@ export function brandOff<I extends { tasks: Task[] }>(intent: I, instruction: st
 const PART_WORD: Record<string, 'colors' | 'fonts' | 'logo'> = { colour: 'colors', colours: 'colors', color: 'colors', colors: 'colors', palette: 'colors', font: 'fonts', fonts: 'fonts', typography: 'fonts', logo: 'logo', logos: 'logo' }
 const PARTS = '(colou?rs?|palette|fonts?|typography|logos?)'
 export function brandParts<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !intent.tasks.some((x) => x.family === 'brand')) return intent
+  if (!latinWords(instruction) || !intent.tasks.some((x) => x.family === 'brand')) return intent
   const only = [...instruction.matchAll(new RegExp(`\\bonly\\s+(?:the\\s+|our\\s+|my\\s+)?(?:brand(?:'s)?\\s+)?${PARTS}(?:\\s+(?:and|&)\\s+(?:the\\s+)?${PARTS})?`, 'gi'))].flatMap((m) => [m[1], m[2]]).filter(Boolean).map((w) => PART_WORD[w!.toLowerCase()]!)
   const kept = [...instruction.matchAll(new RegExp(`\\b(?:keep|leave|don'?t\\s+(?:change|touch)|do\\s+not\\s+(?:change|touch)|not\\s+the|without(?:\\s+changing)?)\\s+(?:the\\s+|our\\s+|my\\s+)?${PARTS}`, 'gi'))].map((m) => PART_WORD[m[1]!.toLowerCase()]!)
   if (!only.length && !kept.length) {
@@ -993,7 +1002,7 @@ export function brandParts<I extends { tasks: Task[] }>(intent: I, instruction: 
 const KIT_NAME = /\b(?:my|our|the)\s+([\w][\w &'-]{0,40}?)\s+(?:brand\s+)?kit\b/i
 const MANAGE_KITS = /\b(theme|make|create|save|build|delete|remove|rename|update|change|edit|new)\b/i
 export function kitNamed<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  const m = /^[\x00-\x7F]*$/.test(instruction) ? KIT_NAME.exec(instruction) : null
+  const m = latinWords(instruction) ? KIT_NAME.exec(instruction) : null
   const name = m?.[1]?.replace(/\b(brand|saved|default)\b/gi, '').trim()
   if (!name || !/\b(use|apply|put|switch to|change to)\b/i.test(instruction)) return intent
   const manage = MANAGE_KITS.test(instruction.replace(/\b(change to)\b/i, ''))
@@ -1009,7 +1018,7 @@ export function kitNamed<I extends { tasks: Task[] }>(intent: I, instruction: st
  */
 const CROWDED = /\b(less|too|so|very|over)[\s-]*(crowded|cluttered|busy|dense|packed|wordy|full)\b|\btoo much (text|content|writing|going on)\b|\bdeclutter\b|\bunclutter\b/i
 export function crowdedIsShorter<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !CROWDED.test(instruction) || /\b(layout|columns?|split|two slides)\b/i.test(instruction)) return intent
+  if (!latinWords(instruction) || !CROWDED.test(instruction) || /\b(layout|columns?|split|two slides)\b/i.test(instruction)) return intent
   const tidy = intent.tasks.filter((x) => x.family === 'polish' || x.family === 'layout')
   if (!tidy.length || intent.tasks.some((x) => x.family === 'text')) return intent
   const targets = tidy[0]!.targets
@@ -1029,7 +1038,7 @@ export function thisSection<I extends { tasks: Task[] }>(intent: I, instruction:
 const KINDS: [RegExp, ObjRef][] = [[/\b(picture|image|photo)s?\b/i, { by: 'type', type: 'image' }], [/\bcharts?\b|\bgraphs?\b/i, { by: 'type', type: 'chart' }], [/\btables?\b/i, { by: 'type', type: 'table' }],
   [/\bsubtitles?\b/i, { by: 'role', role: 'subtitle' }], [/\b(title|heading)\b/i, { by: 'role', role: 'title' }], [/\bicons?\b|\bstickers?\b/i, { by: 'type', type: 'icon' }], [/\bshapes?\b/i, { by: 'type', type: 'shape' }]]
 export function namedObject<I extends { tasks: Task[] }>(intent: I, instruction: string, selected: number): I {
-  if (selected > 0 || !/^[\x00-\x7F]*$/.test(instruction)) return intent
+  if (selected > 0 || !latinWords(instruction)) return intent
   const named = KINDS.filter(([re]) => re.test(instruction))
   if (named.length !== 1) return intent
   const ref = named[0]![1]
@@ -1047,7 +1056,10 @@ const LOOK_WORDS = /\b(look|looks|looking|design|style|styling|feel|visual(ly)?|
 const WORD_GOALS = /\b(fonts?|typefaces?|words?|text|content|wording|story|storyline|rewrite|write|tone|pitch|talk|minutes?|executives?|investors?|audience|simpler|engaging|persuasive|clearer|shorter|longer|flow|structure|ending)\b/i
 export function lookIsDesign<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
   // (a website's look or the slides' layouts have their own paths: brand from a site, layouts)
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !LOOK_WORDS.test(instruction) || WORD_GOALS.test(instruction) || /\b(website|site|layouts?|[a-z0-9-]+\.(com|io|in|co|org|net|app|ai))\b/i.test(instruction) || !intent.tasks.some((x) => x.family === 'transform')) return intent
+  // (also a TIDY of the whole deck for a look request: "make the deck look more professional" found nothing to tidy on designed slides, HN56 2026-12-16)
+  const deckWide = /\b(deck|presentation|slides|whole|entire|all)\b/i.test(instruction) && !/\b(this|current|that) slide\b|\bslides?\s+\d/i.test(instruction)
+  if (deckWide && latinWords(instruction) && LOOK_WORDS.test(instruction) && !WORD_GOALS.test(instruction) && intent.tasks.length === 1 && intent.tasks[0]!.family === 'polish') return { ...intent, tasks: [{ family: 'template', targets: [], values: { mood: instruction.slice(0, 200) } } as unknown as Task] }
+  if (!latinWords(instruction) || !LOOK_WORDS.test(instruction) || WORD_GOALS.test(instruction) || /\b(website|site|layouts?|[a-z0-9-]+\.(com|io|in|co|org|net|app|ai))\b/i.test(instruction) || !intent.tasks.some((x) => x.family === 'transform')) return intent
   if (intent.tasks.some((x) => x.family === 'template')) return { ...intent, tasks: intent.tasks.filter((x) => x.family !== 'transform') }
   return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'transform' ? { family: 'template', targets: [], values: { mood: instruction.slice(0, 200) } } as unknown as Task : x)) }
 }
@@ -1064,7 +1076,7 @@ export function plainWhy(why: string): string {
 /** "improve the hierarchy / make the title stand out": the tidy step with that focus (R29: a designed slide got "nothing to tidy" for it) */
 const HIERARCHY = /\bhierarch(y|ies)\b|\b(title|heading)s?\b[^.]{0,30}\bstand out\b|\bstand out\b[^.]{0,30}\b(title|heading)s?\b|\bemphasi[sz]e the (title|heading)/i
 export function hierarchyFocus<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !HIERARCHY.test(instruction)) return intent
+  if (!latinWords(instruction) || !HIERARCHY.test(instruction)) return intent
   const tidy = intent.tasks.filter((x) => x.family === 'polish' || x.family === 'layout')
   if (!tidy.length) return intent
   return { ...intent, tasks: [...intent.tasks.filter((x) => !tidy.includes(x)), { family: 'polish', targets: tidy[0]!.targets, values: { focus: 'hierarchy' } } as unknown as Task] }
@@ -1081,7 +1093,7 @@ const LAYOUT_WORDS: [RegExp, string][] = [
   [/\bteam\b/i, 'team'], [/\btwo[\s-]columns?\b|\bside[\s-]by[\s-]side\b|\bcomparison\b/i, 'comparison'], [/\bsection (divider|break)\b/i, 'section-divider'], [/\b(kpi|metric|stat)s?\b|\bfigure cards\b/i, 'metrics'],
 ]
 export function namedLayout<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction)) return intent
+  if (!latinWords(instruction)) return intent
   const named = [...new Set(LAYOUT_WORDS.filter(([re]) => re.test(instruction)).map(([, l]) => l))]
   if (named.length !== 1) return intent
   // (the person's words win over the model's own pick: P02 came back with title-body chosen for "one big number"; "like slide 2" keeps its own path)
@@ -1108,7 +1120,7 @@ export function numbersAfterMove<I extends { tasks: Task[] }>(intent: I, instruc
 
 /** "change the theme to dark / make the deck light": the mode, when the palette task left it out (MX04, 2026-12-15: the colours changed and the deck stayed light) */
 export function themeMode<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction)) return intent
+  if (!latinWords(instruction)) return intent
   const dark = /\b(theme|deck|presentation|everything|whole thing|all (the )?slides)\b[^.,;]{0,25}\bdark\b|\bdark\s+(theme|mode)\b/i.test(instruction)
   const light = /\b(theme|deck|presentation|everything|whole thing|all (the )?slides)\b[^.,;]{0,25}\blight\b|\blight\s+(theme|mode)\b/i.test(instruction)
   if (dark === light) return intent
@@ -1117,7 +1129,7 @@ export function themeMode<I extends { tasks: Task[] }>(intent: I, instruction: s
 
 /** an OBJECT task whose words are about the company logo ("make the logo spin"), in a message with no picture words: the logo's own answer, never an objects question */
 export function logoBeforeObjects<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !/\blogos?\b/i.test(instruction) || /\b(picture|pictures|image|images|photo|photos)\b/i.test(instruction)) return intent
+  if (!latinWords(instruction) || !/\blogos?\b/i.test(instruction) || /\b(picture|pictures|image|images|photo|photos)\b/i.test(instruction)) return intent
   const aboutLogo = (x: Task) => x.family === 'element' && /\blogos?\b/i.test(x.phrase ?? '') && !((x.values as { ops?: unknown[] }).ops ?? []).length
   if (!intent.tasks.some(aboutLogo)) return intent
   return { ...intent, tasks: intent.tasks.filter((x) => !aboutLogo(x)), unsupported: [...new Set([...intent.unsupported, 'logo'])] }
@@ -1128,7 +1140,7 @@ export function logoBeforeObjects<I extends { tasks: Task[]; unsupported: string
  * planned for a message about the logo, with no picture words in it, is dropped and the logo's own answer is given (not-supported.ts `logo`: what the logo can do).
  */
 export function logoIsNotAPhoto<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !/\blogos?\b/i.test(instruction) || /\b(picture|pictures|image|images|photo|photos)\b/i.test(instruction)) return intent
+  if (!latinWords(instruction) || !/\blogos?\b/i.test(instruction) || /\b(picture|pictures|image|images|photo|photos)\b/i.test(instruction)) return intent
   const photoTask = (x: Task) => x.family === 'element' && ((x.values as { elements?: { by?: string; type?: string }[] }).elements ?? []).some((r) => r.type === 'image') // (a picture by type, by size or by colour)
   // (the model's own words for it, "make the logo bigger", are given the logo's answer too: what the logo CAN do)
   const said = intent.unsupported.map((u) => (/\blogos?\b/i.test(u) ? 'logo' : u))
@@ -1144,7 +1156,7 @@ export function logoIsNotAPhoto<I extends { tasks: Task[]; unsupported: string[]
 const NUMBER_SAID = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|a few|several|couple)\b/i
 export function pointsSaid<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
   // (only when the message asks for DETAIL with no number: anything else keeps the plan's count, which the capacity check still guards)
-  if (!/^[\x00-\x7F]*$/.test(instruction) || NUMBER_SAID.test(instruction) || !/\b(detail(ed|s)?|more (info|information|content|data|depth)|elaborate|in depth|deeper)\b/i.test(instruction)) return intent
+  if (!latinWords(instruction) || NUMBER_SAID.test(instruction) || !/\b(detail(ed|s)?|more (info|information|content|data|depth)|elaborate|in depth|deeper)\b/i.test(instruction)) return intent
   return { ...intent, tasks: intent.tasks.map((x) => {
     const v = x.values as { addPoints?: number; totalPoints?: number; length?: string }
     if (x.family !== 'text' || (v.addPoints === undefined && v.totalPoints === undefined)) return x
@@ -1172,6 +1184,19 @@ export function deckExportIsAll<I extends { tasks: Task[] }>(intent: I, instruct
   }) }
 }
 
+/**
+ * "duplicate this slide and change the title of the copy to Q4 plan": the copy gets that title, exactly, as typed (HN41, 2026-12-16: the copy came with the old title and the
+ * part was dropped). The copy is the slide the duplicate task adds (`added_by_task`).
+ */
+const COPY_TITLE = /\b(?:change|set|rename|make|call)\s+(?:the\s+)?(?:title\s+of\s+(?:the\s+)?(?:copy|new\s+one|duplicate|new\s+slide)|(?:copy|new\s+one|duplicate|new\s+slide)(?:'s)?\s+title|it)\s+(?:to|as)\s+["\u201c]?([^"\u201d]{1,80}?)["\u201d]?\s*[.!]?\s*$/i
+export function copyGetsTitle<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  const dup = intent.tasks.findIndex((x) => x.family === 'duplicate_slide')
+  const m = dup >= 0 ? COPY_TITLE.exec(instruction) : null
+  if (!m || intent.tasks.some((x, i) => i !== dup && (x.family === 'text' || x.family === 'element'))) return intent
+  const title = m[1]!.trim()
+  return { ...intent, tasks: [...intent.tasks, { family: 'element', targets: [{ by: 'added_by_task', task: dup }], phrase: `change the title of the copy to ${title}`, values: { elements: [{ by: 'role', role: 'title' }], ops: [{ op: 'rewrite_text', request: `set the title to ${title}`, text: title }] } } as unknown as Task] }
+}
+
 /** "add an animated GIF of a dancing cat": a moving picture is not something a slide can hold; a still picture planned for it is not what was asked (HN10, 2026-12-16), so the GIF is said */
 export function gifIsStill<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
   if (!/\b(gifs?|animated (picture|image|sticker)s?)\b/i.test(instruction)) return intent
@@ -1195,7 +1220,7 @@ export function brandFontsWin<I extends { tasks: Task[] }>(intent: I, instructio
  */
 const NEW_DATA = /\b(from|using|with) (my|the|this|our|attached|these)\b.*\b(data|sheet|file|table|figures|numbers)\b|:\s*\w+\s+\d/i
 export function stackedIsStyle<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !/\bstack(ed)?\b/i.test(instruction) || !/\b(the|this|that|my|existing) (bar |column |area )?(chart|graph)\b/i.test(instruction) || NEW_DATA.test(instruction)) return intent
+  if (!latinWords(instruction) || !/\bstack(ed)?\b/i.test(instruction) || !/\b(the|this|that|my|existing) (bar |column |area )?(chart|graph)\b/i.test(instruction) || NEW_DATA.test(instruction)) return intent
   const stack = /100\s*%|percent/i.test(instruction) ? 'percent' : 'stacked'
   return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'visual'
     ? { family: 'element', targets: x.targets, phrase: x.phrase, values: { elements: [{ by: 'type', type: 'chart' }], ops: [{ op: 'chart_style', stack }] } } as unknown as Task
@@ -1208,7 +1233,7 @@ export function stackedIsStyle<I extends { tasks: Task[] }>(intent: I, instructi
  */
 const KEEP_MODE = /\b(keep|leave)\s+slides?\s+\d+(\s*(,|and|&)\s*\d+)*\s+(as\s+)?(light|dark|white|bright|black)\b|\bslides?\s+\d+(\s*(,|and|&)\s*\d+)*\s+(stays?|remains?|should\s+stay)\s+(light|dark|white|bright|black)\b/i
 export function slideModeNotYet<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
-  if (!/^[\x00-\x7F]*$/.test(instruction) || !KEEP_MODE.test(instruction) || intent.unsupported.includes('slide_mode')) return intent
+  if (!latinWords(instruction) || !KEEP_MODE.test(instruction) || intent.unsupported.includes('slide_mode')) return intent
   if (!intent.tasks.some((x) => x.family === 'palette' && (x.values as { mode?: string }).mode) || intent.tasks.some((x) => x.family === 'background')) return intent
   return { ...intent, unsupported: [...intent.unsupported.filter((u) => !/\b(keep|leave)\b.*\bslide\b/i.test(u)), 'slide_mode'] }
 }
@@ -1217,7 +1242,7 @@ export function slideModeNotYet<I extends { tasks: Task[]; unsupported: string[]
 const SHAPE_SAID = /\b(circle|circular|round|rounded|oval|ellipse|hexagon|hex|arch|diagonal|slant|triangle|square|rectangle|rect|star|diamond|heart|pentagon|octagon|ring|pill|corners?|cloud|badge|ribbon|arrow|chevron|semicircle|plain|normal|no shape)\b/i
 export function shapeNotSaid(input: Pick<AssistantInput, 'instruction' | 'conversation'>, tasks: { family: string; values?: Record<string, unknown> }[]): string | null {
   const t = input.instruction
-  if (!/^[\x00-\x7F]*$/.test(t) || !/\bshapes?\b/i.test(t) || SHAPE_SAID.test(t)) return null
+  if (!latinWords(t) || !/\bshapes?\b/i.test(t) || SHAPE_SAID.test(t)) return null
   if ((input.conversation ?? []).some((x) => x.role === 'user' && SHAPE_SAID.test(x.text))) return null
   const ops = tasks.flatMap((x) => (x.family === 'element' ? ((x.values?.['ops'] as { op?: string; clip?: string; corners?: string }[] | undefined) ?? []) : []))
   const picksShape = ops.some((o) => o.op === 'shape_kind' || (o.op === 'picture_style' && (o.clip !== undefined || o.corners !== undefined)))

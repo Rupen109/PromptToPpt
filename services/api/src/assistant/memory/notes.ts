@@ -24,7 +24,7 @@ export function inOwnWords(note: string, message: string): boolean {
   const want = wordsOf(note)
   if (!want.length) return false
   // a message in another script: the note (in English) cannot be matched word for word; the note must then be short and the message must say something lasting
-  if (!/^[\x00-\x7F]*$/.test(message)) return want.length <= 8
+  if (/[^\p{Script=Latin}\P{L}]/u.test(message)) return want.length <= 8 // (letters of another script; symbols such as ₹ or curly quotes do not count)
   const hit = want.filter((w) => mine.has(stem(w))).length
   return hit >= 1 && hit / want.length >= 2 / 3
 }

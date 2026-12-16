@@ -367,6 +367,20 @@ describe('numbers after a move, and the theme mode said (MX03 / MX04, 2026-12-15
     // the person names pictures too: their picture change stays
     expect((logoIsNotAPhoto(t, 'make the logo and the pictures bigger') as { tasks: unknown[] }).tasks).toHaveLength(2)
   })
+  it('fourth round (2026-12-16): ₹ never switches a word rule off (P01); the copy gets its title (HN41); the whole deck looking professional is a design (HN56)', async () => {
+    const { latinWords, listedWordsAreText, copyGetsTitle, lookIsDesign } = await import('./pipeline.ts')
+    expect(latinWords('Put the three numbers on the cover: revenue ₹48 Cr, 32% growth')).toBe(true)
+    expect(latinWords('स्लाइड 4 का शीर्षक')).toBe(false)
+    const shape = { tasks: [{ family: 'element', targets: [{ by: 'number', n: 1 }], values: { elements: [{ by: 'selected' }], ops: [{ op: 'add_shape', shape: 'rect' }] } }] } as never
+    expect((listedWordsAreText(shape, 'Put the three numbers that matter on the cover: revenue ₹48 Cr, 32% growth, 120 clients') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('text')
+    const dup = { tasks: [{ family: 'duplicate_slide', targets: [{ by: 'number', n: 4 }], values: {} }] } as never
+    const d = copyGetsTitle(dup, 'duplicate this slide and change the title of the copy to Q4 plan') as { tasks: { family: string; targets: unknown[]; values: { ops?: { text?: string }[] } }[] }
+    expect(d.tasks[1]!.targets).toEqual([{ by: 'added_by_task', task: 0 }])
+    expect(d.tasks[1]!.values.ops![0]!.text).toBe('Q4 plan')
+    const pol = { tasks: [{ family: 'polish', targets: [{ by: 'all' }], values: {} }] } as never
+    expect((lookIsDesign(pol, 'make the deck look more professional') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('template')
+    expect((lookIsDesign(pol, 'make this slide look more professional') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('polish')
+  })
   it('"export this deck as a PDF" is every slide (W70)', async () => {
     const { deckExportIsAll } = await import('./pipeline.ts')
     const t = { tasks: [{ family: 'workflow', targets: [], values: { action: 'export', format: 'pdf', slides: 'current' } }] } as never
