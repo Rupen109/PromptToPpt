@@ -1,10 +1,25 @@
 import { CHECKED_ON_LABEL, ROWS, type Competitor } from '@/lib/competitors'
 
-const hostOf = (u: string) => new URL(u).hostname.replace(/^www\./, '')
+/**
+ * A source named by the page it is (owner 2026-12-16: "magicslides.app, magicslides.app, magicslides.app" read as the same link three times): the home page, the pricing page, a help
+ * article. The same name twice in one cell is numbered, so every link in a cell reads differently.
+ */
+export function sourceNames(urls: string[]): string[] {
+  const name = (u: string) => {
+    const { hostname, pathname } = new URL(u)
+    const path = pathname.replace(/\/+$/, '')
+    if (!path) return 'home page'
+    if (/^(help|support)\./.test(hostname) || /\/articles?\//.test(path)) return 'help article'
+    const last = decodeURIComponent(path.split('/').pop()!).replace(/-/g, ' ').replace(/^addon$/, 'add-on')
+    return /page$/.test(last) ? last : `${last} page`
+  }
+  const names = urls.map(name)
+  return names.map((n, i) => (names.filter((x) => x === n).length > 1 ? `${n} ${names.slice(0, i + 1).filter((x) => x === n).length}` : n))
+}
 
 /**
  * SlidesDone against one tool, row by row. A row where the vendor's own site does not say is shown as "Not stated on their site", never guessed. Every vendor cell names the official
- * page(s) it was read on (a nofollow link). On a phone each row stacks, with the product name above each answer; from md up it is a three-column grid.
+ * page(s) it was read on, each by what it is (a nofollow link). On a phone each row stacks, with the product name above each answer; from md up it is a three-column grid.
  */
 export function ComparisonTable({ them, ours }: { them: Competitor; ours: Record<string, string> }) {
   return (
@@ -25,7 +40,7 @@ export function ComparisonTable({ them, ours }: { them: Competitor; ours: Record
               {f ? (
                 <>
                   {f.text}{' '}
-                  <span className="text-xs text-slate-500">Source: {f.src.map((u, i) => <span key={u}>{i > 0 ? ', ' : ''}<a href={u} rel="nofollow noopener noreferrer" target="_blank" className="underline underline-offset-2">{hostOf(u)}</a></span>)}</span>
+                  <span className="text-xs text-slate-500">Source ({them.name}): {sourceNames(f.src).map((n, i) => <span key={f.src[i]}>{i > 0 ? ', ' : ''}<a href={f.src[i]} rel="nofollow noopener noreferrer" target="_blank" className="underline underline-offset-2">{n}</a></span>)}</span>
                 </>
               ) : <span className="text-slate-500">Not stated on their site as of {CHECKED_ON_LABEL}.</span>}
             </div>
