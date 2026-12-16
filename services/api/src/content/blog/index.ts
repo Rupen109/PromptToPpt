@@ -1,4 +1,7 @@
+import aiPresentationMakerForStudents from './ai-presentation-maker-for-students.ts'
+import createPresentationWithAi from './create-presentation-with-ai.ts'
 import designPrinciples from './design-principles.ts'
+import magicslidesAlternatives from './magicslides-alternatives.ts'
 import pdfToPresentation from './pdf-to-presentation.ts'
 import promptToPpt from './prompt-to-ppt.ts'
 
@@ -24,4 +27,4 @@ export interface BlogArticle {
   body: string
 }
 
-export const BLOG_ARTICLES: BlogArticle[] = [pdfToPresentation, promptToPpt, designPrinciples]
+export const BLOG_ARTICLES: BlogArticle[] = [pdfToPresentation, promptToPpt, designPrinciples, createPresentationWithAi, aiPresentationMakerForStudents, magicslidesAlternatives]

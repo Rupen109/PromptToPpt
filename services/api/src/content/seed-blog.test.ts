@@ -12,6 +12,8 @@ const PUBLIC = new URL('../../../../apps/web/public/', import.meta.url)
 const slugs = BLOG_ARTICLES.map((a) => a.slug)
 const FREE_TOOL_PAGES = new Set([...readFileSync(new URL('../../../../apps/web/lib/free-tool-list.ts', import.meta.url), 'utf8').matchAll(/href: '(\/free-tools\/[a-z0-9-]+)'/g)].map((m) => m[1]!))
 const SITE_PAGES = new Set(['/pricing', '/templates', '/signup', '/ai-ppt-maker', '/free-tools'])
+// the comparison pages that exist (/alternatives/<slug>, one per tool in apps/web/lib/competitors.ts)
+const ALTERNATIVE_PAGES = new Set(['/alternatives', ...[...readFileSync(new URL('../../../../apps/web/lib/competitors.ts', import.meta.url), 'utf8').matchAll(/^\s{4}slug: '([a-z0-9-]+)'/gm)].map((m) => `/alternatives/${m[1]}`)])
 const ALLOWED_OUTSIDE = new Set(['www.iso.org', 'www.w3.org'])
 
 describe('shipped blog articles', () => {
@@ -57,7 +59,7 @@ describe('shipped blog articles', () => {
         const url = href!
         if (/^https?:\/\//.test(url)) { expect(ALLOWED_OUTSIDE.has(new URL(url).hostname), `${a.slug}: outside link ${url}`).toBe(true); continue }
         const path = url.split('?')[0]!.split('#')[0]!
-        const ok = SITE_PAGES.has(path) || FREE_TOOL_PAGES.has(path) || path === '/' ||
+        const ok = SITE_PAGES.has(path) || FREE_TOOL_PAGES.has(path) || ALTERNATIVE_PAGES.has(path) || path === '/' ||
           (path.startsWith('/guides/') && GUIDES.some((g) => `/guides/${g.slug}` === path)) ||
           (path.startsWith('/blog/') && BLOG_ARTICLES.some((b) => `/blog/${b.slug}` === path))
         expect(ok, `${a.slug}: link to ${url} goes nowhere`).toBe(true)
