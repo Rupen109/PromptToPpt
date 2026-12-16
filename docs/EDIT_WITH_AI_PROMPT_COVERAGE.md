@@ -225,4 +225,11 @@ What these rounds found and fixed:
 
 **Baseline on the live code (before these fixes were pushed), 2026-12-15:** 3 of 10 pass (IC01 icons, HN22 "move it to the left", HN44 "remove all animations"). The same faults as local showed on the live model: "delete that" deleted slide 4; "spin like a 3D cube" took the slide's transition OFF and said "Partly done"; a live poll added a slide and said "Done"; neon glow said "Done" with a shadow; "change the color" recoloured a background; voice-over became a notes plan; "number the points" left the slide unchanged. Every one of them is fixed in the commits after 20ab5ef; the live run is to be repeated after they are deployed.
 
+**After the release (a96e5b7 deployed 2026-12-16), 12 cases on the paid model:** 11 of 12 pass. HN04 3D cube and HN05 live poll are said with the way forward; HN17 neon glow is a real glow; HN21 "change the color" and HN23 "delete that" are asked; HN52 "number the points" is said with the reason; IC01 icons, GP01 show a hidden slide again, MEM01 memory, P05 the architecture diagram with the person's items, L04 a Marathi request answered in Marathi. (Five cases first timed out loading the editor from far away; the harness now waits for the slide stage, and all five passed on the re-run.)
+
+| Found live | Why | Fixed (follow-up release) |
+|---|---|---|
+| W117 "add a comment on the table on slide 10": "I couldn't turn that into changes", nothing done (honest, not done) | the paid model named the object loosely (`on: "table"`, `{"by":"table"}`), and the plan was rejected twice; the only such rejection in 14 days of live logs | an object named loosely is read ("table" = the table, "title" = the title); what still is not an object is dropped and the comment goes by the person's words |
+| P05 "Partly done: no room for 4 shapes", though the diagram was made | the model also planned shapes to draw the diagram by hand | shapes planned with a new layout are dropped unless the message asks for shapes |
+
 
