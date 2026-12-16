@@ -70,4 +70,13 @@ describe('the model\'s answer is read the way it was meant', () => {
     expect(ops({ op: 'text_style', words: 'all', color: '#1E88E5' })['words']).toBeUndefined()
     expect(ops({ op: 'text_style', words: 'Revenue', color: '#1E88E5' })['words']).toBe('Revenue')
   })
+  it('fifth round (2026-12-16): slide references among the objects go to the slides; a missing request is the part\'s words; a bare list of object answers is read', () => {
+    const t = intentSchema.parse({ tasks: [{ family: 'element', targets: [], values: { elements: [{ by: 'number', n: 2 }, { by: 'role', role: 'title' }], ops: [{ op: 'delete' }] } }] }).tasks[0]!
+    expect(t.targets).toEqual([{ by: 'number', n: 2 }])
+    expect(t.values['elements']).toEqual([{ by: 'role', role: 'title' }])
+    expect(intentSchema.parse({ tasks: [{ family: 'text', values: {}, phrase: 'make slide 3 shorter' }] }).tasks[0]!.values['request']).toBe('make slide 3 shorter')
+    const a = elementOpsAnswer.parse([{ index: 11, elements: [{ by: 'number', n: 2 }], ops: [{ op: 'delete' }] }])
+    expect(a.tasks[0]!.index).toBe(11)
+    expect(a.tasks[0]!.elements).toEqual([])
+  })
 })

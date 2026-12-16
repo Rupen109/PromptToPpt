@@ -277,13 +277,26 @@ const dropNulls = (v: unknown): unknown => (Array.isArray(v) ? v.map(dropNulls) 
  */
 const ELEMENT_REF_KINDS = new Set(['selected', 'role', 'type', 'all_text', 'text', 'color', 'size', 'decorative', 'hidden', 'all_objects'])
 export function placeElementRefs(raw: unknown): unknown {
-  const t = raw as { family?: string; targets?: unknown[]; values?: Record<string, unknown> } | null
-  if (!t || t.family !== 'element' || !Array.isArray(t.targets)) return raw
-  const moved = t.targets.filter((x) => ELEMENT_REF_KINDS.has((x as { by?: string } | null)?.by ?? ''))
-  if (moved.length === 0) return raw
+  const t0 = raw as { family?: string; targets?: unknown[]; values?: Record<string, unknown>; phrase?: unknown } | null
+  if (!t0 || typeof t0 !== 'object') return raw
+  // a words or whole-deck change with its words missing: the part's own words are the request (2026-12-16: "request: expected string, received undefined")
+  let t = t0
+  if (typeof t.phrase === 'string' && t.phrase.trim() && (t.family === 'text' || t.family === 'transform')) {
+    const key = t.family === 'text' ? 'request' : 'goal'
+    const v = { ...(t.values ?? {}) }
+    if (typeof v[key] !== 'string' || !(v[key] as string).trim()) t = { ...t, values: { ...v, [key]: t.phrase } }
+  }
+  if (t.family !== 'element') return t
+  const targets = Array.isArray(t.targets) ? t.targets : []
   const values = { ...(t.values ?? {}) } as Record<string, unknown>
-  values['elements'] = [...(Array.isArray(values['elements']) ? values['elements'] : []), ...moved]
-  return { ...t, targets: t.targets.filter((x) => !moved.includes(x)), values }
+  const els = Array.isArray(values['elements']) ? values['elements'] : []
+  // object references written among the SLIDES go to the objects; slide references written among the OBJECTS ({"by":"number","n":2}) go to the slides (2026-12-16)
+  const moved = targets.filter((x) => ELEMENT_REF_KINDS.has((x as { by?: string } | null)?.by ?? ''))
+  // (only references that NAME slides: a bare "all" stays an unclear object reference, asked again, HN30)
+  const slideRefs = els.filter((x) => NAMES_A_SLIDE.has((x as { by?: Ref['by'] } | null)?.by as Ref['by']) && refSchema.safeParse(x).success)
+  if (moved.length === 0 && slideRefs.length === 0) return t
+  values['elements'] = [...els.filter((x) => !slideRefs.includes(x)), ...moved]
+  return { ...t, targets: [...targets.filter((x) => !moved.includes(x)), ...slideRefs], values }
 }
 
 export const taskSchema = z.preprocess(placeElementRefs, z.object({ family: z.enum(FAMILIES), targets: z.array(refSchema).max(20).default([]), values: z.record(z.string(), z.unknown()).default({}), phrase: z.string().max(160).optional() })
@@ -530,8 +543,9 @@ ${listed(opts.attached).length ? ATTACHED_RULE : ''}Reply with ONLY JSON: {"kind
  * Answers for each object task: the objects and operations, or one short question when it is unclear which object or what to do.
  */
 const opsTaskAnswer = z.object({
-    index: z.number().int().min(0).max(10),
-    elements: clipped(elementRefSchema, 6).default([]),
+    index: z.number().int().min(0).max(30), // (a long message: up to 30 parts, as the plan)
+    // (a slide reference written among the objects, {"by":"number","n":2}: the task already has its slides, so it is left out, never a failed answer)
+    elements: z.preprocess((v) => (Array.isArray(v) ? v.filter((x) => !(NAMES_A_SLIDE.has((x as { by?: Ref['by'] } | null)?.by as Ref['by']) && refSchema.safeParse(x).success)) : v), clipped(elementRefSchema, 6)).default([]),
     ops: clipped(elementOpSchema, 5).default([]),
     ask: z.string().max(240).optional(),
     /** what cannot be done: the id of a listed item, or `other` (then `said` holds the person's own words) */
@@ -540,7 +554,7 @@ const opsTaskAnswer = z.object({
     /** set by CODE only (elementOpsSalvage): what this part was, when its answer could not be read */
     unread: z.string().max(160).optional(),
   }).superRefine((t, ctx) => { if (!t.ops.length && !t.ask && !t.unsupported && !t.unread) ctx.addIssue({ code: 'custom', path: ['ops'], message: 'every task needs at least one operation in "ops", or "ask" with one short question when it is unclear which object or what to do, or "unsupported" when what they ask is not one of the operations' }) }).transform((t) => (t.unsupported && !(UNSUPPORTED_IDS as string[]).includes(t.unsupported) && t.unsupported !== 'other' ? { ...t, unsupported: 'other', said: t.said ?? t.unsupported } : t))
-export const elementOpsAnswer = z.preprocess(dropNulls, z.object({
+export const elementOpsAnswer = z.preprocess((v) => { const d = dropNulls(v); return Array.isArray(d) ? { tasks: d } : d }, z.object({ // (a bare list of answers is the tasks)
   tasks: z.array(opsTaskAnswer).min(1).transform((ts) => ts.slice(0, 6)), // (more than the six asked about: the extra ones are not ours, never a failed answer)
 }))
 /**
@@ -554,7 +568,7 @@ export const elementOpsSalvage = z.unknown().transform((raw, ctx): z.output<type
     const ok = opsTaskAnswer.safeParse(t)
     if (ok.success) { out.push(ok.data); continue }
     const o = (t && typeof t === 'object' ? t : {}) as { index?: unknown; elements?: unknown; ops?: unknown; said?: unknown }
-    if (typeof o.index !== 'number' || !Number.isInteger(o.index) || o.index < 0 || o.index > 10) continue
+    if (typeof o.index !== 'number' || !Number.isInteger(o.index) || o.index < 0 || o.index > 30) continue
     const elements = (Array.isArray(o.elements) ? o.elements : []).map(looseRef).filter((e) => elementRefSchema.safeParse(e).success).slice(0, 6) as ElementRef[]
     const ops = (Array.isArray(o.ops) ? o.ops : []).filter((x) => elementOpSchema.safeParse(x).success).slice(0, 5).map((x) => elementOpSchema.parse(x))
     out.push(ops.length ? { index: o.index, elements, ops } as z.output<typeof opsTaskAnswer> : { index: o.index, elements: [], ops: [], unread: typeof o.said === 'string' && o.said.trim() ? o.said.slice(0, 160) : 'that part' } as z.output<typeof opsTaskAnswer>)
