@@ -39,8 +39,14 @@ export const parseContent = (raw: unknown): { ok: true; content: SlideContent } 
 }
 
 /** the answer's overall shape only; each slide's content is checked on its own (see above) */
-export const slidesOut = z.object({ slides: z.array(z.object({ slideId: z.string().max(64), content: z.unknown() })).max(12).default([]) })
-export const newSlidesOut = z.object({ slides: z.array(z.object({ content: z.unknown() })).max(5).default([]) })
+/** a slide written with its fields on the entry itself ({"slideId", "layout", "title", …}) instead of under "content": the same slide (2026-12-16: a writer answer was rejected for it) */
+const contentOnEntry = (v: unknown) => {
+  if (!v || typeof v !== 'object' || Array.isArray(v) || 'content' in v || !('layout' in v)) return v
+  const { slideId, ...content } = v as Record<string, unknown>
+  return { ...(slideId !== undefined ? { slideId } : {}), content }
+}
+export const slidesOut = z.object({ slides: z.array(z.preprocess(contentOnEntry, z.object({ slideId: z.string().max(64), content: z.unknown() }))).max(12).default([]) })
+export const newSlidesOut = z.object({ slides: z.array(z.preprocess(contentOnEntry, z.object({ content: z.unknown() }))).max(5).default([]) })
 
 const slideOf = (ctx: RunCtx, id: string) => ctx.virtual.slides.find((s) => s.id === id)
 const numberFor = (ctx: RunCtx, id: string) => numberOf(ctx.state, id) || ctx.virtual.slides.findIndex((x) => x.id === id) + 1

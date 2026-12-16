@@ -74,7 +74,7 @@ describe('AIGateway', () => {
     expect(t.ledger[1]!.errorDetail).toBeUndefined()
     const bad = setup(() => 'not json at all')
     await expect(bad.run()).rejects.toBeInstanceOf(AIUnavailableError)
-    expect(bad.ledger.every((l) => l.errorCode === 'invalid_json' && l.errorDetail === 'model returned invalid JSON')).toBe(true)
+    expect(bad.ledger.every((l) => l.errorCode === 'invalid_json' && /^model returned invalid JSON \(15 chars, starts "not json at all"/.test(l.errorDetail ?? ''))).toBe(true)
     const err = (await bad.run().catch((e) => e)) as AIUnavailableError
     expect(err).toBeInstanceOf(AIUnavailableError)
     expect(err.answersRejected).toBe(true) // the models answered; the answers did not fit — not "busy"

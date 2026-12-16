@@ -411,7 +411,9 @@ export class AIGateway {
         try {
           parsed = JSON.parse(stripFences(res.text))
         } catch {
-          throw new ProviderError('model returned invalid JSON', 'invalid_json', false)
+          // (how it starts and ends, and its length: a cut-off answer, prose around the JSON or two documents look different in the review)
+          const t = res.text.trim()
+          throw new ProviderError(`model returned invalid JSON (${t.length} chars, starts ${JSON.stringify(t.slice(0, 40))}, ends ${JSON.stringify(t.slice(-40))})`, 'invalid_json', false)
         }
         const checked = input.schema.safeParse(parsed)
         if (!checked.success) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { elementOpsAnswer, intentSchema } from './understand.ts'
+import { newSlidesOut, slidesOut } from './capabilities/writing.ts'
 
 /**
  * Every kind of answer the model wrote that our checks used to reject although its meaning was plain (local QA ledger, 133 rejections in a week; one failed twice in a row
@@ -48,5 +49,9 @@ describe('the model\'s answer is read the way it was meant', () => {
   it('what still means nothing is rejected as before (the repair pass, then the salvage reading)', () => {
     expect(intentSchema.safeParse({ tasks: [{ family: 'background', values: { color: 'sparkly' } }] }).success).toBe(false)
     expect(intentSchema.safeParse({ tasks: [{ family: 'make_magic', values: {} }] }).success).toBe(false)
+  })
+  it('a writer slide with its fields on the entry instead of under "content" is the same slide', () => {
+    expect(slidesOut.parse({ slides: [{ slideId: 's1', layout: 'title-body', title: 'A', bullets: ['x'] }] }).slides[0]).toEqual({ slideId: 's1', content: { layout: 'title-body', title: 'A', bullets: ['x'] } })
+    expect(newSlidesOut.parse({ slides: [{ layout: 'quote', quote: 'Q' }] }).slides[0]).toEqual({ content: { layout: 'quote', quote: 'Q' } })
   })
 })
