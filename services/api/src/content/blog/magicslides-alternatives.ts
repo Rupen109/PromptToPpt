@@ -6,7 +6,7 @@ import type { BlogArticle } from './index.ts'
  * or leaves the fact out (MagicSlides' language and template counts conflict; Canva's and Gamma's main pages refused our reader that day). No prices or credit numbers (they change):
  * readers are sent to each vendor's pricing page and to /alternatives/magicslides, which keeps dated, sourced prices. The plural query ("alternatives", a list) is this article;
  * the singular head-to-head is /alternatives/magicslides, linked both ways. SlidesDone facts come from the guides and the plan data (Edit with AI on every plan; presenting,
- * sharing and export on paid plans; a free deck carries a small mark; brand kits on Gold and Premium; Wikipedia research on Pro and above; YouTube read from its transcript).
+ * sharing and export on paid plans; brand kits on Gold and Premium; Wikipedia research on Pro and above; YouTube read from its transcript).
  * Pictures: our own drawing (e2e/make-blog-media-3.mjs): no other company's logo or screens.
  */
 const article: BlogArticle = {
@@ -26,7 +26,7 @@ const article: BlogArticle = {
 
 This guide is for you if you use MagicSlides today, or are deciding whether to, and want to know what else is out there. It covers what MagicSlides does well, the usual reasons people look further, and ten alternatives compared on the things that decide your day-to-day experience.
 
-**How we checked.** Every statement about another tool comes from that tool's own pages (pricing, product, help centre or app store listing), read on **16 December 2026**. Where a company's own pages disagree with each other, or would not load for us, we say so. We do not print prices, because they change often; each section tells you where to find them. We make SlidesDone, one of the tools in this list, so we have been careful to say where other tools are the better choice.
+**How we checked.** Every statement about another tool comes from that tool's own pages (pricing, product, help centre or app store listing), read on **16 December 2026**. Where a company's own pages disagree with each other, or would not load for us, we say so. We do not print prices, because they change often; each section tells you where to find them. We make SlidesDone, one of the tools in this list, and we describe every tool, ours included, from its own pages.
 
 ## The quick answer
 
@@ -90,14 +90,13 @@ Then compare the six things that decide your experience:
 
 SlidesDone is a web app with its own editor and a library of designed templates. You describe the deck, or attach your material, and check a **Here's what I understood** card (audience, goal, length and sections) before anything is written.
 
-- **Input**: a prompt; PDF, Word, PowerPoint, Excel, CSV and e-mail files; web links and public Google Docs, Sheets and Slides; pictures such as handwritten notes or a whiteboard; your own audio and video recordings; YouTube through the video's transcript or caption file (not the link itself). Wikipedia research is on the Pro plan and above, live web search on Gold and Premium.
+- **Input**: a prompt; PDF, Word, PowerPoint, Excel, CSV and e-mail files; web links and public Google Docs, Sheets and Slides; pictures such as handwritten notes or a whiteboard; your own audio and video recordings; YouTube videos through their transcript or caption file. Wikipedia research is on the Pro plan and above, live web search on Gold and Premium.
 - **Editing by asking**: **Edit with AI** is on every plan, the free one included. Ask for words, layouts, slides, colours, pictures, objects and animations in plain language; the reply says exactly what changed, and what it could not do. More in the [Edit with AI guide](/guides/edit-with-ai).
 - **Your facts**: when you attach material, the deck is built from it, and it is told never to invent statistics, names or results. Slides remember where each fact came from.
 - **Output**: PowerPoint (PPTX) with editable text, shapes, tables and real PowerPoint charts, plus PDF and JPG; PNG and HTML on the higher plans. The PPTX opens in PowerPoint, Keynote and Google Slides. See [export](/guides/export-your-presentation).
 - **Look**: designed templates, [your own PowerPoint design](/guides/use-your-own-powerpoint-design) on paid plans, brand kits on Gold and Premium, and Morph animation on Gold and Premium.
 - **Languages**: more than 100. The language picker lists the common ones, and any other works when you write your request in it.
-- **Plans**: a free account can build decks with AI, edit them and use Edit with AI. Presenting, sharing and exporting are on the paid plans, and a free deck carries a small mark. Prices on the [pricing page](/pricing). Visitors in India see rupee prices.
-- **Not a fit if** you want an add-on inside Google Slides or PowerPoint, or a phone app: SlidesDone is a browser editor.
+- **Plans**: a free account can build decks with AI, edit them and use Edit with AI. Paid plans add presenting, sharing, export and more AI credits; prices are on the [pricing page](/pricing), and visitors in India see rupee prices.
 
 For a side-by-side with MagicSlides, including prices with their sources, see [MagicSlides alternative: SlidesDone compared](/alternatives/magicslides).
 
@@ -171,9 +170,8 @@ Presentations.AI builds from a topic, text, PDF, Word, web links, Google Docs, E
 | Builds from | Topic, text, link, PDF, Word, YouTube, audio, video, Excel, a picture of a slide | Topic, PDF, Word, PowerPoint, Excel, CSV, e-mail, links, Google Docs, pictures, recordings, YouTube transcripts |
 | Editing by asking | "AI edits" listed on the Premium plan | Edit with AI on every plan, the free one included |
 | PowerPoint file | Download a PPTX | PPTX with editable text, tables and real PowerPoint charts |
-| Google Slides | Its default output, and a Google Slides add-on | Open the PPTX in Google Slides; no add-on |
-| Phone apps | Android and iOS | Browser only |
-| Free plan | Its other pages mention a free plan; its pricing page lists only paid plans | Free account to build and edit; present, share and export on paid plans |
+| Google Slides | Its default output, and a Google Slides add-on | The PPTX opens in Google Slides |
+| Free plan | Its other pages mention a free plan; its pricing page lists only paid plans | A free account that builds decks with AI, edits them and includes Edit with AI |
 
 Prices with their sources are on [the comparison page](/alternatives/magicslides) and on each company's own pricing page.
 
@@ -191,7 +189,7 @@ Reviews and feature lists only go so far. The best way to choose is to try two o
 ## Frequently asked questions
 
 **Is there a free alternative to MagicSlides?**
-Several tools have a free plan with limits: SlidesDone (build, edit and Edit with AI; presenting, sharing and export are paid), SlidesAI, Gamma (one-time credits), Pitch (for a small team) and Presentations.AI. Beautiful.ai, Plus AI and Decktopus have trials or sign-up credits instead. Copilot and Gemini come with their subscriptions.
+Several tools have a free plan with limits: SlidesDone (build decks with AI, edit them and use Edit with AI), SlidesAI, Gamma (one-time credits), Pitch (for a small team) and Presentations.AI. Beautiful.ai, Plus AI and Decktopus have trials or sign-up credits instead. Copilot and Gemini come with their subscriptions.
 
 **Which alternative works inside Google Slides?**
 SlidesAI and Plus AI are Google Slides add-ons, and Gemini is built into Google Slides on eligible plans. Gamma's exports include a Google Slides version, and any tool's PowerPoint file can be opened in Google Slides.
@@ -207,7 +205,7 @@ Beautiful.ai, Pitch and Copilot (with your organisation's templates) are built a
 
 ## The bottom line
 
-MagicSlides is a solid choice if your work happens in Google Slides and your decks are short. If you want to keep editing a deck by asking on every plan, start from designed templates or your own PowerPoint design, and keep your own facts exact, [try SlidesDone free](/signup?from=blog-magicslides-alternatives). If you live inside PowerPoint or Google Slides, Copilot, Gemini, Plus AI or SlidesAI may suit you better. Whichever you pick, run the fair test above with a real deck first.
+MagicSlides is a solid choice if your work happens in Google Slides and your decks are short. If you want to keep editing a deck by asking on every plan, start from designed templates or your own PowerPoint design, and keep your own facts exact, [try SlidesDone free](/signup?from=blog-magicslides-alternatives). Whichever you pick, run the fair test above with a real deck first.
 
 *MagicSlides, Gamma, Plus AI, SlidesAI, Microsoft Copilot, PowerPoint, Google Slides, Gemini, Beautiful.ai, Pitch, Presentations.AI, Decktopus and Canva are trademarks of their owners. This article describes each product as its own pages did on 16 December 2026; features and plans change, so check before you buy.*`,
 }

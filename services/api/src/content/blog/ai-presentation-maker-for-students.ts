@@ -96,7 +96,7 @@ Plan about one main slide per minute or two of talking. Read the whole deck out 
 
 ## What a free account covers
 
-A free SlidesDone account can build decks with AI, edit them in the editor and use Edit with AI. Presenting, sharing and exporting are part of the paid plans, and a free deck carries a small SlidesDone mark. The details are on the [pricing page](/pricing) and in the [plans and credits guide](/guides/plans-and-credits).
+A free SlidesDone account can build decks with AI, edit them in the editor and use Edit with AI. Paid plans add presenting, sharing and export. The details are on the [pricing page](/pricing) and in the [plans and credits guide](/guides/plans-and-credits).
 
 Some tools for study material are free without an account, such as [PDF to PPT](/free-tools/pdf-to-ppt), which converts a PDF in your browser, and the [outline generator](/free-tools/presentation-outline-generator).
 

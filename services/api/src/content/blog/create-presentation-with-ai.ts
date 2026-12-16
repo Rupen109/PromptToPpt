@@ -172,7 +172,7 @@ Read the deck out loud once, from start to finish, with a timer. You will find t
 
 ## Start your first deck
 
-A free SlidesDone account can build decks with AI, edit them in the editor and use Edit with AI. Presenting, sharing and exporting are part of the paid plans, and the [pricing page](/pricing) has the details.
+A free SlidesDone account can build decks with AI, edit them in the editor and use Edit with AI. Paid plans add presenting, sharing and export, and the [pricing page](/pricing) has the details.
 
 [Make your first presentation](/signup?from=blog-how-to-create-a-presentation-with-ai), or start from the [AI presentation maker](/ai-ppt-maker) page.`,
 }
