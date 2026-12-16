@@ -110,6 +110,8 @@ services:
     restart: unless-stopped
     environment:
       NODE_OPTIONS: --max-old-space-size=200
+      # the only secret the website holds: it lets our API drop the cached blog / news / guide pages when a post changes (app/api/revalidate-content)
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
     mem_limit: 256m
 
 networks:

@@ -22,6 +22,9 @@ umask 077
   # the PAID key (a Google project with billing; Parameter Store GEMINI_API_KEY): every model and AI pictures; Google bills real use. IS_QA=true would pick a free key.
   echo "IS_QA=false"
   echo "COOKIE_PREFIX=slidesdone"
+  # the API tells the website when a blog / news / guide post is published, changed, unpublished or deleted (services/api content/revalidate.ts), so the page
+  # changes at once; without it a deleted post stayed on the website from its cache (2026-12-16). The website checks the same REVALIDATE_SECRET (docker-compose.yml).
+  echo "WEB_REVALIDATE_URL=http://web:3000/api/revalidate-content"
   # sign-up is open to everyone since 2026-11-28 (owner): an invite list would again be SIGNUP_ALLOWED_EMAILS (addresses and @domains, comma separated) in
   # Parameter Store, written below. People the owner grants a plan to may always sign up (services/api src/billing/grants.ts).
   echo "ASSET_STORAGE=s3"
