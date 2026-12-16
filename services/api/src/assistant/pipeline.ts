@@ -813,16 +813,19 @@ export function unaskedDelete(input: Pick<AssistantInput, 'instruction' | 'confi
 }
 
 /**
- * "make slide 4 an architecture diagram": a new layout redraws the slide from its words, so a delete of the slide's old objects planned with it is the model clearing the way, not
+ * "make slide 4 an architecture diagram": a new layout redraws the slide from its words, so a delete of the slide's old objects (or shapes to draw it by hand) planned with it is the model clearing the way, not
  * something asked (P05, 2026-12-16: the whole message became "Should I delete it?"). Without delete words in the message, those deletes are dropped and the layout goes ahead;
  * a delete planned alone is still asked about (unaskedDelete).
  */
+const SHAPE_WORDS = /\b(shapes?|boxes|box|circles?|rectangles?|arrows?|lines?|connectors?)\b/i
 export function layoutRedraws<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
   if (!/^[\x00-\x7F]*$/.test(instruction) || ASKED_TO_DELETE.test(instruction) || !intent.tasks.some((x) => x.family === 'layout')) return intent
   const ops = (x: Task) => ((x.values as { ops?: { op?: string }[] }).ops ?? [])
   return { ...intent, tasks: intent.tasks.flatMap((x) => {
-    if (x.family !== 'element' || !ops(x).some((o) => o.op === 'delete')) return [x]
-    const rest = ops(x).filter((o) => o.op !== 'delete')
+    // (shapes planned to draw the diagram by hand are dropped too, unless the message asks for shapes: the layout IS the diagram; P05 live, 2026-12-16, "Partly done: no room for 4 shapes")
+    const unasked = (o: { op?: string }) => o.op === 'delete' || (o.op === 'add_shape' && !SHAPE_WORDS.test(instruction))
+    if (x.family !== 'element' || !ops(x).some(unasked)) return [x]
+    const rest = ops(x).filter((o) => !unasked(o))
     return rest.length ? [{ ...x, values: { ...x.values, ops: rest } } as Task] : []
   }) }
 }

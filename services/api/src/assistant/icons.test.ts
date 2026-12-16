@@ -375,6 +375,10 @@ describe('numbers after a move, and the theme mode said (MX03 / MX04, 2026-12-15
     expect(unaskedDelete({ instruction: msg }, out.tasks)).toBeNull()
     // asked to delete: kept
     expect((layoutRedraws(t, 'make slide 4 a timeline and delete the shapes') as { tasks: unknown[] }).tasks).toHaveLength(2)
+    // shapes planned to draw the diagram by hand: dropped; shapes the person asks for: kept
+    const withShapes = { tasks: [{ family: 'layout', targets: [{ by: 'number', n: 4 }], values: { layout: 'architecture' } }, { family: 'element', targets: [{ by: 'number', n: 4 }], values: { elements: [], ops: [{ op: 'add_shape', shape: 'rectangle', count: 4 }] } }] } as never
+    expect((layoutRedraws(withShapes, msg) as { tasks: unknown[] }).tasks).toHaveLength(1)
+    expect((layoutRedraws(withShapes, 'make slide 4 an architecture diagram and add 4 boxes') as { tasks: unknown[] }).tasks).toHaveLength(2)
   })
   it('the model\'s own words for the logo get the logo\'s answer; "keep slide 1 light" after a dark theme is said, never dropped (MX04)', async () => {
     const { logoIsNotAPhoto, slideModeNotYet } = await import('./pipeline.ts')
