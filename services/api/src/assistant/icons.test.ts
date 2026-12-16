@@ -371,6 +371,8 @@ describe('numbers after a move, and the theme mode said (MX03 / MX04, 2026-12-15
     const t = { tasks: [{ family: 'workflow', targets: [], values: { action: 'export', format: 'pdf', slides: 'current' } }] } as never
     expect((deckExportIsAll(t, 'export this deck as a PDF') as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values).toEqual({ action: 'export', format: 'pdf' })
     expect((deckExportIsAll(t, 'export this slide as a PDF') as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values['slides']).toBe('current')
+    const whole = { tasks: [{ family: 'workflow', targets: [], values: { action: 'export', format: 'pdf' } }] } as never
+    expect((deckExportIsAll(whole, 'download just this slide as a pdf') as { tasks: { values: Record<string, unknown> }[] }).tasks[0]!.values['slides']).toBe('current') // (W88)
   })
   it('a delete of every object for a named thing is asked, never done (R16)', async () => {
     const { deleteNotEverything } = await import('./pipeline.ts')

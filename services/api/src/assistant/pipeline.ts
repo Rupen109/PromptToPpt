@@ -1137,12 +1137,20 @@ export function pointsSaid<I extends { tasks: Task[] }>(intent: I, instruction: 
   }) }
 }
 
-/** "export THIS DECK as a PDF": the whole deck, never only the slide on screen (W70, 2026-12-16: "Ready to export slide 2"). A slide the person names keeps its own range. */
+/**
+ * What an export covers is the person's words: "export THIS DECK as a PDF" = every slide (W70, 2026-12-16: "Ready to export slide 2"); "download JUST THIS SLIDE as a pdf" =
+ * the slide on screen (W88: the whole deck was prepared). Slides named by number keep their own range.
+ */
 export function deckExportIsAll<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!/\b(deck|presentation|whole|entire|all (the )?slides|everything)\b/i.test(instruction) || /\b(this|current|that) slide\b|\bslides?\s+\d/i.test(instruction)) return intent
+  if (/\bslides?\s+\d/i.test(instruction)) return intent
+  const thisSlide = /\b(this|current|that|the current)\s+slide\b/i.test(instruction)
+  const wholeDeck = /\b(deck|presentation|whole|entire|all (the )?slides|everything)\b/i.test(instruction)
+  if (thisSlide === wholeDeck) return intent
   return { ...intent, tasks: intent.tasks.map((x) => {
-    const v = x.values as { action?: string; slides?: string; fromSlide?: unknown }
-    if (x.family !== 'workflow' || v.action !== 'export' || v.slides === undefined) return x
+    const v = x.values as { action?: string; slides?: string }
+    if (x.family !== 'workflow' || v.action !== 'export') return x
+    if (thisSlide) return v.slides === 'current' ? x : ({ ...x, values: { ...v, slides: 'current' } } as Task)
+    if (v.slides === undefined) return x
     const { slides: _s, ...rest } = v
     return { ...x, values: rest } as Task
   }) }
