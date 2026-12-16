@@ -381,6 +381,12 @@ describe('numbers after a move, and the theme mode said (MX03 / MX04, 2026-12-15
     expect((lookIsDesign(pol, 'make the deck look more professional') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('template')
     expect((lookIsDesign(pol, 'make this slide look more professional') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('polish')
   })
+  it('"make the icons clay 3D icons" restyles the icons (IC06)', async () => {
+    const { iconsStyleAll } = await import('./pipeline.ts')
+    const t = { tasks: [{ family: 'icons', targets: [{ by: 'number', n: 3 }], values: { action: 'change', kind: '3d', look: 'clay' } }] } as never
+    expect((iconsStyleAll(t, 'make the icons clay 3D icons', 0) as { tasks: { values: { action: string } }[] }).tasks[0]!.values.action).toBe('style')
+    expect((iconsStyleAll(t, 'make this icon a clay one', 1) as { tasks: { values: { action: string } }[] }).tasks[0]!.values.action).toBe('change')
+  })
   it('"export this deck as a PDF" is every slide (W70)', async () => {
     const { deckExportIsAll } = await import('./pipeline.ts')
     const t = { tasks: [{ family: 'workflow', targets: [], values: { action: 'export', format: 'pdf', slides: 'current' } }] } as never

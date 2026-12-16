@@ -950,6 +950,7 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => pointsSaid(x, t), // a number of points is the person's to say; "add detailed info" is longer points, never a count the model chose
     (x) => copyGetsTitle(x, t), // "duplicate this slide and change the title of the copy to Q4 plan" = the copy gets that title, exactly
     (x) => deckExportIsAll(x, t), // "export this deck as a PDF" = every slide, never only the one on screen
+    (x) => iconsStyleAll(x, t, input.selection?.elementIds?.length ?? 0), // "make the icons clay 3D" = restyle the icons, never "change the one selected"
     (x) => gifIsStill(x, t), // "add an animated GIF" is said (moving pictures are not supported), never a still picture and "Done"
     (x) => brandFontsWin(x, t), // "apply my brand" = the brand's fonts, never a pair the model added on its own
     (x) => stackedIsStyle(x, t), // "make the chart a 100% stacked bar chart" = a style of the chart that is there, never rebuilt from its figures
@@ -1195,6 +1196,12 @@ export function copyGetsTitle<I extends { tasks: Task[] }>(intent: I, instructio
   if (!m || intent.tasks.some((x, i) => i !== dup && (x.family === 'text' || x.family === 'element'))) return intent
   const title = m[1]!.trim()
   return { ...intent, tasks: [...intent.tasks, { family: 'element', targets: [{ by: 'added_by_task', task: dup }], phrase: `change the title of the copy to ${title}`, values: { elements: [{ by: 'role', role: 'title' }], ops: [{ op: 'rewrite_text', request: `set the title to ${title}`, text: title }] } } as unknown as Task] }
+}
+
+/** "make the icons clay 3D icons" (more than one icon, nothing selected) restyles the icons; "change" is for ONE icon picked on the slide (IC06, 2026-12-16: "Slide 3 has 0 icons. Select the one to change") */
+export function iconsStyleAll<I extends { tasks: Task[] }>(intent: I, instruction: string, selected: number): I {
+  if (selected > 0 || !/\b(icons|stickers)\b/i.test(instruction)) return intent
+  return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'icons' && (x.values as { action?: string }).action === 'change' ? { ...x, values: { ...x.values, action: 'style' } } as Task : x)) }
 }
 
 /** "add an animated GIF of a dancing cat": a moving picture is not something a slide can hold; a still picture planned for it is not what was asked (HN10, 2026-12-16), so the GIF is said */
