@@ -62,6 +62,11 @@ describe('planElementChange: typed operations become absolute values', () => {
     expect(plan(d, 0, 'pic', { op: 'font_size', size: 20 })).toEqual({ ok: false, why: 'the picture has no text size' })
     expect(plan(d, 0, 'pic', { op: 'text_style', bold: true })).toMatchObject({ ok: false })
     expect(plan(d, 0, title.id, { op: 'text_style' })).toMatchObject({ ok: false })
+    // the title's WHOLE text given as "the words" is the title itself: it glows (GP02, 2026-12-16)
+    const whole = title.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ')
+    expect(change(plan(d, 0, title.id, { op: 'text_style', words: whole, shadow: 'glow', glowColor: '#DB2777' } as ElementOp)).patch).toMatchObject({ textShadow: 'glow' })
+    // one word of it with a glow is still refused (single words take bold, italic, underline, colour and a highlight only)
+    expect(plan(d, 0, title.id, { op: 'text_style', words: whole.split(' ')[0], shadow: 'glow', glowColor: '#DB2777' } as ElementOp)).toMatchObject({ ok: false })
     expect(describeElement(title)).toBe('the title')
   })
   it('a locked slide, a locked element, and template artwork are refused', () => {

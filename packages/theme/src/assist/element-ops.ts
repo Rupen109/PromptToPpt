@@ -478,7 +478,9 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       if (el.type !== 'text') return { ok: false, why: `${desc} is not text` }
       const patch: NonNullable<ElementChange['patch']> = {}
       // single words: their bold / italic / underline / colour go into the words' own runs; anything else asked (alignment, spacing…) is still about the whole box
-      const words = o.words?.trim()
+      // the WHOLE text of the box given as "the words" is the box itself (GP02, 2026-12-16: "make the title glow" came with the title's full text as words, and was refused as word styling)
+      const flatText = (t: string) => t.toLowerCase().replace(/[\s.!?:;,]+/g, ' ').trim()
+      const words = o.words?.trim() && flatText(o.words) !== flatText(el.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ')) ? o.words.trim() : undefined
       if (o.color && !words) patch.color = o.color
       if (o.align) patch.align = o.align
       const alignSaid = o.align === 'justify' ? 'justified {}' : o.align === 'center' ? 'centred {}' : o.align ? `aligned {} ${o.align}` : ''
