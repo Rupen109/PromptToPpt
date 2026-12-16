@@ -148,6 +148,8 @@ const elementOpStrict = z.discriminatedUnion('op', [
   z.object({ op: z.literal('table_format'), column: z.union([z.number().int().min(1).max(8), z.string().min(1).max(60)]), format: z.enum(['thousands', 'percent', 'usd', 'inr', 'eur', 'gbp']), decimals: z.number().int().min(0).max(4).optional() }),
   /** rewrite the WORDS of the text objects named (the selection), keeping their place, size, colour and every figure: "make this more professional", "shorter", "as bullet points", "fix the grammar" */
   /** `text` = the new words THE PERSON typed ("change the title to \"Q3 results\""): written exactly as given, by code, with no writing call (a writer shortens or rewords them) */
+  /** find and replace a word or phrase in the objects' words, exactly, by code ("replace the word team with crew everywhere"; set by the word rules in pipeline.ts) */
+  z.object({ op: z.literal('replace_words'), find: z.string().min(1).max(80), with: z.string().max(80) }),
   z.object({ op: z.literal('rewrite_text'), request: looseText(z.string().min(2).max(300)), text: z.string().min(1).max(2000).nullish() }),
   z.object({ op: z.literal('group') }),
   z.object({ op: z.literal('ungroup') }),

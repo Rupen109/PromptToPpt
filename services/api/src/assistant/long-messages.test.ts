@@ -146,3 +146,34 @@ describe('one unreadable part never sinks the whole message (salvage after the r
     expect((out.notes ?? []).join(' ')).toMatch(/couldn't work out how to do "make it sparkle", so nothing was changed for it/)
   })
 })
+
+describe('find and replace is exact, by code, and honest (HN45, 2026-12-16: every text box became "crew")', async () => {
+  const { replaceWords } = await import('./pipeline.ts')
+  it('reads the words to find and to put, the whole deck unless slides are named; leaves other requests alone', () => {
+    const one = (m: string) => (replaceWords({ tasks: [] } as never, m) as { tasks: { targets: unknown[]; values: { ops: { find: string; with: string }[] } }[] }).tasks[0]
+    expect(one('replace the word team with crew everywhere in the deck')!.values.ops[0]).toEqual({ op: 'replace_words', find: 'team', with: 'crew' })
+    expect(one('replace "Acme Corp" with "Zentora" on slides 2 to 4')!.targets).toEqual([{ by: 'range', from: 2, to: 4 }])
+    expect(one('change every Q3 to Q4')!.values.ops[0]).toMatchObject({ find: 'Q3', with: 'Q4' })
+    expect(one('replace the picture with a better one')).toBeUndefined()
+    expect(one('change the background to blue')).toBeUndefined()
+    // a typed wording for one box, or an object named, is never a find and replace
+    expect(one('change it to "Same words"')).toBeUndefined()
+    expect(one('change the title to Q3 results')).toBeUndefined()
+    expect(one('replace the title with "Q3 results"')).toBeUndefined()
+  })
+  it('end to end: the word is replaced in place (case kept), and a word that is not there is said, nothing changed', async () => {
+    const theme = getTheme('cobalt')
+    const doc = { schemaVersion: 1, id: 'd', title: 'X', aspectRatio: '16:9', language: 'en', theme, sources: [], slides: [{ id: 's1', locked: false, validation: { status: 'passed', issues: [] }, ...composeSlide({ layout: 'title-body', title: 'Our Team', bullets: ['The team ships weekly', 'Teamwork matters'], speakerNotes: '', sources: [] } as never, theme, '16:9', () => `e${Math.random().toString(36).slice(2, 7)}`) }] } as never
+    // the model's broken plan: one exact wording into every box
+    const broken = intentSchema.parse({ kind: 'edit', clarity: 'act', tasks: [{ family: 'element', targets: [{ by: 'all' }], values: { elements: [{ by: 'all_text' }], ops: [{ op: 'rewrite_text', request: 'replace team with crew', text: 'crew' }] } }] })
+    const go = (instruction: string) => runAssistant({ doc, ent: { features: { advancedEditor: true } } as never, instruction, activeSlideId: 's1' } as never, { understand: async () => broken, write: async () => ({ objects: [] }), authorize: async () => {}, newId: () => 'n' } as never) as Promise<{ kind: string; notes?: string[]; slideOps?: { elementChanges: { patch: { paragraphs?: { runs: { text: string }[] }[] } }[] } }>
+    const out = await go('replace the word team with crew everywhere in the deck')
+    const words = out.slideOps!.elementChanges.map((c) => (c.patch.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join('')).join(' / '))
+    expect(words.join(' | ')).toMatch(/Our Crew/)
+    expect(words.join(' | ')).toMatch(/The crew ships weekly/)
+    expect(words.join(' | ')).toMatch(/Teamwork matters|^((?!Crewwork).)*$/) // ("Teamwork" is another word: kept)
+    expect(words.join(' | ')).not.toMatch(/^crew$/m)
+    const none = await go('replace the word pizza with cake everywhere in the deck')
+    expect((none.notes ?? []).join(' ')).toMatch(/The word "pizza" is not in/)
+  })
+})

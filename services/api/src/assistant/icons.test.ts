@@ -366,6 +366,23 @@ describe('numbers after a move, and the theme mode said (MX03 / MX04, 2026-12-15
     // the person names pictures too: their picture change stays
     expect((logoIsNotAPhoto(t, 'make the logo and the pictures bigger') as { tasks: unknown[] }).tasks).toHaveLength(2)
   })
+  it('a delete of every object for a named thing is asked, never done (R16)', async () => {
+    const { deleteNotEverything } = await import('./pipeline.ts')
+    const t = [{ family: 'element', values: { elements: [{ by: 'all_objects' }], ops: [{ op: 'delete' }] } }]
+    expect(deleteNotEverything({ instruction: 'remove the party popper from background of the all slides' }, t)).toMatch(/I couldn't find "party popper" on your slides, so nothing was changed/)
+    expect(deleteNotEverything({ instruction: 'delete everything on slide 3' }, t)).toBeNull()
+  })
+  it('third QA round (2026-12-16): the text of a slide is all its text (W01); listed words are text, not shapes (P20)', async () => {
+    const { slideAllText, listedWordsAreText } = await import('./pipeline.ts')
+    const sp = { tasks: [{ family: 'element', targets: [{ by: 'number', n: 4 }], values: { elements: [{ by: 'role', role: 'body' }], ops: [{ op: 'text_style', lineSpacing: 1.5 }] } }] } as never
+    expect((slideAllText(sp, 'increase the line spacing of the text on slide 4', 0) as { tasks: { values: { elements: unknown[] } }[] }).tasks[0]!.values.elements).toEqual([{ by: 'all_text' }])
+    expect((slideAllText(sp, 'increase the line spacing of the body text on slide 4', 0) as { tasks: { values: { elements: unknown[] } }[] }).tasks[0]!.values.elements).toEqual([{ by: 'role', role: 'body' }])
+    const shape = { tasks: [{ family: 'element', targets: [{ by: 'number', n: 1 }], values: { elements: [], ops: [{ op: 'add_shape', shape: 'rect' }] } }] } as never
+    const t = listedWordsAreText(shape, 'Add my name, roll number and college on the first slide: Riya Shah, 21CE045, LD College') as { tasks: { family: string; values: { request?: string } }[] }
+    expect(t.tasks[0]!.family).toBe('text')
+    expect(t.tasks[0]!.values.request).toMatch(/Riya Shah, 21CE045/)
+    expect((listedWordsAreText(shape, 'add a box on slide 1: blue') as { tasks: { family: string }[] }).tasks[0]!.family).toBe('element')
+  })
   it('a number of points is the person\'s to say: "add detailed info here" = longer points (R24)', async () => {
     const { pointsSaid } = await import('./pipeline.ts')
     const t = { tasks: [{ family: 'text', targets: [{ by: 'current' }], values: { request: 'add detail', totalPoints: 8 } }] } as never

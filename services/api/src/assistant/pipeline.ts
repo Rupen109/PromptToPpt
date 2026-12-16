@@ -308,6 +308,8 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (!input.confirm) ({ intent, notes: attachRefusals } = applyAttachmentUses(intent, input.attached ?? []))
   if (!input.confirm) intent = foldVisualSlides(retargetVisualToSelection(intent, state, input.instruction))
   if (!input.confirm) intent = wordsDecide(intent, input)
+  // QA trace (never on in production): the plan as the word rules leave it, to explain a wrong answer (ASSIST_TRACE=1 on the local QA server)
+  if (process.env['ASSIST_TRACE'] === '1') console.error('[assist-trace] plan', JSON.stringify({ instruction: input.instruction, kind: intent.kind, tasks: intent.tasks, unsupported: intent.unsupported, unread: intent.unread }))
   else if (proceed && needOps.length) intent = objectWords(namedObject(intent, said, input.selection?.elementIds?.length ?? 0), said)
   // "remember that our company is called Zentora": nothing on the slides changes; the route keeps the note and acknowledges it (memory/, docs/ASSISTANT_MEMORY.md)
   if (!input.confirm && intent.kind === 'edit' && onlyToRemember(input.instruction)) intent = { ...intent, kind: 'chat', tasks: [] }
@@ -326,7 +328,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (intent.kind === 'off_topic') return { kind: 'off_topic' }
   if (intent.kind === 'question') return intent.answer ? { kind: 'answer', text: intent.answer } : { kind: 'chat' }
   if (intent.clarity === 'ask' && intent.question) return { kind: 'ask', question: { text: intent.question, options: [] } }
-  const vague = vagueTarget(input, intent.tasks) ?? colourNotSaid(input, intent.tasks) ?? shapeNotSaid(input, intent.tasks) ?? unaskedDelete(input, intent.tasks)
+  const vague = vagueTarget(input, intent.tasks) ?? colourNotSaid(input, intent.tasks) ?? shapeNotSaid(input, intent.tasks) ?? unaskedDelete(input, intent.tasks) ?? deleteNotEverything(input, intent.tasks)
   if (vague) return { kind: 'ask', question: { text: vague, options: [] } }
 
   // PLAN: every task's values checked and its slides resolved before anything runs or is charged; a question stops here for free
@@ -396,7 +398,9 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
 
   if (planned.length > 1) deps.progress?.(`Planning ${planned.length} changes`)
   // PLAN PREVIEW: three or more separate changes in one message are listed first, in the person's own words, and confirmed; nothing runs or is charged before "Go ahead" (the confirm carries the very same tasks: no second reading)
-  if (!input.confirm && planned.length >= PREVIEW_AT) {
+  // ONE request for a range of slides ("remove the pictures on slides 3 to 8") planned as the same change per slide is not a plan to confirm (P10, 2026-12-16)
+  const oneRequest = planned.length > 1 && new Set(planned.map((p) => `${p.task.family}|${JSON.stringify(p.values)}`)).size === 1 && /\bslides?\s+\d+\s*(to|-|–|through|and|,)\s*\d+/i.test(input.instruction)
+  if (!input.confirm && planned.length >= PREVIEW_AT && !oneRequest) {
     // the person's own words when every part has its own clear phrase; otherwise each task said by code (what, where), never fragments of the sentence
     const phrases = planned.map((p) => (p.task.phrase ?? '').trim().toLowerCase())
     const ownWords = phrases.every((x, i) => x.split(/\s+/).length >= 3 && phrases.every((y, j) => i === j || (!y.includes(x) && !x.includes(y))))
@@ -746,6 +750,51 @@ export function wholeDeckText<I extends { tasks: Task[] }>(intent: I, input: Pic
 }
 
 /**
+ * "Add my name, roll number and college on the first slide: Riya Shah, 21CE045, LD College": the person's own WORDS go on the slide. A plan that only adds shapes for them (P20,
+ * 2026-12-16: "added a rectangle", none of the words) becomes a words change of those slides, with the message as the request. Not when a shape is asked for.
+ */
+export function listedWordsAreText<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!/^[\x00-\x7F]*$/.test(instruction) || !/\b(add|put|write|include|insert)\b/i.test(instruction) || SHAPE_WORDS.test(instruction) || !/:\s*\S/.test(instruction)) return intent
+  const onlyShapes = (x: Task) => x.family === 'element' && ((x.values as { ops?: { op?: string }[] }).ops ?? []).length > 0 && ((x.values as { ops: { op?: string }[] }).ops).every((o) => o.op === 'add_shape')
+  if (!intent.tasks.some(onlyShapes)) return intent
+  return { ...intent, tasks: intent.tasks.map((x) => (onlyShapes(x) ? { family: 'text', targets: x.targets, phrase: x.phrase ?? instruction.slice(0, 160), values: { request: instruction.slice(0, 400) } } as unknown as Task : x)) }
+}
+
+/**
+ * "replace the word team with crew everywhere in the deck": an exact find and replace, done by code (elements.ts replace_words): never a model rewriting every box (HN45,
+ * 2026-12-16: every text box became "crew"). The whole deck unless slides are named; the words are taken from the message as typed.
+ */
+const REPLACE = /\b(?:replace|swap|change)\s+(?:all\s+|every\s+)?(?:the\s+)?(?:word|words|phrase|term|name)?\s*["'“‘]?([^"'”’]{1,60}?)["'”’]?\s+(?:with|to|by|for)\s+["'“‘]?([^"'”’]{1,60}?)["'”’]?(?=\s+(?:everywhere|throughout|in the (?:whole |entire )?(?:deck|presentation)|on (?:all|every|each) slides?|on slides?\s+\d|in slides?\s+\d)|\s*[.!]?\s*$)/i
+export function replaceWords<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  // (what decides is the message OUTSIDE quotes: "change it to \"Same words\"" is a typed wording for one box, never a find and replace of "it")
+  const bare = instruction.replace(/["\u201c][^"\u201d]*["\u201d]/g, ' ')
+  const says = /\b(the\s+(word|words|phrase|term|name)|every|all\s+(the\s+)?(words?|mentions?)|everywhere|throughout)\b/i.test(bare)
+  if (!/\breplace\b/i.test(bare) && !says) return intent
+  const m = REPLACE.exec(instruction)
+  if (!m) return intent
+  const find = m[1]!.trim(), withW = m[2]!.trim()
+  // (a thing on the slides, not words: "replace the background picture of slide 2 with navy", "change it to…" are other requests)
+  if (!find || find.split(/\s+/).length > 6 || /^(it|this|that|these|those|them)$/i.test(find) || /\b(colou?rs?|fonts?|pictures?|images?|photos?|backgrounds?|layouts?|themes?|logos?|slides?|titles?|subtitles?|headings?|text|body|bullets?|points?|charts?|tables?|shapes?|box(es)?|icons?|design|template|animation|transition)\b/i.test(find)) return intent
+  const slides = [...instruction.matchAll(/\bslides?\s+(\d+)(?:\s*(?:to|-|–)\s*(\d+))?/gi)]
+  const targets = slides.length ? slides.map((x) => (x[2] ? { by: 'range', from: Number(x[1]), to: Number(x[2]) } : { by: 'number', n: Number(x[1]) })) : [{ by: 'all' }]
+  const task = { family: 'element', targets, phrase: instruction.slice(0, 160), values: { elements: [{ by: 'all_text' }], ops: [{ op: 'replace_words', find, with: withW }] } } as unknown as Task
+  // (the replace IS the request: any words task the model planned for it goes)
+  const wordsTask = (x: Task) => x.family === 'text' || (x.family === 'element' && ((x.values as { ops?: { op?: string }[] }).ops ?? []).some((o) => o.op === 'rewrite_text'))
+  return { ...intent, tasks: [task, ...intent.tasks.filter((x) => !wordsTask(x))] }
+}
+
+/**
+ * "increase the line spacing of THE TEXT on slide 4": all the text of that slide, when no part is named (W01, 2026-12-16: only the body boxes changed, the headings not).
+ * Only for text styling (spacing, size, font style, colour); a part the person names ("the body text", "the titles") is kept.
+ */
+const THE_TEXT = /\b(the|all( the)?) (text|words)\b/i, A_PART = /\b(title|titles|heading|headings|subtitle|subtitles|body|bullets?|points?|caption|captions|label|labels|quote|numbers?|box|boxes|selected)\b/i
+export function slideAllText<I extends { tasks: Task[] }>(intent: I, instruction: string, selected: number): I {
+  if (selected > 0 || !/^[\x00-\x7F]*$/.test(instruction) || !THE_TEXT.test(instruction) || A_PART.test(instruction)) return intent
+  const styling = (x: Task) => { const ops = (x.values as { ops?: { op?: string }[] }).ops ?? []; return ops.length > 0 && ops.every((o) => o.op === 'text_style' || o.op === 'font_size') }
+  return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'element' && styling(x) ? { ...x, values: { ...x.values, elements: [{ by: 'all_text' }] } } as Task : x)) }
+}
+
+/**
  * "centre the title" is the text inside its box, as the toolbar's Centre button does (element-ops.ts `align`); the objects step sometimes planned a MOVE of the box to the middle of
  * the slide, which then could not be done without covering the picture (C14, 2026-12-15). A move is kept when the words say so ("move", "middle of the slide", "on the page").
  */
@@ -834,6 +883,18 @@ export function layoutRedraws<I extends { tasks: Task[] }>(intent: I, instructio
   }) }
 }
 
+/**
+ * "remove the party popper from the background of all slides": a delete of EVERY object when the message names one thing means that thing was not found, never "delete it all"
+ * (R16, 2026-12-16: 110 objects, titles included, were about to be deleted). Asked, with nothing changed. Only "everything" / "all the objects" said in words deletes everything.
+ */
+export function deleteNotEverything(input: Pick<AssistantInput, 'instruction' | 'confirm'>, tasks: { family: string; values?: Record<string, unknown> }[]): string | null {
+  if (input.confirm || /\b(everything|all\s+(the\s+)?(objects|elements|things|items)|every\s+(object|element|thing))\b/i.test(input.instruction)) return null
+  const all = tasks.some((x) => x.family === 'element' && ((x.values?.['elements'] as { by?: string }[] | undefined) ?? []).some((r) => r.by === 'all_objects') && ((x.values?.['ops'] as { op?: string }[] | undefined) ?? []).some((o) => o.op === 'delete'))
+  if (!all) return null
+  const thing = /\b(?:remove|delete|take off|take away|get rid of|erase)\s+(?:the\s+|all\s+(?:the\s+)?|every\s+)?([a-z][a-z\s-]{1,40}?)(?=\s+(?:from|on|in|of|at)\b|[.,!?]|$)/i.exec(input.instruction)?.[1]?.trim()
+  return `I couldn't find ${thing ? `"${thing}"` : 'what you mean'} on your slides, so nothing was changed. Select it on a slide and ask again, or tell me what it looks like (a picture, an icon, a shape, a sticker…).`
+}
+
 /** "mirror the title" is a FLIP of the object (refused for text with the reason: it would read backwards), never a rewrite of its words (W93, 2026-12-15: the words were changed and "Done" said) */
 const FLIP_WORDS = /\b(mirror|mirrored|flip|flipped|reflect)\b/i, WORDING = /\b(rewrite|reword|write|translate|shorten|expand|words?|text says|spell)\b/i
 export function flipIsObject<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
@@ -856,6 +917,9 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => namedObject(x, t, input.selection?.elementIds?.length ?? 0), // "the selected object" with nothing selected = the one object the message names
     (x) => wholeDeckText(x, input), // "update the text color to red" = all the text of the deck
     (x) => centreIsText(x, t), // "centre the title" = its text, not a move of the box
+    (x) => listedWordsAreText(x, t), // "add my name…: Riya Shah, 21CE045" = those words on the slide, never only a shape
+    (x) => replaceWords(x, t), // "replace the word team with crew everywhere" = an exact find and replace by code, never every box rewritten
+    (x) => slideAllText(x, t, input.selection?.elementIds?.length ?? 0), // "the line spacing of the text on slide 4" = all its text, when no part is named
     (x) => objectWords(x, t), // "hide" is hide; "send the picture behind the text"; a delete with a direction is a move
     (x) => allPictures(x, t), // "replace all pictures" = the deck-wide refresh
     (x) => flipIsObject(x, t), // "mirror the title" = a flip of the object, never a rewrite

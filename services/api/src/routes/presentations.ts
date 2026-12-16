@@ -11,7 +11,7 @@ import { zValidator } from '../lib/validate.ts'
 import { and, asc, desc, eq, gte, inArray, isNull, notInArray, sql } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { loadMemory, rememberFromMessage } from '../assistant/memory/store.ts'
-import { explicitForget, explicitNotes } from '../assistant/memory/notes.ts'
+import { explicitForget, explicitNotes, withExplicit } from '../assistant/memory/notes.ts'
 import { qrPng } from '../assistant/qr.ts'
 import { assetUrl, storeAsset } from '../brand/assets.ts'
 import { LIMITS as TRANSLATE_LIMITS, checkedLine, replyLanguage, translateOutput as replyTranslation, translatePrompt } from '../assistant/reply-language.ts'
@@ -882,7 +882,9 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     // the answer is delivered from here: what the person said to remember is kept now, and the answer says so (never silent; a stopped request remembers nothing)
     // the read step is optional (skipped when slow): the person's explicit phrasings ("remember that …", "never use …") are then read by code, so they are never lost
     const readFinal = (reading as Reading | null) ?? (await within(lateRead as Promise<Reading> | null, ASSIST_TIMEOUT_MS.readGrace))
-    const remembered = await rememberFromMessage(me, id, memory, readFinal ?? fallbackReading(input.instruction, memory), input.instruction)
+    // (the read step's notes, always with what code reads from the person's own words: memory/notes.ts withExplicit)
+    const memReading = readFinal ? { ...readFinal, remember: withExplicit(readFinal.remember ?? [], input.instruction) } : fallbackReading(input.instruction, memory)
+    const remembered = await rememberFromMessage(me, id, memory, memReading, input.instruction)
     // the language to answer in (docs/EDIT_WITH_AI_NEXT_FEATURES.md §1): the editor translates the answer it builds from the checks into it
     const answerIn = replyLanguage(readFinal?.language, input.instruction)
     const reply = (data: Record<string, unknown>) => c.json({ success: true, data: { ...empty, model: picked.id, sources: added, steps: steps(), ...data, ...(remembered.length ? { notes: [...((data['notes'] as string[] | undefined) ?? []), ...remembered], remembered } : {}), ...(answerIn ? { replyLanguage: answerIn } : {}) } })

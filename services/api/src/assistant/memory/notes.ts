@@ -87,6 +87,9 @@ const EXPLICIT = [
   { re: /\b(?:please\s+)?(?:remember|keep in mind|bear in mind|note)\s+(?:that\s+)?([^.;!?\n]{3,150})/i, kind: 'about' as const },
   { re: /\b((?:never|don'?t ever|do not ever)\s+(?:use|add|put|change|touch)\s+[^.;!?\n]{2,120})/i, kind: 'rule' as const },
   { re: /\b(always\s+(?:use|write|keep|make|add|put)\s+[^.;!?\n]{2,120})/i, kind: 'style' as const },
+  // (MEM01, 2026-12-16) who the deck is for, and how it should read, said as a fact about the deck: "this deck is for first-year students, so keep the language simple"
+  { re: /\b((?:this|the|my|our)\s+(?:deck|presentation|talk)\s+is\s+for\s+[^,.;!?\n]{3,100}|(?:my|our|the)\s+audience\s+(?:is|are)\s+[^,.;!?\n]{3,100})/i, kind: 'about' as const },
+  { re: /\b(keep\s+(?:the\s+)?(?:language|tone|wording|words|text|sentences|writing)\s+[^,.;!?\n]{2,80})/i, kind: 'style' as const },
 ]
 export function explicitNotes(message: string): Proposal[] {
   const out: Proposal[] = []
@@ -101,8 +104,25 @@ export function explicitNotes(message: string): Proposal[] {
 
 /** a message that ONLY tells the assistant something to remember ("remember that our company is called Zentora"): nothing on the slides changes, it is acknowledged */
 export function onlyToRemember(message: string): boolean {
-  return /^\s*(please\s+)?(remember|keep in mind|bear in mind|note|fyi|for your information)\b/i.test(message)
+  const remember = /^\s*(please\s+)?(remember|keep in mind|bear in mind|note|fyi|for your information)\b/i.test(message)
     && !/\b(and|then|also)\s+(please\s+)?(rewrite|add|make|change|update|delete|remove|move|put|use|apply|create|turn|translate|shorten)\b/i.test(message)
+  // a message that only DESCRIBES the deck ("this deck is for first-year students, so keep the language simple"): a note to keep, not every slide rewritten (MEM01, 2026-12-16)
+  const describes = /^\s*(this|the|my|our)\s+(deck|presentation|talk|audience)\s+(is|are)\b/i.test(message)
+    && !/\b(rewrite|redo|make|change|update|add|delete|remove|move|apply|create|turn|translate|shorten|simplify|fix|now)\b/i.test(message)
+  return remember || describes
+}
+
+/**
+ * The notes of one message: the read step's proposals and what code reads from the person's own words ("this deck is for…", "never use…", "keep the language…"), always
+ * both. A proposal that is only a piece of a note code found ("the language simple" inside "keep the language simple") is the same note, kept once, in the person's words.
+ */
+export function withExplicit(proposals: Proposal[], message: string): Proposal[] {
+  const found = explicitNotes(message)
+  const wordsIn = (t: string) => new Set(wordsOf(t).map(stem))
+  // (covered by what code found, one note or several together: "this deck is for first-year students, so keep the language simple" said whole is the two notes already kept)
+  const all = new Set(found.flatMap((f) => [...wordsIn(f.text)]))
+  const covered = (p: Proposal) => { const w = [...wordsIn(p.text)]; return w.length > 0 && w.filter((x) => !all.has(x)).length <= 1 && found.length > 0 }
+  return [...found, ...proposals.filter((p) => !covered(p))]
 }
 
 /**

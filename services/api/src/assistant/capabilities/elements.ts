@@ -57,8 +57,9 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
     const newCharts = v.ops.filter((o): o is Extract<ElementOp, { op: 'add_chart' }> => o.op === 'add_chart')
     // the WORDS of the objects named: one writing call, before the planning loop (everything else here is worked out by code)
     const rewrites = v.ops.filter((o): o is { op: 'rewrite_text'; request: string; text?: string | null } => o.op === 'rewrite_text') // (its own op: it never reaches the geometry planner)
+    const replaces = v.ops.filter((o): o is { op: 'replace_words'; find: string; with: string } => o.op === 'replace_words') // (done by code, below: never the geometry planner, never a model)
     // (the play order and "remove the Nth animation" are about the SLIDE's list of animations: done below, never planned on each object named)
-    let rest = v.ops.filter((o) => o.op !== 'add_shape' && o.op !== 'copy_object' && o.op !== 'add_chart' && o.op !== 'rewrite_text' && o.op !== 'animate_sequence' && o.op !== 'animate_remove_at')
+    let rest = v.ops.filter((o) => o.op !== 'add_shape' && o.op !== 'copy_object' && o.op !== 'add_chart' && o.op !== 'rewrite_text' && o.op !== 'replace_words' && o.op !== 'animate_sequence' && o.op !== 'animate_remove_at')
     // everything a typed value (a cell, a figure) may be traced to: the person's own words, the deck as it is, the sources and pages
     const deckText = JSON.stringify(ctx.state.doc.slides.map((s) => s.elements.map((e) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((x) => x.text).join('')) : e.type === 'table' ? [e.header, e.rows] : e.type === 'chart' ? [e.labels, e.series] : ''))))
     const corpus = [ctx.instruction, ...ctx.material.map((m) => m.text), deckText].join('\n')
@@ -123,11 +124,31 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
     // every figure it had, or that box is left exactly as it was and said. The person's TYPED words ("change the title to \"Q3 results\"") are written by code, exactly.
     if (rewrites.length) {
       const given = rewrites.map((x) => x.text?.trim()).filter((t): t is string => !!t)
-      const exact = given.length ? given[given.length - 1]!.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : null
       const texts = r.items.filter((i) => i.element.type === 'text')
+      // the person's exact words go into ONE box (or the boxes they selected), never into many: one wording in every box wiped a whole deck (HN45, 2026-12-16)
+      const oneBox = texts.length <= 1 || (ctx.selection?.elementIds?.length ?? 0) >= texts.length
+      const exact = given.length && oneBox ? given[given.length - 1]!.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : null
       if (!exact && texts.length) ctx.progress?.(texts.length === 1 ? 'Rewriting the text you selected' : `Rewriting ${texts.length} pieces of text`)
       const done = await rewriteInPlace(ctx, r.items, rewrites.map((x) => x.request).join('; '), { exact })
       elementChanges.push(...done.elementChanges); refused.push(...done.refused); already.push(...done.already); written += done.written
+    }
+    // FIND AND REPLACE, by code: whole words, the case kept ("Team" → "Crew"), each run's own formatting kept; nowhere found = said, nothing changed (HN45, 2026-12-16)
+    for (const rp of replaces) {
+      const esc = rp.find.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      if (!esc) continue
+      const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'giu')
+      const cased = (m: string) => (m === m.toUpperCase() && m !== m.toLowerCase() ? rp.with.toUpperCase() : m[0] && m[0] === m[0].toUpperCase() && m[0] !== m[0].toLowerCase() ? rp.with.charAt(0).toUpperCase() + rp.with.slice(1) : rp.with)
+      let found = 0
+      for (const it of r.items) {
+        const el = it.element
+        if (el.type !== 'text') continue
+        let hits = 0
+        const paragraphs = el.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, text: x.text.replace(re, (m) => { hits++; return cased(m) }) })) }))
+        if (!hits) continue
+        found += hits
+        elementChanges.push({ slideId: it.slideId, elementId: el.id, patch: { paragraphs }, verb: `Replaced "${rp.find.trim()}" with "${rp.with}" in {}`, desc: describeElement(el) })
+      }
+      if (!found) refused.push(`The word "${rp.find.trim()}" is not in ${ids.length > 1 ? 'your deck' : 'this slide'}, so nothing was changed.`)
     }
     // objects of slides this message added (a Morph copy) are found too
     const st = { ...ctx.state, doc: ctx.virtual }

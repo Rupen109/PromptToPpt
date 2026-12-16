@@ -143,3 +143,16 @@ describe('"forget …" read by code when the read step is skipped', async () => 
     expect(explicitForget('make slide 2 shorter', notes)).toEqual([])
   })
 })
+
+describe('a message that describes the deck is a note, read by code too (MEM01, 2026-12-16)', async () => {
+  const { onlyToRemember, withExplicit, explicitNotes } = await import('./notes.ts')
+  it('"this deck is for first-year students, so keep the language simple" is to remember, not a rewrite of every slide', () => {
+    expect(onlyToRemember('this deck is for first-year students, so keep the language simple')).toBe(true)
+    expect(onlyToRemember('this deck is for first-year students, rewrite slide 2 for them')).toBe(false)
+    expect(explicitNotes('this deck is for first-year students, so keep the language simple').map((n) => n.text)).toEqual(['this deck is for first-year students', 'keep the language simple'])
+  })
+  it('a read-step note that is only a piece of a note code found is kept once, in the person\'s words', () => {
+    const out = withExplicit([{ text: 'the language simple', kind: 'style', scope: 'deck' }, { text: 'They like charts', kind: 'about', scope: 'deck' }] as never, 'this deck is for first-year students, so keep the language simple')
+    expect(out.map((n) => n.text)).toEqual(['this deck is for first-year students', 'keep the language simple', 'They like charts'])
+  })
+})
