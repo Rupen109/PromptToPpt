@@ -23,6 +23,8 @@ export interface BlogArticle {
   plannedFor: string
   /** the signature; omitted = "SlidesDone team" (the owner can change it per article in Owner → Content). All three first articles carry the owner's name (his word, 2026-12-10). */
   authorName?: string
+  /** the day the prices printed in the article were read, as written in it ("16 December 2026"); without it an article may print no price (seed-blog.test.ts) */
+  pricesCheckedOn?: string
   /** Markdown. No H1 (the title is the H1). */
   body: string
 }
