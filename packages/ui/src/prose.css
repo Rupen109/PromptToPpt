@@ -21,6 +21,8 @@
 .sd-prose .sd-table { overflow-x: auto; }
 .sd-prose table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
 .sd-prose th, .sd-prose td { border: 1px solid #cbd5e1; padding: 0.55em 0.8em; text-align: left; vertical-align: top; }
+/* a cell keeps its words whole (the page's "anywhere" wrap broke "Where" into "Wher e" on a phone): each column has a readable least width, and a wide table scrolls inside .sd-table */
+.sd-prose th, .sd-prose td { overflow-wrap: break-word; min-width: 7.5rem; }
 .sd-prose th { background: #f1f5f9; font-weight: 700; }
 .sd-prose strong { font-weight: 700; color: #0f172a; }
 
