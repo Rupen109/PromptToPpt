@@ -12,7 +12,7 @@ import type { BlogArticle } from './index.ts'
 const article: BlogArticle = {
   slug: 'magicslides-alternatives',
   title: 'MagicSlides Alternatives: 10 AI Presentation Makers Compared Honestly',
-  summary: 'What MagicSlides does well, why people look elsewhere, and ten alternatives compared on what matters: where you edit, editing by asking, your own facts, PowerPoint files and plan limits. Checked on 16 December 2026.',
+  summary: 'What MagicSlides does well, why people look elsewhere, ten alternatives compared on what matters, and why editing by asking is where SlidesDone stands out. Checked on 16 December 2026.',
   seoTitle: 'MagicSlides Alternatives: 10 Tools Compared',
   seoDescription: 'Ten MagicSlides alternatives compared honestly: where you edit, AI edits, your own sources, real PowerPoint files and plan limits. Checked December 2026.',
   tags: ['comparisons', 'ai presentations', 'tools'],
@@ -34,7 +34,7 @@ This guide is for you if you use MagicSlides today, or are deciding whether to, 
 |---|---|
 | Decks that land in Google Slides, made inside Google Slides | MagicSlides, SlidesAI, Plus AI, or Gemini in Google Slides |
 | AI inside PowerPoint itself | Microsoft Copilot in PowerPoint, Plus AI, SlidesAI, Beautiful.ai |
-| A web editor with designed templates, editing by asking on every plan | SlidesDone |
+| Editing a deck by asking, on every plan, with a reply that says exactly what changed | SlidesDone |
 | A deck, a document and a web page from one prompt | Gamma |
 | Strict, auto-formatted on-brand slides for a team | Beautiful.ai |
 | A team workspace with collaboration and viewer analytics | Pitch, Presentations.AI, Decktopus |
@@ -91,7 +91,7 @@ Then compare the six things that decide your experience:
 SlidesDone is a web app with its own editor and a library of designed templates. You describe the deck, or attach your material, and check a **Here's what I understood** card (audience, goal, length and sections) before anything is written.
 
 - **Input**: a prompt; PDF, Word, PowerPoint, Excel, CSV and e-mail files; web links and public Google Docs, Sheets and Slides; pictures such as handwritten notes or a whiteboard; your own audio and video recordings; YouTube videos through their transcript or caption file. Wikipedia research is on the Pro plan and above, live web search on Gold and Premium.
-- **Editing by asking**: **Edit with AI** is on every plan, the free one included. Ask for words, layouts, slides, colours, pictures, objects and animations in plain language; the reply says exactly what changed, and what it could not do. More in the [Edit with AI guide](/guides/edit-with-ai).
+- **Editing by asking**: **Edit with AI** is on every plan, the free one included. Ask for words, layouts, slides, colours, pictures, objects and animations in plain language; the reply says exactly what changed. More on this below, in *Where SlidesDone stands out*.
 - **Your facts**: when you attach material, the deck is built from it, and it is told never to invent statistics, names or results. Slides remember where each fact came from.
 - **Output**: PowerPoint (PPTX) with editable text, shapes, tables and real PowerPoint charts, plus PDF and JPG; PNG and HTML on the higher plans. The PPTX opens in PowerPoint, Keynote and Google Slides. See [export](/guides/export-your-presentation).
 - **Look**: designed templates, [your own PowerPoint design](/guides/use-your-own-powerpoint-design) on paid plans, brand kits on Gold and Premium, and Morph animation on Gold and Premium.
@@ -162,6 +162,36 @@ Presentations.AI builds from a topic, text, PDF, Word, web links, Google Docs, E
 
 **Canva** can draft a presentation in its own editor, and in December 2026 it introduced a new AI assistant, Cora, which press coverage says can build and edit presentations and social campaigns. Canva's pages would not load for us on the day, so check its pricing and help pages yourself; it is the obvious choice if you already design everything else in Canva.
 
+## Where SlidesDone stands out: editing with AI
+
+Making the first draft is the easy part, and most tools do it well. The real work starts after it: shortening a slide, changing a layout, adding a slide in the middle, fixing the colours, moving a picture. This is where the tools differ most, and where SlidesDone is strongest.
+
+**On every plan, the free one included.** MagicSlides' pricing page lists "AI edits" on its Premium plan. In SlidesDone, **Edit with AI** is part of every plan, so you can keep improving a deck by asking from the first day.
+
+**It changes anything on the deck, in plain words:**
+
+- **Words**: *make slide 3 shorter*, *rewrite this in a friendlier tone*, *translate the deck into Hindi*, *add speaker notes to every slide*.
+- **Slides**: *add a slide about pricing after slide 4*, *merge slides 3 and 4*, *move slide 2 to the end*, *hide slide 6 when I present*.
+- **Layouts**: *make slide 5 a timeline*, *show this as two columns*, *turn slide 4 into one big number*.
+- **Look**: *make the deck dark*, *use our brand colours*, *give slide 2 a navy background*, *make the title glow*.
+- **Pictures and objects**: *add a photo of a coffee cup to slide 3*, *make the picture round*, *make the title bigger*, *align these to the left*.
+- **Data and motion**: *make a chart from my attached sheet*, *add a QR code to our website*, *make the bullets appear one by one*.
+- **Many changes in one message**: *make the deck dark, add a thank-you slide and turn slide 3 into a timeline*.
+
+**It never says "Done" when it is not.** After each change, SlidesDone checks the slides themselves. The reply lists exactly what changed; if part of a request could not be done, it says which part and why. One **Undo** puts the whole change back.
+
+![Edit with AI: the request, the reply that lists what changed, and the change on the slide](/guide-media/ai-panel-done.jpg "Ask in plain words. The reply lists exactly what changed, and Undo takes it all back.")
+
+**It asks when it should, and only then.** "Delete that" with nothing selected gets a short question, never a guess. A clear request is simply done.
+
+**It remembers what you tell it.** Say *this deck is for hospital CFOs* or *never change our figures* once, and later requests follow it. You can see and clear what it remembers at any time.
+
+**It answers in your language.** Write in Hindi, Spanish, Arabic or another language, and the reply comes back in the same language.
+
+**It uses your facts.** With your file attached, new slides and charts are built from it, and it does not invent statistics, names or results.
+
+More examples in the [Edit with AI guide](/guides/edit-with-ai).
+
 ## SlidesDone and MagicSlides side by side
 
 | | MagicSlides | SlidesDone |
@@ -169,6 +199,9 @@ Presentations.AI builds from a topic, text, PDF, Word, web links, Google Docs, E
 | Where you edit | Google Slides (default), PowerPoint, or its own editor | Its own browser editor |
 | Builds from | Topic, text, link, PDF, Word, YouTube, audio, video, Excel, a picture of a slide | Topic, PDF, Word, PowerPoint, Excel, CSV, e-mail, links, Google Docs, pictures, recordings, YouTube transcripts |
 | Editing by asking | "AI edits" listed on the Premium plan | Edit with AI on every plan, the free one included |
+| After each AI edit | Not described on its pricing or home page | Checks the slides, lists exactly what changed and what could not be done; one Undo |
+| Remembers your instructions | Not described on its pricing or home page | Yes: what you tell it about the deck, which you can see and clear |
+| Replies in your language | Not described on its pricing or home page | Yes |
 | PowerPoint file | Download a PPTX | PPTX with editable text, tables and real PowerPoint charts |
 | Google Slides | Its default output, and a Google Slides add-on | The PPTX opens in Google Slides |
 | Free plan | Its other pages mention a free plan; its pricing page lists only paid plans | A free account that builds decks with AI, edits them and includes Edit with AI |
