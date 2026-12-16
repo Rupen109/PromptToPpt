@@ -137,6 +137,41 @@
    "premium": true
   },
   {
+   "id": "tech-system-design",
+   "name": "System Design",
+   "tagline": "A system design review on deep blueprint paper: a fine cyan grid in a sheet frame, every slide drawn as an architecture diagram with port dots, arrows, dashed trust boundaries and mono readings, and one coral highlight",
+   "category": "tech",
+   "premium": false
+  },
+  {
+   "id": "tech-cloud-native",
+   "name": "Cloud Native",
+   "tagline": "A platform review on a bright sky console: Kubernetes-style hexagon clusters of pods and nodes, capsule status chips, rounded glass cards and pictures in big rounded windows",
+   "category": "tech",
+   "premium": false
+  },
+  {
+   "id": "tech-api-reference",
+   "name": "API Reference",
+   "tagline": "A developer-docs look on white: a slim docs sidebar on every slide, dark code panels with syntax-coloured lines, HTTP method badges, status chips and monospace endpoint paths, in indigo and amber",
+   "category": "tech",
+   "premium": false
+  },
+  {
+   "id": "tech-devops-pipeline",
+   "name": "DevOps Pipeline",
+   "tagline": "A CI/CD review in a terminal-dark room: phosphor-green builds, a git commit graph down every slide, stage chips with ticks, segmented progress bars, terminal windows and one violet signal",
+   "category": "tech",
+   "premium": true
+  },
+  {
+   "id": "tech-microservices",
+   "name": "Microservices",
+   "tagline": "A service-mesh look on warm cream: colourful service nodes joined by thick curved links, chunky rounded tiles with soft offset shadows, in violet, orange and teal, and pictures as round nodes of the mesh",
+   "category": "tech",
+   "premium": true
+  },
+  {
    "id": "pitch-ivory-edge",
    "name": "Ivory Edge",
    "tagline": "An investor business case in ivory on warm charcoal: giant capital titles, the edge of an ivory page and a hairline framing every slide, rounded photographs, grey-header tables",
@@ -1166,27 +1201,6 @@
    "premium": true
   },
   {
-   "id": "tech-system-design",
-   "name": "System Design",
-   "tagline": "Layered architecture diagrams on deep slate",
-   "category": "tech",
-   "premium": false
-  },
-  {
-   "id": "tech-cloud-native",
-   "name": "Cloud Native",
-   "tagline": "Kubernetes-era dark deck with soft glows",
-   "category": "tech",
-   "premium": false
-  },
-  {
-   "id": "tech-api-reference",
-   "name": "API Reference",
-   "tagline": "Developer-first reference look",
-   "category": "tech",
-   "premium": false
-  },
-  {
    "id": "tech-data-platform",
    "name": "Data Platform",
    "tagline": "Pipelines and lakes, clearly drawn",
@@ -1201,23 +1215,9 @@
    "premium": true
   },
   {
-   "id": "tech-devops-pipeline",
-   "name": "DevOps Pipeline",
-   "tagline": "CI/CD flow with confident motion",
-   "category": "tech",
-   "premium": true
-  },
-  {
    "id": "tech-ai-strategy",
    "name": "AI Strategy",
    "tagline": "Futuristic gradient for AI roadmaps",
-   "category": "tech",
-   "premium": true
-  },
-  {
-   "id": "tech-microservices",
-   "name": "Microservices",
-   "tagline": "Light, airy architecture for service maps",
    "category": "tech",
    "premium": true
   },

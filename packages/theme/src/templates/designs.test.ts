@@ -73,12 +73,15 @@ describe('template design catalogue', () => {
     expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'sales').slice(0, 5).map((d) => d.name)).toEqual(['Territory Map', 'Monthly Pulse', 'Product Showcase', 'Revenue Engine', 'Ramp Plan'])
     expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'sales').slice(5, 8).map((d) => d.name)).toEqual(['Business Case', 'Quota Line', 'Battlecard'])
     expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'sales').slice(8, 11).map((d) => d.name)).toEqual(['Quote Pad', 'Deal Radar', 'Leaderboard'])
+    // (round 10, 2026-12-16: the five REDESIGNED technology templates show first, in catalogue order: the three free ones lead)
+    expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'tech').slice(0, 5).map((d) => d.name)).toEqual(['System Design', 'Cloud Native', 'API Reference', 'DevOps Pipeline', 'Microservices'])
+    for (const n of ['System Design', 'Cloud Native', 'API Reference']) expect(DESIGNS.find((d) => d.name === n)!.premium, `${n}: a redesigned template keeps its free place`).toBe(false)
     for (const n of ['Deal Memo', 'Quote Pad', 'Business Case']) expect(DESIGNS.find((d) => d.name === n)!.premium, `${n}: a free design of a later round stays free`).toBe(false)
   })
 
   it('a design with its own sample deck has one: valid, built from the slide types its compositions are for, and different from its neighbours', () => {
     const own = DESIGNS.filter((d) => d.ownSample)
-    expect(own).toHaveLength(85)
+    expect(own).toHaveLength(90) // (round 10, 2026-12-16: five technology templates redesigned with their own decks)
     for (const d of own) {
       const deck = TEMPLATE_SAMPLES[d.id]
       expect(deck, d.id).toBeDefined()
