@@ -12,7 +12,10 @@ const ops = (o: Record<string, unknown>) => (task('element', { elements: [{ by: 
 describe('the model\'s answer is read the way it was meant', () => {
   it('objects named loosely: "table", {"by":"all"}, "pictures"', () => {
     expect(task('comment', { action: 'add', text: 'x', on: 'table' }).values['on']).toEqual({ by: 'type', type: 'table' })
-    expect(task('element', { elements: [{ by: 'all' }], ops: [{ op: 'delete' }] }).values['elements']).toEqual([{ by: 'all_objects' }])
+    // a bare "all" is NOT every object ("make all the titles blue" meant the titles, HN30): asked again; with a role or kind it is that
+    expect(intentSchema.safeParse({ tasks: [{ family: 'element', values: { elements: [{ by: 'all' }], ops: [{ op: 'delete' }] } }] }).success).toBe(false)
+    expect(task('element', { elements: [{ by: 'all', role: 'title' }], ops: [{ op: 'delete' }] }).values['elements']).toEqual([{ by: 'role', role: 'title' }])
+    expect(task('element', { elements: ['all objects'], ops: [{ op: 'delete' }] }).values['elements']).toEqual([{ by: 'all_objects' }])
     expect(task('element', { elements: ['pictures'], ops: [{ op: 'delete' }] }).values['elements']).toEqual([{ by: 'type', type: 'image' }])
     expect(task('element', { elements: [{ by: 'role', role: 'headline' }], ops: [{ op: 'delete' }] }).values['elements']).toEqual([{ by: 'role', role: 'title' }])
   })
@@ -61,5 +64,10 @@ describe('the model\'s answer is read the way it was meant', () => {
     const v = intentSchema.parse({ kind: 'edit', tasks: [{ family: 'workflow', values: { action: 'export', format: 'mp4' } }, { family: 'lock_slide', targets: [{ by: 'number', n: 1 }], values: { locked: true } }] })
     expect(v.tasks.map((t) => t.family)).toEqual(['lock_slide'])
     expect(v.unsupported).toContain('video')
+  })
+  it('a glow colour with no shadow is a glow; "all" as the words to style means no particular words (GP02, HN30)', () => {
+    expect(ops({ op: 'text_style', glowColor: 'pink' })).toMatchObject({ shadow: 'glow', glowColor: '#DB2777' })
+    expect(ops({ op: 'text_style', words: 'all', color: '#1E88E5' })['words']).toBeUndefined()
+    expect(ops({ op: 'text_style', words: 'Revenue', color: '#1E88E5' })['words']).toBe('Revenue')
   })
 })

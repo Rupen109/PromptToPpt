@@ -90,10 +90,17 @@ export function looseRef(raw: unknown): unknown {
   }
   const word = typeof raw === 'string' ? raw : raw && typeof raw === 'object' && typeof (raw as { by?: unknown }).by === 'string' && !elementRefStrict.safeParse(raw).success ? (raw as { by: string }).by : null
   if (word === null) return raw
+  // a reference whose own kind is unclear but which carries a role or a kind ("by": "all", "role": "title"): that role or kind (HN30: "all the titles")
+  if (raw && typeof raw === 'object') {
+    const r = raw as { role?: unknown; type?: unknown }
+    if (typeof r.role === 'string' && (TEXT_ROLES as readonly string[]).includes(r.role)) return { by: 'role', role: r.role }
+    if (typeof r.type === 'string' && Object.values(OBJECT_KINDS).includes(r.type as never)) return { by: 'type', type: r.type }
+  }
   const w = word.toLowerCase().replace(/^the\s+/, '').trim()
   if (w in OBJECT_KINDS) return { by: 'type', type: OBJECT_KINDS[w as keyof typeof OBJECT_KINDS] }
   if ((TEXT_ROLES as readonly string[]).includes(w)) return { by: 'role', role: w }
-  if (/^(all|every(thing)?|all[\s_]objects|objects|everything on (the|this) slide)$/.test(w)) return { by: 'all_objects' }
+  // (a bare "all" or "everything" is NOT every object: "make all the titles blue" meant the titles; it is asked again instead)
+  if (/^(all[\s_]objects|every object|everything on (the|this) slide)$/.test(w)) return { by: 'all_objects' }
   if (/^(all[\s_]text|every text|all the text)$/.test(w)) return { by: 'all_text' }
   if (/^(selected|selection|this|it|that|the selected object)$/.test(w)) return { by: 'selected' }
   const plural = w.replace(/s$/, '')
@@ -114,7 +121,7 @@ const brandColour = z.enum(['brand_primary', 'brand_accent'])
 const fillColour = z.union([z.enum(['primary', 'secondary', 'accent', 'surface', 'background', 'text', 'onPrimary', 'none']), brandColour, hexColor])
 const lineColour = z.union([z.enum(['primary', 'secondary', 'accent', 'text', 'onPrimary']), hexColor])
 /** the closed set of things that can be done to an element (the numbers are worked out by code: packages/theme/src/assist/element-ops.ts) */
-export const elementOpSchema = z.discriminatedUnion('op', [
+const elementOpStrict = z.discriminatedUnion('op', [
   z.object({ op: z.literal('move'), to: z.enum(['left', 'right', 'top', 'bottom', 'center', 'center_h', 'center_v']).optional(), dx: z.number().min(-2000).max(2000).optional(), dy: z.number().min(-2000).max(2000).optional(), overlap: z.boolean().optional() }),
   z.object({ op: z.literal('resize'), scale: z.number().min(0.1).max(10).optional(), width: z.number().min(24).max(4000).optional(), height: z.number().min(24).max(4000).optional(), overlap: z.boolean().optional() }),
   z.object({ op: z.literal('font_size'), size: z.number().min(4).max(600).optional(), delta: z.number().min(-200).max(200).optional(), scale: z.number().min(0.1).max(10).optional(), same: z.boolean().optional(), change: z.enum(['bigger', 'smaller']).optional() }),
@@ -175,6 +182,18 @@ export const elementOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('shape_style'), fill: fillColour.optional(), gradient: z.object({ from: z.union([z.enum(['primary', 'secondary', 'accent', 'surface']), hexColor]), to: z.union([z.enum(['primary', 'secondary', 'accent', 'surface']), hexColor]), angle: z.number().min(0).max(360).optional(), radial: z.boolean().optional() }).optional(), stroke: lineColour.optional(), strokeWidth: z.number().min(0).max(40).optional(), dash: z.enum(['solid', 'dashed', 'dotted']).optional(), shadow: z.enum(['none', 'soft', 'strong']).optional(), radius: z.number().min(0).max(300).optional(), opacity: z.number().min(0).max(1).optional() }),
   z.object({ op: z.literal('add_shape'), shape: SHAPE_KINDS, count: atLeastOrNone(2, 6), around: z.boolean().optional(), at: looseEnum(['left', 'right', 'top', 'bottom', 'center', 'center_h', 'center_v'] as const, { centre: 'center', middle: 'center', centered: 'center', centred: 'center', 'horizontal center': 'center_h', 'vertical center': 'center_v' }).optional(), size: z.enum(['small', 'medium', 'large']).optional(), fill: fillColour.optional(), stroke: lineColour.optional(), strokeWidth: z.number().min(0).max(40).optional(), radius: z.number().min(0).max(300).optional(), opacity: z.number().min(0).max(1).optional() }),
 ], { error: 'each entry of "ops" needs "op" to be EXACTLY one of the operations in the guide. When what the person asks is not one of them, do NOT invent an operation: answer {"index":N,"unsupported":"<the id of the listed item, else what they asked in a few words>"} for that task instead' })
+/**
+ * An operation, read the way it was meant (2026-12-16): a glow colour with no shadow is a glow ("make the title glow in pink" once came back as only a colour, then "which style?");
+ * "all" / "every" written as the WORDS to style means no particular words (HN30: "Made \"all\" blue").
+ */
+export const elementOpSchema = z.preprocess((v) => {
+  const o = v as { op?: unknown; glowColor?: unknown; shadow?: unknown; words?: unknown } | null
+  if (!o || typeof o !== 'object' || o.op !== 'text_style') return v
+  const t = { ...o } as Record<string, unknown>
+  if (t['glowColor'] !== undefined && t['glowColor'] !== null && (t['shadow'] === undefined || t['shadow'] === null)) t['shadow'] = 'glow'
+  if (typeof t['words'] === 'string' && /^\s*(all|every|everything|the whole|whole|entire|all (the )?(text|words|titles?))\s*$/i.test(t['words'])) delete t['words']
+  return t
+}, elementOpStrict)
 
 /** The values each family takes. Checked again by the capability that runs it. */
 export const VALUES = {
