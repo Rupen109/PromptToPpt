@@ -831,6 +831,49 @@ const LAYER_SENTENCE = new RegExp(`\\b(?:send|put|move|place|bring|layer)\\s+(?:
 type ObjRef = { by?: string; type?: string; role?: string }
 const nounOf = (n: string) => (/picture|image|photo/i.test(n) ? 'image' : /logo|icon|sticker/i.test(n) ? 'icon' : /text|title|subtitle|heading|words/i.test(n) ? 'text' : /shape|box/i.test(n) ? 'shape' : /chart|graph/i.test(n) ? 'chart' : 'table')
 const refIs = (r: ObjRef | undefined, kind: string) => !!r && ((r.by === 'type' && r.type === kind) || (kind === 'text' && (r.by === 'role' || r.by === 'all_text')) || (kind === 'image' && r.by === 'type' && r.type === 'image'))
+/**
+ * "make the title italic / bold / underlined": the part's own words decide the text style, never a change of another KIND of object the words do not mention
+ * (BR26, 2026-12-16 regression run: "apply my brand and make the title on this slide italic" came back from the objects step as "restyle the charts" on every object,
+ * then said as "the title is not a chart, so I left it"). Only plain asks: a "not bold" / "remove the italics" stays the model's.
+ */
+const STYLE_WORDS: [RegExp, 'bold' | 'italic' | 'underline'][] = [[/\bbold(er)?\b/i, 'bold'], [/\bitalic(s|i[sz]e)?\b/i, 'italic'], [/\bunderline(d)?\b/i, 'underline']]
+const STYLE_UNSAID = /\b(un-?\w+|not|no|non|remove|without|take off|turn off|no longer)\s+(the\s+)?(bold|italic|underline)/i
+/** words that name each other kind of object, so a step on that kind belongs to the part */
+const KIND_WORDS: [RegExp, RegExp][] = [
+  [/^(chart_|add_chart)/, /\b(chart|graph|plot|bars?|pie|doughnut|donut|axis|legend|series)\b/i],
+  [/^table_/, /\b(table|rows?|columns?|cells?)\b/i],
+  [/^(shape_|add_shape)/, /\b(shapes?|box(es)?|circles?|rectangles?|arrows?|lines?|icons?|outline|corners?|fill)\b/i],
+  [/^(picture_style|crop)$/, /\b(pictures?|photos?|images?|logo|crop)\b/i],
+]
+const ROLE_SAID: [RegExp, string][] = [[/\b(title|headline)s?\b/i, 'title'], [/\bsub-?titles?\b/i, 'subtitle'], [/\bheadings?\b/i, 'heading'], [/\b(body|bullets?|points?|paragraphs?)\b/i, 'body'], [/\bcaptions?\b/i, 'caption'], [/\bquotes?\b/i, 'quote']]
+export function textStyleSaid<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction)) return intent
+  const elementTasks = intent.tasks.filter((x) => x.family === 'element')
+  return { ...intent, tasks: intent.tasks.map((x) => {
+    if (x.family !== 'element') return x
+    const words = (x as { phrase?: string }).phrase?.trim() || (elementTasks.length === 1 ? instruction : '')
+    if (!words || STYLE_UNSAID.test(words)) return x
+    const said = STYLE_WORDS.filter(([re]) => re.test(words)).map(([, k]) => k)
+    if (!said.length) return x
+    // only a part about TEXT: "make the chart title bold" is the chart's, "make the slide look bolder" is not a font style
+    if (KIND_WORDS.some(([, re]) => re.test(words)) || !(ROLE_SAID.some(([re]) => re.test(words)) || /\b(text|words?|fonts?|letters?|sentences?|lines? of text)\b/i.test(words))) return x
+    const v = x.values as { elements?: ObjRef[]; ops?: Record<string, unknown>[] }
+    const ops = v.ops ?? []
+    if (ops.some((o) => (o['op'] === 'text_style' || o['op'] === 'table_font') && said.every((k) => o[k] === true))) return x
+    // the steps the words do not ask for (another kind of object, never mentioned) are the misreading: dropped; the style asked is added
+    const kept = ops.filter((o) => { const kind = KIND_WORDS.find(([op]) => op.test(String(o['op']))); return !kind || kind[1].test(words) })
+    const style = Object.fromEntries(said.map((k) => [k, true]))
+    const existing = kept.find((o) => o['op'] === 'text_style')
+    const nextOps = existing ? kept.map((o) => (o === existing ? { ...o, ...style } : o)) : [...kept, { op: 'text_style', ...style }]
+    // the text the words name ("the title"): when the answer pointed at every object (or nothing), the named text instead
+    const role = ROLE_SAID.find(([re]) => re.test(words))?.[1]
+    const els = v.elements ?? []
+    const vagueEls = !els.length || els.every((e) => e.by === 'all_objects')
+    const elements = role && vagueEls ? [{ by: 'role', role }] : els.length ? els : [{ by: 'all_text' }]
+    return { ...x, values: { ...v, elements, ops: nextOps } } as Task
+  }) }
+}
+
 export function objectWords<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
   if (!latinWords(instruction)) return intent
   const hide = HIDE_WORDS.test(instruction) && !DELETE_WORDS.test(instruction)
@@ -935,6 +978,7 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => replaceWords(x, t), // "replace the word team with crew everywhere" = an exact find and replace by code, never every box rewritten
     (x) => slideAllText(x, t, input.selection?.elementIds?.length ?? 0), // "the line spacing of the text on slide 4" = all its text, when no part is named
     (x) => objectWords(x, t), // "hide" is hide; "send the picture behind the text"; a delete with a direction is a move
+    (x) => textStyleSaid(x, t), // "make the title italic" = a text style on the title, never a chart change the words never mention (BR26)
     (x) => allPictures(x, t), // "replace all pictures" = the deck-wide refresh
     (x) => flipIsObject(x, t), // "mirror the title" = a flip of the object, never a rewrite
     (x) => brandOff(x, t), // "take the brand off slide 2" = the slide's own brand, not the deck's logo
@@ -1076,9 +1120,17 @@ export function plainWhy(why: string): string {
 
 /** "improve the hierarchy / make the title stand out": the tidy step with that focus (R29: a designed slide got "nothing to tidy" for it) */
 const HIERARCHY = /\bhierarch(y|ies)\b|\b(title|heading)s?\b[^.]{0,30}\bstand out\b|\bstand out\b[^.]{0,30}\b(title|heading)s?\b|\bemphasi[sz]e the (title|heading)/i
+/** objects steps that only ARRANGE (never change a size or a look): they cannot make a title stand out, so for "improve the hierarchy" they are the model's misreading */
+const ARRANGE_ONLY = new Set(['align', 'distribute', 'move', 'layer'])
+const onlyArranges = (x: Task) => {
+  if (x.family !== 'element') return false
+  const ops = ((x as { values?: { ops?: { op: string }[] } }).values?.ops ?? [])
+  return ops.length > 0 && ops.every((o) => ARRANGE_ONLY.has(o.op))
+}
 export function hierarchyFocus<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
   if (!latinWords(instruction) || !HIERARCHY.test(instruction)) return intent
-  const tidy = intent.tasks.filter((x) => x.family === 'polish' || x.family === 'layout')
+  // R29 (2026-12-16 regression run): "Improve hierarchy slide 7" was planned as "align and spread the shapes", which then asked which of 5 shapes was meant
+  const tidy = intent.tasks.filter((x) => x.family === 'polish' || x.family === 'layout' || (/\bhierarch/i.test(instruction) && onlyArranges(x)))
   if (!tidy.length) return intent
   return { ...intent, tasks: [...intent.tasks.filter((x) => !tidy.includes(x)), { family: 'polish', targets: tidy[0]!.targets, values: { focus: 'hierarchy' } } as unknown as Task] }
 }

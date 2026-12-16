@@ -177,3 +177,50 @@ describe('find and replace is exact, by code, and honest (HN45, 2026-12-16: ever
     expect((none.notes ?? []).join(' ')).toMatch(/The word "pizza" is not in/)
   })
 })
+
+describe('"improve the hierarchy" is the hierarchy tidy, never a shape arrangement (R29, 2026-12-16)', async () => {
+  const { hierarchyFocus } = await import('./pipeline.ts')
+  type T = { family: string; targets: unknown[]; values: Record<string, unknown> }
+  const plan = (ops: string[]) => ({ tasks: [{ family: 'element', targets: [{ by: 'number', n: 7 }], values: { elements: [{ by: 'type', type: 'shape' }], ops: ops.map((op) => ({ op })) } }] as unknown as never[] })
+  it('an align-and-distribute plan becomes the hierarchy tidy of the same slide', () => {
+    const out = hierarchyFocus(plan(['distribute', 'align']), 'Improve hierarchy slide 7') as unknown as { tasks: T[] }
+    expect(out.tasks).toEqual([{ family: 'polish', targets: [{ by: 'number', n: 7 }], values: { focus: 'hierarchy' } }])
+  })
+  it('a plan that changes a size or a look is kept as planned', () => {
+    const out = hierarchyFocus(plan(['font_size']), 'make the title 48 pt to improve the hierarchy on slide 7') as unknown as { tasks: T[] }
+    expect(out.tasks[0]!.family).toBe('element')
+  })
+  it('without the word hierarchy, arranging stays arranging', () => {
+    const out = hierarchyFocus(plan(['align']), 'make the title stand out and align the shapes on slide 7') as unknown as { tasks: T[] }
+    expect(out.tasks[0]!.family).toBe('element')
+  })
+})
+
+describe('"make the title italic" is a text style on the title, never another kind of object (BR26, 2026-12-16)', async () => {
+  const { textStyleSaid } = await import('./pipeline.ts')
+  type T = { family: string; targets: unknown[]; values: { elements: unknown[]; ops: Record<string, unknown>[] } }
+  const part = (phrase: string, ops: Record<string, unknown>[], elements: unknown[] = [{ by: 'all_objects' }]) => ({ tasks: [
+    { family: 'brand', targets: [{ by: 'all' }], values: { colors: true, fonts: true, logo: true }, phrase: 'apply my brand' },
+    { family: 'element', targets: [{ by: 'current' }], values: { elements, ops }, phrase },
+  ] as unknown as never[] })
+  const el = (i: { tasks: unknown[] }) => (i.tasks as T[])[1]!.values
+  it('a chart step for "make the title italic" becomes italic on the title', () => {
+    const out = textStyleSaid(part('make the title on this slide italic', [{ op: 'chart_style', colors: 'deck' }]), 'apply my brand and make the title on this slide italic')
+    expect(el(out)).toEqual({ elements: [{ by: 'role', role: 'title' }], ops: [{ op: 'text_style', italic: true }] })
+  })
+  it('a right answer is left as it is', () => {
+    const ops = [{ op: 'text_style', italic: true }]
+    const out = textStyleSaid(part('make the title italic', ops, [{ by: 'role', role: 'title' }]), 'make the title italic')
+    expect(el(out)).toEqual({ elements: [{ by: 'role', role: 'title' }], ops })
+  })
+  it('the style is added to the text step the model already planned', () => {
+    const out = textStyleSaid(part('make the title red and bold', [{ op: 'text_style', color: '#FF0000' }], [{ by: 'role', role: 'title' }]), 'make the title red and bold')
+    expect(el(out).ops).toEqual([{ op: 'text_style', color: '#FF0000', bold: true }])
+  })
+  it('a part about a chart, a table or a shape, a "not bold" and a bolder look stay the model\'s', () => {
+    for (const phrase of ['make the chart title bold', 'make the table header row bold', 'remove the bold from the title', 'make the slide look bolder']) {
+      const ops = [{ op: 'chart_style', colors: 'deck' }]
+      expect(el(textStyleSaid(part(phrase, ops), phrase)).ops).toEqual(ops)
+    }
+  })
+})
