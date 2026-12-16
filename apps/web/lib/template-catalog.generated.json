@@ -102,6 +102,41 @@
    "premium": true
   },
   {
+   "id": "sales-territory-map",
+   "name": "Territory Map",
+   "tagline": "A sales territory and coverage plan on warm paper: a faint map grid, dotted routes in teal and orange between ringed pins, pictures in arch windows and white pin cards",
+   "category": "sales",
+   "premium": false
+  },
+  {
+   "id": "sales-monthly-pulse",
+   "name": "Monthly Pulse",
+   "tagline": "A monthly sales report as a dashboard: a corporate-blue band across every slide, crisp white cards with soft shadows, green delta chips and sparklines",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-product-showcase",
+   "name": "Product Showcase",
+   "tagline": "A product sales pitch on near-black: soft magenta and orange glows, headings that fade to pink, the photo in a tall pill and gradient chips for every key number",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-revenue-engine",
+   "name": "Revenue Engine",
+   "tagline": "An annual sales strategy on charcoal: a faint blueprint grid, graphite bars and blocks, one neon-lime highlight per slide and black-and-white pictures fading into the dark",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "sales-ramp-plan",
+   "name": "Ramp Plan",
+   "tagline": "A sales onboarding plan on deep navy: a gold 30-60-90 path, numbered gold circles, serif headings and pictures in gold rings",
+   "category": "sales",
+   "premium": true
+  },
+  {
    "id": "pitch-ivory-edge",
    "name": "Ivory Edge",
    "tagline": "An investor business case in ivory on warm charcoal: giant capital titles, the edge of an ivory page and a hairline framing every slide, rounded photographs, grey-header tables",
