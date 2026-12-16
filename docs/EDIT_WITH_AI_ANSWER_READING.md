@@ -26,7 +26,7 @@ The count is how many times the model wrote each kind. "Read now" is what the an
 |---|---|---|---|---|
 | 1 | object a comment is on (`comment.on`) | 28 (+2 live, W117) | `"table"`, `{"by":"table"}` | the table; a word that is no object is left out, and the comment then goes by the person's words |
 | 2 | unknown task family | 26 | a family that does not exist, for requests nothing can do ("make the logo spin", "a 3D model people can rotate", "upload our brand font file") | after the repair: said as not possible ("I can't do that yet: …"), and the other parts are done |
-| 3 | object references in an object task (`elements[].by`) | 21 | `{"by":"all"}`, `"pictures"`, `"this"` | every object, the pictures, the selected object |
+| 3 | object references in an object task (`elements[].by`) | 21 | `{"by":"all","role":"title"}`, `"pictures"`, `"this"`, `{"by":"role","role":"logo"}` | the titles, the pictures, the selected object, a picture (the logo rule then answers). A bare `"all"` is **not** every object ("make all the titles blue" meant the titles, HN30): it is asked again |
 | 4 | the goal of a whole-deck change (`transform.goal`) | 10 | an object or a list instead of words | its words, joined |
 | 5 | e-mail for sharing (`workflow.email`) | 9 | something that is not an address ("my boss") | not used, and sharing asks who it is for |
 | 6 | animation order of one object (`ops.order`) | 6 | an order of one object | already allowed (the capability skips an order of fewer than two); these were before that change |
@@ -81,6 +81,23 @@ This removes most rejections, so most requests no longer pay for a second model 
 - Local real-model sweep on the free keys, all HN, C, W and BR cases: results in section 5.
 - Live: only after the whole local QA passes and the owner says push.
 
-## 5. Results
+## 5. Second round: the full run on the new code (2026-12-16)
 
-(filled in when the sweep ends)
+The first full run on the new code passed 244 of 251 before it was stopped to take these fixes:
+
+| Case | What happened | Why | Fixed |
+|---|---|---|---|
+| IC08 "make this icon orange" | the icon became the deck's "accent" | the model wrote a deck word for the colour named | a colour the person names is that colour (the deck colour's own shade when it is that colour), for text, shapes and icons |
+| W108 "make the chart a 100% stacked bar chart" | the chart was rebuilt from its figures, still side by side | the model wrote `"stacked_bar_100"` (rejected), then chose a rebuild | the type is read as bar plus stacking; stacking the chart that is there is a style of that chart |
+| BR19 "apply my brand, make it dark, add slide numbers" | the body font became Lora | the model added a font pair of its own after the brand | a fonts change is dropped when the message applies the brand and says nothing about fonts |
+| HN10 "add an animated GIF of a dancing cat" | a still picture, and "Done" | no rule for GIFs | said: moving pictures are not supported, a still picture is offered |
+| GP02 "make the title glow in pink" | "which style?" | the model gave the glow colour without the glow | a glow colour alone is a glow |
+| HN30 "make all the titles blue" | pictures and shapes were coloured too | the first reader read a bare "all" as every object | a bare "all" is asked again; "all" with a role or kind is that |
+| W74 "which slides break my brand?" | "you have no saved brand kit" (correct for the account at that moment) | the case depended on the run order | the case sets up its own brand kit |
+| exports to mp4 | rejected, then asked again | a format no export has | the video answer, before checking |
+
+There is one colour table now (`COLOUR_NAMES` in resolve.ts), shared by the answer reader, charts, brand kits and visuals.
+
+## 6. Results
+
+(the full run on the final code; filled in when it ends)
