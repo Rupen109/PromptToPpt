@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { OUTLINE_KINDS, PDF_MODES, PDF_TEXT_CHARS } from './prompts.ts'
 import { YT_BLOCK_SEC, YT_FREE_MINUTES, YT_PLAN_MINUTES } from './youtube.ts'
+import { cleanChatText, outlineFromMarkdown, OUTLINE_MAX_SLIDES, OUTLINE_MAX_POINTS } from './outline-from.ts'
+import { FREE_OFFICE_MAX_BYTES, TEXT_OUTLINE_MAX_CHARS } from '../routes/free-make.ts'
+import { env } from '../env.ts'
 
 /**
  * The free tool pages (apps/web/app/free-tools/...) state what the tools do: how many slides, how much of a PDF is read, which kinds and results exist. Those statements are kept equal
@@ -74,5 +77,43 @@ describe('what the free tool pages say matches the tools', () => {
       expect([b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff], f).toEqual([w, h])
       expect(p).toContain(`/free-tools/pdf-to-ppt/${f}.webp`)
     }
+  })
+
+  it('the old tool addresses move for good to the names people search for', () => {
+    expect(page('script-to-slides')).toContain("permanentRedirect('/free-tools/text-to-ppt')")
+    expect(page('video-to-slides')).toContain("permanentRedirect('/free-tools/video-to-ppt')")
+    expect(page('text-to-ppt')).toContain("canonical: '/free-tools/text-to-ppt'")
+    expect(page('video-to-ppt')).toContain("canonical: '/free-tools/video-to-ppt'")
+  })
+
+  it('the "make a deck from X" pages state the limits the routes keep', () => {
+    expect(FREE_OFFICE_MAX_BYTES).toBe(10 * 1024 * 1024)
+    for (const p of ['word-to-ppt', 'excel-to-ppt']) expect(page(p), p).toContain('up to 10 MB')
+    expect(page('chatgpt-to-ppt')).toContain(`Up to ${TEXT_OUTLINE_MAX_CHARS.toLocaleString('en-US')} characters`)
+    expect(page('chatgpt-to-ppt')).toContain(`up to ${OUTLINE_MAX_SLIDES} slides of up to ${OUTLINE_MAX_POINTS} points`)
+    expect(page('word-to-ppt')).toContain(`at most ${OUTLINE_MAX_SLIDES} slides`)
+    expect(page('notes-to-ppt')).toContain(`${env.FREE_PICTURE_IP_DAY} photos a day`)
+  })
+
+  it('the ChatGPT to PPT worked example is what the tool really returns for the sample the page loads', () => {
+    const src = page('chatgpt-to-ppt')
+    const example = /const EXAMPLE = `([\s\S]*?)`/.exec(src)![1]!
+    const o = outlineFromMarkdown(cleanChatText(example), 'x')
+    expect(o.title).toBe('Less Waste, Better Lunches')
+    expect(o.slides).toHaveLength(5)
+    expect(o.slides[0]).toEqual({ title: 'The problem', points: ['Our canteen throws away about 45 kg of food every school day', 'Most of it is rice and dal left on plates'] })
+    expect(o.slides[3]!.points).toEqual(['Two portion sizes from June', 'Lunch break extended to 35 minutes', 'A student waste team in every class'])
+    for (const quoted of ['Our canteen throws away about 45 kg of food every school day', 'Two portion sizes from June']) expect(src).toContain(quoted)
+  })
+
+  it('the Notes to PPT worked example is what the tool really returns for the sample the page loads (by code, no AI)', () => {
+    const src = page('notes-to-ppt')
+    const example = /const EXAMPLE = `([\s\S]*?)`/.exec(src)![1]!
+    const o = outlineFromMarkdown(example, 'Notes')
+    expect(o.structured).toBe(true)
+    expect(o.title).toBe('Biology lecture 4: cells')
+    expect(o.slides.map((s) => s.title)).toEqual(['Cells', 'Organelles', 'Cell membrane', 'Exam'])
+    expect(o.slides[0]!.points).toEqual(['smallest unit of life', '2 kinds: prokaryote (no nucleus) and eukaryote', 'most cells 10-100 micrometres'])
+    expect(o.slides[3]!.points).toEqual(['12 March, chapters 3-5', 'bring a labelled cell diagram'])
   })
 })

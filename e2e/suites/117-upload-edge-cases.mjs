@@ -63,7 +63,7 @@ export default async function () {
     await check(p, { name: 'pdf to presentation', url: WEB + '/free-tools/pdf-to-presentation', input: (p) => p.getByLabel('Choose a PDF'), action: (p) => p.locator('main button', { hasText: /create from/i }).first() }, [
       [fake('pdf'), /named like a PDF but is not one inside/], [empty('pdf'), EMPTY], [big('large.pdf', 6, PDF), /larger than 5 MB/],
     ])
-    await check(p, { name: 'video to slides', url: WEB + '/free-tools/video-to-slides', input: (p) => p.getByLabel('Choose a recording'), action: (p) => p.locator('main button', { hasText: /transcrib|turn|make|create/i }).first() }, [
+    await check(p, { name: 'video to slides', url: WEB + '/free-tools/video-to-ppt', input: (p) => p.getByLabel('Choose a recording'), action: (p) => p.locator('main button', { hasText: /transcrib|turn|make|create/i }).first() }, [
       [fake('mp3'), /web or text file, not a recording/], [empty('mp3'), EMPTY], [big('long.mp3', 5, ID3), /larger than 4 MB/],
     ])
     await check(p, { name: 'captions', url: WEB + '/free-tools/youtube-to-ppt', open: (p) => p.getByRole('tab', { name: /Paste the transcript/ }).click(), input: (p) => p.getByLabel('Load a caption file') }, [

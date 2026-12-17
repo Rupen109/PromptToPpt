@@ -4,6 +4,7 @@ import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { Card } from '@/components/ui/Card'
 import { ldJson, toolGraph } from '@/lib/seo'
+import { pageDate } from '@/lib/page-dates'
 
 export interface Faq { q: string; a: string }
 /** A short guide section under "How it works": real, specific help about the tool (what to choose, what happens to the file, limits), readable without JavaScript */
@@ -26,6 +27,7 @@ export function ToolShell({ path, title, intro, children, steps, guide, faqs, re
   /** the page's own address, e.g. /free-tools/pdf-to-ppt (the same as its canonical) */
   path: string; wide?: boolean; guide?: GuideSection[]; /** the day the statements on this page were last checked against the tool and its code, e.g. "10 December 2026" (shown under the guide) */ checkedOn?: string; title: string; intro: string; children: ReactNode; steps: { title: string; text: string }[]; faqs: Faq[]; related: { href: string; label: string }[]
 }) {
+  const updated = pageDate(path)
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <Header />
@@ -35,6 +37,8 @@ export function ToolShell({ path, title, intro, children, steps, guide, faqs, re
             <p className="font-heading font-extrabold text-xs uppercase tracking-wide text-primary">Free tool · no sign-up needed</p>
             <h1 className="mt-3 font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground">{title}</h1>
             <p className="mt-4 text-lg leading-7 font-medium text-[#475569] max-w-[680px] mx-auto">{intro}</p>
+            {/* when the page last really changed (git, lib/page-dates.ts): the same date as its structured data; nothing when it is not known */}
+            {updated && <p className="mt-3 text-sm font-medium text-slate-500">Last updated <time dateTime={updated.toISOString().slice(0, 10)}>{updated.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</time></p>}
           </div>
           {/* the tool works on the visitor's own file and text (names, pages, results): translate="no" keeps all of it out of the website translator (lib/site-translate.ts)
               and browser translators, so it never leaves the browser that way. Everything around the tool (steps, guide, FAQ) is still translated. */}

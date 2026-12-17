@@ -5,7 +5,9 @@ import { WEB, expect, launch, suite } from '../lib.mjs'
  * FREE TOOLS, production-readiness QA (owner, 2026-12-11: "do QA test end to end, then mark it production ready"). Run against a PRODUCTION build (next build + next start).
  *  A. Every one of the 13 tool pages, on a computer and on a phone: loads, one H1, the tool is there, no script errors, no sideways scroll, every picture loads,
  *     the title fits, valid structured data, and every link on the page that stays on our site answers.
- *  B. The hub lists all 13 tools.
+ *  B. The hub lists every tool; the old addresses of Text to PPT and Video to PPT move to the new ones for good (308).
+ *  D. The "make a deck from X" tools (2026-12-17): Word, Excel, ChatGPT answer, notes, pictures (read in the browser) and a link each give their free outline on
+ *     the page and hand it to the editor. Their outlines are made by code, so these checks make no AI call (the URL check reads one real Wikipedia article).
  *  C. PDF to PPT (rebuilt 2026-12-11) end to end: a text PDF becomes a valid PowerPoint with its words; a scanned page with OCR comes back as editable words;
  *     without OCR the scanned page is kept as a picture and the visitor is told; a file that is not a PDF is refused with a message; the new sections are all there.
  * The AI tools' own flows are proven by suites 141 (outline, script, PDF to presentation), 37 (audio/video) and 38 (script); the PDF tools by 104, 106, 107, 40, 62, 67, 117.
@@ -14,9 +16,9 @@ import { WEB, expect, launch, suite } from '../lib.mjs'
  */
 const web = createRequire(new URL('../../apps/web/package.json', import.meta.url))
 const { PDFDocument, StandardFonts } = web('pdf-lib')
-const { unzipSync, strFromU8 } = createRequire(new URL('../../services/api/package.json', import.meta.url))('fflate')
+const { unzipSync, strFromU8, zipSync, strToU8 } = createRequire(new URL('../../services/api/package.json', import.meta.url))('fflate')
 
-const TOOLS = ['pdf-editor', 'presentation-outline-generator', 'pdf-to-presentation', 'pdf-to-ppt', 'merge-pdf', 'split-pdf', 'organize-pdf', 'compress-pdf', 'pdf-to-jpg', 'sitemap-generator', 'youtube-to-ppt', 'video-to-slides', 'script-to-slides']
+const TOOLS = ['pdf-editor', 'presentation-outline-generator', 'pdf-to-presentation', 'pdf-to-ppt', 'merge-pdf', 'split-pdf', 'organize-pdf', 'compress-pdf', 'pdf-to-jpg', 'sitemap-generator', 'youtube-to-ppt', 'video-to-ppt', 'text-to-ppt', 'word-to-ppt', 'excel-to-ppt', 'chatgpt-to-ppt', 'notes-to-ppt', 'image-to-ppt', 'url-to-ppt']
 const DESKTOP = { viewport: { width: 1366, height: 900 } }
 const PHONE = { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true }
 
@@ -34,6 +36,24 @@ async function scannedPdf(b) {
   return Buffer.from(await doc.save())
 }
 const slideTexts = (pptx) => { const z = unzipSync(new Uint8Array(pptx)); return Object.keys(z).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0])).map((n) => [...strFromU8(z[n]).matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join(' ')) }
+
+
+// ── the "make a deck from X" tools (2026-12-17): the free outline appears on the page, and "Make slides" hands it to the editor (the editor's address is answered
+//    here, so no other server is touched). No AI: the outlines are made by code.
+const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+const wpara = (t, style) => `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ''}<w:r><w:t xml:space="preserve">${esc(t)}</w:t></w:r></w:p>`
+const witem = (t) => `<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>${esc(t)}</w:t></w:r></w:p>`
+const WSTYLES = '<w:styles><w:style w:styleId="Title"><w:name w:val="Title"/></w:style><w:style w:styleId="Heading1"><w:name w:val="heading 1"/></w:style></w:styles>'
+const sampleDocx = () => Buffer.from(zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'word/styles.xml': strToU8(WSTYLES), 'word/document.xml': strToU8(`<w:document><w:body>${
+  wpara('Harbour Clinic Annual Report', 'Title') + wpara('Background', 'Heading1') + wpara('The clinic opened in 2019 and serves three villages.')
+  + wpara('What changed this year', 'Heading1') + witem('Waiting times fell from 40 to 25 minutes') + witem('Evening hours until 8 pm') + wpara('Next year', 'Heading1') + wpara('Add a pharmacy.')}</w:body></w:document>`) }))
+/** the tool's own outline (its numbered slide list), not the "How it works" steps */
+const outlineItems = (p) => p.getByRole('list', { name: 'Slides' }).locator(':scope > li').allInnerTexts()
+/** presses the "Make slides" button and proves the browser goes to the editor with a draft id (the editor itself is not loaded) */
+async function handsOff(p, button) {
+  await p.context().route(/\/start\?draft=/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>editor</title>' }))
+  await Promise.all([p.waitForURL(/\/start\?draft=[A-Za-z0-9_-]{10,}/, { timeout: 20_000 }), p.getByRole('button', { name: button }).click()])
+}
 
 export default async function () {
   const s = suite('151-free-tools-production')
@@ -73,10 +93,120 @@ export default async function () {
     }
   }
 
-  await s.check('the free tools hub lists all 13 tools', null, async () => {
+  await s.check('the free tools hub lists every tool', null, async () => {
     const html = await (await fetch(`${WEB}/free-tools`)).text()
     const missing = TOOLS.filter((t) => !html.includes(`href="/free-tools/${t}"`))
     expect(missing.length === 0, `not listed: ${missing.join(', ')}`)
+  })
+
+
+  await s.check('Word to PPT: a .docx becomes an outline from its headings on the page (phone), and "Make slides" hands it to the editor; a PDF is refused in words', null, async () => {
+    const ctx = await b.newContext(PHONE); const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e)))
+    try {
+      await p.goto(`${WEB}/free-tools/word-to-ppt`, { waitUntil: 'networkidle' })
+      await p.getByLabel('Choose a Word document').setInputFiles({ name: 'clinic.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: sampleDocx() })
+      await p.getByRole('heading', { name: 'Harbour Clinic Annual Report' }).waitFor({ timeout: 30_000 })
+      const items = await outlineItems(p)
+      expect(items.length === 3 && /Background/.test(items[0]) && /Waiting times fell from 40 to 25 minutes/.test(items[1]) && /Add a pharmacy/.test(items[2]), `outline: ${items.join(' / ')}`)
+      await handsOff(p, 'Make slides from this document')
+      await p.goto(`${WEB}/free-tools/word-to-ppt`, { waitUntil: 'networkidle' })
+      await p.getByLabel('Choose a Word document').setInputFiles({ name: 'report.pdf', mimeType: 'application/pdf', buffer: await textPdf(1) })
+      await p.locator('p[role=alert]').filter({ hasText: /Word document/ }).waitFor({ timeout: 10_000 })
+      expect(errs.length === 0, `errors: ${errs[0]}`)
+    } finally { await ctx.close() }
+  })
+
+
+  await s.check('the old addresses move for good: /free-tools/script-to-slides → /free-tools/text-to-ppt, /free-tools/video-to-slides → /free-tools/video-to-ppt (308)', null, async () => {
+    for (const [from, to] of [['script-to-slides', 'text-to-ppt'], ['video-to-slides', 'video-to-ppt']]) {
+      const r = await fetch(`${WEB}/free-tools/${from}`, { redirect: 'manual' })
+      expect(r.status === 308 && new URL(r.headers.get('location'), WEB).pathname === `/free-tools/${to}`, `${from} answers ${r.status} → ${r.headers.get('location')}`)
+    }
+  })
+
+  await s.check('Excel to PPT: a workbook shows its tables, typed columns and a chart drawn from its own figures (computer), and "Make slides" hands it to the editor', null, async () => {
+    const ctx = await b.newContext(DESKTOP); const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e)))
+    try {
+      await p.goto(`${WEB}/free-tools/excel-to-ppt`, { waitUntil: 'networkidle' })
+      await p.getByLabel('Choose a spreadsheet').setInputFiles({ name: 'growth.csv', mimeType: 'text/csv', buffer: Buffer.from('Region,Quarter,Growth\nNorth,Q1,8%\nNorth,Q2,12.5%\nSouth,Q1,5%\nSouth,Q2,4.2%\nWest,Q1,19%\nWest,Q2,10.5%\n') })
+      await p.getByRole('list', { name: 'Tables found' }).waitFor({ timeout: 30_000 })
+      const card = await p.getByRole('list', { name: 'Tables found' }).innerText()
+      expect(/Growth · figures \(%\)/.test(card) && /a line chart of Growth by Quarter, one line each for North, South, West/.test(card), `card: ${card.slice(0, 300)}`)
+      expect((await p.locator('svg[role=img]').count()) === 1 && (await p.locator('svg[role=img] polyline').count()) === 3, 'the chart drawing is missing')
+      await handsOff(p, 'Make slides from this spreadsheet')
+      expect(errs.length === 0, `errors: ${errs[0]}`)
+    } finally { await ctx.close() }
+  })
+
+  await s.check('ChatGPT to PPT: the example answer becomes a clean 5-slide outline (no ** or emoji, the chat closer gone) and "Make slides" hands it to the editor (phone)', null, async () => {
+    const ctx = await b.newContext(PHONE); const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e)))
+    try {
+      await p.goto(`${WEB}/free-tools/chatgpt-to-ppt`, { waitUntil: 'networkidle' })
+      await p.getByRole('button', { name: 'Try an example' }).click()
+      await p.getByRole('button', { name: 'Make my slide outline' }).click()
+      await p.getByRole('heading', { name: 'Less Waste, Better Lunches' }).waitFor({ timeout: 30_000 })
+      const items = await outlineItems(p)
+      expect(items.length === 5 && /The problem/.test(items[0]) && /45 kg/.test(items[0]) && /The ask/.test(items[4]), `outline: ${items.join(' / ').slice(0, 300)}`)
+      expect(!/\*\*|###|Let me know|Visual:/.test(items.join(' ')), 'chat noise left in the outline')
+      await handsOff(p, 'Make slides from this outline')
+      expect(errs.length === 0, `errors: ${errs[0]}`)
+    } finally { await ctx.close() }
+  })
+
+  await s.check('Notes to PPT: the example notes become slides from their own heading lines with no AI, and the photo button is there', null, async () => {
+    const ctx = await b.newContext(DESKTOP); const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e)))
+    try {
+      await p.goto(`${WEB}/free-tools/notes-to-ppt`, { waitUntil: 'networkidle' })
+      expect(await p.getByRole('button', { name: 'Read a photo of my notes' }).isVisible(), 'no photo button')
+      await p.getByRole('button', { name: 'Try an example' }).click()
+      await p.getByRole('button', { name: 'Make my slide outline' }).click()
+      await p.getByRole('heading', { name: 'Biology lecture 4: cells' }).waitFor({ timeout: 30_000 })
+      const items = await outlineItems(p)
+      expect(items.length === 4 && /Cells/.test(items[0]) && /mitochondria make ATP/.test(items[1]) && /12 March/.test(items[3]), `outline: ${items.join(' / ').slice(0, 300)}`)
+      expect(/made from your own headings and lists, with no AI/.test(await p.locator('main').innerText()), 'the outline does not say it was made without AI')
+      expect(errs.length === 0, `errors: ${errs[0]}`)
+    } finally { await ctx.close() }
+  })
+
+  await s.check('Image to PPT: a picture of a slide is read IN THE BROWSER (nothing uploaded), its words become an outline, and "Make slides" hands it to the editor', null, async () => {
+    const shot = await (async () => { const c = await b.newContext({ viewport: { width: 1280, height: 720 } }); const q = await c.newPage(); await q.setContent('<body style="margin:0;background:#fff;font-family:Arial"><div style="padding:60px 80px"><h1 style="font-size:60px;margin:0 0 40px">Supply and demand</h1><p style="font-size:34px">Price rises when demand is higher than supply</p><p style="font-size:34px">The market settles at the equilibrium price</p></div></body>'); const png = await q.screenshot(); await c.close(); return png })()
+    const ctx = await b.newContext(DESKTOP); const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e)))
+    const uploads = []; p.on('request', (r) => { if (r.method() === 'POST' && r.postDataBuffer()?.includes(Buffer.from('IHDR'))) uploads.push(r.url()) })
+    try {
+      await p.goto(`${WEB}/free-tools/image-to-ppt`, { waitUntil: 'networkidle' })
+      await p.getByLabel('Choose pictures').setInputFiles({ name: 'lecture-slide.png', mimeType: 'image/png', buffer: shot })
+      const box = p.getByLabel('Text read from picture 1')
+      await p.waitForFunction(() => /equilibrium/i.test(document.querySelector('textarea[aria-label="Text read from picture 1"]')?.value ?? ''), null, { timeout: 120_000 })
+      expect(/Supply and demand/i.test(await box.inputValue()), `read: ${(await box.inputValue()).slice(0, 120)}`)
+      await p.getByRole('button', { name: 'Make my slide outline' }).click()
+      await p.getByRole('list', { name: 'Slides' }).waitFor({ timeout: 30_000 })
+      const items = await outlineItems(p)
+      expect(items.length === 1 && /Supply and demand/i.test(items[0]) && /equilibrium/i.test(items[0]), `outline: ${items.join(' / ')}`)
+      expect(uploads.length === 0, `the picture was uploaded to ${uploads[0]}`)
+      await handsOff(p, 'Make slides from my pictures')
+      expect(errs.length === 0, `errors: ${errs[0]}`)
+    } finally { await ctx.close() }
+  })
+
+  // the free tools allow 6 requests a minute per visitor (free-tools/limits.ts freeToolBurst): the five checks above used five, and this one makes two
+  await new Promise((r) => setTimeout(r, 61_000))
+  await s.check('URL to PPT: a Wikipedia link is read through Wikipedia (sections become slides, no References slide), and a private address is refused in words', null, async () => {
+    const ctx = await b.newContext(PHONE); const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e)))
+    try {
+      await p.goto(`${WEB}/free-tools/url-to-ppt`, { waitUntil: 'networkidle' })
+      await p.getByLabel('Paste a web page or Wikipedia link').fill('http://192.168.1.1/admin')
+      await p.getByRole('button', { name: 'Get the outline' }).click()
+      await p.locator('p[role=alert]').waitFor({ timeout: 20_000 })
+      await p.getByRole('button', { name: 'Wikipedia: Photosynthesis' }).click()
+      await p.getByRole('button', { name: 'Get the outline' }).click()
+      await p.getByRole('heading', { name: 'Photosynthesis', exact: true }).waitFor({ timeout: 30_000 })
+      const items = await outlineItems(p)
+      expect(items.length >= 4 && /About Photosynthesis/.test(items[0]), `outline: ${items.map((x) => x.split('\n')[1]).join(' / ').slice(0, 300)}`)
+      expect(!items.some((x) => /^\d*\s*(References|See also|External links)/m.test(x.split('\n').slice(0, 2).join(' '))), 'a references slide is in the outline')
+      expect(/Wikipedia article/.test(await p.locator('main').innerText()), 'the source line is missing')
+      await handsOff(p, 'Make slides from this page')
+      expect(errs.length === 0, `errors: ${errs[0]}`)
+    } finally { await ctx.close() }
   })
 
   // ── PDF to PPT, end to end ──────────────────────────────────────────────

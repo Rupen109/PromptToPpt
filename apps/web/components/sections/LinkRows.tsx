@@ -17,10 +17,16 @@ export const COLLECTION_LINKS: readonly (readonly [string, string])[] = [
 
 /** the tools that turn something into a PPT, named the way people search for them (KEYWORDS.md §3) */
 export const MAKE_FROM_LINKS: readonly (readonly [string, string])[] = [
-  ['Text to PPT', '/free-tools/script-to-slides'],
+  ['Text to PPT', '/free-tools/text-to-ppt'],
   ['PDF to PPT with AI', '/free-tools/pdf-to-presentation'],
+  ['Word to PPT', '/free-tools/word-to-ppt'],
+  ['Excel to PPT', '/free-tools/excel-to-ppt'],
+  ['ChatGPT to PPT', '/free-tools/chatgpt-to-ppt'],
+  ['Notes to PPT', '/free-tools/notes-to-ppt'],
+  ['Image to PPT', '/free-tools/image-to-ppt'],
+  ['URL to PPT', '/free-tools/url-to-ppt'],
   ['YouTube to PPT', '/free-tools/youtube-to-ppt'],
-  ['Video to PPT', '/free-tools/video-to-slides'],
+  ['Video to PPT', '/free-tools/video-to-ppt'],
   ['PDF to PPT converter', '/free-tools/pdf-to-ppt'],
   ['Presentation outline generator', '/free-tools/presentation-outline-generator'],
 ]

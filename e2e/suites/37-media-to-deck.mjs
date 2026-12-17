@@ -110,11 +110,11 @@ export default async function () {
       expect(doc.sources.some((x) => x.id === src.id), 'deck cites no transcript source')
     })
 
-    await s.check('C1 REAL AI, free visitor: /free-tools/video-to-slides transcribes a small recording without an account and hands it to the editor', null, async () => {
+    await s.check('C1 REAL AI, free visitor: /free-tools/video-to-ppt transcribes a small recording without an account and hands it to the editor', null, async () => {
       const v = await (await b.newContext({ viewport: { width: 1280, height: 900 } })).newPage()
       await v.goto(WEB + '/free-tools', { waitUntil: 'load' })
       expect(await v.getByRole('link', { name: /Audio & Video to Slides/ }).count() >= 1, 'not listed on /free-tools')
-      await v.goto(WEB + '/free-tools/video-to-slides', { waitUntil: 'load' })
+      await v.goto(WEB + '/free-tools/video-to-ppt', { waitUntil: 'load' })
       await v.getByLabel('Choose a recording').setInputFiles(join(FX, 'talk.m4a'))
       await v.getByRole('button', { name: 'Transcribe my recording' }).click()
       const out = v.getByLabel('Cleaned transcript'); await out.waitFor({ timeout: 150000 })
@@ -122,7 +122,7 @@ export default async function () {
       await v.screenshot({ path: join(RESULTS, '37-free-tool.png') })
       await Promise.all([v.waitForURL(/localhost:3001\/start\?draft=/, { timeout: 20000 }), v.getByRole('button', { name: /Make slides from this transcript/ }).click()])
       // too-big and wrong-type files are refused on the page, in words
-      await v.goto(WEB + '/free-tools/video-to-slides', { waitUntil: 'load' })
+      await v.goto(WEB + '/free-tools/video-to-ppt', { waitUntil: 'load' })
       await v.getByLabel('Choose a recording').setInputFiles({ name: 'big.mp3', mimeType: 'audio/mpeg', buffer: Buffer.alloc(5 * 1024 * 1024, 1) })
       await v.getByRole('alert').filter({ hasText: /larger than 4 MB/ }).waitFor({ timeout: 5000 })
       await v.getByLabel('Choose a recording').setInputFiles({ name: 'doc.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })

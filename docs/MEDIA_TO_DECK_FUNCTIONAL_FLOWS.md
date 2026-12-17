@@ -29,7 +29,7 @@ Written BEFORE the build and the real run (2026-10-29). "Real" = real browser, r
 ## C. Free tool for visitors
 | ID | Flow | Must be true | Proven by |
 |---|---|---|---|
-| C1 | `/free-tools/video-to-slides`: pick a small file, no sign-up | Transcript shown (copy / download / time stamps toggle) and "Make slides" hands it to the editor | real browser + real AI |
+| C1 | `/free-tools/video-to-ppt`: pick a small file, no sign-up | Transcript shown (copy / download / time stamps toggle) and "Make slides" hands it to the editor | real browser + real AI |
 | C2 | Visitor limits | ≤ 4 MB, 3 files per visitor a day, counted in the free-tool cost guard (`free_media`), refused plainly past the limit | unit |
 | C3 | The cost guard / AI breaker pause it like the other free tools | Same plain "busy" message | unit |
 

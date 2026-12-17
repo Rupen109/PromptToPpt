@@ -25,6 +25,8 @@ export interface Extracted {
   tables?: RawTable[]
   /** how much of a paged file was read: its pages, the pages that gave text, and whether the text was cut at the size limit (the sources panel says "partly read") */
   coverage?: { total: number; read: number; truncated: boolean }
+  /** a web page's own headings with the text under each (its main content only): the free URL to PPT tool previews them. Not stored. */
+  sections?: { heading: string; level: number; text: string }[]
 }
 
 /** What to tell a person when a website refuses or fails: plain words and a way forward (many news sites block automated readers on purpose). */
@@ -89,7 +91,25 @@ export function fromHtml(html: string, url: string): Extracted {
     tableParts.push({ locator: t.locator, text: tt }); room -= tt.length
   }
   const parts = [...(text.length >= 80 ? [{ locator: null, text: text.slice(0, MAX_TEXT_CHARS) }] : []), ...tableParts]
-  return { title: (article?.title || document.title || new URL(url).hostname).slice(0, 200), parts, ...(tables.length ? { tables } : {}) }
+  const sections = article?.content ? pageSections(article.content) : []
+  return { title: (article?.title || document.title || new URL(url).hostname).slice(0, 200), parts, ...(tables.length ? { tables } : {}), ...(sections.length ? { sections } : {}) }
+}
+
+const SECTION_CHARS = 2000
+/** the main content's headings (h2–h4; h1 is the page title) and the paragraphs and list items under each, in order; text before the first heading is the intro (heading "") */
+export function pageSections(html: string): NonNullable<Extracted['sections']> {
+  const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`)
+  const out: NonNullable<Extracted['sections']> = [{ heading: '', level: 1, text: '' }]
+  for (const el of Array.from(document.querySelectorAll('h2, h3, h4, p, li, blockquote')) as { tagName: string; textContent: string | null; closest(s: string): unknown }[]) {
+    const tag = el.tagName.toLowerCase()
+    const t = (el.textContent ?? '').replace(/\[(?:edit|\d{1,3}|citation needed)\]/gi, '').replace(/\s+/g, ' ').trim()
+    if (!t) continue
+    if (/^h\d$/.test(tag)) { if (out.length >= 60) break; out.push({ heading: t.slice(0, 120), level: Number(tag[1]), text: '' }); continue }
+    if (tag !== 'li' && el.closest('li')) continue // a paragraph inside a list item was read with the item
+    const cur = out[out.length - 1]!
+    if (cur.text.length < SECTION_CHARS) cur.text += `${cur.text ? '\n' : ''}${tag === 'li' ? '- ' : ''}${t}`.slice(0, SECTION_CHARS)
+  }
+  return out.filter((x) => x.heading || x.text)
 }
 
 type FetchLike = (url: string, init: { redirect: 'manual'; signal: AbortSignal; headers: Record<string, string> }) => Promise<Response>

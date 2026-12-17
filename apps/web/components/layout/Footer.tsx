@@ -14,7 +14,7 @@ const ICON: Record<(typeof SOCIAL_LINKS)[number]['name'], ReactNode> = {
 const COLS = [
   { title: 'Product', links: [['Ingestion Modes', '/#modalities'], ['Interactive Studio', '/#studio'], ['Curated Templates', '/templates'], ['Morph animation templates', '/morph-animation-templates'], ['AI PPT maker', '/ai-ppt-maker'], ['AI pitch deck generator', '/ai-pitch-deck-generator'], ['Alternatives', '/alternatives'], ['SaaS Pricing', '/pricing']] },
   { title: 'Resources', links: [['About SlidesDone', '/about'], ['FAQ', '/faq'], ['Blog', '/blog'], ['Trending', '/trending'], ['How we write the news', '/how-we-write-the-news'], ['Guides: how to use SlidesDone', '/guides'], ['Free tools', '/free-tools'], ['Support', '/support']] },
-  { title: 'Formats & Sources', links: [['PDF & PowerPoint input', '/#modalities'], ['Website link sources', '/#modalities'], ['Animated templates', '/templates'], ['Export on Pro & Gold', '/pricing']] },
+  { title: 'Formats & Sources', links: [['PDF & PowerPoint input', '/#modalities'], ['Word to PPT', '/free-tools/word-to-ppt'], ['Excel to PPT', '/free-tools/excel-to-ppt'], ['URL to PPT', '/free-tools/url-to-ppt'], ['Image to PPT', '/free-tools/image-to-ppt'], ['Animated templates', '/templates'], ['Export on Pro & Gold', '/pricing']] },
 ] as const
 
 // the pages a payment provider (Razorpay) checks are all here, in one row: contact, about, pricing, terms, privacy, refunds

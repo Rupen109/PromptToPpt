@@ -354,6 +354,22 @@ export interface FreeYoutubeNotes extends FreeTranscript {
 }
 export interface PublicReviews { count: number; average: number | null; items: { id: string; rating: number; body: string; name: string; role: string | null; createdAt: string }[] }
 export interface MyReview { rating: number; body: string; displayName: string; role: string | null; status: 'pending' | 'approved' | 'rejected' }
+/** an outline the free "make a deck from X" tools made by code from the material's own shape; the material is kept for an hour for "Make slides" */
+export interface FreeMadeOutline extends FreeOutline {
+  /** false: the text had no headings or lists, so it was split by paragraph */
+  structured: boolean
+  /** sections found beyond the most an outline shows (the deck still uses the whole material) */
+  more: number
+  attachmentId: string
+}
+export interface FreeWordOutline extends FreeMadeOutline { words: number; sections: number; tables: number }
+/** a chart the Excel tool would draw from one table (picked by the same rule as Edit with AI: dates = line, shares of 100% = doughnut, else bars) */
+export interface FreeSheetChart { type: 'bar' | 'line' | 'doughnut'; horizontal: boolean; label: string; labels: string[]; series: { name: string; values: (number | null)[] }[]; unit?: string; moreItems: number; /** a long table turned: the column the values come from, and the series not shown */ valueName?: string; moreSeries?: number }
+export interface FreeSheetTable { title: string; where: string; rows: number; header: string[]; columns: { name: string; kind: 'number' | 'date' | 'text'; unit?: string }[]; sample: string[][]; chart: FreeSheetChart | null }
+export interface FreeExcelResult { title: string; sheets: number; rows: number; tables: FreeSheetTable[]; moreTables: number; attachmentId: string }
+export interface FreeTextOutline extends FreeMadeOutline { words: number; /** true when the text had no shape and the cheap AI outline made it */ ai: boolean }
+export interface FreePictureRead { title: string; kind: string; text: string; /** credits charged (0 without an account) */ credits: number }
+export interface FreeUrlOutline extends FreeMadeOutline { url: string; site: string; wikipedia: boolean; words: number; tables: number; sections: { heading: string; summary: string }[] }
 export interface FreePdfResult extends FreeOutline { summary: string; keyPoints: string[]; mode: string; pages: number; attachmentId: string; truncated: boolean }
 
 export interface DraftAttachment {
@@ -711,6 +727,14 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
       if (language) body.set('language', language)
       return request<FreePdfResult>('/api/v1/free-tools/pdf', { method: 'POST', body })
     },
+    /** Free tools that make a deck from what the visitor brings (no account; previews made by code, kept an hour for "Make slides"). */
+    freeWord: (file: File) => { const body = new FormData(); body.set('file', file); return request<FreeWordOutline>('/api/v1/free-tools/word', { method: 'POST', body }) },
+    freeExcel: (file: File) => { const body = new FormData(); body.set('file', file); return request<FreeExcelResult>('/api/v1/free-tools/excel', { method: 'POST', body }) },
+    /** `from`: a pasted AI chat answer, rough notes (an AI outline only when they have no shape), or the text read from pictures */
+    freeTextOutline: (b: { text: string; from: 'chat' | 'notes' | 'pictures'; language?: string }) => request<FreeTextOutline>('/api/v1/free-tools/text-outline', { method: 'POST', body: JSON.stringify(b) }),
+    /** a photo of notes, a whiteboard or a slide read by AI (a few a day without an account; signed in = credits) */
+    freePicture: (file: File) => { const body = new FormData(); body.set('file', file); return request<FreePictureRead>('/api/v1/free-tools/picture', { method: 'POST', body }) },
+    freeUrl: (b: { url: string }) => request<FreeUrlOutline>('/api/v1/free-tools/url', { method: 'POST', body: JSON.stringify(b) }),
     /** Landing page → stores the prompt server-side; returns an opaque id to put in the redirect URL. */
     createDraft: (prompt: string, attachmentIds: string[] = []) =>
       request<{ id: string; expiresInSeconds: number }>('/api/v1/drafts', { method: 'POST', body: JSON.stringify({ prompt, attachmentIds }) }),

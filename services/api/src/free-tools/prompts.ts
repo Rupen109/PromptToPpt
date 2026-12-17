@@ -75,3 +75,20 @@ Return JSON: {"title": string, "summary": string (at most 120 words), "keyPoints
 with 6 to 10 slides, 3 points of at most 14 words each. Slide titles state the point of the slide. Use only what the document says.`,
   prompt: `<params>${JSON.stringify({ mode: i.mode })}</params>\n<source id="doc" title="${neutralise(i.filename).replace(/"/g, "'")}">\n${neutralise(i.text.slice(0, PDF_TEXT_CHARS))}\n</source>`,
 })
+
+/** Notes to PPT: rough notes with no headings or lists of their own (notes that have them are outlined by code, outline-from.ts, with no model call) */
+export const NOTES_AI_CHARS = 8000
+/** about one slide per 50 words of notes, between 4 and 10 */
+export const notesSlideCount = (text: string) => Math.max(4, Math.min(10, Math.round(text.split(/\s+/).filter(Boolean).length / 50)))
+export const notesPrompt = (i: { text: string; language?: string | undefined }) => {
+  const text = i.text.slice(0, NOTES_AI_CHARS)
+  const n = notesSlideCount(text)
+  return {
+    system: `[task:free_notes]
+You turn a person's rough notes (lecture notes, meeting notes, ideas jotted down) into the outline of a presentation. ${DATA_RULES} ${writeIn(i.language)}
+Return JSON: {"title": string, "slides": [{"title": string, "points": string[]}]} with EXACTLY ${n} slides.
+Rules: group the notes into topics in a sensible order; one topic per slide. Each slide title states the point of the slide in at most 9 words.
+Each slide has 2 to 4 points of at most 14 words each, written from the notes: keep their facts, numbers, names and terms exactly, expand abbreviations only when the meaning is certain, and add nothing the notes do not say.`,
+    prompt: `<params>${JSON.stringify({ slides: n })}</params>\n<user_request>\n${neutralise(text)}\n</user_request>`,
+  }
+}
