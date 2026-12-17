@@ -16,6 +16,9 @@ export const metadata: Metadata = withShare({
 })
 
 
+/** a lone last card sits centred under the row above it: on two columns when the count is odd, on three when one card is left over (the list grows, so this follows its length) */
+const LAST_CARD = `${CARDS.length % 2 === 1 ? ' sm:col-span-2 sm:max-w-[calc(50%-1rem)] sm:justify-self-center' : ''} lg:col-span-1 lg:max-w-none${CARDS.length % 3 === 1 ? ' lg:col-start-2' : ''}`
+
 function ToolCard({ t }: { t: Tool }) {
   return (
     <Link href={t.href} className="block h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-3xl">
@@ -46,7 +49,7 @@ export default function Page() {
           <p className="mt-4 text-lg font-medium text-[#475569] text-center max-w-[640px] mx-auto">Small, fast tools for the jobs that come before a great deck. No sign-up needed.</p>
           <ul className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
             {CARDS.map((t, i) => (
-              <li key={t.href} className={`list-none${i === CARDS.length - 1 ? ' sm:col-span-2 sm:max-w-[calc(50%-1rem)] sm:justify-self-center lg:col-span-1 lg:col-start-2 lg:max-w-none' : ''}`}><ToolCard t={t} /></li>
+              <li key={t.href} className={`list-none${i === CARDS.length - 1 ? LAST_CARD : ''}`}><ToolCard t={t} /></li>
             ))}
           </ul>
         </div>

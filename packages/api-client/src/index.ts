@@ -370,6 +370,23 @@ export interface FreeExcelResult { title: string; sheets: number; rows: number; 
 export interface FreeTextOutline extends FreeMadeOutline { words: number; /** true when the text had no shape and the cheap AI outline made it */ ai: boolean }
 export interface FreePictureRead { title: string; kind: string; text: string; /** credits charged (0 without an account) */ credits: number }
 export interface FreeUrlOutline extends FreeMadeOutline { url: string; site: string; wikipedia: boolean; words: number; tables: number; sections: { heading: string; summary: string }[] }
+/** a slide as the text AI free tools see it: its number in the file and its words */
+export interface FreeSlideText { n: number; text: string }
+/** read-slides: a .pptx or PDF of slides read into the text of each slide (no AI); the file is kept for an hour for the editor hand-off */
+export interface FreeReadSlides { title: string; kind: 'pptx' | 'pdf'; slides: FreeSlideText[]; /** slides that already had speaker notes in the file */ withNotes: number; attachmentId: string }
+export interface FreeSpeakerNotes {
+  notes: { slide: number; text: string; /** seconds at `wordsPerMinute` */ seconds: number }[]
+  totalSeconds: number; wordsPerMinute: number
+  /** credits charged (0 without an account) */ credits: number
+  /** the slides with their notes, kept for an hour for "Make a designed deck" */ attachmentId: string
+}
+/** one presentation topic idea: the same shape for the AI topic generator and the written topic lists (apps/web/lib/topic-ideas.ts) */
+export interface TopicIdea { title: string; angle: string; type: 'informative' | 'persuasive' | 'case-study' | 'how-to' | 'debate' | 'research' | 'comparison' | 'story' }
+export interface FreeTopicIdeas { ideas: TopicIdea[]; credits: number }
+export interface FreePptSummary {
+  title: string; summary: string; keyPoints: string[]; slides: { slide: number; line: string }[]
+  slidesRead: number; slidesTotal: number; truncated: boolean; credits: number
+}
 export interface FreePdfResult extends FreeOutline { summary: string; keyPoints: string[]; mode: string; pages: number; attachmentId: string; truncated: boolean }
 
 export interface DraftAttachment {
@@ -720,6 +737,21 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     /** Free tool: a video / Reel script becomes a slide outline (and is kept for an hour for the editor hand-off). */
     freeScript: (b: { script: string; kind?: 'reel' | 'youtube' | 'talk' | 'podcast'; language?: string }) =>
       request<FreeOutline & { attachmentId: string }>('/api/v1/free-tools/script', { method: 'POST', body: JSON.stringify(b) }),
+    /** Free tools' file step: a .pptx or PDF of slides → the text of each slide (no AI). */
+    freeReadSlides: (file: File) => {
+      const body = new FormData()
+      body.set('file', file)
+      return request<FreeReadSlides>('/api/v1/free-tools/read-slides', { method: 'POST', body })
+    },
+    /** Free tool: speaker notes for up to 30 slides (signed in = credits per started 10 slides). */
+    freeSpeakerNotes: (b: { slides: FreeSlideText[]; title?: string; length?: 'short' | 'normal' | 'detailed'; tone?: string; context?: string; language?: string }) =>
+      request<FreeSpeakerNotes>('/api/v1/free-tools/speaker-notes', { method: 'POST', body: JSON.stringify(b) }),
+    /** Free tool: 20 presentation topic ideas; `avoid` = the titles already shown ("More ideas"). */
+    freeTopicIdeas: (b: { subject: string; audience?: 'school' | 'college' | 'work' | 'general'; level?: string; country?: string; avoid?: string[]; language?: string }) =>
+      request<FreeTopicIdeas>('/api/v1/free-tools/topic-ideas', { method: 'POST', body: JSON.stringify(b) }),
+    /** Free tool: a summary of a deck's slides (from freeReadSlides). */
+    freePptSummary: (b: { slides: FreeSlideText[]; /** how many slides with text the file has (the slides sent can be only its first part) */ total?: number; title?: string; language?: string }) =>
+      request<FreePptSummary>('/api/v1/free-tools/ppt-summary', { method: 'POST', body: JSON.stringify(b) }),
     freePdf: (file: File, mode: string, language?: string) => {
       const body = new FormData()
       body.set('file', file)

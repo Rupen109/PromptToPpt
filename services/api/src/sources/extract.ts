@@ -198,6 +198,15 @@ const XML_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot:
 const decodeXml = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e: string) => (e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : (XML_ENTITIES[e.toLowerCase()] ?? '')))
 
 /** Text of a slide / notes XML: each <a:p> paragraph on its own line, runs (<a:t>) joined, tabs/breaks kept as spaces. */
+/** Placeholders a notes page carries that are not the speaker's notes: the slide picture, slide number, header, footer and date (the slide number's "1" was read as a note). */
+const NOT_NOTES = /<p:ph\b[^>]*\btype="(?:sldNum|sldImg|hdr|ftr|dt)"/
+/** The speaker notes on a notes page: the text of its shapes, leaving out the slide number, header, footer and date placeholders. */
+export function notesText(xml: string): string {
+  const shapes = xml.match(/<p:sp\b[^>]*>[\s\S]*?<\/p:sp>/g)
+  if (!shapes) return xmlText(xml)
+  return xmlText(shapes.filter((s) => !NOT_NOTES.test(s)).join(''))
+}
+
 function xmlText(xml: string): string {
   return xml
     .split(/<\/a:p>/)
@@ -239,7 +248,7 @@ export function fromPptx(bytes: Uint8Array, filename: string): Extracted {
   if (slides.length === 0) throw new Error('No slides found in that PowerPoint file')
   if (slides.length > PPTX_MAX_SLIDES) throw new Error(`That presentation has too many slides (max ${PPTX_MAX_SLIDES})`)
   const dec = new TextDecoder()
-  const notes = new Map(Object.keys(entries).filter((n) => n.startsWith('ppt/notesSlides/')).map((n) => [num(n), xmlText(dec.decode(entries[n]!))]))
+  const notes = new Map(Object.keys(entries).filter((n) => n.startsWith('ppt/notesSlides/')).map((n) => [num(n), notesText(dec.decode(entries[n]!))]))
   let budget = MAX_TEXT_CHARS
   const parts: Extracted['parts'] = []
   for (const name of slides) {

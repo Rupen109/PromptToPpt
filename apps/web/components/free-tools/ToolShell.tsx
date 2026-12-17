@@ -19,7 +19,9 @@ export interface GuideSection {
 }
 
 /** Common frame for every free tool: header, H1 + promise, the tool itself, short explainer copy, FAQ, footer; the tool, its breadcrumbs and FAQ as JSON-LD (lib/seo.ts toolGraph). */
-export function ToolShell({ path, title, intro, children, steps, guide, faqs, related, wide, checkedOn, highlights, stepsTitle }: {
+export function ToolShell({ path, title, intro, children, steps, guide, faqs, related, wide, checkedOn, highlights, stepsTitle, examples }: {
+  /** server-drawn content shown between the steps and the guide (the topic generator's example topic lists): readable and translated like the rest of the page */
+  examples?: ReactNode
   /** short facts shown right under the tool ("No sign-up", "No watermark"…): what a visitor checks before trusting a free tool */
   highlights?: string[]
   /** the steps' heading; the default is "How it works". A page can use its search phrase ("How to convert PDF to PPT for free") */
@@ -66,6 +68,8 @@ export function ToolShell({ path, title, intro, children, steps, guide, faqs, re
             </ol>
           </div>
         </section>
+
+        {examples ? <section className="px-5 md:px-10 pb-14 md:pb-20" aria-label="Examples"><div className="max-w-[1000px] mx-auto">{examples}</div></section> : null}
 
         {guide?.length ? (
           <section className="px-5 md:px-10 pb-14 md:pb-20" aria-label="Guide">

@@ -29,6 +29,9 @@ export const MAKE_FROM_LINKS: readonly (readonly [string, string])[] = [
   ['Video to PPT', '/free-tools/video-to-ppt'],
   ['PDF to PPT converter', '/free-tools/pdf-to-ppt'],
   ['Presentation outline generator', '/free-tools/presentation-outline-generator'],
+  ['Presentation topic generator', '/free-tools/presentation-topic-generator'],
+  ['AI speaker notes generator', '/free-tools/speaker-notes-generator'],
+  ['PPT summarizer', '/free-tools/ppt-summarizer'],
 ]
 
 export function LinkRow({ title, links, id, className = '' }: { title: string; links: readonly (readonly [string, string])[]; id: string; className?: string }) {

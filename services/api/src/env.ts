@@ -178,6 +178,8 @@ const shape = z
     FREE_PICTURE_IP_DAY: z.coerce.number().int().min(0).default(3),
     /** pages a visitor may turn into an outline an hour (URL to PPT: each is an outbound fetch, no AI) */
     FREE_URL_IP_HOUR: z.coerce.number().int().min(1).default(20),
+    /** the text AI tools (speaker notes, topic ideas, PPT summary): runs a visitor without an account may make a day, per tool (signed-in people pay with credits) */
+    FREE_AI_TOOL_IP_DAY: z.coerce.number().int().min(0).default(5),
     /** YouTube links a signed-in person may convert a day (each is paid with credits) */
     YOUTUBE_USER_DAY: z.coerce.number().int().min(1).default(20),
     /** ALERT levels for the shared AI spend (all users): crossing one logs an alert, at most once an hour; nobody is refused. Set them from expected traffic. */

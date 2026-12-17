@@ -102,6 +102,20 @@ export const CREDIT_COST_SEED = [
   { action: 'youtube_link', tier: 'starter', credits: 17 },
   { action: 'youtube_link', tier: 'premium', credits: 17 },
   { action: 'youtube_link', tier: 'frontier', credits: 17 },
+  // the text AI free tools for a signed-in person (free-tools/charge.ts), on the fast route (Gemini 3.1 Flash-Lite, $0.25 in / $1.50 out per million tokens):
+  //  - speaker notes, per STARTED 10 slides: at most ~1,500 tokens in and ~2,600 out at "detailed" length ($0.0043), with room for one re-ask → 5
+  //  - 20 topic ideas: ~900 in, ~1,100 out ($0.0019) → 2
+  //  - PPT summary: at most ~8,200 in (30,000 characters of slides) and ~2,300 out ($0.0055) → 5
+  // (the real runs are recorded in the usage ledger: re-check them with the other prices on 2027-01-01)
+  { action: 'speaker_notes', tier: 'starter', credits: 5 },
+  { action: 'speaker_notes', tier: 'premium', credits: 5 },
+  { action: 'speaker_notes', tier: 'frontier', credits: 5 },
+  { action: 'topic_ideas', tier: 'starter', credits: 2 },
+  { action: 'topic_ideas', tier: 'premium', credits: 2 },
+  { action: 'topic_ideas', tier: 'frontier', credits: 2 },
+  { action: 'ppt_summary', tier: 'starter', credits: 5 },
+  { action: 'ppt_summary', tier: 'premium', credits: 5 },
+  { action: 'ppt_summary', tier: 'frontier', credits: 5 },
   { action: 'web_research', tier: 'starter', credits: 60 },
   { action: 'web_research', tier: 'premium', credits: 60 },
   { action: 'web_research', tier: 'frontier', credits: 60 },
