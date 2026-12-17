@@ -102,6 +102,34 @@
    "premium": true
   },
   {
+   "id": "pitch-seedling",
+   "name": "Seedling",
+   "tagline": "A seed-stage pitch on warm cream paper: a growth stem rises across every slide with leaves at the milestones, forest green and coral, a friendly serif and pictures in soft arches",
+   "category": "pitch",
+   "premium": false
+  },
+  {
+   "id": "sales-deal-flow",
+   "name": "Deal Flow",
+   "tagline": "A sales pipeline review on deep navy: wide ribbons that flow left to right like a pipeline, stepping from electric cyan to magenta, a stream that narrows to scale stage by stage and bold grotesk headings",
+   "category": "sales",
+   "premium": false
+  },
+  {
+   "id": "marketing-campaign-burst",
+   "name": "Campaign Burst",
+   "tagline": "A campaign plan on white, playful but professional: bold colour blocks with hard offset shadows, starburst stickers, photos as tilted stickers and oversized numbers, in hot pink, sunflower yellow and cobalt",
+   "category": "marketing",
+   "premium": false
+  },
+  {
+   "id": "strategy-north-star",
+   "name": "North Star",
+   "tagline": "A strategy and vision deck on midnight indigo: a gold four-point north star on every slide, constellation lines that join the goals, an elegant serif and pictures that fade into the night",
+   "category": "strategy",
+   "premium": false
+  },
+  {
    "id": "strategy-business-plan",
    "name": "Business Plan",
    "tagline": "A business plan kept like a tidy binder: indigo index tabs down every slide, folder cards whose tabs carry the numbers, the ask on a tangerine tab; a friendly geometric sans on clean white",
@@ -114,6 +142,27 @@
    "tagline": "An engineering company profile drawn like a machinist’s sheet on gunmetal: chamfered plates with corner screws, dimension lines under every heading, copper hex nuts and condensed industrial capitals",
    "category": "strategy",
    "premium": true
+  },
+  {
+   "id": "product-feature-drop",
+   "name": "Feature Drop",
+   "tagline": "A product launch and release deck on soft grey: content held in drawn browser windows and phones, release cards with ticket notches and lime index tags, violet ink and lime highlights",
+   "category": "product",
+   "premium": false
+  },
+  {
+   "id": "tech-circuit",
+   "name": "Circuit",
+   "tagline": "A technology overview on a teal-black circuit board: right-angle copper traces that end in round pads, content on chips with pins, figures in solid pads and one amber live signal per slide",
+   "category": "tech",
+   "premium": false
+  },
+  {
+   "id": "reports-quarterly-clean",
+   "name": "Quarterly Clean",
+   "tagline": "A quarterly business review set like the business pages of a newspaper: white paper, a heavy masthead rule and thin column rules, serif headlines and big serif figures in deep navy, charts given most of the page and one orange highlight per slide",
+   "category": "reports",
+   "premium": false
   },
   {
    "id": "reports-case-rounds",
@@ -144,6 +193,13 @@
    "premium": true
   },
   {
+   "id": "education-chalk-talk",
+   "name": "Chalk Talk",
+   "tagline": "A lesson on a green-black chalkboard in a walnut frame: chalk underlines, circled numbers, arrows and a number line in pastel yellow, pink and sky, key words on index cards and photos held up by magnets",
+   "category": "education",
+   "premium": false
+  },
+  {
    "id": "education-thesis-ready",
    "name": "Thesis Ready",
    "tagline": "A thesis or viva bound like the real thing: ivory paper, an Oxford-blue spine with gilt bands down every slide, serif headings, booktabs tables, figures in ruled plates and photos mounted on a white mat",
@@ -155,6 +211,13 @@
    "name": "Project Day",
    "tagline": "A final-year project, seminar or internship talk pinned to a dark project board: kanban lanes, cards held by tape strips and pins, sticky notes and a browser-framed demo, in orange and mint",
    "category": "education",
+   "premium": false
+  },
+  {
+   "id": "case-studies-turnaround",
+   "name": "Turnaround",
+   "tagline": "A client case study in two halves: muted grey \"before\" panels meet bright teal \"after\" panels, joined by a round arrow; charcoal type on clean white, results up front",
+   "category": "case-studies",
    "premium": false
   },
   {
@@ -172,74 +235,39 @@
    "premium": true
   },
   {
-   "id": "pitch-seedling",
-   "name": "Seedling",
-   "tagline": "A seed-stage pitch on warm cream paper: a growth stem rises across every slide with leaves at the milestones, forest green and coral, a friendly serif and pictures in soft arches",
-   "category": "pitch",
-   "premium": false
-  },
-  {
-   "id": "sales-deal-flow",
-   "name": "Deal Flow",
-   "tagline": "A sales pipeline review on deep navy: wide ribbons that flow left to right like a pipeline, stepping from electric cyan to magenta, a stream that narrows to scale stage by stage and bold grotesk headings",
-   "category": "sales",
-   "premium": false
-  },
-  {
-   "id": "marketing-campaign-burst",
-   "name": "Campaign Burst",
-   "tagline": "A campaign plan on white, playful but professional: bold colour blocks with hard offset shadows, starburst stickers, photos as tilted stickers and oversized numbers, in hot pink, sunflower yellow and cobalt",
-   "category": "marketing",
-   "premium": false
-  },
-  {
-   "id": "strategy-north-star",
-   "name": "North Star",
-   "tagline": "A strategy and vision deck on midnight indigo: a gold four-point north star on every slide, constellation lines that join the goals, an elegant serif and pictures that fade into the night",
-   "category": "strategy",
-   "premium": false
-  },
-  {
-   "id": "product-feature-drop",
-   "name": "Feature Drop",
-   "tagline": "A product launch and release deck on soft grey: content held in drawn browser windows and phones, release cards with ticket notches and lime index tags, violet ink and lime highlights",
-   "category": "product",
-   "premium": false
-  },
-  {
-   "id": "tech-circuit",
-   "name": "Circuit",
-   "tagline": "A technology overview on a teal-black circuit board: right-angle copper traces that end in round pads, content on chips with pins, figures in solid pads and one amber live signal per slide",
-   "category": "tech",
-   "premium": false
-  },
-  {
-   "id": "reports-quarterly-clean",
-   "name": "Quarterly Clean",
-   "tagline": "A quarterly business review set like the business pages of a newspaper: white paper, a heavy masthead rule and thin column rules, serif headlines and big serif figures in deep navy, charts given most of the page and one orange highlight per slide",
-   "category": "reports",
-   "premium": false
-  },
-  {
-   "id": "education-chalk-talk",
-   "name": "Chalk Talk",
-   "tagline": "A lesson on a green-black chalkboard in a walnut frame: chalk underlines, circled numbers, arrows and a number line in pastel yellow, pink and sky, key words on index cards and photos held up by magnets",
-   "category": "education",
-   "premium": false
-  },
-  {
-   "id": "case-studies-turnaround",
-   "name": "Turnaround",
-   "tagline": "A client case study in two halves: muted grey \"before\" panels meet bright teal \"after\" panels, joined by a round arrow; charcoal type on clean white, results up front",
-   "category": "case-studies",
-   "premium": false
-  },
-  {
    "id": "team-team-huddle",
    "name": "Team Huddle",
    "tagline": "A warm onboarding, team intro and all-hands deck on aubergine: people as avatar circles gathered in a huddle round big round photos, avatar stacks, chat-style speech bubbles, peach with rose and lilac, and friendly rounded type",
    "category": "team",
    "premium": false
+  },
+  {
+   "id": "team-festival-of-lights",
+   "name": "Festival of Lights",
+   "tagline": "A festival celebration for an office or a school on a deep indigo night: clay lamps with gold flames, rangoli flowers, a marigold garland, arched niches that each hold a lamp, marigold and rani pink, and a refined serif",
+   "category": "team",
+   "premium": false
+  },
+  {
+   "id": "team-tricolour",
+   "name": "Tricolour",
+   "tagline": "A national day programme for a school or an office on warm white: a waving three-band flag ribbon, a navy wheel with 24 spokes on every heading and figure, a march-past of chevrons, saffron and green with navy ink, and a clean sans",
+   "category": "team",
+   "premium": true
+  },
+  {
+   "id": "team-year-end",
+   "name": "Year End",
+   "tagline": "A year-end party, Christmas or New Year deck on pine green: bunting and confetti, baubles that hang from a bead garland, ticket stubs, award rosettes, gift boxes and firework bursts, gold and cranberry, and a geometric sans",
+   "category": "team",
+   "premium": true
+  },
+  {
+   "id": "team-farewell",
+   "name": "Farewell",
+   "tagline": "A farewell, retirement or birthday tribute in soft pastels: paper-cut shapes with soft shadows, scalloped doilies round the photos and figures, paper hearts, a memory wall of notes and photo-album corners, rose and lavender, and a soft serif",
+   "category": "team",
+   "premium": true
   },
   {
    "id": "sales-territory-map",

@@ -16,11 +16,11 @@ describe('template design catalogue', () => {
    * Pitch, Sales, Marketing and Education each gained 3 editorial designs (round 2) and 3 layout designs in each of rounds 3, 4, 5 and 6; Business & Strategy gained the
    * same on top of its 14; Product gained 5 in round 6 (owner, 2026-12-03). Round 7 (2026-12-04) adds templates styled after reference decks the owner picked: one so far in Business & Strategy and one in Product.
    */
-  const COUNTS: Record<string, number> = { pitch: 30, sales: 33, marketing: 31, education: 33, strategy: 36, product: 21, tech: 13, reports: 17, 'case-studies': 15, team: 13 } // (round 11, 2026-12-17: one free-download template per category; round 12, 2026-12-18: two more in Education)
+  const COUNTS: Record<string, number> = { pitch: 30, sales: 33, marketing: 31, education: 33, strategy: 36, product: 21, tech: 13, reports: 17, 'case-studies': 15, team: 17 } // (round 11, 2026-12-17: one free-download template per category; round 12, 2026-12-18: two more in Education)
   /** Starter's designs: the first 3 of every category, plus one light design of each later round (rounds 3-6; Product only has round 6) */
-  const FREE: Record<string, number> = { pitch: 8, sales: 9, marketing: 8, education: 10, strategy: 9, product: 5, tech: 4, reports: 5, 'case-studies': 5, team: 4 } // (rounds 11 and 12: each free-download template is free in the editor too)
-  it('has the expected number of designs per category (13 each, 33 in Sales, 30 in Pitch, 31 in Marketing, 33 in Education, 36 in Business & Strategy, 15 in Case Studies, 17 in Reports, 21 in Product): 242 total', () => {
-    expect(DESIGNS).toHaveLength(242)
+  const FREE: Record<string, number> = { pitch: 8, sales: 9, marketing: 8, education: 10, strategy: 9, product: 5, tech: 4, reports: 5, 'case-studies': 5, team: 5 } // (rounds 11 and 12: each free-download template is free in the editor too)
+  it('has the expected number of designs per category (13 each, 33 in Sales, 30 in Pitch, 31 in Marketing, 33 in Education, 36 in Business & Strategy, 15 in Case Studies, 17 in Reports, 17 in Team, 21 in Product): 246 total', () => {
+    expect(DESIGNS).toHaveLength(246)
     for (const c of CATEGORIES) expect(DESIGNS.filter((d) => d.category === c.id), c.id).toHaveLength(COUNTS[c.id] ?? 12)
   })
 
@@ -34,10 +34,10 @@ describe('template design catalogue', () => {
   })
 
   it('ids and names are unique; no two designs are the same look (kit + colours + fonts + motion + mode + signature style)', () => {
-    expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(242)
-    expect(new Set(DESIGNS.map((d) => `${d.category}/${d.name}`)).size).toBe(242)
+    expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(246)
+    expect(new Set(DESIGNS.map((d) => `${d.category}/${d.name}`)).size).toBe(246)
     const looks = new Set(DESIGNS.map((d) => [d.kit, d.theme.colors.primary, d.theme.colors.accent, d.theme.fonts.heading, d.motion, d.theme.colors.background, JSON.stringify(d.theme.style)].join('|')))
-    expect(looks.size).toBe(242)
+    expect(looks.size).toBe(246)
     // visual diversity across the whole catalogue, not just uniqueness
     expect(new Set(DESIGNS.map((d) => d.kit)).size).toBeGreaterThanOrEqual(22)
     expect(new Set(DESIGNS.map((d) => d.theme.fonts.heading)).size).toBeGreaterThanOrEqual(18)
@@ -84,19 +84,19 @@ describe('template design catalogue', () => {
 
   it('the free-download templates (round 11, 2026-12-17; round 12, 2026-12-18): one per category plus two more for students in Education, free in the editor, each with its own deck, half light and half dark', () => {
     const fd = DESIGNS.filter((d) => d.freeDownload)
-    expect(fd).toHaveLength(15) // (round 15, 2026-12-18: Business Plan and About Me, both light; round 13: Case Rounds, light)
+    expect(fd).toHaveLength(16) // (round 15: Business Plan and About Me, both light; round 13: Case Rounds, light; round 14: Festival of Lights, dark)
     expect(new Set(fd.map((d) => d.category)).size).toBe(10)
     expect(fd.filter((d) => d.category === 'education').map((d) => d.name)).toEqual(['Chalk Talk', 'Thesis Ready', 'Project Day'])
     for (const d of fd) {
       expect(d.premium, `${d.id} must be free`).toBe(false)
       expect(d.ownSample, `${d.id} must have its own deck (it is the download)`).toBe(true)
     }
-    expect(fd.filter((d) => d.look.mode === 'dark')).toHaveLength(6)
+    expect(fd.filter((d) => d.look.mode === 'dark')).toHaveLength(7)
   })
 
   it('a design with its own sample deck has one: valid, built from the slide types its compositions are for, and different from its neighbours', () => {
     const own = DESIGNS.filter((d) => d.ownSample)
-    expect(own).toHaveLength(110) // (round 10, 2026-12-16: five technology templates redesigned with their own decks; round 11: ten free-download templates; round 12: two more; round 15: four business and personal templates; round 13: four medical templates)
+    expect(own).toHaveLength(114) // (round 10, 2026-12-16: five technology templates redesigned with their own decks; round 11: ten free-download templates; round 12: two more; round 15: four business and personal templates; round 13: four medical templates; round 14: four festival templates)
     for (const d of own) {
       const deck = TEMPLATE_SAMPLES[d.id]
       expect(deck, d.id).toBeDefined()

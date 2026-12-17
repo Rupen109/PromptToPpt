@@ -66,13 +66,12 @@ describe('layout variants', () => {
   // rounds 4, 5 and 6 (docs/TEMPLATE_REDESIGN_PLAN.md): every one of these templates is built its own way
   const round4 = DESIGNS.filter((d) => OWN_LAYOUTS[d.id]?.['title']) // (their OWN cover: since round 8 every template has a cover, most from the shared pool)
   it('round-4, round-5 and round-6 templates: no cover and no slide composition is shared with any other template', () => {
-    expect(round4).toHaveLength(95)
+    expect(round4).toHaveLength(99)
     expect(round4.filter((d) => d.added === '2026-12-01')).toHaveLength(15)
     expect(round4.filter((d) => d.added === '2026-12-03')).toHaveLength(20)
     expect(round4.filter((d) => d.added === '2026-12-04')).toHaveLength(15)
     expect(round4.filter((d) => d.added === '2026-12-16')).toHaveLength(10) // round 9: five sales templates; round 10: five technology templates redesigned
-    expect(round4.filter((d) => d.added === '2026-12-17')).toHaveLength(10) // round 11: ten free-download templates, one per category
-    expect(round4.filter((d) => d.added === '2026-12-18')).toHaveLength(10) // round 12: two more free-download templates for students (thesis, final-year project); round 15: Business Plan, Company Profile, About Me, Resume Deck; round 13: four Medical & healthcare templates in Reports
+    expect(round4.filter((d) => d.added === '2026-12-17')).toHaveLength(24) // round 11: ten free-download templates, one per category; rounds 12-15 (built the same day): students, medical, festivals, business and personal
     const owners = new Map<string, string[]>()
     // a template's OWN compositions (its row), not what the shared pool gave it (round 8: those are shared on purpose, templates/layout-assignments.ts)
     for (const d of DESIGNS) for (const [layout, name] of Object.entries(OWN_LAYOUTS[d.id] ?? {})) {

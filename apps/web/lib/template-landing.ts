@@ -158,6 +158,28 @@ export const LANDINGS: Landing[] = [
     designs: ['reports-case-rounds', 'reports-ward-notes', 'reports-health-camp', 'reports-clinical-trial', 'case-studies-research-case', 'reports-research-report', 'reports-survey-findings', 'education-lecture-notes'],
   },
   {
+    category: 'team', slug: 'festival-and-celebration-ppt-templates', noun: 'Festival and Celebration', keyword: 'Festival and Celebration PPT Templates', label: 'Festivals and celebrations',
+    blurb: 'For Diwali, Republic Day, Christmas and New Year, a farewell, a birthday or an awards night.',
+    covers: 'what you are celebrating and why, the programme or schedule, the story or history, activities and awards, a few numbers, the people, and your wishes',
+    also: ['diwali ppt templates', 'republic day ppt', 'independence day ppt', 'christmas and new year ppt templates', 'farewell ppt templates', 'annual day ppt'],
+    intro: ['A celebration deck should feel like the occasion: warm, colourful and easy to follow on a big screen. These templates carry the look of the day in their colours and shapes, from diyas and rangoli to a tricolour ribbon, bunting and confetti, or soft paper-cut shapes for a farewell, while every word stays your own.', 'Use them for Diwali at the office or school, Republic Day or Independence Day programmes, a Christmas and New Year party with the year in review, a farewell or retirement, a birthday, an annual day or a team awards night. Open one in SlidesDone, describe the event, and the AI drafts the slides for you to edit.'],
+    tips: [{ title: 'Share the plan early', text: 'Put the date, the time and the programme on the second slide.' }, { title: 'Name the people', text: 'Thank the organisers, the winners and the person you are celebrating by name.' }, { title: 'Keep it light', text: 'Big pictures and a few words a slide; the room is there to enjoy it.' }],
+    faqs: [
+      { q: 'How do I make a Diwali presentation for office or school?', a: 'Cover the programme and timings, the story of the festival, the activities and competitions, a safety note for lamps and crackers, the organisers, and your wishes. Festival of Lights is laid out that way and downloads free as a PowerPoint file.' },
+      { q: 'What should a Republic Day presentation include?', a: 'The programme for the day, a short history of the Constitution, the Preamble or the ideas it stands for, flag etiquette, the guests and performers, and a closing message. Tricolour follows that order.' },
+      { q: 'Can I use these for a farewell or a birthday?', a: 'Yes. Farewell has a memory timeline, a photo wall, wishes from colleagues and a handover slide; it works just as well for a birthday tribute.' },
+      { q: 'Can AI make a festival presentation?', a: 'Yes. Type the occasion and a few details, choose a template, and SlidesDone drafts the slides in that design. Check names, dates and timings before the event.' },
+    ],
+    meetings: [
+      ['team-festival-of-lights', 'Diwali or another festival at work or school', 'Diyas, rangoli and a marigold toran, free to download'],
+      ['team-tricolour', 'Republic Day or Independence Day programme', 'A tricolour ribbon and a march-past rhythm'],
+      ['team-year-end', 'Christmas and New Year party', 'Bunting, confetti and the year in review'],
+      ['team-farewell', 'Farewell, retirement or birthday', 'Soft paper-cut shapes, memories and wishes'],
+      ['team-recognition', 'Awards night or team celebration', 'Celebrate wins and great work'],
+    ],
+    designs: ['team-festival-of-lights', 'team-tricolour', 'team-year-end', 'team-farewell', 'team-recognition', 'team-offsite', 'team-culture-deck'],
+  },
+  {
     category: 'marketing', slug: 'marketing-presentation-templates', noun: 'Marketing', keyword: 'Marketing Presentation Templates', also: ['marketing plan presentation templates', 'social media report templates', 'marketing strategy templates'],
     intro: ['Marketing decks have two jobs: get approval for a plan, and show what the plan achieved. These templates cover both, from objectives and audience to channels, creative, the funnel, results, learnings and the next budget.', 'Pick a bold design for campaign pitches or a calmer one for monthly readouts, then fill in your own numbers. These marketing PPT templates cover campaign plans, social media reports and brand decks.'],
     tips: [{ title: 'Start with the goal', text: 'Put the one number the campaign must move on the first slide after the title.' }, { title: 'Show the funnel, not just the totals', text: 'Where people drop off tells the team what to fix next.' }, { title: 'End with what you learned', text: 'A learnings slide makes the next budget request easy to approve.' }],

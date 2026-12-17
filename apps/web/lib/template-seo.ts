@@ -20,6 +20,8 @@ export const SEARCH_PHRASE: Record<string, string> = {
   'strategy-business-plan': 'Business Plan Presentation', 'strategy-company-profile': 'Company Profile Presentation', 'case-studies-about-me': 'Self Introduction Presentation', 'case-studies-resume-deck': 'Resume Presentation',
   // round 13 (2026-12-18): Medical & healthcare, in Reports (Case Rounds is a free download)
   'reports-case-rounds': 'Medical Case Presentation', 'reports-health-camp': 'Healthcare Presentation', 'reports-ward-notes': 'Nursing Presentation', 'reports-clinical-trial': 'Clinical Research Presentation',
+  // round 14 (2026-12-18): festivals and celebrations (India first), in Team & HR
+  'team-festival-of-lights': 'Diwali Presentation', 'team-tricolour': 'Republic Day Presentation', 'team-year-end': 'Christmas and New Year Presentation', 'team-farewell': 'Farewell Presentation',
   // Pitch & Investors
   'pitch-seed-round': 'Seed Round Pitch Deck', 'pitch-series-a': 'Series A Pitch Deck', 'pitch-founder-story': 'Founder Story Pitch Deck', 'pitch-term-sheet': 'Term Sheet Presentation',
   'pitch-investor-letter': 'Investor Update', 'pitch-demo-day': 'Demo Day Pitch Deck', 'pitch-series-b-noir': 'Series B Pitch Deck', 'pitch-founder-memo': 'Founder Memo',
