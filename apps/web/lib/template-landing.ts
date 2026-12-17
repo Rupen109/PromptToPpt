@@ -136,6 +136,28 @@ export const LANDINGS: Landing[] = [
     designs: ['case-studies-about-me', 'case-studies-resume-deck', 'case-studies-portfolio', 'team-team-intro', 'pitch-founder-story', 'team-welcome-aboard'],
   },
   {
+    category: 'reports', slug: 'medical-ppt-templates', noun: 'Medical and Healthcare', keyword: 'Medical PPT Templates', label: 'Medical and healthcare',
+    blurb: 'For a case presentation, a nursing seminar, a health programme review or a clinical study.',
+    covers: 'the case or the question, the history and findings, investigations in a table, the trend in a chart, the plan or the method, the outcome, and the learning points',
+    also: ['medical presentation templates', 'case presentation ppt', 'healthcare ppt templates', 'nursing ppt templates', 'clinical research presentation templates'],
+    intro: ['A medical presentation is judged on clarity: the history in order, the findings that matter, the numbers in a clean table, the reasoning, and what the audience should take away. These templates are built for exactly that, from a ward-round case to a hospital or health-programme review.', 'Use them for a case presentation, a journal club or seminar for MBBS, nursing or MD students, a nursing care plan, a public-health or hospital review, or a clinical study. Open one in SlidesDone and the AI drafts the slides from your notes or a PDF; check every value and remove anything that identifies a patient.'],
+    tips: [{ title: 'Keep the patient anonymous', text: 'Use age, sex and initials only; never a name, a photo of the face or a hospital number.' }, { title: 'Flag what is abnormal', text: 'Mark high and low values in the investigations table so the room sees them at once.' }, { title: 'End with learning points', text: 'Three or four things the audience should do differently next time.' }],
+    faqs: [
+      { q: 'How do I make a medical case presentation?', a: 'Follow the order of a ward round: the presenting complaint, history, examination, investigations, differential diagnosis, management and course, the outcome, and the learning points. The Case Rounds template is laid out that way.' },
+      { q: 'What should a nursing presentation include?', a: 'For a care plan: the patient profile, assessment, nursing diagnoses in order of priority, goals, interventions with their rationale, and the evaluation. Ward Notes follows that structure.' },
+      { q: 'Is there a free medical PPT template?', a: 'Yes. Case Rounds downloads free as a PowerPoint file without sign-up or login, and it is free to edit in your browser too.' },
+      { q: 'Can AI make my medical presentation?', a: 'Yes. Type the topic or add your notes or a paper as a PDF, choose a template, and SlidesDone drafts the slides. Check every value, dose and reference yourself before you present.' },
+    ],
+    meetings: [
+      ['reports-case-rounds', 'Case presentation or grand rounds', 'A pulse-line design with a flagged lab table, free to download'],
+      ['reports-ward-notes', 'Nursing seminar or care plan', 'A clipboard look with the nursing process and an interventions table'],
+      ['reports-health-camp', 'Public-health or hospital review', 'Outreach numbers, districts and costs for programme reviews'],
+      ['reports-clinical-trial', 'Clinical study or research presentation', 'Two trial arms, endpoints, results and a safety table'],
+      ['case-studies-research-case', 'Research case or journal club', 'Hypotheses, study design, evidence and the primary result'],
+    ],
+    designs: ['reports-case-rounds', 'reports-ward-notes', 'reports-health-camp', 'reports-clinical-trial', 'case-studies-research-case', 'reports-research-report', 'reports-survey-findings', 'education-lecture-notes'],
+  },
+  {
     category: 'marketing', slug: 'marketing-presentation-templates', noun: 'Marketing', keyword: 'Marketing Presentation Templates', also: ['marketing plan presentation templates', 'social media report templates', 'marketing strategy templates'],
     intro: ['Marketing decks have two jobs: get approval for a plan, and show what the plan achieved. These templates cover both, from objectives and audience to channels, creative, the funnel, results, learnings and the next budget.', 'Pick a bold design for campaign pitches or a calmer one for monthly readouts, then fill in your own numbers. These marketing PPT templates cover campaign plans, social media reports and brand decks.'],
     tips: [{ title: 'Start with the goal', text: 'Put the one number the campaign must move on the first slide after the title.' }, { title: 'Show the funnel, not just the totals', text: 'Where people drop off tells the team what to fix next.' }, { title: 'End with what you learned', text: 'A learnings slide makes the next budget request easy to approve.' }],
