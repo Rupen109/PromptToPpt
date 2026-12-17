@@ -102,6 +102,34 @@
    "premium": true
   },
   {
+   "id": "strategy-business-plan",
+   "name": "Business Plan",
+   "tagline": "A business plan kept like a tidy binder: indigo index tabs down every slide, folder cards whose tabs carry the numbers, the ask on a tangerine tab; a friendly geometric sans on clean white",
+   "category": "strategy",
+   "premium": false
+  },
+  {
+   "id": "strategy-company-profile",
+   "name": "Company Profile",
+   "tagline": "An engineering company profile drawn like a machinist’s sheet on gunmetal: chamfered plates with corner screws, dimension lines under every heading, copper hex nuts and condensed industrial capitals",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "case-studies-about-me",
+   "name": "About Me",
+   "tagline": "A friendly self-introduction for students and job seekers: speech bubbles that tell each part of the story, a round profile frame with a marigold ring, dotted doodle trails; plum and marigold on warm cream in rounded type",
+   "category": "case-studies",
+   "premium": false
+  },
+  {
+   "id": "case-studies-resume-deck",
+   "name": "Resume Deck",
+   "tagline": "A visual résumé for interviews on charcoal: yellow highlighter strokes under every heading and behind the figures that matter, segmented skill meters, a monogram tile and a dashed career rail",
+   "category": "case-studies",
+   "premium": true
+  },
+  {
    "id": "pitch-seedling",
    "name": "Seedling",
    "tagline": "A seed-stage pitch on warm cream paper: a growth stem rises across every slide with leaves at the milestones, forest green and coral, a friendly serif and pictures in soft arches",
