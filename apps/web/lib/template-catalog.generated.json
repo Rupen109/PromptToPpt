@@ -102,6 +102,34 @@
    "premium": true
   },
   {
+   "id": "reports-case-rounds",
+   "name": "Case Rounds",
+   "tagline": "A clinical case presentation on clean white: a teal ECG pulse line runs across every slide and beats beside the content, findings on pale-teal case-sheet cards with small medical crosses, vital signs on deep-teal monitor tiles and one coral highlight per slide",
+   "category": "reports",
+   "premium": false
+  },
+  {
+   "id": "reports-health-camp",
+   "name": "Health Camp",
+   "tagline": "A public-health programme review at night: a dot-matrix outreach map with lit camp dots joined by a mint route, districts as a map-like grid of tiles, figures on rounded camp-sign boards with a mint cross, and one saffron highlight per slide",
+   "category": "reports",
+   "premium": true
+  },
+  {
+   "id": "reports-ward-notes",
+   "name": "Ward Notes",
+   "tagline": "A nursing seminar written on a ward clipboard: every slide a notes sheet on warm paper with faint ruled lines, a rose margin line and a clip at the top, lists as checklists ticked in rose, the nursing cycle, a flowsheet schedule and takeaways on taped sticky notes",
+   "category": "reports",
+   "premium": true
+  },
+  {
+   "id": "reports-clinical-trial",
+   "name": "Clinical Trial",
+   "tagline": "A clinical research presentation on graphite: a randomisation fork splits one line into a violet arm and a lime arm carrying two-tone capsules, figures in capsule read-outs, the design followed through both arms and pictures in tall capsule frames, with one lime highlight per slide",
+   "category": "reports",
+   "premium": true
+  },
+  {
    "id": "pitch-seedling",
    "name": "Seedling",
    "tagline": "A seed-stage pitch on warm cream paper: a growth stem rises across every slide with leaves at the milestones, forest green and coral, a friendly serif and pictures in soft arches",
