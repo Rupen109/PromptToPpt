@@ -4,6 +4,7 @@ import { composeDesigned } from '../layout/designed'
 import { CATEGORIES } from './categories'
 import { DESIGNS, designById, type TemplateDesign } from './build'
 import { AVAILABLE_PHOTOS } from './photos.generated'
+import { PHOTO_CREDITS } from './photo-credits'
 import { SKELETONS } from './skeletons'
 import { TEMPLATE_SAMPLES } from './template-samples'
 import { TOPIC_SAMPLES } from './topic-samples'
@@ -52,10 +53,12 @@ export function composeDeck(contents: SlideContent[], d: TemplateDesign, aspect:
   // pictures follow the TOPIC (photoCategory), the look follows the design: a QA deck in a pitch template still gets technology pictures
   const pc = CATEGORIES.some((c) => c.id === photoCategory) ? photoCategory! : d.category
   const label = CATEGORIES.find((c) => c.id === pc)?.name ?? pc
+  // the template's OWN photos (row option `photos`) come first, in order, on its own deck; a deck on another topic (photoCategory) or with chosen pictures keeps the pool
+  const own = !picks && pc === d.category ? d.ownPhotos.filter((k) => AVAILABLE_PHOTOS.length === 0 || HAVE.has(k)) : []
   const photo = (pool: readonly number[], n: number): Photo | undefined => {
-    const key = resolvePhoto(pc, pool, d.photoSeed, n, used)
+    const key = own.find((k) => !used.has(k)) ?? resolvePhoto(pc, pool, d.photoSeed, n, used)
     if (key) used.add(key)
-    return key ? { src: `${assetBase}/${key}.jpg`, alt: `Photograph for a ${label.toLowerCase()} presentation` } : undefined
+    return key ? { src: `${assetBase}/${key}.jpg`, alt: PHOTO_CREDITS[key]?.alt ?? `Photograph for a ${label.toLowerCase()} presentation` } : undefined
   }
   const pick1 = (forced: Photo | null | undefined, pool: readonly number[], n: number) => (forced === undefined ? (assetBase ? photo(pool, n) : undefined) : (forced ?? undefined))
   const used = new Set<string>()

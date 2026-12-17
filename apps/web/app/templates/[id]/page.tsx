@@ -8,7 +8,7 @@ import { SITE_URL } from '@/lib/env'
 import { slideKinds, templateDescription, templateHeading, templateTitle } from '@/lib/template-seo'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { CATEGORIES, DESIGNS, DESIGNS_NEWEST_FIRST, designById, isDark, slideTitle, templateContents, templateDeckSource } from '@prompttoppt/theme'
+import { CATEGORIES, DESIGNS, DESIGNS_NEWEST_FIRST, designById, isDark, photoCreditsFor, slideTitle, templateContents, templateDeckSource, unsplashLink } from '@prompttoppt/theme'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { Card } from '@/components/ui/Card'
@@ -148,6 +148,8 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
               <dt className="font-bold text-foreground">Price</dt><dd className="text-slate-700">{d.premium ? 'Pro template (paid plans)' : 'Free'}</dd>
               <dt className="font-bold text-foreground">Edit</dt><dd className="text-slate-700">In the browser, by hand or with the AI assistant; export to PowerPoint and PDF on paid plans</dd>
               {d.freeDownload && <><dt className="font-bold text-foreground">Download</dt><dd className="text-slate-700">Free as a PowerPoint (.pptx) file, no account needed</dd></>}
+              {/* the template's own photos (Unsplash): every photographer credited and linked, as the Unsplash API guidelines ask */}
+              {photoCreditsFor(d.ownPhotos).length > 0 && <><dt className="font-bold text-foreground">Photos</dt><dd className="text-slate-700">{photoCreditsFor(d.ownPhotos).map((c, i, all) => <span key={c.profile}>{i > 0 ? (i === all.length - 1 ? ' and ' : ', ') : ''}<a href={unsplashLink(c.profile)} rel="nofollow noopener" className="underline underline-offset-2 hover:text-primary">{c.name}</a></span>)} on <a href={unsplashLink('https://unsplash.com/')} rel="nofollow noopener" className="underline underline-offset-2 hover:text-primary">Unsplash</a></dd></>}
             </dl>
           </section>
         </div>
