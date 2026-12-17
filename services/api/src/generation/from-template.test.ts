@@ -347,10 +347,11 @@ describe('AI mode (mock model)', () => {
     expect(wordsOf(docA).filter((w) => w === 'Acme Fenwick Co')).toEqual([])
   })
 
-  it('a replaceable photo is never the uploader\'s picture: with no match found it is the "picture goes here" box', () => {
+  it('a replaceable photo is never the uploader\'s picture: it is a matching picture from our own library, or the "picture goes here" box', () => {
     const images = docA.slides.flatMap((s) => s.elements.filter((e) => e.type === 'image'))
     expect(images.length).toBeGreaterThan(0)
-    expect(images.every((e) => e.type === 'image' && !e.src)).toBe(true)
+    // (a deck "for school children" may now match a tagged library photo of school children, 2026-12-18; the uploader's own pictures never come back)
+    expect(images.every((e) => e.type === 'image' && (!e.src || e.src.includes('/template-assets/')))).toBe(true)
   })
 
   it('element ids are stable: <slide id>:<template element id>, and building the same deck again gives the same ids', async () => {
