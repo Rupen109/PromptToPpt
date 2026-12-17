@@ -122,7 +122,7 @@ export function MobileNav({ collections }: { collections: MobileCollection[] }) 
               ))}
             </Expandable>
             <Expandable label="Templates" href="/templates" open={section === 'templates'} onToggle={() => toggle('templates')} onNavigate={navigate}>
-              <ul className="pt-1">{collections.map((c) => <li key={c.href} className="list-none"><Link href={c.href} onClick={navigate} className={SUB}>{c.label}</Link></li>)}</ul>
+              <ul className="pt-1">{collections.map((c, i) => <li key={c.href} className="list-none"><Link href={c.href} onClick={navigate} className={i === 0 ? SUB.replace("font-bold", "font-extrabold").replace("text-[#334155]", "text-foreground") : SUB}>{c.label}</Link></li>)}</ul>
             </Expandable>
             <li className="list-none"><Link href="/morph-animation-templates" onClick={navigate} className={ROW}>Morph animation templates</Link></li>
             <li className="list-none"><Link href="/pricing" onClick={navigate} className={ROW}>Pricing</Link></li>

@@ -360,7 +360,8 @@ export default async function () {
     expect(text.split(' ').length >= 700, `only ${text.split(' ').length} words on the page`)
     // the template count on the page is the real count: the collection page lists every pitch template once
     const shown = Number(/Browse (\d+) pitch templates/.exec(text)?.[1])
-    const listed = new Set([...(await get('/free-templates/pitch-deck-templates')).html.matchAll(/href="\/templates\/([a-z0-9-]+)"/g)].map((m) => m[1])).size
+    // above the footer only: the footer links every free-download template on every page (2026-12-17)
+    const listed = new Set([...(await get('/free-templates/pitch-deck-templates')).html.split('<footer')[0].matchAll(/href="\/templates\/([a-z0-9-]+)"/g)].map((m) => m[1])).size
     expect(shown === listed && listed > 0, `the page says ${shown} pitch templates, the collection lists ${listed}`)
     // nothing that does not exist: Google Slides export is not built
     expect(!/google slides/i.test(text), 'the page mentions Google Slides, which is not supported')

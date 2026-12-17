@@ -39,7 +39,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       const head = free > 0 ? `Free ${kw}` : kw
       const core = `${head}: ${split}, to edit in your browser with AI that fills them in for your topic.`
       const short = free === n ? `${n} free designs` : free > 0 ? `${free} free designs and ${n - free} more with Pro` : `${n} designs with Pro`
-      return firstFit([`${core} Also ${l.also[0]}.`, core, `${head}: ${short}, to edit in your browser with AI that fills them in for your topic.`, `${head}: ${short}, to edit in your browser with AI.`], 158)
+      // the category's free .pptx download (round 11): "free X template download without sign up" is a searched phrase, and true for that one design
+      const dl = inCat.find((d) => d.freeDownload)
+      const dlLine = dl ? ` ${dl.name} is a free PPT download, no sign-up.` : ''
+      return firstFit([...(dlLine ? [`${core}${dlLine}`] : []), `${core} Also ${l.also[0]}.`, core, `${head}: ${short}, to edit in your browser with AI that fills them in for your topic.`, `${head}: ${short}, to edit in your browser with AI.`], 158)
     })(),
     alternates: { canonical: `/free-templates/${l.slug}` },
   })
@@ -57,6 +60,10 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const slides = Math.min(...counts) === Math.max(...counts) ? String(counts[0]) : `${Math.min(...counts)}–${Math.max(...counts)}`
   const others = LANDINGS.filter((x) => x.slug !== l.slug)
   // "which template for which meeting": only rows whose template is still in the catalogue, named as it is today
+  // the one design in this category that downloads as a .pptx with no account (round 11, `freeDownload`): said in the intro and answered in the FAQ
+  const dl = designs.find((d) => d.freeDownload)
+  const noun = l.noun.toLowerCase()
+  const faqs = dl ? [...l.faqs, { q: `Can I download a free ${noun} template without sign-up?`, a: `Yes. ${dl.name} downloads as a PowerPoint (.pptx) file without sign-up or login: no account, no email and no payment. The other ${noun} templates here are edited in your browser, the free ones with a free account and the rest with Pro.` }] : l.faqs
   const meetings = (l.meetings ?? []).flatMap(([id, meeting, why]) => { const d = designById(id); return d && d.category === l.category ? [{ id, name: d.name, meeting, why }] : [] })
   const ld = [
     // the list sits inside a CollectionPage: the page's own date belongs to the page (an ItemList has no dateModified), and the breadcrumb matches the one on the page
@@ -66,7 +73,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
       mainEntity: { '@type': 'ItemList', name: `${l.keyword}`, alternateName: l.also, numberOfItems: designs.length, itemListElement: designs.map((d, i) => ({ '@type': 'ListItem', position: i + 1, name: d.name, url: `${SITE_URL}/templates/${d.id}` })) },
     },
     breadcrumbLd([['Home', '/'], ['Templates', '/templates'], [cat.name, `/free-templates/${l.slug}`]]),
-    { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: l.faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
+    { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
   ]
   return (
     <div className="flex flex-col min-h-screen bg-[#f3f4f9]">
@@ -76,7 +83,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
           <div className="max-w-[1280px] mx-auto">
             <nav aria-label="Breadcrumb" className="tap-pad text-sm text-slate-600 mb-5"><Link href="/templates" className="text-primary underline underline-offset-2 hover:no-underline">Templates</Link> <span aria-hidden>/</span> {cat.name}</nav>
             <h1 className="font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground max-w-[860px]">{free > 0 ? `Free ${l.keyword}` : l.keyword}</h1>
-            <div className="mt-5 max-w-[760px] flex flex-col gap-3 text-lg leading-7 font-medium text-[#475569]">{l.intro.map((p) => <p key={p}>{p}</p>)}</div>
+            <div className="mt-5 max-w-[760px] flex flex-col gap-3 text-lg leading-7 font-medium text-[#475569]">{l.intro.map((p) => <p key={p}>{p}</p>)}{dl && <p><Link href={`/templates/${dl.id}`} className="text-primary font-semibold underline underline-offset-2">{dl.name}</Link> is a free download: get it as a PowerPoint (.pptx) file without sign-up or login, on its own page or with all the <Link href="/free-ppt-templates" className="text-primary font-semibold underline underline-offset-2">free PPT templates to download</Link>.</p>}</div>
             <div className="mt-7 flex flex-wrap items-center gap-4">
               <Button href="#templates" variant="accent" size="lg" arrow>Browse templates</Button>
               <p className="text-sm font-medium text-[#475569]">{slides} slides each · edit free in your browser · {free} designs free, {designs.length - free} with Pro</p>
@@ -137,7 +144,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
           <div className="max-w-[816px] mx-auto">
             <h2 className="font-heading font-extrabold text-2xl md:text-3xl text-foreground text-center">Questions</h2>
             <div className="mt-8 flex flex-col gap-4">
-              {l.faqs.map((f) => <Card key={f.q} tone="white" radius="2xl" shadow="sm" border hover={false} className="p-6" wrapperClassName="h-auto"><h3 className="font-heading font-extrabold text-base text-foreground">{f.q}</h3><p className="mt-2 text-sm leading-6 font-medium text-[#475569]">{f.a}</p></Card>)}
+              {faqs.map((f) => <Card key={f.q} tone="white" radius="2xl" shadow="sm" border hover={false} className="p-6" wrapperClassName="h-auto"><h3 className="font-heading font-extrabold text-base text-foreground">{f.q}</h3><p className="mt-2 text-sm leading-6 font-medium text-[#475569]">{f.a}</p></Card>)}
             </div>
           </div>
         </section>

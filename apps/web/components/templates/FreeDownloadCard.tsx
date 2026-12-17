@@ -26,7 +26,7 @@ export function FreeDownloadCard({ id, name, fonts, className }: { id: string; n
         <Download aria-hidden size={18} strokeWidth={2.5} />
         Download free .pptx
       </a>
-      <p className="mt-3 text-sm font-semibold text-foreground">No account needed · No watermark on your slides · Opens in PowerPoint</p>
+      <p className="mt-3 text-sm font-semibold text-foreground">Without sign-up or login · No watermark on your slides · Opens in PowerPoint</p>
       <p className="mt-1 text-xs leading-5 font-medium text-[#475569]">The file ends with one separate credit slide saying it was made with SlidesDone. Delete it whenever you like.</p>
       <div className="mt-5 border-t-2 border-dashed border-slate-200 pt-4">
         <p className="flex items-center gap-2 font-heading font-extrabold text-sm text-foreground"><Type aria-hidden size={16} /> {sameFont ? 'Font' : 'Fonts'} (free on Google Fonts)</p>

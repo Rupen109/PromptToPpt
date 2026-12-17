@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, BookOpen, ChevronDown, FileText, Flame, Sparkles, Wrench } from '@prompttoppt/ui/icons'
+import { ArrowRight, BookOpen, ChevronDown, Download, FileText, Flame, Sparkles, Wrench } from '@prompttoppt/ui/icons'
 import { MORPH_CATEGORIES } from '@/lib/morph-categories'
 import { FEATURE_GROUPS, RESOURCE_LINKS } from './nav-data'
 import type { MenuDesign } from './MenuDesignThumbs'
@@ -63,11 +63,12 @@ const MORPH_SHOWCASE = [{ id: 'pitch-orbit', name: 'Orbit Pitch' }, { id: 'launc
 export interface TemplateCollection { href: string; label: string; blurb: string; designs: MenuDesign[] }
 
 /**
- * Templates: on the left the Morph animation templates and the collections people look for; on the right a preview of whatever is hovered or focused (real template slides for a
- * collection, stills of the Morph templates and their six families for Morph), then a clear "View all templates" button.
+ * Templates: on the left, first the free downloadable templates (the .pptx with no sign-up), then the Morph animation templates and the collections people look for; on the right a
+ * preview of whatever is hovered or focused (real template slides for a collection or the free downloads, stills of the Morph templates and their six families for Morph), then a clear
+ * "View all templates" button.
  */
-export function TemplatesMenu({ items }: { items: TemplateCollection[] }) {
-  const [active, setActive] = useState<string>(MORPH_HREF)
+export function TemplatesMenu({ items, free }: { items: TemplateCollection[]; free: TemplateCollection }) {
+  const [active, setActive] = useState<string>(free.href)
   // the six stills are small (about 35 KB each) but only needed once the menu opens: fetch them in the browser's idle time after the page is ready, so the first hover already finds them in the cache
   useEffect(() => {
     // the stills only ever appear in this hover menu: a phone (nothing to hover with), a data-saver visitor or a slow link never opens it, so they never pay for the stills (about 200 KB on every
@@ -82,12 +83,16 @@ export function TemplatesMenu({ items }: { items: TemplateCollection[] }) {
   }, [])
   const row = (key: string) => ({ onMouseEnter: () => setActive(key), onFocus: () => setActive(key) })
   const on = (key: string) => (active === key ? 'bg-[#f1f5f9] text-primary' : 'text-foreground')
-  const item = items.find((i) => i.href === active)
+  const item = [free, ...items].find((i) => i.href === active)
   return (
     <HoverMenu label="Templates" href="/templates" width="w-[min(880px,calc(100vw-48px))]" align="page">
       {(close, open) => (
         <div className="grid grid-cols-[290px_1fr] gap-4">
           <div>
+            <Link href={free.href} onClick={close} {...row(free.href)} className={`mb-2 flex gap-3 rounded-xl border-2 border-foreground p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${active === free.href ? 'bg-[#fffbe6]' : 'bg-white'}`}>
+              <span aria-hidden className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg border-2 border-foreground bg-secondary"><Download size={16} /></span>
+              <span><span className="block font-heading font-extrabold text-sm text-foreground">{free.label}</span><span className="block text-xs font-medium text-[#475569]">Download the .pptx free, no sign-up</span></span>
+            </Link>
             <Link href={MORPH_HREF} onClick={close} {...row(MORPH_HREF)} className={`flex gap-3 rounded-xl border-2 border-foreground p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${active === MORPH_HREF ? 'bg-[#fffbe6]' : 'bg-white'}`}>
               <span aria-hidden className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg border-2 border-foreground bg-secondary"><Sparkles size={16} /></span>
               <span><span className="block font-heading font-extrabold text-sm text-foreground">Morph animation templates</span><span className="block text-xs font-medium text-[#475569]">Every slide flows into the next</span></span>

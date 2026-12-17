@@ -4,6 +4,14 @@ import { Logo } from '@prompttoppt/ui/logo'
 import { Instagram, Linkedin, Youtube } from '@prompttoppt/ui/icons'
 import { SOCIAL_LINKS } from '@/lib/seo'
 import { COLLECTION_LINKS } from '@/components/sections/LinkRows'
+import { DESIGNS_NEWEST_FIRST } from '@prompttoppt/theme'
+import { SEARCH_PHRASE } from '@/lib/template-seo'
+
+/** each free .pptx download (round 11, `freeDownload`) by the name people search for, on every page (owner 2026-12-17: "in header and footer add the free templates download links") */
+const FREE_DOWNLOAD_LINKS: [string, string][] = [
+  ['All free downloadable templates', '/free-ppt-templates'],
+  ...DESIGNS_NEWEST_FIRST.filter((d) => d.freeDownload).map((d) => [`${SEARCH_PHRASE[d.id] ?? d.name} template`, `/templates/${d.id}`] as [string, string]),
+]
 
 /** X's own mark (the lucide set only has the old bird) */
 const XMark = () => <svg aria-hidden viewBox="0 0 24 24" width={16} height={16} fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg>
@@ -58,6 +66,12 @@ export function Footer() {
           </div>
         </div>
         {/* every free template collection, on every page, in the HTML as served: they were linked only from menus drawn in the browser (SEO keyword audit 2026-12-17, G1) */}
+        <nav aria-labelledby="footer-downloads" className="pt-8 pb-2">
+          <h5 id="footer-downloads" className="font-heading font-extrabold text-xs uppercase tracking-[0.6px] text-foreground mb-3">Free PPT templates to download, no sign-up</h5>
+          <ul className="flex flex-wrap gap-x-5 gap-y-2 pointer-coarse:gap-y-0">
+            {FREE_DOWNLOAD_LINKS.map(([label, href]) => <li key={href}><Link href={href} className="font-heading font-bold text-xs leading-4 text-[#475569] hover:text-primary transition-colors inline-block pointer-coarse:py-3.5">{label}</Link></li>)}
+          </ul>
+        </nav>
         <nav aria-labelledby="footer-templates" className="py-8 border-b-2 border-[#f1f5f9]">
           <h5 id="footer-templates" className="font-heading font-extrabold text-xs uppercase tracking-[0.6px] text-foreground mb-3">Free templates</h5>
           <ul className="flex flex-wrap gap-x-5 gap-y-2 pointer-coarse:gap-y-0">

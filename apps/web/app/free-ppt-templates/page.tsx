@@ -31,7 +31,7 @@ function faqs(designs: TemplateDesign[]): Faq[] {
   const families = [...new Set(designs.flatMap((d) => [d.theme.fonts.heading, d.theme.fonts.body]))].sort()
   return [
     { q: 'Are these PowerPoint templates really free?', a: 'Yes. Every template on this page downloads as a .pptx file at no cost: no account, no payment details and no trial. The last slide of each file is a short credit saying it was made with SlidesDone; it is a separate slide, so you can delete it.' },
-    { q: 'Do I need an account to download them?', a: 'No. The download button gives you the file straight away, with no sign-up and no email. You only need a free SlidesDone account if you want to edit a template in the browser or have the AI write it for your topic.' },
+    { q: 'Can I download these free PPT templates without login or sign-up?', a: 'Yes. The download button gives you the file straight away, without login, without sign-up and with no email. You only need a free SlidesDone account if you want to edit a template in the browser or have the AI write it for your topic.' },
     { q: 'Which fonts do the templates use?', a: `Each template names its fonts next to its download button, with a link to each one. They are all free on Google Fonts${families.length ? ` (this set uses ${listWords(families)})` : ''}. Install them before you open the file, or PowerPoint shows a similar font instead.` },
     { q: 'Can I edit them with AI?', a: 'Yes. Choose "Edit free with AI" on any template to open it in SlidesDone with a free account, then describe your topic and the AI rewrites the slides in that design. You can also change any text, picture or colour by hand.' },
     { q: 'Do they work in Google Slides?', a: 'They are PowerPoint (.pptx) files. Google Slides can import a .pptx: upload it to Google Drive and open it with Google Slides, or use File, Import slides. Fonts, effects and animations can look a little different there.' },
@@ -92,7 +92,7 @@ export default function Page() {
             </nav>
             <h1 className="font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground max-w-[900px]">Free PPT templates to download, no login</h1>
             <div className="mt-5 max-w-[760px] flex flex-col gap-3 text-lg leading-7 font-medium text-[#475569]">
-              <p>Every template on this page downloads as a PowerPoint (.pptx) file the moment you click. There is no sign-up, no email and no payment, and no watermark on your slides: you get the file, open it in PowerPoint and make it yours.</p>
+              <p>Every template on this page is a free download: a PowerPoint (.pptx) file the moment you click, without login and without sign-up. There is no email and no payment, and no watermark on your slides: you get the file, open it in PowerPoint (or import it into Google Slides) and make it yours. They are free slides templates for pitches, sales, marketing, school lessons, reports and more.</p>
               <p>Each file holds the template&rsquo;s own sample slides{slides ? ` (${slides})` : ''}, with placeholder words and pictures to replace, and ends with one small credit slide you can delete. If you would rather not write the slides yourself, open the same template in SlidesDone and the AI fills it in for your topic.</p>
             </div>
             <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold text-foreground">
@@ -106,7 +106,7 @@ export default function Page() {
 
         <section id="templates" aria-labelledby="t-h" className="px-5 md:px-10 pb-16 scroll-mt-24">
           <div className="max-w-[1280px] mx-auto">
-            <h2 id="t-h" className="font-heading font-extrabold text-2xl md:text-3xl text-foreground">{designs.length} free PowerPoint templates</h2>
+            <h2 id="t-h" className="font-heading font-extrabold text-2xl md:text-3xl text-foreground">{designs.length} free presentation templates to download for PowerPoint</h2>
             {designs.length === 0 ? (
               <p className="mt-4 font-medium text-[#475569]">The first free download templates are on their way. Meanwhile, <Link href="/templates" className="text-primary font-semibold underline">browse every template</Link> and edit one free in your browser.</p>
             ) : (

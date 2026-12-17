@@ -15,6 +15,11 @@ export function Header() {
     href: `/free-templates/${l.slug}`, label: `Free ${l.keyword}`, blurb: CATEGORIES.find((c) => c.id === l.category)?.blurb ?? '',
     designs: DESIGNS_NEWEST_FIRST.filter((d) => d.category === l.category).slice(0, 6).map((d) => ({ id: d.id, name: d.name, tagline: d.tagline })),
   }))
+  // the free .pptx downloads (round 11, `freeDownload`): first in the Templates menu, owner 2026-12-17 ("in templates top > free downloadable templates")
+  const freeDownloads = {
+    href: '/free-ppt-templates', label: 'Free downloadable templates', blurb: 'PowerPoint templates you can download free: the .pptx file, with no sign-up and no login. One for every kind of deck.',
+    designs: DESIGNS_NEWEST_FIRST.filter((d) => d.freeDownload).slice(0, 6).map((d) => ({ id: d.id, name: d.name, tagline: d.tagline })),
+  }
   return (
     <header className="sticky top-0 z-50 bg-white/95 md:backdrop-blur-md border-b-2 border-foreground">
       <div className="relative max-w-[1280px] mx-auto h-16 sm:h-20 px-4 sm:px-5 md:px-10 flex items-center justify-between gap-3 sm:gap-6">
@@ -22,7 +27,7 @@ export function Header() {
 
         <nav className="hidden xl:flex items-center gap-1" aria-label="Main">
           <FeaturesMenu />
-          <TemplatesMenu items={collections} />
+          <TemplatesMenu items={collections} free={freeDownloads} />
           <Link href="/pricing" className={LINK}>Pricing</Link>
           <ResourcesMenu />
           <Link href="/support" className={LINK}>Support</Link>
@@ -31,7 +36,7 @@ export function Header() {
         <div className="flex items-center gap-3 md:gap-4">
           <div className="hidden sm:block"><LanguageSelect /></div>
           <DesktopAuth />
-          <MobileNav collections={collections.map(({ href, label }) => ({ href, label }))} />
+          <MobileNav collections={[freeDownloads, ...collections].map(({ href, label }) => ({ href, label }))} />
         </div>
       </div>
     </header>

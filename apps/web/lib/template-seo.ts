@@ -81,7 +81,7 @@ const CATEGORY_PHRASE: Record<string, string> = {
 /** the noun that completes the phrase: "Pitch Deck" + "template", but "Annual Review" + "presentation template" */
 const noun = (phrase: string) => (/\b(deck|presentation|report|proposal|update|plan|brief|memo|review|results|study|story|documentation|kit|guidelines|calendar|notes|log|roadmap|summary|analysis|forecast|keynote|strategy)$/i.test(phrase) ? 'Template' : 'Presentation Template')
 
-export interface TemplateLike { id: string; name: string; premium: boolean; tagline: string; category: string }
+export interface TemplateLike { id: string; name: string; premium: boolean; tagline: string; category: string; /** downloads as a .pptx with no account (round 11) */ freeDownload?: boolean }
 
 /** the topic of the page, when the template is named for one */
 export const topicOf = (d: Pick<TemplateLike, 'id'>): string | undefined => SEARCH_PHRASE[d.id]
@@ -92,6 +92,8 @@ export function templateTitle(d: TemplateLike, categoryName: string): string {
   const free = d.premium ? '' : 'Free '
   if (t) {
     const n = noun(t)
+    // a free .pptx download says so in the title ("Free" still leads, suite 145 #19): "X template free download" is how these are searched (KEYWORDS.md, autocomplete 2026-12-17)
+    if (d.freeDownload) return firstFit([`Free ${t} ${n} Download`, `Free ${t} Template Download`, `${free}${t} ${n}`, `${free}${t} Template`, `${t} Template`], 47)
     return firstFit([`${free}${t} ${n}`, `${free}${t} Template`, `${t} Template`], 47)
   }
   const head = CATEGORY_PHRASE[d.category] ?? `${categoryName} Presentation`
@@ -125,6 +127,12 @@ export function templateDescription(d: TemplateLike, layouts: readonly string[])
   const n = layouts.length
   const kinds = slideKinds(layouts)
   const lead = `${d.premium ? '' : 'Free '}${t} ${noun(t).toLowerCase()}`
+  if (d.freeDownload) return firstFit([
+    `${lead} to download as a PowerPoint file, without sign-up or login: ${n} slides with ${kinds}. Or edit it in your browser with AI.`,
+    `${lead} to download as a PowerPoint file, without sign-up or login: ${n} slides with ${kinds}.`,
+    `${lead} to download as a PowerPoint file, without sign-up or login: ${n} slides.`,
+    `${lead} to download, without sign-up or login: ${n} slides.`,
+  ], 158)
   return firstFit([
     `${lead}: ${n} slides with ${kinds}. Edit it in your browser, and let AI fill it in for your topic.`,
     `${lead}: ${n} slides with ${kinds}. Edit it in your browser with AI.`,
