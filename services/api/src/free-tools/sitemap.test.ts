@@ -145,3 +145,24 @@ describe('sitemap generator', () => {
     expect(r.urls.length).toBeGreaterThan(0)
   })
 })
+
+describe('sitemap generator on a slow or broken site: nothing escapes and nothing hangs', () => {
+  const page = (body: string) => new Response(body, { status: 200, headers: { 'content-type': 'text/html' } })
+  /** a page whose body breaks off with the fetch's own TimeoutError half way (what a slow site did on 2026-12-17: the error escaped as a 500) */
+  const breaking = () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('<html><body><a href="/a">a</a>')); c.error(new DOMException('The operation was aborted due to timeout', 'TimeoutError')) } }), { status: 200, headers: { 'content-type': 'text/html' } })
+  /** a page whose body starts and then never ends */
+  const stalled = () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('<html><body>')) } }), { status: 200, headers: { 'content-type': 'text/html' } })
+
+  it('a body that breaks off with a TimeoutError is a skipped page, not an error: the rest of the site is still listed', async () => {
+    const fetchImpl = async (url: string) => { const p = new URL(url).pathname; return p === '/' ? page(html(['/a', '/b'])) : p === '/a' ? breaking() : p === '/b' ? page(html([])) : new Response('', { status: 404 }) }
+    const r = await crawlSite('https://slow.example', {}, fetchImpl)
+    expect(r.urls.map((u) => u.loc)).toEqual(['https://slow.example/', 'https://slow.example/b'])
+    expect(r.stats.skipped.other).toBe(1)
+  })
+
+  it('a home page whose body never ends is given up after the per-page limit, with the plain "no pages" message (no 500, no endless wait)', async () => {
+    const t0 = Date.now()
+    await expect(crawlSite('https://stuck.example', {}, async (url: string) => (new URL(url).pathname === '/' ? stalled() : new Response('', { status: 404 })))).rejects.toThrow(/found no pages/)
+    expect(Date.now() - t0).toBeLessThan(12_000)
+  }, 20_000)
+})

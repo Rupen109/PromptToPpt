@@ -10,6 +10,8 @@ export const SITEMAP_MAX_PAGES = 200
 export const SITEMAP_DEFAULT_PAGES = 100
 const FETCH_MS = 8_000
 const BUDGET_MS = 40_000
+/** the whole crawl, whatever the site does: every fetch and every body read stops here (a slow site once held a crawl, and one of the four crawl slots, for 700 s) */
+export const SITEMAP_HARD_MS = 60_000
 const PAGE_BYTES = 1_500_000
 const CONCURRENCY = 5
 const MAX_DEPTH = 6
@@ -88,18 +90,27 @@ export function buildXml(urls: SitemapUrl[], o: Required<Pick<SitemapOptions, 'l
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows.join('\n')}\n</urlset>\n`
 }
 
-async function readCapped(res: Response, cap: number): Promise<string | null> {
+/** The body up to `cap` bytes, or null when it is larger, fails, or is still arriving at `until` (a slow site's body is given up, never waited on: the fetch's own timeout did not
+ * always end a body that had started, and its TimeoutError escaped as a 500). */
+async function readCapped(res: Response, cap: number, until: number): Promise<string | null> {
   const reader = res.body?.getReader()
   if (!reader) return ''
   const chunks: Uint8Array[] = []
   let total = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    total += value.length
-    if (total > cap) { await reader.cancel(); return null }
-    chunks.push(value)
-  }
+  const giveUp = async () => { await reader.cancel().catch(() => {}); return null }
+  try {
+    for (;;) {
+      const left = until - Date.now()
+      if (left <= 0) return await giveUp()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const r = await Promise.race([reader.read(), new Promise<null>((ok) => { timer = setTimeout(() => ok(null), left) })]).finally(() => clearTimeout(timer))
+      if (r === null) return await giveUp()
+      if (r.done) break
+      total += r.value.length
+      if (total > cap) return await giveUp()
+      chunks.push(r.value)
+    }
+  } catch { return await giveUp() }
   return Buffer.concat(chunks).toString('utf8')
 }
 
@@ -107,6 +118,10 @@ export async function crawlSite(rawUrl: string, opts: SitemapOptions = {}, fetch
   const doFetch: FetchLike = fetchImpl ?? ((u, init) => safeFetch(u, init))
   const maxPages = Math.min(SITEMAP_MAX_PAGES, Math.max(1, opts.maxPages ?? SITEMAP_DEFAULT_PAGES))
   const started = clock()
+  // real time, not `clock` (tests drive the budget with a fake clock): nothing in this crawl outlives the hard stop
+  const hardStop = Date.now() + SITEMAP_HARD_MS
+  const stop = AbortSignal.timeout(SITEMAP_HARD_MS)
+  const readUntil = () => Math.min(Date.now() + FETCH_MS, hardStop)
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : `https://${rawUrl.trim()}`
   let startUrl: URL
   try { startUrl = assertPublicUrl(withScheme) } catch (e) { throw new SitemapError(e instanceof BlockedUrlError ? e.message : 'That is not a web address we can read') }
@@ -117,7 +132,7 @@ export async function crawlSite(rawUrl: string, opts: SitemapOptions = {}, fetch
     try { u = assertPublicUrl(url) } catch { return null }
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       let res: Response
-      try { res = await doFetch(u.toString(), { redirect: 'manual', signal: AbortSignal.timeout(FETCH_MS), headers: { 'User-Agent': UA, Accept: accept } }) } catch { return null }
+      try { res = await doFetch(u.toString(), { redirect: 'manual', signal: AbortSignal.any([AbortSignal.timeout(FETCH_MS), stop]), headers: { 'User-Agent': UA, Accept: accept } }) } catch { return null }
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get('location')
         if (!loc) return null
@@ -137,7 +152,7 @@ export async function crawlSite(rawUrl: string, opts: SitemapOptions = {}, fetch
   const host = home.url.hostname
 
   const robotsRes = await get(`${origin}/robots.txt`, 'text/plain')
-  const robots = robotsRes ? parseRobots((await readCapped(robotsRes.res, 200_000)) ?? '') : { disallow: [], allow: [], sitemaps: [] }
+  const robots = robotsRes ? parseRobots((await readCapped(robotsRes.res, 200_000, readUntil())) ?? '') : { disallow: [], allow: [], sitemaps: [] }
 
   const found = new Map<string, SitemapUrl>() // loc → entry, in discovery order
   const queue: { url: string; depth: number }[] = []
@@ -162,11 +177,11 @@ export async function crawlSite(rawUrl: string, opts: SitemapOptions = {}, fetch
   async function readSitemap(url: string, level: number): Promise<void> {
     const r = await get(url, 'application/xml,text/xml')
     if (!r) return
-    const body = await readCapped(r.res, 3_000_000)
+    const body = await readCapped(r.res, 3_000_000, readUntil())
     if (!body) return
     stats.foundSitemap = true
     const locs = [...body.matchAll(/<loc>\s*([^<\s][^<]*?)\s*<\/loc>/gi)].map((m) => m[1]!.replace(/&amp;/g, '&'))
-    if (/<sitemapindex/i.test(body)) { if (level < 1) for (const l of locs.slice(0, 5)) await readSitemap(l, level + 1) } else for (const l of locs.slice(0, maxPages * 2)) consider(l, url, 1)
+    if (/<sitemapindex/i.test(body)) { if (level < 1) for (const l of locs.slice(0, 5)) { if (clock() - started > BUDGET_MS / 4) break; await readSitemap(l, level + 1) } } else for (const l of locs.slice(0, maxPages * 2)) consider(l, url, 1)
   }
   for (const s of sitemapUrls) { if (clock() - started > BUDGET_MS / 4) break; await readSitemap(s, 0) }
 
@@ -179,7 +194,7 @@ export async function crawlSite(rawUrl: string, opts: SitemapOptions = {}, fetch
     if (!got) { stats.failed++; return }
     const type = got.res.headers.get('content-type') ?? ''
     if (!/text\/html|application\/xhtml/i.test(type)) { stats.skipped.other++; await got.res.body?.cancel().catch(() => {}); return }
-    const body = await readCapped(got.res, PAGE_BYTES)
+    const body = await readCapped(got.res, PAGE_BYTES, readUntil())
     if (body === null) { stats.skipped.other++; return }
     stats.crawled++
     const { document } = parseHTML(body)
@@ -207,7 +222,7 @@ export async function crawlSite(rawUrl: string, opts: SitemapOptions = {}, fetch
 
   const running = new Set<Promise<void>>()
   while ((queue.length > 0 || running.size > 0) && found.size < maxPages) {
-    if (clock() - started > BUDGET_MS) { stats.slow = true; break }
+    if (clock() - started > BUDGET_MS || stop.aborted) { stats.slow = true; break }
     while (queue.length > 0 && running.size < CONCURRENCY && found.size + running.size < maxPages + CONCURRENCY) {
       const item = queue.shift()!
       if (seen.has(item.url)) continue
