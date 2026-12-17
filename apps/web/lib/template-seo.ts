@@ -14,6 +14,8 @@ export const SEARCH_PHRASE: Record<string, string> = {
   'pitch-seedling': 'Seed Funding Pitch Deck', 'sales-deal-flow': 'Quarterly Pipeline Review', 'marketing-campaign-burst': 'Brand Campaign Plan', 'strategy-north-star': 'Company Vision and Strategy',
   'product-feature-drop': 'Product Feature Launch', 'tech-circuit': 'Technology Overview', 'reports-quarterly-clean': 'Quarterly Business Review Report', 'education-chalk-talk': 'School Lesson',
   'case-studies-turnaround': 'Operations Case Study', 'team-team-huddle': 'New Employee Onboarding',
+  // round 14 (2026-12-18): festivals and celebrations (India first), in Team & HR
+  'team-festival-of-lights': 'Diwali Presentation', 'team-tricolour': 'Republic Day Presentation', 'team-year-end': 'Christmas and New Year Presentation', 'team-farewell': 'Farewell Presentation',
   // Pitch & Investors
   'pitch-seed-round': 'Seed Round Pitch Deck', 'pitch-series-a': 'Series A Pitch Deck', 'pitch-founder-story': 'Founder Story Pitch Deck', 'pitch-term-sheet': 'Term Sheet Presentation',
   'pitch-investor-letter': 'Investor Update', 'pitch-demo-day': 'Demo Day Pitch Deck', 'pitch-series-b-noir': 'Series B Pitch Deck', 'pitch-founder-memo': 'Founder Memo',

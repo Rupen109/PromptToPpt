@@ -102,6 +102,34 @@
    "premium": true
   },
   {
+   "id": "team-festival-of-lights",
+   "name": "Festival of Lights",
+   "tagline": "A festival celebration for an office or a school on a deep indigo night: clay lamps with gold flames, rangoli flowers, a marigold garland, arched niches that each hold a lamp, marigold and rani pink, and a refined serif",
+   "category": "team",
+   "premium": false
+  },
+  {
+   "id": "team-tricolour",
+   "name": "Tricolour",
+   "tagline": "A national day programme for a school or an office on warm white: a waving three-band flag ribbon, a navy wheel with 24 spokes on every heading and figure, a march-past of chevrons, saffron and green with navy ink, and a clean sans",
+   "category": "team",
+   "premium": true
+  },
+  {
+   "id": "team-year-end",
+   "name": "Year End",
+   "tagline": "A year-end party, Christmas or New Year deck on pine green: bunting and confetti, baubles that hang from a bead garland, ticket stubs, award rosettes, gift boxes and firework bursts, gold and cranberry, and a geometric sans",
+   "category": "team",
+   "premium": true
+  },
+  {
+   "id": "team-farewell",
+   "name": "Farewell",
+   "tagline": "A farewell, retirement or birthday tribute in soft pastels: paper-cut shapes with soft shadows, scalloped doilies round the photos and figures, paper hearts, a memory wall of notes and photo-album corners, rose and lavender, and a soft serif",
+   "category": "team",
+   "premium": true
+  },
+  {
    "id": "pitch-seedling",
    "name": "Seedling",
    "tagline": "A seed-stage pitch on warm cream paper: a growth stem rises across every slide with leaves at the milestones, forest green and coral, a friendly serif and pictures in soft arches",
