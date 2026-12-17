@@ -8,10 +8,11 @@ import { R10_SETS } from './r10'
 import { R11_SETS } from './r11'
 import { R12_SETS } from './r12'
 import { R15_SETS } from './r15'
+import { R13_SETS } from './r13'
 import { POOL_COVERS } from './pool/covers'
 
 /** every later round's sets (round 5, round 6…), one list: their compositions and covers join the catalogue's */
-const SETS: R5Set[] = [...Object.values(R5_SETS), ...Object.values(R6_SETS), ...Object.values(R7_SETS), ...Object.values(R9_SETS), ...Object.values(R10_SETS), ...Object.values(R11_SETS), ...Object.values(R12_SETS), ...Object.values(R15_SETS)]
+const SETS: R5Set[] = [...Object.values(R5_SETS), ...Object.values(R6_SETS), ...Object.values(R7_SETS), ...Object.values(R9_SETS), ...Object.values(R10_SETS), ...Object.values(R11_SETS), ...Object.values(R12_SETS), ...Object.values(R15_SETS), ...Object.values(R13_SETS)]
 
 export const ROUND_VARIANTS: Record<string, Record<string, R5Variant>> = {}
 for (const set of SETS) for (const [layout, names] of Object.entries(set.variants)) ROUND_VARIANTS[layout] = { ...(ROUND_VARIANTS[layout] ?? {}), ...names }
