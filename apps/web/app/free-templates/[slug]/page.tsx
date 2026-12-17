@@ -15,6 +15,9 @@ import { LANDINGS, landingBySlug, landingDesigns } from '@/lib/template-landing'
 import { SITE_URL } from '@/lib/env'
 
 export const dynamicParams = false
+
+/** "A", "A and B", "A, B and C" */
+const andList = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
 export const generateStaticParams = () => LANDINGS.map((l) => ({ slug: l.slug }))
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -39,9 +42,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       const head = free > 0 ? `Free ${kw}` : kw.charAt(0).toUpperCase() + kw.slice(1)
       const core = `${head}: ${split}, to edit in your browser with AI that fills them in for your topic.`
       const short = free === n ? `${n} free designs` : free > 0 ? `${free} free designs and ${n - free} more with Pro` : `${n} designs with Pro`
-      // the category's free .pptx download (round 11): "free X template download without sign up" is a searched phrase, and true for that one design
-      const dl = inCat.find((d) => d.freeDownload)
-      const dlLine = dl ? ` ${dl.name} is a free PPT download, no sign-up.` : ''
+      // the page's free .pptx downloads (rounds 11-15): "free X template download without sign up" is a searched phrase, and true for these designs
+      const dls = inCat.filter((d) => d.freeDownload)
+      const dlLine = dls.length ? ` ${andList(dls.map((d) => d.name))} ${dls.length === 1 ? 'is a free PPT download' : 'are free PPT downloads'}, no sign-up.` : ''
       return firstFit([...(dlLine ? [`${core}${dlLine}`] : []), `${core} Also ${l.also[0]}.`, core, `${head}: ${short}, to edit in your browser with AI that fills them in for your topic.`, `${head}: ${short}, to edit in your browser with AI.`], 158)
     })(),
     alternates: { canonical: `/free-templates/${l.slug}` },
@@ -60,10 +63,11 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const slides = Math.min(...counts) === Math.max(...counts) ? String(counts[0]) : `${Math.min(...counts)}–${Math.max(...counts)}`
   const others = LANDINGS.filter((x) => x.slug !== l.slug)
   // "which template for which meeting": only rows whose template is still in the catalogue, named as it is today
-  // the one design in this category that downloads as a .pptx with no account (round 11, `freeDownload`): said in the intro and answered in the FAQ
-  const dl = designs.find((d) => d.freeDownload)
+  // the designs on this page that download as a .pptx with no account (`freeDownload`, one or more): said in the intro and answered in the FAQ
+  const dls = designs.filter((d) => d.freeDownload)
   const noun = l.noun.toLowerCase()
-  const faqs = dl ? [...l.faqs, { q: `Can I download a free ${noun} template without sign-up?`, a: `Yes. ${dl.name} downloads as a PowerPoint (.pptx) file without sign-up or login: no account, no email and no payment. The other ${noun} templates here are edited in your browser, the free ones with a free account and the rest with Pro.` }] : l.faqs
+  const one = dls.length === 1
+  const faqs = dls.length ? [...l.faqs, { q: `Can I download a free ${noun} template without sign-up?`, a: `Yes. ${andList(dls.map((d) => d.name))} ${one ? 'downloads' : 'download'} as a PowerPoint (.pptx) file without sign-up or login: no account, no email and no payment. The other ${noun} templates here are edited in your browser, the free ones with a free account and the rest with Pro.` }] : l.faqs
   const meetings = (l.meetings ?? []).flatMap(([id, meeting, why]) => { const d = designById(id); return d && designs.some((x) => x.id === id) ? [{ id, name: d.name, meeting, why }] : [] })
   const ld = [
     // the list sits inside a CollectionPage: the page's own date belongs to the page (an ItemList has no dateModified), and the breadcrumb matches the one on the page
@@ -83,7 +87,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
           <div className="max-w-[1280px] mx-auto">
             <nav aria-label="Breadcrumb" className="tap-pad text-sm text-slate-600 mb-5"><Link href="/templates" className="text-primary underline underline-offset-2 hover:no-underline">Templates</Link> <span aria-hidden>/</span> {l.label ?? cat.name}</nav>
             <h1 className="font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground max-w-[860px]">{free > 0 ? `Free ${l.keyword}` : l.keyword}</h1>
-            <div className="mt-5 max-w-[760px] flex flex-col gap-3 text-lg leading-7 font-medium text-[#475569]">{l.intro.map((p) => <p key={p}>{p}</p>)}{dl && <p><Link href={`/templates/${dl.id}`} className="text-primary font-semibold underline underline-offset-2">{dl.name}</Link> is a free download: get it as a PowerPoint (.pptx) file without sign-up or login, on its own page or with all the <Link href="/free-ppt-templates" className="text-primary font-semibold underline underline-offset-2">free PPT templates to download</Link>.</p>}</div>
+            <div className="mt-5 max-w-[760px] flex flex-col gap-3 text-lg leading-7 font-medium text-[#475569]">{l.intro.map((p) => <p key={p}>{p}</p>)}{dls.length > 0 && <p>{dls.map((d, i) => <span key={d.id}>{i > 0 ? (i === dls.length - 1 ? ' and ' : ', ') : ''}<Link href={`/templates/${d.id}`} className="text-primary font-semibold underline underline-offset-2">{d.name}</Link></span>)} {one ? 'is a free download' : 'are free downloads'}: get {one ? 'it' : 'them'} as a PowerPoint (.pptx) file without sign-up or login, on {one ? 'its' : 'their'} own page or with all the <Link href="/free-ppt-templates" className="text-primary font-semibold underline underline-offset-2">free PPT templates to download</Link>.</p>}</div>
             <div className="mt-7 flex flex-wrap items-center gap-4">
               <Button href="#templates" variant="accent" size="lg" arrow>Browse templates</Button>
               <p className="text-sm font-medium text-[#475569]">{slides} slides each · edit free in your browser · {free} designs free, {designs.length - free} with Pro</p>

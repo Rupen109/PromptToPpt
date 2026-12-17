@@ -19,7 +19,9 @@ export function titleSlide(c: Ctx, content: { title: string; subtitle?: string |
   const tb = titleBg(c)
   const dark = isDark(tb.value)
   const fg = onBg(c, stopsOf(tb))
-  const fgSoft = dark ? mix(fg, tb.value, 0.18) : fg
+  // the subtitle colour: the title colour eased toward the background, but only as far as it stays readable (4.5:1) on every stop of that background
+  // (a fixed 18% read 4.24:1 on Turnaround's teal 4:3 cover); a background where 18% already passes is unchanged
+  const fgSoft = dark ? ([0.18, 0.12, 0.06].map((t) => mix(fg, tb.value, t)).find((col) => stopsOf(tb).every((s) => contrastRatio(col, s) >= 4.5)) ?? fg) : fg
   const accent = dark ? k.secondary : k.accent
   const size = kind === 'title' ? 84 : 72
   const lightBg = k.background
