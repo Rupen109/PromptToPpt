@@ -77,7 +77,7 @@ describe('template design catalogue', () => {
     // (round 10, 2026-12-16: the five REDESIGNED technology templates show first, in catalogue order: the three free ones lead)
     expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'tech').slice(0, 6).map((d) => d.name)).toEqual(['Circuit', 'System Design', 'Cloud Native', 'API Reference', 'DevOps Pipeline', 'Microservices'])
     // (round 12, 2026-12-18: the two new student templates lead Education, then round 11's)
-    expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'education' && !FEATURED_DESIGN_IDS.includes(d.id)).slice(0, 3).map((d) => d.name)).toEqual(['Thesis Ready', 'Project Day', 'Chalk Talk'])
+    expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'education' && !FEATURED_DESIGN_IDS.includes(d.id)).slice(0, 3).map((d) => d.name)).toEqual(['Chalk Talk', 'Thesis Ready', 'Project Day']) // (rounds 11-15 share 2026-12-17: catalogue order inside the day)
     for (const n of ['System Design', 'Cloud Native', 'API Reference']) expect(DESIGNS.find((d) => d.name === n)!.premium, `${n}: a redesigned template keeps its free place`).toBe(false)
     for (const n of ['Deal Memo', 'Quote Pad', 'Business Case']) expect(DESIGNS.find((d) => d.name === n)!.premium, `${n}: a free design of a later round stays free`).toBe(false)
   })
