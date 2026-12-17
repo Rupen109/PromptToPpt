@@ -72,7 +72,7 @@ export function TopicTool() {
           </label>
           <fieldset>
             <legend className="text-xs font-heading font-extrabold uppercase text-foreground">Who is it for?</legend>
-            <div className="mt-2 grid grid-cols-4 gap-2">
+            <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
               {AUDIENCES.map(([a, l]) => <button key={a} type="button" aria-pressed={audience === a} onClick={() => setAudience(a)} className={tab(a)}>{l}</button>)}
             </div>
           </fieldset>
