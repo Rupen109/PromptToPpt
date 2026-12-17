@@ -1,6 +1,6 @@
 import { Zap } from '@prompttoppt/ui/icons'
 import type { Metadata } from 'next'
-import { SITE_DESCRIPTION, withShare } from '@/lib/seo'
+import { HOME_DESCRIPTION, withShare } from '@/lib/seo'
 import Link from 'next/link'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
@@ -16,8 +16,10 @@ import { ReviewsSection } from '@/components/sections/ReviewsSection'
 import { loadFreePlanLine } from '@/lib/plans'
 
 export const metadata: Metadata = withShare({
-  title: 'SlidesDone: AI Presentation Maker | Slides in Seconds',
-  description: SITE_DESCRIPTION,
+  // "Free" leads (owner, 2026-12-17): making and editing decks with AI is free; downloading is on paid plans, as the hero's free-plan line and the FAQ say
+  // brand first, like the brand results people see for other tools (owner 2026-12-17: a search for "slidesdone" should show SlidesDone's own result)
+  title: { absolute: 'SlidesDone: Free AI Presentation Maker & PPT Generator' },
+  description: HOME_DESCRIPTION,
   alternates: {
     canonical: '/',
   },

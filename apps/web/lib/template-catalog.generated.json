@@ -102,6 +102,76 @@
    "premium": true
   },
   {
+   "id": "pitch-seedling",
+   "name": "Seedling",
+   "tagline": "A seed-stage pitch on warm cream paper: a growth stem rises across every slide with leaves at the milestones, forest green and coral, a friendly serif and pictures in soft arches",
+   "category": "pitch",
+   "premium": false
+  },
+  {
+   "id": "sales-deal-flow",
+   "name": "Deal Flow",
+   "tagline": "A sales pipeline review on deep navy: wide ribbons that flow left to right like a pipeline, stepping from electric cyan to magenta, a stream that narrows to scale stage by stage and bold grotesk headings",
+   "category": "sales",
+   "premium": false
+  },
+  {
+   "id": "marketing-campaign-burst",
+   "name": "Campaign Burst",
+   "tagline": "A campaign plan on white, playful but professional: bold colour blocks with hard offset shadows, starburst stickers, photos as tilted stickers and oversized numbers, in hot pink, sunflower yellow and cobalt",
+   "category": "marketing",
+   "premium": false
+  },
+  {
+   "id": "strategy-north-star",
+   "name": "North Star",
+   "tagline": "A strategy and vision deck on midnight indigo: a gold four-point north star on every slide, constellation lines that join the goals, an elegant serif and pictures that fade into the night",
+   "category": "strategy",
+   "premium": false
+  },
+  {
+   "id": "product-feature-drop",
+   "name": "Feature Drop",
+   "tagline": "A product launch and release deck on soft grey: content held in drawn browser windows and phones, release cards with ticket notches and lime index tags, violet ink and lime highlights",
+   "category": "product",
+   "premium": false
+  },
+  {
+   "id": "tech-circuit",
+   "name": "Circuit",
+   "tagline": "A technology overview on a teal-black circuit board: right-angle copper traces that end in round pads, content on chips with pins, figures in solid pads and one amber live signal per slide",
+   "category": "tech",
+   "premium": false
+  },
+  {
+   "id": "reports-quarterly-clean",
+   "name": "Quarterly Clean",
+   "tagline": "A quarterly business review set like the business pages of a newspaper: white paper, a heavy masthead rule and thin column rules, serif headlines and big serif figures in deep navy, charts given most of the page and one orange highlight per slide",
+   "category": "reports",
+   "premium": false
+  },
+  {
+   "id": "education-chalk-talk",
+   "name": "Chalk Talk",
+   "tagline": "A lesson on a green-black chalkboard in a walnut frame: chalk underlines, circled numbers, arrows and a number line in pastel yellow, pink and sky, key words on index cards and photos held up by magnets",
+   "category": "education",
+   "premium": false
+  },
+  {
+   "id": "case-studies-turnaround",
+   "name": "Turnaround",
+   "tagline": "A client case study in two halves: muted grey \"before\" panels meet bright teal \"after\" panels, joined by a round arrow; charcoal type on clean white, results up front",
+   "category": "case-studies",
+   "premium": false
+  },
+  {
+   "id": "team-team-huddle",
+   "name": "Team Huddle",
+   "tagline": "A warm onboarding, team intro and all-hands deck on aubergine: people as avatar circles gathered in a huddle round big round photos, avatar stacks, chat-style speech bubbles, peach with rose and lilac, and friendly rounded type",
+   "category": "team",
+   "premium": false
+  },
+  {
    "id": "sales-territory-map",
    "name": "Territory Map",
    "tagline": "A sales territory and coverage plan on warm paper: a faint map grid, dotted routes in teal and orange between ringed pins, pictures in arch windows and white pin cards",

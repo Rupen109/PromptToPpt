@@ -5,7 +5,7 @@ import type { Metadata } from 'next'
 import { ORG_REF, SITE_REF, breadcrumbLd, firstFit, sentenceCase, withShare } from '@/lib/seo'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { CATEGORIES, DESIGNS, DESIGNS_NEWEST_FIRST, templateContents } from '@prompttoppt/theme'
+import { CATEGORIES, DESIGNS, DESIGNS_NEWEST_FIRST, designById, templateContents } from '@prompttoppt/theme'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { Button } from '@/components/ui/Button'
@@ -56,6 +56,8 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const counts = designs.map((d) => templateContents(d.id)!.length)
   const slides = Math.min(...counts) === Math.max(...counts) ? String(counts[0]) : `${Math.min(...counts)}–${Math.max(...counts)}`
   const others = LANDINGS.filter((x) => x.slug !== l.slug)
+  // "which template for which meeting": only rows whose template is still in the catalogue, named as it is today
+  const meetings = (l.meetings ?? []).flatMap(([id, meeting, why]) => { const d = designById(id); return d && d.category === l.category ? [{ id, name: d.name, meeting, why }] : [] })
   const ld = [
     // the list sits inside a CollectionPage: the page's own date belongs to the page (an ItemList has no dateModified), and the breadcrumb matches the one on the page
     {
@@ -117,6 +119,20 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
           </div>
         </section>
 
+        {meetings.length > 0 && (
+          <section aria-labelledby="meet-h" className="px-5 md:px-10 pt-14 md:pt-16">
+            <div className="max-w-[1000px] mx-auto">
+              <h2 id="meet-h" className="font-heading font-extrabold text-2xl md:text-3xl text-foreground text-center">Which {l.noun.toLowerCase()} template for which meeting</h2>
+              <div className="mt-8 overflow-x-auto rounded-2xl border-2 border-foreground bg-white">
+                <table className="w-full min-w-[620px] text-left text-sm">
+                  <thead><tr className="border-b-2 border-foreground bg-[#f8f9fc]"><th scope="col" className="p-4 font-heading font-extrabold">Meeting</th><th scope="col" className="p-4 font-heading font-extrabold">Template</th><th scope="col" className="p-4 font-heading font-extrabold">Why it fits</th></tr></thead>
+                  <tbody>{meetings.map((m) => <tr key={m.id} className="border-b border-[#e2e8f0] last:border-0"><th scope="row" className="p-4 font-bold text-foreground align-top">{m.meeting}</th><td className="p-4 align-top"><Link href={`/templates/${m.id}`} className="font-semibold text-primary underline underline-offset-2">{m.name}</Link></td><td className="p-4 text-[#475569] align-top">{m.why}</td></tr>)}</tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
+
         <section className="px-5 md:px-10 py-14 md:py-16">
           <div className="max-w-[816px] mx-auto">
             <h2 className="font-heading font-extrabold text-2xl md:text-3xl text-foreground text-center">Questions</h2>
@@ -135,6 +151,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
         <section className="px-5 md:px-10 py-12" aria-labelledby="more-h">
           <div className="max-w-[1280px] mx-auto">
             {l.category === 'pitch' && <p className="mb-8 font-medium text-[#475569]">Want the AI to write the deck for you? Try the <Link href="/ai-pitch-deck-generator" className="text-primary font-semibold underline">AI pitch deck generator</Link>.</p>}
+            <p className="mb-8 font-medium text-[#475569]">Want a file now? The <Link href="/free-ppt-templates" className="text-primary font-semibold underline">free PPT templates to download</Link> come as an editable .pptx with no account. Prefer movement? See the <Link href="/morph-animation-templates" className="text-primary font-semibold underline">Morph PowerPoint templates</Link>.</p>
             <h2 id="more-h" className="font-heading font-extrabold text-xl text-foreground">More template collections</h2>
             <ul className="mt-4 flex flex-wrap gap-3">{others.map((o) => <li key={o.slug}><Link href={`/free-templates/${o.slug}`} className="inline-block rounded-full border-2 border-foreground bg-white px-4 py-2 text-sm font-bold text-foreground hover:bg-secondary">Free {o.keyword}</Link></li>)}</ul>
           </div>

@@ -10,7 +10,7 @@ export default async function () {
   const settle = (ms = 600) => p.waitForTimeout(ms)
 
   // every page loads, has a title/h1, no horizontal overflow at 3 widths
-  const pages = ['/', '/pricing', '/templates', '/ai-ppt-maker', '/login', '/signup', '/templates/pitch-launchpad']
+  const pages = ['/', '/pricing', '/templates', '/ai-ppt-maker', '/ai-ppt-maker-for-students', '/ai-se-ppt-kaise-banaye', '/login', '/signup', '/templates/pitch-launchpad']
   for (const path of pages) {
     for (const width of [390, 768, 1440]) {
       await s.check(`${path} renders @${width}px without overflow or errors`, p, async () => {

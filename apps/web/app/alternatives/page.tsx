@@ -14,7 +14,7 @@ import { SITE_URL } from '@/lib/env'
 
 export const metadata: Metadata = withShare({
   title: 'AI Presentation Maker Alternatives Compared',
-  description: `Compare SlidesDone with MagicSlides, Presentations.ai, Gamma, Beautiful.ai and Plus AI on free plan, price, inputs and export. Facts checked ${CHECKED_ON_LABEL}.`,
+  description: 'Compare SlidesDone with MagicSlides, Gamma, Canva, Slidesgo, Beautiful.ai, Plus AI and Presentations.ai on free plan, price and editing. Checked December 2026.',
   alternates: { canonical: '/alternatives' },
 })
 
@@ -31,7 +31,7 @@ export default async function AlternativesPage() {
   const ours = ourFacts(data?.plans ?? null)
   const faqs = [
     { q: 'Which AI presentation maker is right for me?', a: `It depends on where you want to work and how you want to pay. ${NEEDS.map(([need, tool]) => `${need}: look at ${tool}.`).join(' ')} If you want a free plan that renews its credits every month, a browser editor with Edit with AI on every plan and rupee prices in India, try SlidesDone.` },
-    { q: 'How were these tools compared?', a: `Every statement about another tool comes from that tool's own website, read on ${CHECKED_ON_LABEL}. Where its pages do not say, or contradict each other, we say so and do not guess.` },
+    { q: 'How were these tools compared?', a: `Every statement about another tool comes from that tool's own website, read between ${CHECKED_ON_LABEL} and 17 December 2026 (each comparison gives its own date). Where its pages do not say, or contradict each other, we say so and do not guess.` },
     { q: 'Does SlidesDone have a free plan?', a: `Yes. ${ours.free}` },
   ]
   return (
@@ -46,7 +46,7 @@ export default async function AlternativesPage() {
             <p className="font-heading font-extrabold text-xs uppercase tracking-wide text-primary">Comparisons</p>
             <h1 className="mt-3 font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground">AI presentation maker alternatives, compared</h1>
             <p className="mt-5 text-lg leading-7 font-medium text-[#475569] max-w-[720px] mx-auto">Choosing an AI presentation maker comes down to where you want to work, what you want to start from and how you want to pay. Here is how SlidesDone compares with MagicSlides, Presentations.ai, Gamma, Beautiful.ai and Plus AI, using only what each one says on its own site.</p>
-            <p className="mt-3 text-sm font-medium text-slate-500">Facts checked on {CHECKED_ON_LABEL}.</p>
+            <p className="mt-3 text-sm font-medium text-slate-500">Facts checked between {CHECKED_ON_LABEL} and 17 December 2026; each comparison gives its own date.</p>
           </div>
         </section>
 

@@ -8,7 +8,7 @@ import { Header } from '@/components/layout/Header'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { Card } from '@/components/ui/Card'
 import { ComparisonTable } from '@/components/compare/ComparisonTable'
-import { CHECKED_ON_LABEL, COMPETITORS, competitorBySlug } from '@/lib/competitors'
+import { COMPETITORS, checkedLabel, competitorBySlug } from '@/lib/competitors'
 import { fill, ourFacts, ourTokens } from '@/lib/compare'
 import { loadPlans } from '@/lib/plans'
 import { SITE_REF, SUPPORT_MAIL, breadcrumbLd, firstFit, withShare } from '@/lib/seo'
@@ -21,8 +21,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const c = competitorBySlug((await params).slug)
   if (!c) return {}
   return withShare({
-    title: firstFit([`${c.name} Alternative: SlidesDone Compared`, `${c.name} Alternative: SlidesDone`, `${c.name} Alternative`], 47),
-    description: `${c.name} alternative: SlidesDone compared on free plan, price, inputs, export and editing, from ${c.name}'s own pages checked ${CHECKED_ON_LABEL}.`,
+    title: firstFit([...(c.title ? [c.title] : []), `${c.name} Alternative: SlidesDone Compared`, `${c.name} Alternative: SlidesDone`, `${c.name} Alternative`], 47),
+    description: `${c.name} alternative: SlidesDone compared on ${c.rows ? 'free plan, price and editing' : 'free plan, price, inputs, export and editing'}, from ${c.name}'s own pages checked ${checkedLabel(c)}.`,
     alternates: { canonical: `/alternatives/${c.slug}` },
   })
 }
@@ -37,7 +37,7 @@ export default async function AlternativePage({ params }: { params: Promise<{ sl
   const path = `/alternatives/${c.slug}`
   const faqs = [
     { q: `What is the main difference between ${c.name} and SlidesDone?`, a: c.difference },
-    { q: `How much does ${c.name} cost?`, a: c.facts.paid ? `${c.facts.paid.text} This is what ${c.name} showed on its own site on ${CHECKED_ON_LABEL}; plans and prices change, so check its site before you decide.` : `Its current prices are on its own website.` },
+    { q: `How much does ${c.name} cost?`, a: c.facts.paid ? `${c.facts.paid.text} This is what ${c.name} showed on its own site on ${checkedLabel(c)}; plans and prices change, so check its site before you decide.` : `Its current prices are on its own website.` },
     { q: 'Does SlidesDone have a free plan?', a: `Yes. ${ours.free} The pricing page shows every plan.` },
     { q: `Is SlidesDone affiliated with ${c.name}?`, a: `No. ${c.name} is a separate company and its name belongs to its owner.` },
   ]
@@ -53,7 +53,7 @@ export default async function AlternativePage({ params }: { params: Promise<{ sl
             <p className="font-heading font-extrabold text-xs uppercase tracking-wide text-primary">Comparison</p>
             <h1 className="mt-3 font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground">{c.name} alternative: SlidesDone vs {c.name}</h1>
             <p className="mt-5 text-lg leading-7 font-medium text-[#475569] max-w-[720px] mx-auto">{c.difference}</p>
-            <p className="mt-3 text-sm font-medium text-slate-500">What we say about {c.name} was read on its own site on {CHECKED_ON_LABEL}.</p>
+            <p className="mt-3 text-sm font-medium text-slate-500">What we say about {c.name} was read on its own site on {checkedLabel(c)}.</p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
               <Link href="/signup" className="inline-flex items-center gap-2 bg-primary text-white font-heading font-extrabold px-6 py-3 rounded-lg border-2 border-foreground shadow-solid">Try SlidesDone free <ArrowRight aria-hidden size={18} /></Link>
               <Link href="/pricing" className="inline-flex items-center gap-2 bg-white text-foreground font-heading font-extrabold px-6 py-3 rounded-lg border-2 border-foreground">See SlidesDone plans</Link>
@@ -65,6 +65,7 @@ export default async function AlternativePage({ params }: { params: Promise<{ sl
           <div className="max-w-[1100px] mx-auto">
             <h2 id="table-h" className="font-heading font-extrabold text-2xl md:text-3xl text-foreground text-center">SlidesDone and {c.name} side by side</h2>
             <div className="mt-8"><ComparisonTable them={c} ours={ours} /></div>
+            <p className="mt-6 text-[#475569] leading-7">Try SlidesDone on what you have first, free: <Link href="/free-tools/youtube-transcript-to-slides" className="text-primary font-semibold underline">YouTube to PPT</Link>, <Link href="/free-tools/video-to-slides" className="text-primary font-semibold underline">video to PPT</Link>, <Link href="/free-tools/script-to-slides" className="text-primary font-semibold underline">text to PPT</Link> and <Link href="/free-tools/pdf-to-presentation" className="text-primary font-semibold underline">PDF to PPT with AI</Link> each give you the outline in the browser, then a designed deck in the <Link href="/ai-ppt-maker" className="text-primary font-semibold underline">free AI PPT maker</Link>.</p>
             <p className="mt-4 text-sm text-slate-600">{c.name}&apos;s prices are in US dollars, as it shows them. SlidesDone&apos;s are shown in {data?.currency ?? 'your local currency'}. The two tools count work differently (credits, presentations or slides), so compare what you will actually make each month, not the price alone.</p>
           </div>
         </section>
@@ -90,7 +91,7 @@ export default async function AlternativePage({ params }: { params: Promise<{ sl
             <Scale aria-hidden size={28} className="text-primary shrink-0 mt-1" />
             <div>
               <h2 id="how-h" className="font-heading font-extrabold text-xl text-foreground">How we checked</h2>
-              <p className="mt-3 text-[#475569] leading-7">Every statement about {c.name} comes from its own website (the pricing, product, help and terms pages linked in the table) as read on {CHECKED_ON_LABEL}. Where its pages do not say, or contradict each other, the table says so and we do not guess. Plans change often, so confirm the details on its site before you pay. SlidesDone is not affiliated with {c.name}. If something here is out of date, tell us at <a href={`mailto:${SUPPORT_MAIL}`} className="text-primary font-semibold underline">{SUPPORT_MAIL}</a> and we will correct it.</p>
+              <p className="mt-3 text-[#475569] leading-7">Every statement about {c.name} comes from its own website (the pricing, product, help and terms pages linked in the table) as read on {checkedLabel(c)}. Where its pages do not say, or contradict each other, the table says so and we do not guess. Plans change often, so confirm the details on its site before you pay. SlidesDone is not affiliated with {c.name}. If something here is out of date, tell us at <a href={`mailto:${SUPPORT_MAIL}`} className="text-primary font-semibold underline">{SUPPORT_MAIL}</a> and we will correct it.</p>
             </div>
           </div>
         </section>

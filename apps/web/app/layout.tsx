@@ -100,9 +100,7 @@ export const metadata: Metadata = {
     apple: '/apple-touch-icon.png',
   },
   manifest: '/site.webmanifest',
-  alternates: {
-    canonical: '/',
-  },
+  // no site-wide canonical: every page names its own (a default of '/' here would quietly point any page that forgot to at the home page; SEO keyword audit 2026-12-17, G4)
 }
 
 export const viewport: Viewport = {

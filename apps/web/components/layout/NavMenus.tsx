@@ -20,7 +20,7 @@ const TRIGGER = 'relative inline-flex items-center gap-1.5 rounded-lg px-3 py-2 
  * A header link that also opens a panel: on hover (with a short delay so the pointer can travel into the panel), on keyboard focus, or on click/tap.
  * The label itself still links to `href`, so it works without the panel too. Escape and clicking elsewhere close it.
  */
-function HoverMenu({ label, href, children, width, align = 'center' }: { label: string; href: string; children: (close: () => void) => ReactNode; width: string; align?: 'center' | 'page' }) {
+function HoverMenu({ label, href, children, width, align = 'center' }: { label: string; href: string; children: (close: () => void, open: boolean) => ReactNode; width: string; align?: 'center' | 'page' }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -44,11 +44,10 @@ function HoverMenu({ label, href, children, width, align = 'center' }: { label: 
       </div>
       {/* the page behind an open menu is dimmed and blurred so the menu is the focus; it starts right under the header and lets the pointer through (so leaving the menu still closes it) */}
       {open && <div aria-hidden className="pointer-events-none fixed left-0 right-0 top-full z-40 h-screen bg-slate-900/30 backdrop-blur-[5px] motion-safe:animate-[menu-dim_160ms_ease-out]" />}
-      {open && (
-        <div role="region" aria-label={`${label} links`} className={`absolute left-1/2 -translate-x-1/2 top-full pt-2 z-50 ${width}`}>
-          <div className="rounded-2xl border-2 border-foreground bg-white p-3 shadow-[4px_5px_0_0_#181b25]">{children(() => setOpen(false))}</div>
-        </div>
-      )}
+      {/* the panel's links are always in the page as served (search engines follow them: SEO keyword audit 2026-12-17, G1); closed, it is not shown, not read out and not focusable */}
+      <div role="region" aria-label={`${label} links`} aria-hidden={!open || undefined} inert={!open} className={`absolute left-1/2 -translate-x-1/2 top-full pt-2 z-50 ${width} ${open ? '' : 'hidden'}`}>
+        <div className="rounded-2xl border-2 border-foreground bg-white p-3 shadow-[4px_5px_0_0_#181b25]">{children(() => setOpen(false), open)}</div>
+      </div>
     </div>
   )
 }
@@ -86,7 +85,7 @@ export function TemplatesMenu({ items }: { items: TemplateCollection[] }) {
   const item = items.find((i) => i.href === active)
   return (
     <HoverMenu label="Templates" href="/templates" width="w-[min(880px,calc(100vw-48px))]" align="page">
-      {(close) => (
+      {(close, open) => (
         <div className="grid grid-cols-[290px_1fr] gap-4">
           <div>
             <Link href={MORPH_HREF} onClick={close} {...row(MORPH_HREF)} className={`flex gap-3 rounded-xl border-2 border-foreground p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${active === MORPH_HREF ? 'bg-[#fffbe6]' : 'bg-white'}`}>
@@ -101,8 +100,9 @@ export function TemplatesMenu({ items }: { items: TemplateCollection[] }) {
               <Link href="/templates" onClick={close} className="flex items-center justify-center gap-2 rounded-xl border-2 border-foreground bg-accent px-4 py-2.5 font-heading font-extrabold text-sm text-white shadow-[2px_3px_0_0_#181b25] hover:translate-y-px">View all templates <ArrowRight aria-hidden size={16} /></Link>
             </div>
           </div>
+          {/* the preview (pictures, live thumbnails) is drawn only while the menu is open: a closed menu downloads nothing */}
           <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4">
-            {active === MORPH_HREF || !item ? (
+            {!open ? null : active === MORPH_HREF || !item ? (
               <>
                 <h3 className="font-heading font-extrabold text-lg text-foreground">Morph animation templates</h3>
                 <p className="mt-1 text-sm font-medium text-[#475569]">Objects glide, grow and turn from one slide to the next. Six families, each with its own kind of movement.</p>

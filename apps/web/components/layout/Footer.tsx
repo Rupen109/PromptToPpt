@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Logo } from '@prompttoppt/ui/logo'
 import { Instagram, Linkedin, Youtube } from '@prompttoppt/ui/icons'
 import { SOCIAL_LINKS } from '@/lib/seo'
+import { COLLECTION_LINKS } from '@/components/sections/LinkRows'
 
 /** X's own mark (the lucide set only has the old bird) */
 const XMark = () => <svg aria-hidden viewBox="0 0 24 24" width={16} height={16} fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg>
@@ -56,6 +57,13 @@ export function Footer() {
             </ul>
           </div>
         </div>
+        {/* every free template collection, on every page, in the HTML as served: they were linked only from menus drawn in the browser (SEO keyword audit 2026-12-17, G1) */}
+        <nav aria-labelledby="footer-templates" className="py-8 border-b-2 border-[#f1f5f9]">
+          <h5 id="footer-templates" className="font-heading font-extrabold text-xs uppercase tracking-[0.6px] text-foreground mb-3">Free templates</h5>
+          <ul className="flex flex-wrap gap-x-5 gap-y-2 pointer-coarse:gap-y-0">
+            {COLLECTION_LINKS.map(([label, href]) => <li key={href}><Link href={href} className="font-heading font-bold text-xs leading-4 text-[#475569] hover:text-primary transition-colors inline-block pointer-coarse:py-3.5">{label}</Link></li>)}
+          </ul>
+        </nav>
         <div className="py-8 flex flex-col sm:flex-row items-center justify-between gap-3 font-heading font-bold text-xs text-[#475569]">
           <span>© {new Date().getFullYear()} SlidesDone. All rights reserved.</span>
           <span className="flex gap-6"><Link href="/pricing" className="text-[#475569] hover:text-primary inline-block pointer-coarse:py-3.5">Pricing</Link><Link href="/templates" className="text-[#475569] hover:text-primary inline-block pointer-coarse:py-3.5">Templates</Link><Link href="/login" className="text-[#475569] hover:text-primary inline-block pointer-coarse:py-3.5">Log in</Link></span>

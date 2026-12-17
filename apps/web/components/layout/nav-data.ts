@@ -8,13 +8,13 @@ export const FEATURE_GROUPS: { title: string; items: { href: string; label: stri
   {
     title: 'Create with AI',
     items: [
-      { href: '/ai-ppt-maker', label: 'Topic to PPT', text: 'Describe a topic and get an editable PowerPoint deck' },
+      { href: '/ai-ppt-maker', label: 'Free AI PPT maker', text: 'Describe a topic and get an editable PowerPoint deck' },
       { href: '/ai-pitch-deck-generator', label: 'Pitch deck generator', text: 'An investor deck in the order investors expect' },
-      { href: '/free-tools/pdf-to-presentation', label: 'PDF to presentation', text: 'Turn a PDF into a designed, editable deck' },
+      { href: '/free-tools/pdf-to-presentation', label: 'PDF to PPT with AI', text: 'Turn a PDF into a designed, editable deck' },
       { href: '/#modalities', label: 'Word, notes and website links', text: 'Build a deck from a document, your notes or a web page' },
-      { href: '/free-tools/video-to-slides', label: 'Video to slides', text: 'Make slides from a recording you upload' },
-      { href: '/free-tools/youtube-transcript-to-slides', label: 'YouTube transcript to slides', text: 'Paste a transcript and get a deck from it' },
-      { href: '/free-tools/script-to-slides', label: 'Script to slides', text: 'Split a talk script into slides' },
+      { href: '/free-tools/video-to-slides', label: 'Video to PPT', text: 'Make slides from a recording you upload' },
+      { href: '/free-tools/youtube-transcript-to-slides', label: 'YouTube to PPT', text: 'Paste a transcript and get a deck from it' },
+      { href: '/free-tools/script-to-slides', label: 'Text to PPT', text: 'Turn a script or any text into slides' },
     ],
   },
   {

@@ -20,10 +20,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPaths = [
     '',
     '/ai-ppt-maker',
+    '/ai-ppt-maker-for-students',
+    '/ai-se-ppt-kaise-banaye',
     '/ai-pitch-deck-generator',
     '/alternatives',
     ...COMPETITORS.map((c) => `/alternatives/${c.slug}`),
     '/templates',
+    '/free-ppt-templates',
     '/morph-animation-templates',
     ...MORPH_CATEGORIES.map((c) => `/morph-animation-templates/${c.slug}`),
     '/free-tools',

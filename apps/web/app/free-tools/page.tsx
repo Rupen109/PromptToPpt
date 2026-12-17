@@ -10,7 +10,7 @@ import { SITE_URL } from '@/lib/env'
 import { breadcrumbLd, ldJson, withShare } from '@/lib/seo'
 
 export const metadata: Metadata = withShare({
-  title: 'Free PDF Tools & Presentation Tools',
+  title: 'Free AI PPT Tools: PDF, Text & YouTube to PPT',
   description: 'Free online PDF and presentation tools: PDF to PPT, PDF to JPG, PDF editor, AI outline generator, PDF to presentation, YouTube and video to slides. No sign-up.',
   alternates: { canonical: '/free-tools' },
 })

@@ -4,7 +4,7 @@ import { OutlineTool } from '@/components/free-tools/OutlineTool'
 import { ToolShell } from '@/components/free-tools/ToolShell'
 
 export const metadata: Metadata = withShare({
-  title: 'Free AI Presentation Outline Generator',
+  title: 'Topic to PPT Outline Generator: Free with AI',
   description: 'Type your topic and get a clear slide-by-slide presentation outline in seconds. Free, no sign-up. Turn it into a finished deck with one click.',
   alternates: { canonical: '/free-tools/presentation-outline-generator' },
 })

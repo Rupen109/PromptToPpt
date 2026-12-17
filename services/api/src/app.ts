@@ -41,6 +41,7 @@ import { live } from './live/routes.ts'
 import { loadSession, requireAuth, type AppEnv } from './middleware/session.ts'
 import { clientIp, rateLimit } from './middleware/rate-limit.ts'
 import { freeTools } from './routes/free-tools.ts'
+import { freeTemplates } from './routes/free-templates.ts'
 import { originCheck } from './middleware/origin-check.ts'
 import { MARKER, markerFor } from './security/signed-in-marker.ts'
 import { authGuard } from './security/auth-guard.ts'
@@ -175,6 +176,7 @@ app.put('/api/v1/me/persona', requireAuth, async (c) => {
 })
 app.route('/api/v1/drafts', drafts)
 app.route('/api/v1/free-tools', freeTools)
+app.route('/api/v1/free-templates', freeTemplates)
 app.route('/api/v1/generation', generation)
 app.route('/api/v1/presentations', sharing)
 app.route('/api/v1/presentations', live)

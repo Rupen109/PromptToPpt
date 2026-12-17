@@ -1,18 +1,21 @@
 import type { MorphTemplate } from '@prompttoppt/theme/morph-templates'
 import { previewSlides } from '@/lib/morph-demos'
-import { MorphPreview } from '@/components/morph/MorphPreview'
+import { MorphPreviewLazy } from '@/components/morph/MorphPreviewLazy'
 import { EDITOR_URL } from '@/lib/env'
 
-/** The live previews of some Morph templates, each with what it is best for and its scenes. Server side: the scenes arrive in the page already composed. */
+/**
+ * The previews of some Morph templates, each with what it is best for and its scenes. Server side: the page carries each template's still and scene titles only; the
+ * composed scenes are fetched when the preview is about to be used (MorphPreviewLazy), so a family page is no longer megabytes of preview data.
+ */
 export function TemplateShowcase({ templates, headingLevel = 3 }: { templates: readonly MorphTemplate[]; headingLevel?: 2 | 3 }) {
   const H = `h${headingLevel}` as 'h2' | 'h3'
   return (
     <div className="flex flex-col gap-16">
       {templates.map((tpl) => {
-        const { slides, theme, titles } = previewSlides(tpl.id)
+        const { titles } = previewSlides(tpl.id)
         return (
           <article key={tpl.id} id={tpl.id} aria-labelledby={`${tpl.id}-h`} className="grid gap-6 lg:grid-cols-[1.45fr_1fr] items-start scroll-mt-24">
-            <MorphPreview name={`${tpl.name} template`} slides={slides} theme={theme} titles={titles} />
+            <MorphPreviewLazy id={tpl.id} name={`${tpl.name} template`} titles={titles} background={tpl.background} />
             <div>
               <H id={`${tpl.id}-h`} className="font-heading font-extrabold text-2xl text-foreground">{tpl.name} Morph template</H>
               <p className="mt-1 font-semibold text-primary">{tpl.tagline}</p>

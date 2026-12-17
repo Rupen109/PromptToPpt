@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { LucideIcon } from '@prompttoppt/ui/icons'
 import { CardCarousel } from '@/components/ui/Carousel'
 import { Card, type CardTone } from '@/components/ui/Card'
+import { LinkRow, MAKE_FROM_LINKS } from './LinkRows'
 import { Section, SectionHeader, Tile } from './ui'
 
 /** What you can feed it — every modality here is something the product really reads today. */
@@ -90,6 +91,7 @@ export function ModalitiesSection() {
           </Card>
         ))}
       </CardCarousel>
+      <LinkRow id="home-make-from" title="Or start with a free tool" links={MAKE_FROM_LINKS} className="mt-10 xl:mt-14" />
     </Section>
   )
 }

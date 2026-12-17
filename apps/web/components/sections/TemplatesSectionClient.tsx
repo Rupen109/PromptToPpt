@@ -3,7 +3,7 @@
 import { HoverLink } from '@/components/ui/HoverLink'
 import { ArrowRight } from '@prompttoppt/ui/icons'
 import Link from 'next/link'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { TemplateThumb } from '@/components/templates/TemplateThumb'
 import { Button, type ButtonVariant } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -11,7 +11,7 @@ import { CardCarousel } from '@/components/ui/Carousel'
 import { Section, SectionHeader } from './ui'
 
 export interface TemplateCardData { id: string; name: string; tagline: string; category: string; blurb: string; slides: number }
-export interface TemplateFilter { id: string; label: string; ids: string[] }
+export interface TemplateFilter { id: string; label: string; ids: string[]; /** the category's free template collection */ href: string }
 
 const ACCENTS: { badge: string; label: string; button: ButtonVariant }[] = [
   { badge: 'bg-foreground', label: 'text-primary', button: 'primary' },
@@ -20,7 +20,7 @@ const ACCENTS: { badge: string; label: string; button: ButtonVariant }[] = [
 ]
 
 /** The filter buttons and the card carousel. It receives plain data (the catalogue itself stays on the server), so the template engine is not part of this page's first download. */
-export function TemplatesSectionClient({ filters, cards }: { filters: TemplateFilter[]; cards: Record<string, TemplateCardData> }) {
+export function TemplatesSectionClient({ filters, cards, more }: { filters: TemplateFilter[]; cards: Record<string, TemplateCardData>; more?: ReactNode }) {
   const [filter, setFilter] = useState(filters[0]!.id)
   const ids = filters.find((f) => f.id === filter)!.ids
   return (
@@ -61,7 +61,8 @@ export function TemplatesSectionClient({ filters, cards }: { filters: TemplateFi
           )
         })}
       </CardCarousel>
-      <p className="mt-6 lg:mt-10 text-center"><Link href={`/templates?category=${filter}`} className="inline-flex min-h-11 items-center font-heading font-extrabold text-sm text-foreground underline underline-offset-4 decoration-2 hover:text-primary inline-flex items-center gap-1.5">Browse all {filters.find((f) => f.id === filter)!.label.toLowerCase()} templates<ArrowRight aria-hidden size={14} /></Link></p>
+      <p className="mt-6 lg:mt-10 text-center"><Link href={filters.find((f) => f.id === filter)!.href} className="inline-flex min-h-11 items-center font-heading font-extrabold text-sm text-foreground underline underline-offset-4 decoration-2 hover:text-primary inline-flex items-center gap-1.5">Browse all {filters.find((f) => f.id === filter)!.label.toLowerCase()} templates<ArrowRight aria-hidden size={14} /></Link></p>
+      {more}
     </Section>
   )
 }
