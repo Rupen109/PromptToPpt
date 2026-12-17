@@ -846,6 +846,20 @@ const KIND_WORDS: [RegExp, RegExp][] = [
   [/^(picture_style|crop)$/, /\b(pictures?|photos?|images?|logo|crop)\b/i],
 ]
 const ROLE_SAID: [RegExp, string][] = [[/\b(title|headline)s?\b/i, 'title'], [/\bsub-?titles?\b/i, 'subtitle'], [/\bheadings?\b/i, 'heading'], [/\b(body|bullets?|points?|paragraphs?)\b/i, 'body'], [/\bcaptions?\b/i, 'caption'], [/\bquotes?\b/i, 'quote']]
+/**
+ * A slide lock is only what the person asks for by name (lock, freeze, protect). "Do not change any of the numbers. Make slide 5 shorter" came back as "lock slide 5" AND
+ * "shorten slide 5" (P09, 2026-12-17 run): the lock then blocked the edit the same message asks for. A lock planned on a slide the same message also changes, with no lock
+ * word, is dropped; the "do not change" part stays what it already is, a note the deck remembers (memory/notes.ts) that later edits follow.
+ */
+const LOCK_WORDS = /\b(lock|locked|locking|freeze|frozen|protect|protected|read[- ]only)\b/i
+export function lockOnlyWhenSaid<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || LOCK_WORDS.test(instruction)) return intent
+  const key = (r: unknown) => JSON.stringify(r)
+  const edited = new Set(intent.tasks.filter((x) => x.family !== 'lock_slide').flatMap((x) => (x.targets ?? []).map(key)))
+  const tasks = intent.tasks.filter((x) => !(x.family === 'lock_slide' && (x.values as { locked?: boolean }).locked !== false && (x.targets ?? []).some((r) => edited.has(key(r)))))
+  return tasks.length === intent.tasks.length ? intent : { ...intent, tasks }
+}
+
 export function textStyleSaid<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
   if (!latinWords(instruction)) return intent
   const elementTasks = intent.tasks.filter((x) => x.family === 'element')
@@ -979,6 +993,7 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => slideAllText(x, t, input.selection?.elementIds?.length ?? 0), // "the line spacing of the text on slide 4" = all its text, when no part is named
     (x) => objectWords(x, t), // "hide" is hide; "send the picture behind the text"; a delete with a direction is a move
     (x) => textStyleSaid(x, t), // "make the title italic" = a text style on the title, never a chart change the words never mention (BR26)
+    (x) => lockOnlyWhenSaid(x, t), // "do not change the numbers, make slide 5 shorter" = a deck note and the edit, never a lock that blocks the edit (P09)
     (x) => allPictures(x, t), // "replace all pictures" = the deck-wide refresh
     (x) => flipIsObject(x, t), // "mirror the title" = a flip of the object, never a rewrite
     (x) => brandOff(x, t), // "take the brand off slide 2" = the slide's own brand, not the deck's logo

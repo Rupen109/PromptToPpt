@@ -224,3 +224,23 @@ describe('"make the title italic" is a text style on the title, never another ki
     }
   })
 })
+
+describe('"do not change the numbers, make slide 5 shorter" never locks the slide it edits (P09, 2026-12-17)', async () => {
+  const { lockOnlyWhenSaid } = await import('./pipeline.ts')
+  const plan = (lock: Record<string, unknown> = { locked: true }) => ({ tasks: [
+    { family: 'lock_slide', targets: [{ by: 'number', n: 5 }], values: lock, phrase: 'Do not change any of the numbers' },
+    { family: 'text', targets: [{ by: 'number', n: 5 }], values: { request: 'Make the content shorter', length: 'shorter' }, phrase: 'Make slide 5 shorter' },
+  ] as unknown as never[] })
+  const families = (i: { tasks: unknown[] }) => (i.tasks as { family: string }[]).map((x) => x.family)
+  it('the lock planned on the slide the message edits is dropped, the edit stays', () => {
+    expect(families(lockOnlyWhenSaid(plan(), 'Do not change any of the numbers. Make slide 5 shorter'))).toEqual(['text'])
+  })
+  it('a lock asked for by name stays', () => {
+    expect(families(lockOnlyWhenSaid(plan(), 'Lock slide 5 and make it shorter first'))).toEqual(['lock_slide', 'text'])
+  })
+  it('a lock on another slide, or an unlock, stays', () => {
+    const other = { tasks: [{ family: 'lock_slide', targets: [{ by: 'number', n: 2 }], values: { locked: true } }, { family: 'text', targets: [{ by: 'number', n: 5 }], values: { request: 'shorter' } }] as unknown as never[] }
+    expect(families(lockOnlyWhenSaid(other, 'keep slide 2 as it is and make slide 5 shorter'))).toEqual(['lock_slide', 'text'])
+    expect(families(lockOnlyWhenSaid(plan({ locked: false }), 'make slide 5 editable again and shorter'))).toEqual(['lock_slide', 'text'])
+  })
+})
