@@ -102,6 +102,20 @@
    "premium": true
   },
   {
+   "id": "education-thesis-ready",
+   "name": "Thesis Ready",
+   "tagline": "A thesis or viva bound like the real thing: ivory paper, an Oxford-blue spine with gilt bands down every slide, serif headings, booktabs tables, figures in ruled plates and photos mounted on a white mat",
+   "category": "education",
+   "premium": false
+  },
+  {
+   "id": "education-project-day",
+   "name": "Project Day",
+   "tagline": "A final-year project, seminar or internship talk pinned to a dark project board: kanban lanes, cards held by tape strips and pins, sticky notes and a browser-framed demo, in orange and mint",
+   "category": "education",
+   "premium": false
+  },
+  {
    "id": "pitch-seedling",
    "name": "Seedling",
    "tagline": "A seed-stage pitch on warm cream paper: a growth stem rises across every slide with leaves at the milestones, forest green and coral, a friendly serif and pictures in soft arches",
