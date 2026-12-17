@@ -38,7 +38,7 @@ export default function Page() {
         { q: 'Does it keep the original layout?', a: 'No. It rebuilds the content as a short presentation. To keep every page as it looks, use the free PDF to PPT converter.' },
         { q: 'Can I change the outline before making the deck?', a: 'Yes. Edit the titles and points, change their order, then continue to the editor.' },
       ]}
-      related={[{ href: '/free-tools/pdf-to-ppt', label: 'Free PDF to PPT converter' }, { href: '/free-tools/script-to-slides', label: 'Text to PPT' }, { href: '/ai-ppt-maker', label: 'Free AI PPT maker' }, { href: '/templates', label: 'Free presentation templates' }]}
+      related={[{ href: '/free-tools/pdf-to-ppt', label: 'Free PDF to PPT converter' }, { href: '/free-tools/text-to-ppt', label: 'Text to PPT' }, { href: '/ai-ppt-maker', label: 'Free AI PPT maker' }, { href: '/templates', label: 'Free presentation templates' }]}
     >
       <PdfTool />
     </ToolShell>

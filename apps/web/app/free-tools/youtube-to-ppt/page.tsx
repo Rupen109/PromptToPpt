@@ -28,7 +28,7 @@ export default function Page() {
         { q: 'Is it free?', a: 'Yes. Key points from a link (up to 30 minutes) and cleaning a pasted transcript are free with no sign-up. Making the full deck uses the free plan’s credits.' },
         { q: 'What happens to the key points or my transcript?', a: 'They are kept for one hour so the editor can use them, and removed if you do not continue. We do not train models on them.' },
       ]}
-      related={[{ href: '/free-tools/video-to-slides', label: 'Video to PPT' }, { href: '/free-tools/script-to-slides', label: 'Text to PPT' }, { href: '/ai-ppt-maker', label: 'Free AI PPT maker' }, { href: '/templates', label: 'Free presentation templates' }]}
+      related={[{ href: '/free-tools/video-to-ppt', label: 'Video to PPT' }, { href: '/free-tools/text-to-ppt', label: 'Text to PPT' }, { href: '/ai-ppt-maker', label: 'Free AI PPT maker' }, { href: '/templates', label: 'Free presentation templates' }]}
     >
       <YoutubeTool />
     </ToolShell>

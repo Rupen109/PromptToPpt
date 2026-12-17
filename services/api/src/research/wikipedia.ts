@@ -77,3 +77,49 @@ export async function searchWikipedia(query: string, language: string | undefine
   if (first.length > 0 || lang === 'en') return first
   return searchIn('en', query, take, f)
 }
+
+/** "https://en.wikipedia.org/wiki/Solar_power" (or m., or ?title=) → its language and title; null for any other address. Only the language code (letters) and the title are taken from it. */
+export function parseWikipediaLink(raw: string): { lang: string; title: string } | null {
+  let u: URL
+  try { u = new URL(raw.trim()) } catch { return null }
+  const host = /^([a-z]{2,3}(?:-[a-z]{2,8})?)\.(?:m\.)?wikipedia\.org$/i.exec(u.hostname)
+  if (!host || host[1]!.toLowerCase() === 'www' || !/^https?:$/.test(u.protocol)) return null
+  let title = ''
+  try { title = u.pathname.startsWith('/wiki/') ? decodeURIComponent(u.pathname.slice(6)) : u.searchParams.get('title') ?? '' } catch { return null }
+  title = title.replace(/_/g, ' ').trim()
+  if (!title || title.length > 250 || /^(special|file|category|talk|user|wikipedia|help|template|portal):/i.test(title)) return null
+  return { lang: host[1]!.toLowerCase(), title }
+}
+
+const ARTICLE_CHARS = 60_000
+/** sections that are lists of links and references, never presentation content */
+const BACK_MATTER = /^(references|notes|citations|sources|bibliography|external links|see also|further reading|footnotes|works cited|explanatory notes|general and cited references)$/i
+
+/**
+ * A pasted Wikipedia link read through Wikipedia's own API as plain text with its section headings (the host is built from the checked language code, so no
+ * user-controlled address is fetched). The article's lead is the intro; References, See also and the like are left out.
+ */
+export async function readWikipediaLink(link: { lang: string; title: string }, f: FetchLike = fetch as FetchLike): Promise<{ title: string; url: string; intro: string; sections: { heading: string; level: number; text: string }[] } | null> {
+  const host = `https://${link.lang}.wikipedia.org/w/api.php`
+  const j = await getJson(`${host}?action=query&prop=extracts|info&inprop=url&explaintext=1&exsectionformat=wiki&redirects=1&titles=${encodeURIComponent(link.title)}&format=json&formatversion=2`, f)
+  const p = j?.query?.pages?.[0]
+  const text = String(p?.extract ?? '').slice(0, ARTICLE_CHARS)
+  if (!p || p.missing || text.trim().length < 200) return null
+  const sections: { heading: string; level: number; text: string }[] = []
+  let intro = '', cur: { heading: string; level: number; text: string } | null = null
+  for (const line of text.split('\n')) {
+    const h = /^(={2,5})\s*(.+?)\s*\1\s*$/.exec(line.trim())
+    if (h) { cur = { heading: h[2]!, level: h[1]!.length, text: '' }; sections.push(cur); continue }
+    if (cur) cur.text += `${line}\n`; else intro += `${line}\n`
+  }
+  // a back-matter section and everything under it (its sub-sections) are dropped
+  const kept: typeof sections = []
+  let skipBelow = 0
+  for (const s of sections) {
+    if (skipBelow && s.level > skipBelow) continue
+    skipBelow = BACK_MATTER.test(s.heading) ? s.level : 0
+    if (!skipBelow) kept.push({ ...s, text: s.text.replace(/\n{2,}/g, '\n\n').trim() })
+  }
+  const url = typeof p.fullurl === 'string' && p.fullurl.startsWith(`https://${link.lang}.wikipedia.org/`) ? p.fullurl : `https://${link.lang}.wikipedia.org/wiki/${encodeURIComponent(String(p.title).replace(/ /g, '_'))}`
+  return { title: String(p.title).slice(0, 200), url, intro: intro.trim(), sections: kept.filter((s) => s.text || kept.some((x) => x.level > s.level)) }
+}

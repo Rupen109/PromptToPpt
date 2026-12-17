@@ -99,6 +99,12 @@ export function mockRespond(req: TextRequest): string {
     if (body.includes('FAIL_PLEASE')) throw new Error('mock model failure')
     return JSON.stringify({ title: body.split(/\s+/).slice(0, 6).join(' ') || 'Script', slides: Array.from({ length: n }, (_, i) => ({ title: `Beat ${i + 1}`, points: ['First idea from the script', 'Second idea', 'Third idea'] })) })
   }
+  if (task === 'free_notes') {
+    const n: number = p['slides'] ?? 5
+    const body = req.prompt.match(/<user_request>\n([\s\S]*?)\n<\/user_request>/)?.[1] ?? ''
+    if (body.includes('FAIL_PLEASE')) throw new Error('mock model failure')
+    return JSON.stringify({ title: body.split(/\s+/).slice(0, 5).join(' ') || 'Notes', slides: Array.from({ length: n }, (_, i) => ({ title: `Topic ${i + 1}`, points: ['First idea from the notes', 'Second idea'] })) })
+  }
   if (task === 'free_pdf') {
     return JSON.stringify({ title: 'Mock document', summary: 'A short mock summary.', keyPoints: ['One', 'Two', 'Three', 'Four'], slides: Array.from({ length: 6 }, (_, i) => ({ title: `Part ${i + 1}`, points: ['Alpha', 'Beta', 'Gamma'] })) })
   }

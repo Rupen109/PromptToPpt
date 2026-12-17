@@ -17,7 +17,7 @@ export default async function () {
     await s.check('1. /free-tools lists the tool; a script becomes an outline that follows its beats, keeps its numbers and ignores the order hidden in it', v, async () => {
       await v.goto(WEB + '/free-tools', { waitUntil: 'load' })
       expect(await v.getByRole('link', { name: /Video & Reel Script to Slides/ }).count() >= 1, 'not listed on /free-tools')
-      await v.goto(WEB + '/free-tools/script-to-slides', { waitUntil: 'load' })
+      await v.goto(WEB + '/free-tools/text-to-ppt', { waitUntil: 'load' })
       expect(await v.getByRole('button', { name: 'Make my slide outline' }).isDisabled(), 'button should be off for an empty script')
       await v.getByLabel('Your script').fill(SCRIPT)
       await v.getByRole('button', { name: 'Make my slide outline' }).click()
@@ -37,7 +37,7 @@ export default async function () {
     })
 
     await s.check('3. A too-long script is refused in words (and the page keeps working)', v, async () => {
-      await v.goto(WEB + '/free-tools/script-to-slides', { waitUntil: 'load' })
+      await v.goto(WEB + '/free-tools/text-to-ppt', { waitUntil: 'load' })
       const r = await v.evaluate(async () => { const x = await fetch('http://localhost:4000/api/v1/free-tools/script', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ script: 'a '.repeat(3500) }) }); return x.status })
       expect(r === 400, `status ${r}`)
     })

@@ -151,7 +151,7 @@ export default async function () {
     })
 
     await s.check('signing up is never promised a wrong number of credits on the tool pages', p, async () => {
-      for (const path of ['/free-tools/video-to-slides', '/free-tools/presentation-outline-generator', '/free-tools/script-to-slides', '/free-tools/pdf-to-presentation']) {
+      for (const path of ['/free-tools/video-to-ppt', '/free-tools/presentation-outline-generator', '/free-tools/text-to-ppt', '/free-tools/pdf-to-presentation']) {
         await p.goto(`${WEB}${path}`, { waitUntil: 'domcontentloaded' })
         const t = await p.locator('main').innerText()
         expect(!/\b100 (free )?credits\b/.test(t), `${path} still promises 100 credits`)

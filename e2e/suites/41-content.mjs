@@ -255,7 +255,7 @@ export default async function () {
 
     await s.check('D1 No emoji icons anywhere in the product pages: website (home, templates, pricing, free tools, blog, guides) and editor (home, sidebar, admin)', v, async () => {
       const seen = []
-      for (const path of ['/', '/templates', '/pricing', '/free-tools', '/free-tools/pdf-to-ppt', '/free-tools/pdf-to-jpg', '/free-tools/sitemap-generator', '/free-tools/video-to-slides', '/blog', '/trending', '/guides']) {
+      for (const path of ['/', '/templates', '/pricing', '/free-tools', '/free-tools/pdf-to-ppt', '/free-tools/pdf-to-jpg', '/free-tools/sitemap-generator', '/free-tools/video-to-ppt', '/blog', '/trending', '/guides']) {
         await v.goto(WEB + path, { waitUntil: 'networkidle' })
         const t = await v.locator('body').innerText(); const m = t.match(EMOJI); if (m) seen.push(`${path}: ${m[0]}`)
         expect(await v.locator('svg.lucide').count() > 0 || path.startsWith('/free-tools/pdf') , `${path}: no icons from the library`)
