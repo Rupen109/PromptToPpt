@@ -1,8 +1,9 @@
 import type { CategoryId } from '@prompttoppt/theme'
 
 /**
- * Search landing pages, one per template category. The copy is written per category (not templated) so every page is genuinely
- * different. Slides, counts and designs come from the live template data; only the words live here.
+ * Search landing pages: one per template category, plus TOPIC collections that gather designs from several categories for one search (thesis and research,
+ * seminars and student projects: owner 2026-12-17, competitor research in docs/seo/template-categories-2026-12-17). The copy is written per page (not
+ * templated) so every page is genuinely different. Slides, counts and designs come from the live template data; only the words and the topic's design ids live here.
  */
 export interface Landing {
   category: CategoryId
@@ -21,6 +22,16 @@ export interface Landing {
    * is gone. Written for the collections that had the least to say (SEO keyword audit 2026-12-17, G12).
    */
   meetings?: [string, string, string][]
+  /**
+   * A TOPIC collection: these template ids, in this order, from any category (an id that is no longer in the catalogue is dropped). `category` is then only where
+   * most of them come from; the page, the menu and the footer list exactly these designs. Without it, the page lists the whole category, newest first.
+   */
+  designs?: string[]
+  /** a topic collection's short name (breadcrumb) and one-line blurb (Templates menu); a category page uses the category's own */
+  label?: string
+  blurb?: string
+  /** a topic collection's "what every template covers" line (lower case, no full stop); a category page uses the category's own */
+  covers?: string
 }
 
 export const LANDINGS: Landing[] = [
@@ -91,6 +102,52 @@ export const LANDINGS: Landing[] = [
     faqs: [{ q: 'How many slides should a lesson have?', a: 'About one slide per two to three minutes of teaching is a good rule, plus time for exercises.' }, { q: 'Are these templates good for students?', a: 'Yes. Students can use them for class presentations and projects, with clear sections for ideas and examples.' }, { q: 'Can I use them offline?', a: 'You can present from the editor in your browser. Downloading to PowerPoint or PDF is available on paid plans.' }],
   },
   {
+    category: 'education', slug: 'thesis-defense-and-research-ppt-templates', noun: 'Thesis and Research', keyword: 'Thesis Defense and Research PPT Templates', label: 'Thesis and research',
+    covers: 'the problem and objectives, the literature review and research gap, the methodology, the data, the results, the discussion, and the conclusion with future scope',
+    blurb: 'For a thesis defense, a viva, a research proposal or a paper presentation.',
+    also: ['thesis presentation ppt templates', 'phd viva ppt templates', 'research proposal ppt templates', 'research paper presentation templates', 'dissertation defense templates'],
+    intro: ['A thesis defense, a viva or a research talk is judged on how clearly you explain your question, your method and what you found. These templates follow that order: the problem and objectives, the literature and the gap, the methodology, the data, the results and what they mean, then the conclusion and future scope.', 'They suit an M.Tech, MSc or PhD thesis defense, a viva voce, a synopsis or research proposal, a journal club or a conference talk. Open one in SlidesDone and the AI drafts the slides from your thesis title or your own PDF; you check every figure and citation before you present.'],
+    tips: [{ title: 'Lead with your question', text: 'Say the research question and why it matters on the first slides, before the background.' }, { title: 'One result per slide', text: 'Show each key result large, with one line saying what it means.' }, { title: 'Prepare for questions', text: 'Keep backup slides on your method and your data: examiners ask about them most.' }],
+    faqs: [
+      { q: 'How many slides should a thesis defense presentation have?', a: 'For a 20 to 30 minute defense, 15 to 25 slides suits most theses: about one slide a minute, plus backup slides for questions. The templates here start you with the full structure, so you trim rather than build.' },
+      { q: 'What should a viva presentation include?', a: 'Your research problem and objectives, a short literature review and the gap you address, your methodology, the results, your conclusions and contributions, and future work. Keep the slides clean and know every number on them.' },
+      { q: 'Can I use these for a research proposal or synopsis?', a: 'Yes. Keep the same structure and replace the results with the expected outcomes, a timeline and the resources you need.' },
+      { q: 'Can AI make my thesis presentation?', a: 'Yes. Type your thesis title or add your thesis as a PDF, choose a template, and SlidesDone drafts the slides in that design. Check every figure and citation before you present.' },
+    ],
+    meetings: [
+      ['education-thesis-ready', 'M.Tech, MSc or PhD thesis presentation', 'A chapter-by-chapter design that downloads free as a PowerPoint file'],
+      ['education-thesis-defense', 'Final thesis defense', 'A calm, formal design that keeps the attention on your findings'],
+      ['education-viva', 'Viva voce', 'Clean cards and numbered steps that make your method easy to follow under questioning'],
+      ['education-journal', 'Journal club or paper presentation', 'Set like a journal paper: research questions, method flow, tables and captioned figures'],
+      ['strategy-fieldwork', 'Research proposal or synopsis', 'Aims, approach, timeline and the resources you ask for'],
+      ['reports-survey-findings', 'Survey or questionnaire results', 'Friendly charts for answers from your respondents'],
+    ],
+    designs: ['education-thesis-ready', 'education-thesis-defense', 'education-viva', 'education-journal', 'reports-research-report', 'strategy-fieldwork', 'case-studies-research-case', 'reports-survey-findings', 'education-science-lab', 'education-observatory', 'product-ux-research', 'education-recitation'],
+  },
+  {
+    category: 'education', slug: 'seminar-and-student-project-ppt-templates', noun: 'Seminar and Student Project', keyword: 'Seminar and Student Project PPT Templates', label: 'Seminars and student projects',
+    covers: 'the problem, objectives, the existing and the proposed system, how it works, the tools used, results and a demo, challenges, and the future scope',
+    blurb: 'For a final-year or mini project, a college seminar, an internship or a school project.',
+    also: ['final year project ppt templates', 'college project presentation templates', 'school project ppt templates', 'mini project ppt templates', 'internship presentation templates'],
+    intro: ['A seminar or a project review is marked on how well you explain what you built or studied, not on how many slides you made. These templates give you the order guides and examiners expect: the problem, your objectives, the existing approach and yours, how it works, the results, what you learned and the future scope.', 'Use them for a final-year or mini project review, a technical seminar, an internship report, a group project or a school project. Open one in SlidesDone, type your topic or add your project report, and the AI drafts the slides for you to edit.'],
+    tips: [{ title: 'Show it working', text: 'A screenshot or a photo of your project on its own slide says more than a paragraph.' }, { title: 'Share the talk', text: 'In a group project, give each member their own slides and say who presents what.' }, { title: 'Keep the text short', text: 'Three or four points a slide; say the rest aloud.' }],
+    faqs: [
+      { q: 'How many slides should a seminar presentation have?', a: 'For a 10 to 15 minute seminar, 10 to 15 slides is enough: a title, the problem, the main ideas, an example or result, and a conclusion.' },
+      { q: 'What should a final year project presentation include?', a: 'The problem statement, objectives, the existing system and your proposed system, the architecture or modules, the tools you used, results or test cases, a demo, challenges, the conclusion and future scope.' },
+      { q: 'Can I use these for a school project?', a: 'Yes. Classroom and Notebook are bright, friendly designs for school projects; the others suit college and university work.' },
+      { q: 'Can AI make my project presentation?', a: 'Yes. Type your project title or add your project report as a PDF or Word file, choose a template, and SlidesDone drafts the slides in that design. Check every detail before your review.' },
+    ],
+    meetings: [
+      ['education-project-day', 'Final-year project review', 'A project-board design that downloads free as a PowerPoint file'],
+      ['education-capstone', 'Capstone or major project', 'Open, calm layouts for a team’s final project'],
+      ['education-group-project', 'Group project presentation', 'Bold titles that hand over easily from one speaker to the next'],
+      ['education-seminar', 'Technical seminar', 'A lecture-hall look, with timelines for the history of your topic'],
+      ['case-studies-portfolio', 'Internship or portfolio review', 'Airy layouts to show the work you did, one project a slide'],
+      ['education-classroom', 'School project', 'Bright colours and stickers for younger students'],
+    ],
+    designs: ['education-project-day', 'education-seminar', 'education-capstone', 'education-group-project', 'education-classroom', 'education-notebook', 'education-science-lab', 'case-studies-portfolio', 'education-study-card', 'education-lecture-notes', 'education-webinar', 'education-workshop'],
+  },
+  {
     category: 'case-studies', slug: 'case-study-presentation-templates', noun: 'Case Study and Consulting', keyword: 'Case Study Presentation Templates', also: ['case study ppt templates', 'consulting presentation templates', 'business case study templates'],
     intro: ['A case study is a story with proof. These templates lay out the situation, the challenge, your approach, the results, the lessons and the recommendations, so a client or a hiring panel can follow your thinking.', 'Use them for client stories, consulting findings and project reviews. These case study PPT templates also work for an MBA case presentation or a portfolio review, where the panel wants to see how you reasoned, not only the result.', 'Keep each case to one story: one client, one problem, one measurable result. The templates give the result its own slide so the number is not lost in the detail.'],
     tips: [{ title: 'Make the result concrete', text: 'Put a before and after number on the results slide.' }, { title: 'Explain your approach simply', text: 'Show the three or four steps you took, not every detail.' }, { title: 'Quote the client', text: 'A short quote makes the result feel real.' }],
@@ -123,4 +180,12 @@ export const LANDINGS: Landing[] = [
 ]
 
 export const landingBySlug = (slug: string) => LANDINGS.find((l) => l.slug === slug)
-export const landingByCategory = (id: string) => LANDINGS.find((l) => l.category === id)
+/** the category's own page (never a topic collection that borrows the category) */
+export const landingByCategory = (id: string) => LANDINGS.find((l) => !l.designs && l.category === id)
+
+/** The designs a page lists: a topic collection's own ids in its order, or the whole category newest first. Pass the catalogue NEWEST FIRST. */
+export function landingDesigns<T extends { id: string; category: string }>(l: Landing, newestFirst: readonly T[]): T[] {
+  if (!l.designs) return newestFirst.filter((d) => d.category === l.category)
+  const byId = new Map(newestFirst.map((d) => [d.id, d]))
+  return l.designs.flatMap((id) => { const d = byId.get(id); return d ? [d] : [] })
+}

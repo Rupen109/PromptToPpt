@@ -5,15 +5,15 @@ import { LanguageSelect } from './LanguageSelect'
 import { MobileNav } from './MobileNav'
 import { FeaturesMenu, ResourcesMenu, TemplatesMenu } from './NavMenus'
 import { CATEGORIES, DESIGNS_NEWEST_FIRST } from '@prompttoppt/theme'
-import { LANDINGS } from '@/lib/template-landing'
+import { LANDINGS, landingDesigns } from '@/lib/template-landing'
 
 const LINK = 'relative inline-flex items-center rounded-lg px-3 py-2 font-heading font-bold text-sm text-[#475569] whitespace-nowrap transition-colors hover:bg-[#f1f5f9] hover:text-primary'
 
 export function Header() {
   // plain data only: the header is on every page, so the menu must not import the template designs itself
   const collections = LANDINGS.map((l) => ({
-    href: `/free-templates/${l.slug}`, label: `Free ${l.keyword}`, blurb: CATEGORIES.find((c) => c.id === l.category)?.blurb ?? '',
-    designs: DESIGNS_NEWEST_FIRST.filter((d) => d.category === l.category).slice(0, 6).map((d) => ({ id: d.id, name: d.name, tagline: d.tagline })),
+    href: `/free-templates/${l.slug}`, label: `Free ${l.keyword}`, blurb: l.blurb ?? CATEGORIES.find((c) => c.id === l.category)?.blurb ?? '',
+    designs: landingDesigns(l, DESIGNS_NEWEST_FIRST).slice(0, 6).map((d) => ({ id: d.id, name: d.name, tagline: d.tagline })),
   }))
   // the free .pptx downloads (round 11, `freeDownload`): first in the Templates menu, owner 2026-12-17 ("in templates top > free downloadable templates")
   const freeDownloads = {
