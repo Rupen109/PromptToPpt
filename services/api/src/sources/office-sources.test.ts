@@ -356,3 +356,18 @@ describe('Google Docs / Sheets / Slides links', () => {
     expect(await msgOf(async () => reply(200, 'x', { 'content-type': 'application/octet-stream', 'content-length': String(40 * 1024 * 1024) }))).toMatch(/larger than 15 MB/)
   })
 })
+
+describe('PowerPoint speaker notes are only the notes, never the notes page slide number', () => {
+  const sp = (ph: string, text: string, field = false) =>
+    `<p:sp><p:nvSpPr><p:nvPr><p:ph ${ph}/></p:nvPr></p:nvSpPr><p:txBody><a:p>${field ? `<a:fld type="slidenum"><a:t>${text}</a:t></a:fld>` : `<a:r><a:t>${text}</a:t></a:r>`}</a:p></p:txBody></p:sp>`
+  const notesPage = (body: string) => `<p:notes><p:cSld><p:spTree>${sp('type="sldImg"', '')}${sp('type="body" idx="1"', body)}${sp('type="sldNum" sz="quarter" idx="10"', '1', true)}${sp('type="ftr" idx="4"', 'Confidential')}</p:spTree></p:cSld></p:notes>`
+  const pptx = (notes: string) => zipSync({ '[Content_Types].xml': enc('<Types/>'), 'ppt/slides/slide1.xml': enc('<p:sld><a:p><a:r><a:t>Sales grew 18%</a:t></a:r></a:p></p:sld>'), 'ppt/notesSlides/notesSlide1.xml': enc(notesPage(notes)) })
+  it('an empty notes page (PowerPoint and most tools add one per slide) gives no note', async () => {
+    const { extracted: ex } = await fromFile(Buffer.from(pptx('')), "deck.pptx")
+    expect(ex.parts[0]!.text).toBe('Sales grew 18%')
+  })
+  it('real notes are kept, without the slide number or footer', async () => {
+    const { extracted: ex } = await fromFile(Buffer.from(pptx('Mention the weekend brunch numbers')), "deck.pptx")
+    expect(ex.parts[0]!.text).toBe('Sales grew 18%\n\nSpeaker notes: Mention the weekend brunch numbers')
+  })
+})
