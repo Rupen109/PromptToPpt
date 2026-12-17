@@ -11,7 +11,7 @@ import { seedBlogDrafts } from './seed-blog.ts'
 const PUBLIC = new URL('../../../../apps/web/public/', import.meta.url)
 const slugs = BLOG_ARTICLES.map((a) => a.slug)
 const FREE_TOOL_PAGES = new Set([...readFileSync(new URL('../../../../apps/web/lib/free-tool-list.ts', import.meta.url), 'utf8').matchAll(/href: '(\/free-tools\/[a-z0-9-]+)'/g)].map((m) => m[1]!))
-const SITE_PAGES = new Set(['/pricing', '/templates', '/signup', '/ai-ppt-maker', '/free-tools'])
+const SITE_PAGES = new Set(['/pricing', '/templates', '/signup', '/ai-ppt-maker', '/free-tools', '/free-ppt-templates', '/ai-ppt-maker-for-students'])
 // the comparison pages that exist (/alternatives/<slug>, one per tool in apps/web/lib/competitors.ts)
 const ALTERNATIVE_PAGES = new Set(['/alternatives', ...[...readFileSync(new URL('../../../../apps/web/lib/competitors.ts', import.meta.url), 'utf8').matchAll(/^\s{4}slug: '([a-z0-9-]+)'/gm)].map((m) => `/alternatives/${m[1]}`)])
 const ALLOWED_OUTSIDE = new Set(['www.iso.org', 'www.w3.org'])
