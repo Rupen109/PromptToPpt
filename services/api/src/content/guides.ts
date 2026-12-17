@@ -228,7 +228,7 @@ Some sites refuse automated reading, need a login, or draw their content with sc
 
 ## YouTube
 
-YouTube pages are not read directly. Use the **YouTube / captions** tab: paste the video's transcript (YouTube's *Show transcript*) or upload its caption file (.srt or .vtt). See *Make a deck from a picture, audio or video*.`,
+YouTube pages are not read directly as a source. For a public video, paste its link into the free **YouTube to PPT** tool on the website (/free-tools/youtube-to-ppt) and press *Make slides*; or use the **YouTube / captions** tab: paste the video's transcript (YouTube's *Show transcript*) or upload its caption file (.srt or .vtt). See *Make a deck from a picture, audio or video*.`,
   },
   {
     slug: 'make-a-deck-from-pictures-audio-video', section: S2, sortOrder: 13,

@@ -23,6 +23,7 @@ export function withLatency(base: AIProvider, p: LatencyProfile): AIProvider & {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   return {
     id: base.id,
+    ...(base.watchesVideoLinks ? { watchesVideoLinks: true } : {}),
     stats: () => ({ inflight, peak, refused, calls }),
     ...(base.generateImage ? { generateImage: (req: ImageRequest) => base.generateImage!(req) } : {}),
     async generateText(req: TextRequest): Promise<TextResponse> {

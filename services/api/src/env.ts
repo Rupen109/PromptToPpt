@@ -171,6 +171,11 @@ const shape = z
     /** support messages one visitor may send per hour */
     SUPPORT_IP_HOUR: z.coerce.number().int().min(1).default(5),
     FREE_MEDIA_IP_DAY: z.coerce.number().int().min(0).default(3),
+    /** YouTube links (Gemini watches the video): visitors without an account may convert this many a day each, and all of them together this many a day (the spend cap above still applies) */
+    FREE_YOUTUBE_IP_DAY: z.coerce.number().int().min(0).default(3),
+    FREE_YOUTUBE_DAY: z.coerce.number().int().min(0).default(300),
+    /** YouTube links a signed-in person may convert a day (each is paid with credits) */
+    YOUTUBE_USER_DAY: z.coerce.number().int().min(1).default(20),
     /** ALERT levels for the shared AI spend (all users): crossing one logs an alert, at most once an hour; nobody is refused. Set them from expected traffic. */
     AI_BUDGET_USD_HOUR: z.coerce.number().positive().default(15),
     AI_BUDGET_USD_DAY: z.coerce.number().positive().default(75),

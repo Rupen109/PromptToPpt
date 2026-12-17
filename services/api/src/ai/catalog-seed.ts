@@ -12,6 +12,12 @@ const FLASH_PROMO_ENDS = Date.UTC(2027, 0, 1)
 const flashPrice = (now = Date.now()) => (now < FLASH_PROMO_ENDS ? ([0.75, 3.75] as const) : ([1.5, 7.5] as const))
 const FLASH_NOTE = 'Introductory price $0.75/$3.75 through 2026-12-31; standard $1.50/$7.50 from 2027-01-01 (pricing doubles — re-run catalog:vertex then).'
 const OLLAMA_URL = 'https://ollama.com/api/tags'
+/**
+ * Sound input billed at its OWN rate, per million tokens, by model name without the provider (AI Studio pricing page, checked 2026-12-17: Gemini 3.1 Flash-Lite lists
+ * "$0.25 (text / image / video)" and "$0.50 (audio)"; the 3.6 / 3.8 Flash and 3.1 Pro rows list one input rate for every kind). Applied to the catalogue's prices in
+ * registry-db.ts, so the ledger prices the audio tokens Gemini reports (a video's sound track, a recording) correctly. The catalogue table has no column for it yet.
+ */
+export const AUDIO_INPUT_USD: Readonly<Record<string, number>> = { 'gemini-3.1-flash-lite': 0.5 }
 const DEV = ['development', 'staging']
 const PROD = ['staging', 'production']
 /** Gemini direct (AI Studio) is the MAIN route everywhere, production included (owner 2026-11-24); its rows are filed under "vertex" (same model ids, served by the AI Studio key too) */

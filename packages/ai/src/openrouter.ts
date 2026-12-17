@@ -45,6 +45,8 @@ export class OpenRouterProvider implements AIProvider {
   }
 
   async generateText(req: TextRequest): Promise<TextResponse> {
+    // OpenRouter cannot fetch a video from a link: refused, never sent as text (the gateway does not route one here; this is the second lock)
+    if (req.videoLink) throw new ProviderError('OpenRouter cannot watch video links', 'input_unsupported', false)
     const f = this.o.fetchImpl ?? fetch
     let res: Response
     try {

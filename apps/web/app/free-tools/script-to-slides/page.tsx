@@ -28,7 +28,7 @@ export default function Page() {
         { q: 'Is it free?', a: 'Yes, no sign-up is needed for the outline. There is a daily limit per visitor. Making the full designed deck uses the free plan credits.' },
         { q: 'What happens to my script?', a: 'It is read by AI for this request and removed within an hour if you do not continue. We do not train models on it.' },
       ]}
-      related={[{ href: '/free-tools/video-to-slides', label: 'Video to PPT' }, { href: '/free-tools/youtube-transcript-to-slides', label: 'YouTube to PPT' }, { href: '/free-tools/pdf-to-presentation', label: 'PDF to PPT with AI' }, { href: '/ai-ppt-maker', label: 'Free AI PPT maker' }]}
+      related={[{ href: '/free-tools/video-to-slides', label: 'Video to PPT' }, { href: '/free-tools/youtube-to-ppt', label: 'YouTube to PPT' }, { href: '/free-tools/pdf-to-presentation', label: 'PDF to PPT with AI' }, { href: '/ai-ppt-maker', label: 'Free AI PPT maker' }]}
     >
       <ScriptTool />
     </ToolShell>

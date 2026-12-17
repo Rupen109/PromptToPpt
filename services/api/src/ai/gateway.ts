@@ -2,7 +2,7 @@ import { AIGateway, AI_STUDIO, GeminiProvider, KeyRingProvider, MockProvider, Ol
 import { alertOwner } from '../alerts/owner-alerts.ts'
 import { env } from '../env.ts'
 import { recordUsage } from './ledger.ts'
-import { mockImage, mockRespondAsync } from './mock-model.ts'
+import { mockImage, mockRespondAsync, mockVideoSeconds } from './mock-model.ts'
 import { withLatency } from './mock-latency.ts'
 import { loadCatalog } from './registry-db.ts'
 import { activeOrder, loadSources } from './sources.ts'
@@ -29,7 +29,8 @@ function buildProviders(): Record<string, AIProvider> {
 export const backupProvider = env.AI_BACKUP_PROVIDER === 'openrouter' && env.AI_PROVIDER === 'vertex' && env.OPENROUTER_API_KEY && env.GEMINI_API_KEY ? 'openrouter' : undefined
 function buildMain(): Record<string, AIProvider> {
   if (env.AI_PROVIDER === 'mock') {
-    const mock = new MockProvider(mockRespondAsync, mockImage)
+    // the mock watches video links the way Gemini on AI Studio does (the YouTube tool's tests), with a length read from the video id (mock-model.ts)
+    const mock = new MockProvider(mockRespondAsync, mockImage, { videoSeconds: mockVideoSeconds })
     const served: AIProvider = env.MOCK_AI_LATENCY === 'realistic' ? withLatency(mock, { capacity: env.MOCK_AI_CAPACITY, refuseRate: env.MOCK_AI_REFUSE_RATE, scale: env.MOCK_AI_SCALE }) : mock
     return { gemini: served, vertex: served, openrouter: served }
   }

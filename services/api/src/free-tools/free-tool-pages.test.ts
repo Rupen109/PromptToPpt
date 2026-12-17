@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { OUTLINE_KINDS, PDF_MODES, PDF_TEXT_CHARS } from './prompts.ts'
+import { YT_BLOCK_SEC, YT_FREE_MINUTES, YT_PLAN_MINUTES } from './youtube.ts'
 
 /**
  * The free tool pages (apps/web/app/free-tools/...) state what the tools do: how many slides, how much of a PDF is read, which kinds and results exist. Those statements are kept equal
@@ -22,6 +23,15 @@ describe('what the free tool pages say matches the tools', () => {
     // every kind has a row in the table, and the table has no row for a kind that does not exist
     for (const k of OUTLINE_KINDS) expect(p, k).toContain(`['${k[0]!.toUpperCase()}${k.slice(1)}',`)
     expect((p.match(/\['(General|Business|Sales|Marketing|Pitch|Education|Research|Proposal)',/g) ?? []).length).toBe(OUTLINE_KINDS.length)
+  })
+
+  it('the YouTube to PPT page: the free length, the plans\' lengths and the credit block are what the tool does; the old address moves for good', () => {
+    const p = page('youtube-to-ppt')
+    expect(p).toContain(`videos up to ${YT_FREE_MINUTES} minutes`)
+    expect(p).toContain(`(${YT_PLAN_MINUTES.starter} minutes on the free plan, up to ${YT_PLAN_MINUTES.premium / 60} hours on Premium)`)
+    expect(p).toContain(`each started ${YT_BLOCK_SEC / 60} minutes uses credits`)
+    expect(p).toContain("canonical: '/free-tools/youtube-to-ppt'")
+    expect(page('youtube-transcript-to-slides')).toContain("permanentRedirect('/free-tools/youtube-to-ppt')")
   })
 
   it('the PDF to presentation page: how much text is read, the five results, the size limit and the hour', () => {

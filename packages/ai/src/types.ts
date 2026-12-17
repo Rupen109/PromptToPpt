@@ -9,6 +9,10 @@ export interface Usage {
   outputTokens: number
   reasoningTokens: number
   imageCount: number
+  /** the part of `inputTokens` that was sound (Gemini counts 32 a second and may bill it at its own rate: `ModelPricing.audioInputPerMTokUsd`) */
+  audioTokens?: number
+  /** the part of `inputTokens` that was video frames */
+  videoTokens?: number
 }
 export const ZERO_USAGE: Usage = { inputTokens: 0, cachedTokens: 0, outputTokens: 0, reasoningTokens: 0, imageCount: 0 }
 
@@ -25,6 +29,20 @@ export interface MediaInput {
   data: Uint8Array | string
 }
 
+/**
+ * A PUBLIC video the provider fetches and watches itself: we never download it. Only Gemini on AI Studio takes one (Google reads YouTube links through its own API),
+ * and only as the canonical link `https://www.youtube.com/watch?v=<11-character id>` (YOUTUBE_WATCH_URL): the caller builds it from the id, never from what a person typed.
+ */
+export interface VideoLinkInput {
+  url: string
+  /** watch only up to this second: bounds what a long video can cost (Gemini "videoMetadata.endOffset") */
+  endSec?: number
+}
+export const YOUTUBE_WATCH_URL = /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/
+
+/** how finely the model looks at pictures and video frames: low = fewest tokens (Gemini "MEDIA_RESOLUTION_LOW"; about 100 tokens a second of video with its sound) */
+export type MediaResolution = 'low' | 'medium' | 'high'
+
 export interface TextRequest {
   model: string
   system: string
@@ -33,6 +51,9 @@ export interface TextRequest {
   images?: ImageInput[]
   /** audio or video the model should listen to / watch (providers without that ability fail the call) */
   media?: MediaInput[]
+  /** a public video link the PROVIDER fetches (only providers with `watchesVideoLinks`; any other fails the call with code "input_unsupported") */
+  videoLink?: VideoLinkInput
+  mediaResolution?: MediaResolution
   /** ask the model for a JSON document (we validate it ourselves; providers differ in schema support) */
   json?: boolean
   temperature?: number
@@ -77,6 +98,8 @@ export interface ImageResponse {
 
 export interface AIProvider {
   readonly id: string
+  /** true only where the provider can fetch and watch a public video link itself (Gemini on AI Studio). The gateway never sends a `videoLink` to any other. */
+  readonly watchesVideoLinks?: boolean
   generateText(req: TextRequest): Promise<TextResponse>
   /** optional: only providers that serve image models implement it */
   generateImage?(req: ImageRequest): Promise<ImageResponse>
@@ -111,6 +134,8 @@ export interface ModelPricing {
   inputPerMTokUsd: number
   outputPerMTokUsd: number
   cachedInputPerMTokUsd?: number
+  /** sound input, when the provider bills it at its own rate (Gemini 3.1 Flash-Lite: $0.50 vs $0.25); absent = the input rate */
+  audioInputPerMTokUsd?: number
   perImageUsd?: number
   sourceUrl: string
   /** when a human last verified this against the official page */

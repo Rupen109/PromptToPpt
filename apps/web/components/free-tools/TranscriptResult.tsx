@@ -9,8 +9,11 @@ import { openInEditor, toolError } from '@/lib/free-tools'
 
 export const asText = (t: FreeTranscript, stamps: boolean) => t.parts.map((p) => (stamps && p.locator ? `[${p.locator}] ` : '') + p.text).join('\n\n')
 
-/** The cleaned / transcribed text with copy, download and "make slides" (shared by the transcript and the audio/video free tools). */
-export function TranscriptResult({ out, what = 'transcript' }: { out: FreeTranscript; what?: string }) {
+/**
+ * The cleaned / transcribed text with copy, download and "make slides" (shared by the transcript, the audio/video and the YouTube link free tools).
+ * `label` names the text box; `meta` replaces the words line; `notice` is a plain note above the text (e.g. "these notes cover the first 30 minutes").
+ */
+export function TranscriptResult({ out, what = 'transcript', label = 'Cleaned transcript', meta, notice }: { out: FreeTranscript; what?: string; label?: string; meta?: string; notice?: string | null }) {
   const [stamps, setStamps] = useState(true)
   const [copied, setCopied] = useState(false)
   const [opening, setOpening] = useState(false)
@@ -32,13 +35,14 @@ export function TranscriptResult({ out, what = 'transcript' }: { out: FreeTransc
   return (
     <Card tone="white" radius="3xl" shadow="md" border hover={false} className="p-5 md:p-7" wrapperClassName="h-auto">
       <h2 className="font-heading font-extrabold text-2xl text-foreground">{out.title}</h2>
-      <p className="mt-1 text-xs font-medium text-[#64748b]">{out.words.toLocaleString('en-US')} words{out.timed ? ' · time stamps kept' : ' · this text had no time stamps'}</p>
+      <p className="mt-1 text-xs font-medium text-[#64748b]">{meta ?? `${out.words.toLocaleString('en-US')} words${out.timed ? ' · time stamps kept' : ' · this text had no time stamps'}`}</p>
+      {notice && <p role="status" className="mt-3 rounded-xl border-2 border-foreground bg-[#fff8e1] px-4 py-2 text-sm font-bold text-foreground">{notice}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-4">
         {out.timed && <label className="flex items-center gap-2 text-sm font-bold text-foreground"><input type="checkbox" checked={stamps} onChange={(e) => setStamps(e.target.checked)} />Show time stamps</label>}
         <button type="button" onClick={() => void copy()} className="font-heading font-extrabold text-sm text-primary hover:underline">{copied ? <span className="inline-flex items-center gap-1">Copied<Check aria-hidden size={14} /></span> : 'Copy'}</button>
         <button type="button" onClick={download} className="font-heading font-extrabold text-sm text-primary hover:underline">Download .txt</button>
       </div>
-      <div className="mt-4 max-h-[420px] overflow-auto rounded-xl border-2 border-foreground bg-[#f8f9fc] p-4 whitespace-pre-wrap text-sm leading-6 font-medium text-[#334155]" tabIndex={0} aria-label="Cleaned transcript">{asText(out, stamps)}</div>
+      <div className="mt-4 max-h-[420px] overflow-auto rounded-xl border-2 border-foreground bg-[#f8f9fc] p-4 whitespace-pre-wrap text-sm leading-6 font-medium text-[#334155]" tabIndex={0} aria-label={label}>{asText(out, stamps)}</div>
       <div className="mt-7"><Button variant="accent" size="lg" arrow disabled={opening} onClick={() => void toDeck()}>{opening ? 'Opening the editor…' : `Make slides from this ${what}`}</Button></div>
       {error && <p role="alert" className="mt-4 text-sm font-bold text-red-700">{error}</p>}
       <p className="mt-3 text-xs font-medium text-[#64748b]">Free to start. The text is kept for one hour for this request and removed if you don’t continue.</p>

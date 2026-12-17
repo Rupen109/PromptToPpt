@@ -19,7 +19,7 @@ export const COLLECTION_LINKS: readonly (readonly [string, string])[] = [
 export const MAKE_FROM_LINKS: readonly (readonly [string, string])[] = [
   ['Text to PPT', '/free-tools/script-to-slides'],
   ['PDF to PPT with AI', '/free-tools/pdf-to-presentation'],
-  ['YouTube to PPT', '/free-tools/youtube-transcript-to-slides'],
+  ['YouTube to PPT', '/free-tools/youtube-to-ppt'],
   ['Video to PPT', '/free-tools/video-to-slides'],
   ['PDF to PPT converter', '/free-tools/pdf-to-ppt'],
   ['Presentation outline generator', '/free-tools/presentation-outline-generator'],

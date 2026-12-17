@@ -13,7 +13,7 @@ export const FEATURE_GROUPS: { title: string; items: { href: string; label: stri
       { href: '/free-tools/pdf-to-presentation', label: 'PDF to PPT with AI', text: 'Turn a PDF into a designed, editable deck' },
       { href: '/#modalities', label: 'Word, notes and website links', text: 'Build a deck from a document, your notes or a web page' },
       { href: '/free-tools/video-to-slides', label: 'Video to PPT', text: 'Make slides from a recording you upload' },
-      { href: '/free-tools/youtube-transcript-to-slides', label: 'YouTube to PPT', text: 'Paste a transcript and get a deck from it' },
+      { href: '/free-tools/youtube-to-ppt', label: 'YouTube to PPT', text: 'Paste a YouTube link and get a deck from the video' },
       { href: '/free-tools/script-to-slides', label: 'Text to PPT', text: 'Turn a script or any text into slides' },
     ],
   },

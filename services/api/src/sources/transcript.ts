@@ -4,7 +4,8 @@ import { clean, MAX_TEXT_CHARS } from './limits.ts'
 
 /**
  * Video transcripts as a source: the person pastes YouTube's "Show transcript" text or uploads a caption file (.srt / .vtt / .sbv).
- * We never fetch YouTube ourselves (it does not hand captions to programs, and getting around that is not something this product does).
+ * We never fetch YouTube ourselves (it does not hand captions to programs, and getting around that is not something this product does). A public video LINK is read
+ * only by Google's own Gemini API in the YouTube to PPT tool (free-tools/youtube.ts): Google fetches the video, we send just the canonical link built from youtubeId().
  * Time stamps are kept as locators ("12:30") so a slide can cite the minute it came from.
  */
 const YT_HOST = /^(?:(?:www|m|music)\.)?(?:youtube\.com|youtube-nocookie\.com)$/i
@@ -23,7 +24,11 @@ export function youtubeId(raw: string): string | null {
 export const isYouTubeLink = (raw: string) => youtubeId(raw) !== null
 export const canonicalYouTubeUrl = (id: string) => `https://www.youtube.com/watch?v=${id}`
 
-export const YOUTUBE_HELP = 'YouTube does not let apps read captions automatically. Open the video, click "…more" under the title to open the description, scroll to the bottom and click "Show transcript", then copy the text and paste it into "YouTube / captions" — or upload the caption file (.srt or .vtt).'
+/**
+ * What a person sees when they add a YouTube link as a source. A link is turned into notes only by the YouTube to PPT tool on the website (Google's Gemini API watches
+ * the public video there, with its own limits and credits: routes/free-tools.ts); a source link is never fetched.
+ */
+export const YOUTUBE_HELP = 'A YouTube link cannot be added as a source here. For a public video, use our YouTube to PPT tool (slidesdone.app/free-tools/youtube-to-ppt): paste the link, then press "Make slides". Or open the video, click "…more" under the title, scroll to the bottom and click "Show transcript", then copy the text and paste it into "YouTube / captions" — or upload the caption file (.srt or .vtt).'
 
 interface Cue { start: number | null; text: string }
 const TIME = /(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:[.,](\d{1,3}))?/

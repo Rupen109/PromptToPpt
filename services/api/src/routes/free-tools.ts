@@ -1,8 +1,8 @@
-import { Hono } from 'hono'
+import { Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { zValidator } from '../lib/validate.ts'
 import { z } from 'zod'
-import { AIUnavailableError } from '@prompttoppt/ai'
+import { AIInputError, AIUnavailableError, type AnswerInfo } from '@prompttoppt/ai'
 import { aiConfigured, gateway } from '../ai/gateway.ts'
 import { OUTLINE_KINDS, PDF_MODES, SCRIPT_KINDS, SCRIPT_MAX_CHARS, outlineOutput, outlinePrompt, pdfOutput, pdfPrompt, PDF_TEXT_CHARS, scriptPrompt } from '../free-tools/prompts.ts'
 import { freeToolBurst, freeToolGuard } from '../free-tools/limits.ts'
@@ -12,7 +12,8 @@ import type { AppEnv } from '../middleware/session.ts'
 import { fileErrorMessage } from './sources.ts'
 import { isScannedPdfError } from '../sources/extract.ts'
 import { dailyAttachLimit, storeAttachment } from './drafts.ts'
-import { fromTranscript } from '../sources/transcript.ts'
+import { canonicalYouTubeUrl, fromTranscript, youtubeId } from '../sources/transcript.ts'
+import { YT_FREE_MINUTES, YT_MARGIN_SEC, notesToExtracted, refundBlocks, reserveYoutube, settleYoutube, watchedSeconds, youtubeNotesOutput, youtubeNotesPrompt, youtubeVisitorsCap, type YoutubeCharge } from '../free-tools/youtube.ts'
 import { fromText } from '../sources/extract.ts'
 import { FREE_MEDIA_MAX_BYTES, MediaError, inspectMedia, mediaReadOutput, mediaReadPrompt } from '../sources/media-read.ts'
 import { clientIp, rateLimit } from '../middleware/rate-limit.ts'
@@ -27,7 +28,7 @@ const language = z.string().trim().max(12).refine((l) => !!deckLanguage(l), 'Tha
 export const freeTools = new Hono<AppEnv>()
 
 const FREE_PDF_MAX_BYTES = 5 * 1024 * 1024
-const fail = (c: any, status: 400 | 413 | 422 | 503, code: string, message: string) => c.json({ success: false, error: { code, message } }, status)
+const fail = (c: any, status: 400 | 413 | 422 | 429 | 503, code: string, message: string) => c.json({ success: false, error: { code, message } }, status)
 const unavailable = (c: any) => fail(c, 503, 'AI_UNAVAILABLE', 'The AI service is busy right now. Please try again in a moment.')
 
 freeTools.post(
@@ -109,6 +110,69 @@ freeTools.post(
     const words = ex.parts.reduce((n, p) => n + p.text.split(/\s+/).filter(Boolean).length, 0)
     const timed = ex.parts.filter((p) => p.locator)
     return c.json({ success: true, data: { title: ex.title, words, timed: timed.length > 0, parts: ex.parts, attachmentId: stored.id } })
+  },
+)
+
+/**
+ * "YouTube to PPT" from a LINK: Google's Gemini API watches the public video (we never fetch YouTube; only the canonical link built from the checked id is sent) and
+ * returns key points with their times. The points take the transcript hand-off below (kept for an hour) so "Make slides" works unchanged. Limits, cost and credits:
+ * free-tools/youtube.ts. A private, removed or age-restricted video, or one the model could not watch, gets a plain answer pointing to the paste-transcript tab.
+ */
+const UNREADABLE = "I couldn't watch that video. It may be private, removed, age-restricted or not available in this region. Paste its transcript instead: on YouTube click …more under the title, then Show transcript."
+/** a visitor's own limits apply only without an account: signed-in people pay with credits (reserveYoutube) */
+const visitorsOnly = (mw: MiddlewareHandler<AppEnv>): MiddlewareHandler<AppEnv> => (c, next) => (c.get('session') ? next() : mw(c, next))
+const youtubeVisitorDay = rateLimit({ windowMs: 86_400_000, max: env.FREE_YOUTUBE_IP_DAY, key: (c) => `yt:${clientIp(c)}`, message: "You've converted today's free YouTube links. Sign up free to convert more (with longer videos), paste the transcript instead, or come back tomorrow." })
+/** the link is checked BEFORE any limit counts it: a typo costs nothing */
+const youtubeLink: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { url } = (c.req as unknown as { valid: (t: 'json') => { url: string } }).valid('json')
+  if (!youtubeId(url)) return fail(c, 400, 'BAD_LINK', 'That is not a YouTube video link. Paste a link like https://www.youtube.com/watch?v=… or https://youtu.be/…')
+  await next()
+}
+
+freeTools.post(
+  '/youtube-notes',
+  freeToolBurst,
+  zValidator('json', z.object({ url: z.string().trim().min(1, 'Paste a YouTube link first').max(500), language })),
+  youtubeLink,
+  visitorsOnly(youtubeVisitorDay), visitorsOnly(freeToolGuard), visitorsOnly(dailyAttachLimit), visitorsOnly(youtubeVisitorsCap),
+  async (c) => {
+    if (!aiConfigured) return unavailable(c)
+    const { url: raw, language: lang } = c.req.valid('json')
+    const url = canonicalYouTubeUrl(youtubeId(raw)!) // the ONLY thing sent: never the text the person typed
+    const userId = c.get('session')?.user.id
+    const charge: YoutubeCharge | null = userId ? await reserveYoutube(userId) : null // 402 / 429 before any model call
+    const limitSec = charge?.limitSec ?? YT_FREE_MINUTES * 60
+    const endSec = limitSec + YT_MARGIN_SEC
+    let answer: AnswerInfo | undefined
+    try {
+      const out = await gateway.run({
+        route: 'fast', requestType: userId ? 'youtube_notes' : 'free_youtube', ...youtubeNotesPrompt(lang),
+        videoLink: { url, endSec }, mediaResolution: 'low', schema: youtubeNotesOutput,
+        maxOutputTokens: 4000, thinkingBudget: 0, retries: 0, timeoutMs: 90_000 + endSec * 60,
+        ctx: userId ? { userId } : {}, onAnswer: (a) => { answer = a },
+      })
+      if (!out.watchable || out.points.length === 0) { if (charge) await refundBlocks(charge, 0); return fail(c, 422, 'VIDEO_UNREADABLE', UNREADABLE) }
+      const watched = watchedSeconds(answer?.usage, out.durationSec, endSec)
+      const longer = watched !== null && watched > limitSec + YT_MARGIN_SEC / 2
+      if (longer && !charge) return fail(c, 422, 'TOO_LONG', `This video is longer than ${YT_FREE_MINUTES} minutes. Without an account, links work for videos up to ${YT_FREE_MINUTES} minutes: sign up free to convert longer ones, or paste the transcript instead.`)
+      const credits = charge ? await settleYoutube(charge, watched) : 0
+      const ex = notesToExtracted(out)
+      const stored = await storeAttachment('transcript', ex, url)
+      const words = ex.parts.reduce((n, p) => n + p.text.split(/\s+/).filter(Boolean).length, 0)
+      const coveredMin = Math.round(limitSec / 60)
+      const note = longer ? (charge?.byCredits ? `This video is longer than ${coveredMin} minutes, and your credits cover ${coveredMin}: these notes cover its first ${coveredMin} minutes.` : `This video is longer than ${coveredMin} minutes (your plan's limit): these notes cover its first ${coveredMin} minutes.`) : null
+      return c.json({ success: true, data: {
+        title: ex.title, words, timed: ex.parts.some((p) => p.locator), parts: ex.parts, attachmentId: stored.id, url,
+        points: out.points, language: out.language || null, minutes: watched === null ? null : Math.max(1, Math.round(watched / 60)), partial: longer, note, credits,
+      } })
+    } catch (e) {
+      if (charge) await refundBlocks(charge, 0)
+      if (e instanceof AIInputError) return e.code === 'input_unreadable' ? fail(c, 422, 'VIDEO_UNREADABLE', UNREADABLE) : fail(c, 503, 'YOUTUBE_UNAVAILABLE', 'Reading YouTube links is not available right now. Paste the transcript instead: on YouTube click …more under the title, then Show transcript.')
+      // the model refused the video, or gave no usable notes twice
+      if (e instanceof AIUnavailableError && (e.answersRejected || e.causes.some((x) => /blocked/i.test(x)))) return fail(c, 422, 'VIDEO_UNREADABLE', UNREADABLE)
+      if (e instanceof AIUnavailableError) return unavailable(c)
+      throw e
+    }
   },
 )
 

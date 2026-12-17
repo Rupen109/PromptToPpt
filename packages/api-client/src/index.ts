@@ -339,6 +339,19 @@ export interface GeneratedImage {
 
 export interface FreeOutline { title: string; slides: { title: string; points: string[] }[] }
 export interface FreeTranscript { title: string; words: number; timed: boolean; parts: { locator: string | null; text: string }[]; attachmentId: string }
+/** "YouTube to PPT" from a link: Google's Gemini watched the public video; `parts` are the key points as a transcript (the same "Make slides" hand-off) */
+export interface FreeYoutubeNotes extends FreeTranscript {
+  url: string
+  points: { heading: string; summary: string; start: string | null }[]
+  language: string | null
+  /** about how long the watched part was */
+  minutes: number | null
+  /** the video is longer than the limit (the plan's, or what the credits cover): the notes cover its first part, and `note` says so */
+  partial: boolean
+  note: string | null
+  /** credits charged (0 without an account) */
+  credits: number
+}
 export interface PublicReviews { count: number; average: number | null; items: { id: string; rating: number; body: string; name: string; role: string | null; createdAt: string }[] }
 export interface MyReview { rating: number; body: string; displayName: string; role: string | null; status: 'pending' | 'approved' | 'rejected' }
 export interface FreePdfResult extends FreeOutline { summary: string; keyPoints: string[]; mode: string; pages: number; attachmentId: string; truncated: boolean }
@@ -673,6 +686,9 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     /** Free tool: clean a transcript the visitor pasted from YouTube (or a caption file's text) and keep it for the editor hand-off. */
     freeTranscript: (body: { text: string; title?: string }) =>
       request<FreeTranscript>('/api/v1/free-tools/transcript', { method: 'POST', body: JSON.stringify(body) }),
+    /** Free tool: key points of a PUBLIC YouTube video from its link (Google's Gemini API watches it); kept for an hour for the editor hand-off. Signed in = credits. */
+    freeYoutubeNotes: (body: { url: string; language?: string }) =>
+      request<FreeYoutubeNotes>('/api/v1/free-tools/youtube-notes', { method: 'POST', body: JSON.stringify(body) }),
     /** Approved customer reviews for the website (public). */
     reviews: () => request<PublicReviews>('/api/v1/reviews'),
     myReview: () => request<MyReview | null>('/api/v1/reviews/mine'),

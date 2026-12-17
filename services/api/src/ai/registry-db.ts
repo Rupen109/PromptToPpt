@@ -3,6 +3,7 @@ import { ModelRegistry, type AccessTier, type ModelDefinition, type RoutingConfi
 import { db } from '../db/index.ts'
 import { modelCatalog } from '../db/schema.ts'
 import { env } from '../env.ts'
+import { AUDIO_INPUT_USD } from './catalog-seed.ts'
 import { activeOrder, loadSources, type SourceId } from './sources.ts'
 
 const num = (v: string | null) => (v === null ? undefined : Number(v))
@@ -10,6 +11,7 @@ const num = (v: string | null) => (v === null ? undefined : Number(v))
 export type CatalogRow = typeof modelCatalog.$inferSelect
 
 export function toDefinition(r: CatalogRow): ModelDefinition {
+  const audio = r.kind === 'text' ? AUDIO_INPUT_USD[r.modelId.split('/').pop()!] : undefined
   return {
     id: r.id, displayName: r.displayName, vendor: r.vendor, description: r.description, accessTier: r.accessTier as AccessTier,
     ...(r.minThinkingBudget !== null ? { minThinkingBudget: r.minThinkingBudget } : {}),
@@ -19,6 +21,7 @@ export function toDefinition(r: CatalogRow): ModelDefinition {
       inputPerMTokUsd: Number(r.inputPerMTokUsd), outputPerMTokUsd: Number(r.outputPerMTokUsd),
       ...(r.cachedInputPerMTokUsd !== null ? { cachedInputPerMTokUsd: num(r.cachedInputPerMTokUsd)! } : {}),
       ...(r.perImageUsd !== null ? { perImageUsd: num(r.perImageUsd)! } : {}),
+      ...(audio !== undefined ? { audioInputPerMTokUsd: audio } : {}),
       sourceUrl: r.pricingSourceUrl, verifiedOn: r.pricingVerifiedOn, ...(r.pricingNote ? { note: r.pricingNote } : {}),
     },
   }
@@ -87,7 +90,7 @@ export function buildSourceRegistry(rows: CatalogRow[], order: SourceId[]): { re
     for (const source of order) {
       if (source === 'gemini_free' && r.kind === 'text' && r.freeTier) {
         const d = toDefinition(r)
-        list.push({ ...d, provider: 'gemini_free', pricing: { ...d.pricing, inputPerMTokUsd: 0, outputPerMTokUsd: 0, cachedInputPerMTokUsd: 0, note: 'Free-tier key: Google does not charge for these calls.' } })
+        list.push({ ...d, provider: 'gemini_free', pricing: { ...d.pricing, inputPerMTokUsd: 0, outputPerMTokUsd: 0, cachedInputPerMTokUsd: 0, ...(d.pricing.audioInputPerMTokUsd !== undefined ? { audioInputPerMTokUsd: 0 } : {}), note: 'Free-tier key: Google does not charge for these calls.' } })
       } else if (source === 'gemini_paid') {
         list.push({ ...toDefinition(r), provider: 'gemini_paid' })
       } else if (source === 'openrouter') {

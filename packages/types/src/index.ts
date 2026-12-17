@@ -132,6 +132,8 @@ export type AIRequestType =
   | 'image_read'
   | 'media_read'
   | 'free_media'
+  | 'free_youtube'
+  | 'youtube_notes'
   | 'free_script'
   | 'free_translate'
   | 'video_read'

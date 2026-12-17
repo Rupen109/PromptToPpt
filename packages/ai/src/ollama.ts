@@ -39,6 +39,7 @@ export class OllamaProvider implements AIProvider {
 
   async generateText(req: TextRequest): Promise<TextResponse> {
     if (req.media?.length) throw new ProviderError('audio and video are not supported by this provider', 'unsupported', false)
+    if (req.videoLink) throw new ProviderError('video links are not supported by this provider', 'input_unsupported', false)
     const f = this.o.fetchImpl ?? fetch
     let res: Response
     try {

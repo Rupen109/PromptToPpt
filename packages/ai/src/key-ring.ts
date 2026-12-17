@@ -31,12 +31,15 @@ export function restFor(e: unknown): { ms: number; why: string } | null {
 
 export class KeyRingProvider implements AIProvider {
   readonly id: string
+  /** only when every key's provider can (they are all the same backend in practice) */
+  readonly watchesVideoLinks: boolean
   private readonly resting = new Map<string, number>()
   private readonly now: () => number
 
   constructor(private readonly keys: RingKey[], private readonly o: KeyRingOptions = {}) {
     if (!keys.length) throw new Error('KeyRingProvider needs at least one key')
     this.id = keys[0]!.provider.id
+    this.watchesVideoLinks = keys.every((k) => k.provider.watchesVideoLinks === true)
     this.now = o.now ?? Date.now
   }
 

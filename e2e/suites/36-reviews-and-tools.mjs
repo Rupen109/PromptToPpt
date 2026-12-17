@@ -45,10 +45,17 @@ export default async function () {
       await v.screenshot({ path: join(SHOTS, '36-reviews-empty.png') })
     })
 
-    await s.check('3. Free tools: the YouTube transcript tool is listed, cleans a pasted transcript, keeps time stamps, copies and downloads', v, async () => {
+    await s.check('3. Free tools: the YouTube to PPT tool is listed, the old address moves to it, its transcript tab cleans a pasted transcript, keeps time stamps, copies and downloads', v, async () => {
       await v.goto(WEB + '/free-tools', { waitUntil: 'load' })
-      expect(await v.getByRole('link', { name: /YouTube Transcript to Slides/ }).count() >= 1, 'not listed on /free-tools')
-      await v.goto(WEB + '/free-tools/youtube-transcript-to-slides', { waitUntil: 'load' })
+      expect(await v.getByRole('link', { name: /YouTube to PPT/ }).count() >= 1, 'not listed on /free-tools')
+      const old = await fetch(WEB + '/free-tools/youtube-transcript-to-slides', { redirect: 'manual' })
+      expect(old.status === 308 && new URL(old.headers.get('location'), WEB).pathname === '/free-tools/youtube-to-ppt', `old address answers ${old.status} → ${old.headers.get('location')}`)
+      await v.goto(WEB + '/free-tools/youtube-to-ppt', { waitUntil: 'load' })
+      // the link box comes first; something that is not a YouTube link is refused in plain words (no AI is asked)
+      await v.getByLabel('Paste a YouTube link').fill('https://vimeo.com/123456')
+      await v.getByRole('button', { name: 'Get key points' }).click()
+      await v.getByRole('alert').filter({ hasText: /not a YouTube video link/ }).waitFor({ timeout: 8000 })
+      await v.getByRole('tab', { name: /Paste the transcript/ }).click()
       await v.getByLabel('Transcript', { exact: true }).fill(TRANSCRIPT)
       await v.getByLabel(/Video title/).fill('Rooftop solar talk')
       await v.getByRole('button', { name: 'Clean transcript' }).click()
@@ -71,7 +78,8 @@ export default async function () {
     })
 
     await s.check('3c. Bad input to the tool: too-short text keeps the button off; "[Music]" only is refused in plain words', v, async () => {
-      await v.goto(WEB + '/free-tools/youtube-transcript-to-slides', { waitUntil: 'load' })
+      await v.goto(WEB + '/free-tools/youtube-to-ppt', { waitUntil: 'load' })
+      await v.getByRole('tab', { name: /Paste the transcript/ }).click()
       await v.getByLabel('Transcript', { exact: true }).fill('hi')
       expect(await v.getByRole('button', { name: 'Clean transcript' }).isDisabled(), 'button should be disabled for tiny input')
       await v.getByLabel('Transcript', { exact: true }).fill('[Music] [Applause] [Music] [Applause] [Music] [Applause] [Music] [Music]')

@@ -146,7 +146,7 @@ export default async function AiSePptPage() {
               ['Free report presentation templates', '/free-templates/report-presentation-templates'],
               ['Free PPT templates to download', '/free-ppt-templates'],
             ]} className="mt-6" />
-            <p className="mt-8 text-[#475569] leading-7">English me padhna hai? <Link href="/ai-ppt-maker" className="text-primary font-semibold underline" lang="en">Free AI PPT maker</Link> aur students ke liye <Link href="/ai-ppt-maker-for-students" className="text-primary font-semibold underline" lang="en">AI PPT maker for students</Link> dekhiye. PDF se PPT banana hai to <Link href="/free-tools/pdf-to-presentation" className="text-primary font-semibold underline">PDF to PPT with AI</Link>, aur YouTube video se <Link href="/free-tools/youtube-transcript-to-slides" className="text-primary font-semibold underline">YouTube to PPT</Link> try kijiye.</p>
+            <p className="mt-8 text-[#475569] leading-7">English me padhna hai? <Link href="/ai-ppt-maker" className="text-primary font-semibold underline" lang="en">Free AI PPT maker</Link> aur students ke liye <Link href="/ai-ppt-maker-for-students" className="text-primary font-semibold underline" lang="en">AI PPT maker for students</Link> dekhiye. PDF se PPT banana hai to <Link href="/free-tools/pdf-to-presentation" className="text-primary font-semibold underline">PDF to PPT with AI</Link>, aur YouTube video se <Link href="/free-tools/youtube-to-ppt" className="text-primary font-semibold underline">YouTube to PPT</Link> try kijiye.</p>
           </div>
         </section>
 

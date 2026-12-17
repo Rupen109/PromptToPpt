@@ -2,7 +2,7 @@ import type { ZodType } from 'zod'
 import { computeCostUsd } from './cost'
 import type { ProviderLimiter } from './limiter'
 import type { ModelRegistry } from './registry'
-import { IMAGE_MIMES, ProviderError, ZERO_USAGE, type AIProvider, type AIRequestType, type ImageAspect, type ImageInput, type MediaInput, type ModelDefinition, type RouteClass, type Usage } from './types'
+import { IMAGE_MIMES, ProviderError, YOUTUBE_WATCH_URL, ZERO_USAGE, type AIProvider, type AIRequestType, type ImageAspect, type ImageInput, type MediaInput, type MediaResolution, type ModelDefinition, type RouteClass, type Usage, type VideoLinkInput } from './types'
 
 export interface UsageRecord {
   userId?: string | undefined
@@ -83,6 +83,12 @@ export interface RunInput<T> {
   images?: ImageInput[]
   /** audio / video for models that can listen or watch (sent inline) */
   media?: MediaInput[]
+  /**
+   * A public video the PROVIDER fetches and watches (Gemini on AI Studio only; the canonical YouTube watch link, YOUTUBE_WATCH_URL). Only models whose provider
+   * `watchesVideoLinks` are tried; when the chain has none the call fails with AIInputError "input_unsupported" (never a model that would answer without seeing it).
+   */
+  videoLink?: VideoLinkInput
+  mediaResolution?: MediaResolution
   schema: ZodType<T>
   /**
    * A looser reading, used ONLY after the repair pass failed too: it keeps what is valid of the answer, and the caller says the rest as not done (never drops it in silence).
@@ -97,7 +103,17 @@ export interface RunInput<T> {
   priority?: number
   /** per-attempt time limit in ms (default: the gateway's own, 60 s); long recordings need more */
   timeoutMs?: number
+  /** retries per model for this call (default: the gateway's own): a call that is dear on every attempt (a long video) asks for fewer */
+  retries?: number
+  /** told once, about the attempt whose answer is returned: which model gave it, its usage and its cost (the same numbers its ledger row has) */
+  onAnswer?: (a: AnswerInfo) => void
   signal?: AbortSignal
+}
+
+export interface AnswerInfo {
+  model: ModelDefinition
+  usage: Usage
+  providerCostUsd: number
 }
 
 export interface SearchRunInput {
@@ -152,6 +168,17 @@ export class AIUnavailableError extends Error {
   }
 }
 
+/**
+ * The caller's INPUT cannot be used, so no model can answer: "input_unsupported" = no model in the chain can take it (a video link while only OpenRouter or Vertex
+ * serve), "input_unreadable" = the provider could not open it (a private, removed or age-restricted video). Another model or a retry would fail the same way.
+ * A subclass of AIUnavailableError, so a caller that knows only that one still answers sensibly.
+ */
+export class AIInputError extends AIUnavailableError {
+  constructor(message: string, public readonly code: 'input_unsupported' | 'input_unreadable', causes: string[] = []) {
+    super(message, causes)
+  }
+}
+
 /** what the model wrote at a rejected place (cut to 60 characters): in the usage ledger, so the weekly review sees WHAT was wrong, and in the repair re-ask (2026-12-16) */
 function gave(root: unknown, path: PropertyKey[]): string {
   let v: unknown = root
@@ -180,6 +207,8 @@ const isOutage = (e: unknown) => e instanceof ProviderError && ((e.status ?? 0) 
 const limitKey = (def: ModelDefinition) => `${def.provider}:${def.model}`
 /** rough size of a call for the tokens-per-minute bucket: characters / 3.5 for the input plus the output we expect */
 const estimateTokens = (chars: number, maxOut?: number) => Math.ceil(chars / 3.5) + Math.min(maxOut ?? 2000, 4000)
+/** a watched video at low resolution: about 100 tokens a second (frames + sound), up to the cut-off (an hour when none is set) */
+const videoTokens = (v?: VideoLinkInput) => (v ? Math.ceil((v.endSec ?? 3600) * 100) : 0)
 
 export class AIGateway {
   constructor(private readonly o: GatewayOptions) {}
@@ -263,9 +292,17 @@ export class AIGateway {
 
   async run<T>(input: RunInput<T>): Promise<T> {
     const registry = typeof this.o.registry === 'function' ? await this.o.registry() : this.o.registry
-    const chain = this.readyFirst(input.model ? registry.chainFor(input.model) : registry.chain(input.route), estimateTokens(input.system.length + input.prompt.length, input.maxOutputTokens))
+    if (input.videoLink && !YOUTUBE_WATCH_URL.test(input.videoLink.url)) throw new AIInputError('only a canonical YouTube watch link can be sent as a video', 'input_unsupported')
+    let chain = this.readyFirst(input.model ? registry.chainFor(input.model) : registry.chain(input.route), estimateTokens(input.system.length + input.prompt.length, input.maxOutputTokens) + videoTokens(input.videoLink))
     if (chain.length === 0) throw new AIUnavailableError(input.model ? `model "${input.model}" is not available` : `no models configured for route "${input.route}"`, [])
     const causes: string[] = []
+    if (input.videoLink) {
+      // only the models whose provider can open the link itself: another one would answer without having seen the video
+      const watching = chain.filter((d) => this.o.providers[d.provider]?.watchesVideoLinks === true)
+      for (const d of chain) if (!watching.includes(d)) causes.push(`${d.model}: provider "${d.provider}" cannot watch video links`)
+      if (watching.length === 0) throw new AIInputError('no configured model can watch a video link', 'input_unsupported', causes)
+      chain = watching
+    }
 
     for (const [i, def] of chain.entries()) {
       const provider = this.o.providers[def.provider]
@@ -280,6 +317,8 @@ export class AIGateway {
         return out
       } catch (e) {
         if (input.signal?.aborted) throw e
+        // the input itself cannot be read (a private video): every model would fail the same way, and each try may cost money
+        if (e instanceof ProviderError && e.code === 'input_unreadable') throw new AIInputError(e.message, 'input_unreadable', [...causes, `${def.model}: ${e.message}`])
         const reason = e instanceof Error ? e.message : String(e)
         causes.push(`${def.model}: ${reason}`)
         const next = chain[i + 1]
@@ -381,7 +420,7 @@ export class AIGateway {
   }
 
   private async runOnModel<T>(def: ModelDefinition, provider: AIProvider, input: RunInput<T>, isLast = true): Promise<T> {
-    const retries = this.o.retriesPerModel ?? 2
+    const retries = input.retries ?? this.o.retriesPerModel ?? 2
     const sleep = this.o.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)))
     let prompt = input.prompt
     let repaired = false
@@ -394,10 +433,12 @@ export class AIGateway {
       let modelVersion: string | undefined
       let reported: number | undefined
       try {
-        const res = await this.limited(def, estimateTokens(input.system.length + prompt.length, input.maxOutputTokens), signal, () => provider.generateText({
+        const res = await this.limited(def, estimateTokens(input.system.length + prompt.length, input.maxOutputTokens) + videoTokens(input.videoLink), signal, () => provider.generateText({
           model: def.model, system: input.system, prompt, json: true, signal,
           ...(input.images?.length ? { images: input.images } : {}),
           ...(input.media?.length ? { media: input.media } : {}),
+          ...(input.videoLink ? { videoLink: input.videoLink } : {}),
+          ...(input.mediaResolution ? { mediaResolution: input.mediaResolution } : {}),
           ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
           // never leave the output unbounded: a runaway or prompt-injected generation must have a ceiling (generous: these are JSON documents, not chat)
           maxOutputTokens: input.maxOutputTokens ?? MAX_OUTPUT_TOKENS_DEFAULT,
@@ -421,12 +462,13 @@ export class AIGateway {
           // the second answer is wrong too: keep what is valid of it (the caller names the rest), rather than failing the whole request
           if (repaired && input.salvage) {
             const kept = input.salvage.safeParse(parsed)
-            if (kept.success) { await this.record(def, input, usage, modelVersion, started, 'success', 'salvaged', reported, why.slice(0, 1000)); return kept.data }
+            if (kept.success) { await this.record(def, input, usage, modelVersion, started, 'success', 'salvaged', reported, why.slice(0, 1000)); this.answered(def, input, usage); return kept.data }
           }
           throw new ProviderError(why, 'invalid_output', false)
         }
 
         await this.record(def, input, usage, modelVersion, started, 'success', undefined, reported)
+        this.answered(def, input, usage)
         return checked.data
       } catch (e) {
         const err = e instanceof ProviderError ? e : new ProviderError((e as Error).message, 'unknown', false)
@@ -449,6 +491,10 @@ export class AIGateway {
         throw err
       }
     }
+  }
+
+  private answered(def: ModelDefinition, input: RunInput<unknown>, usage: Usage) {
+    try { input.onAnswer?.({ model: def, usage, providerCostUsd: computeCostUsd(usage, def.pricing) }) } catch { /* a caller's note-taking must never fail the answer */ }
   }
 
   private record(def: ModelDefinition, input: RunInput<unknown>, usage: Usage, modelVersion: string | undefined, started: number, status: 'success' | 'error', errorCode?: string, reportedCostUsd?: number, errorDetail?: string, extraCostUsd = 0) {

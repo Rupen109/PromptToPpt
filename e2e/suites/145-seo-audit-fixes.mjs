@@ -598,7 +598,7 @@ export default async function () {
     expect(/id="mobile-nav"[^>]*inert=""/.test(home) || /inert=""[^>]*id="mobile-nav"/.test(home), 'the closed phone menu is not in the served page as inert')
     // the home page's own content links each tab to its collection (not to a /templates?category= filter whose canonical is /templates) and to the X-to-PPT tools
     expect(!home.includes('href="/templates?category='), 'the home page still links to a /templates?category= filter address')
-    for (const t of ['script-to-slides', 'pdf-to-presentation', 'youtube-transcript-to-slides', 'video-to-slides']) expect(home.includes(`href="/free-tools/${t}"`), `the home page does not link to /free-tools/${t}`)
+    for (const t of ['script-to-slides', 'pdf-to-presentation', 'youtube-to-ppt', 'video-to-slides']) expect(home.includes(`href="/free-tools/${t}"`), `the home page does not link to /free-tools/${t}`)
     // a template page: Home › Templates › its free collection › the template, in the page and in the breadcrumb data, plus "See all free … templates"
     for (const [id, slug] of [['sales-territory-map', 'sales-presentation-templates'], ['tech-system-design', 'technology-presentation-templates'], ['pitch-launchpad', 'pitch-deck-templates']]) {
       const { html } = await get(`/templates/${id}`)
@@ -624,7 +624,7 @@ export default async function () {
     expect(!qs(home.html).some((q) => own.includes(q)), '/ai-ppt-maker repeats the home page FAQ')
     const h2s = [...maker.html.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => textOf(m[1])).join(' | ')
     for (const k of ['AI slide generator', 'AI PowerPoint generator', 'PPT maker AI']) expect(h2s.includes(k), `no /ai-ppt-maker H2 says "${k}": ${h2s}`)
-    for (const t of ['script-to-slides', 'pdf-to-presentation', 'youtube-transcript-to-slides']) expect(maker.html.includes(`href="/free-tools/${t}"`), `/ai-ppt-maker does not link to /free-tools/${t}`)
+    for (const t of ['script-to-slides', 'pdf-to-presentation', 'youtube-to-ppt']) expect(maker.html.includes(`href="/free-tools/${t}"`), `/ai-ppt-maker does not link to /free-tools/${t}`)
     // "free" only for what the free plan does: the page says plainly that downloading is on paid plans (the plan data decides)
     const free = freePlanOf(await plansData())
     if (!free.features.exportFormats.length) expect(/Downloading a deck as a PowerPoint \(\.pptx\) or PDF file is on the paid plans/.test(textOf(maker.html)), '/ai-ppt-maker says "free" but not that downloading is on paid plans')
@@ -641,7 +641,7 @@ export default async function () {
   })
 
   await s.check('G3 the X-to-PPT tools are named the way people search ("Text to PPT", "PDF to PPT with AI", "YouTube to PPT", "Video to PPT"), at the same addresses', null, async () => {
-    for (const [path, k] of [['/free-tools/script-to-slides', 'Text to PPT'], ['/free-tools/pdf-to-presentation', 'PDF to PPT with AI'], ['/free-tools/youtube-transcript-to-slides', 'YouTube to PPT'], ['/free-tools/video-to-slides', 'Video to PPT']]) {
+    for (const [path, k] of [['/free-tools/script-to-slides', 'Text to PPT'], ['/free-tools/pdf-to-presentation', 'PDF to PPT with AI'], ['/free-tools/youtube-to-ppt', 'YouTube to PPT'], ['/free-tools/video-to-slides', 'Video to PPT']]) {
       const { status, html } = await get(path)
       expect(status === 200, `${path} answers ${status}`)
       expect((/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '').startsWith(k) && textOf(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? '').startsWith(k), `${path}: the title and H1 do not lead with "${k}"`)

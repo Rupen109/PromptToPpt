@@ -28,6 +28,13 @@ export function mockRespondAsync(req: TextRequest): string | Promise<string> {
   return mockRespond(req)
 }
 
+const videoIdOf = (req: Pick<TextRequest, 'videoLink'>) => req.videoLink?.url.split('v=')[1] ?? ''
+/** how long the mock's video is (seconds), read from its id: "long…" 2 hours, "medium…" 50 minutes, any other 10 minutes */
+export const mockVideoSeconds = (req: Pick<TextRequest, 'videoLink'>): number => {
+  const id = videoIdOf(req)
+  return id.startsWith('long') ? 7200 : id.startsWith('medium') ? 3000 : 600
+}
+
 export function mockRespond(req: TextRequest): string {
   const task = req.system.match(/\[task:(\w+)\]/)?.[1]
   const p = params(req.prompt)
@@ -74,6 +81,17 @@ export function mockRespond(req: TextRequest): string {
   if (task === 'free_outline') {
     const n: number = p['slides'] ?? 8
     return JSON.stringify({ title: words(req.prompt).slice(0, 100) || 'Untitled', slides: Array.from({ length: n }, (_, i) => ({ title: `Point ${i + 1}`, points: ['First idea', 'Second idea', 'Third idea'] })) })
+  }
+  if (task === 'youtube_notes') {
+    // the video id picks the case: "private…" Google cannot open it, "nowatch…" the model says it could not watch it, "long…" / "medium…" set its length (mockVideoSeconds)
+    const id = videoIdOf(req)
+    if (id.startsWith('private')) throw new ProviderError('video link not readable (HTTP 403): this video is private', 'input_unreadable', false)
+    if (id.startsWith('nowatch')) return JSON.stringify({ watchable: false, title: '', language: '', durationSec: null, points: [] })
+    const seen = Math.min(mockVideoSeconds(req), req.videoLink?.endSec ?? Infinity)
+    return JSON.stringify({
+      watchable: true, title: 'How neural networks learn', language: 'en', durationSec: seen,
+      points: Array.from({ length: 8 }, (_, i) => ({ heading: `Key idea ${i + 1}`, summary: `What the video explains in part ${i + 1}, in one or two sentences.`, start: `${Math.floor((i * seen) / 8 / 60)}:${String(Math.floor((i * seen) / 8) % 60).padStart(2, '0')}` })),
+    })
   }
   if (task === 'free_script') {
     const n: number = p['slides'] ?? 6

@@ -97,6 +97,11 @@ export const CREDIT_COST_SEED = [
   { action: 'read_video', tier: 'starter', credits: 3 },
   { action: 'read_video', tier: 'premium', credits: 3 },
   { action: 'read_video', tier: 'frontier', credits: 3 },
+  // a YouTube link watched by Gemini (free-tools/youtube.ts), per STARTED 10 minutes of video: measured 2026-12-17 on Gemini 3.1 Flash-Lite at low media resolution,
+  // $0.0137-0.0185 per 10 minutes + the answer (YT_BLOCK_COST_USD there). Seeds are insert-if-missing and run at every start, so existing databases get the row.
+  { action: 'youtube_link', tier: 'starter', credits: 17 },
+  { action: 'youtube_link', tier: 'premium', credits: 17 },
+  { action: 'youtube_link', tier: 'frontier', credits: 17 },
   { action: 'web_research', tier: 'starter', credits: 60 },
   { action: 'web_research', tier: 'premium', credits: 60 },
   { action: 'web_research', tier: 'frontier', credits: 60 },

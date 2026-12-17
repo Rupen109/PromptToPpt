@@ -66,7 +66,7 @@ export default async function () {
     await check(p, { name: 'video to slides', url: WEB + '/free-tools/video-to-slides', input: (p) => p.getByLabel('Choose a recording'), action: (p) => p.locator('main button', { hasText: /transcrib|turn|make|create/i }).first() }, [
       [fake('mp3'), /web or text file, not a recording/], [empty('mp3'), EMPTY], [big('long.mp3', 5, ID3), /larger than 4 MB/],
     ])
-    await check(p, { name: 'captions', url: WEB + '/free-tools/youtube-transcript-to-slides', input: (p) => p.getByLabel('Load a caption file') }, [
+    await check(p, { name: 'captions', url: WEB + '/free-tools/youtube-to-ppt', open: (p) => p.getByRole('tab', { name: /Paste the transcript/ }).click(), input: (p) => p.getByLabel('Load a caption file') }, [
       [file('renamed.srt', Buffer.from([0, 1, 2, 3, 255, 254, 0, 0])), /not a caption or text file/], [empty('srt'), EMPTY], [EXE, /Choose a caption file/],
     ])
     await check(p, { name: 'merge pdf', url: WEB + '/free-tools/merge-pdf', input: (p) => p.getByLabel('Choose PDFs') }, [
