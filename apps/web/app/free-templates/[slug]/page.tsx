@@ -16,6 +16,7 @@ import { SITE_URL } from '@/lib/env'
 
 export const dynamicParams = false
 
+const designsWord = (k: number) => (k === 1 ? 'design' : 'designs')
 /** "A", "A and B", "A, B and C" */
 const andList = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
 export const generateStaticParams = () => LANDINGS.map((l) => ({ slug: l.slug }))
@@ -38,10 +39,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       const kw = sentenceCase(l.keyword)
       const noun = sentenceCase(l.noun)
       const decks = /\bdecks?$/i.test(noun) ? noun.replace(/decks?$/i, 'decks') : `${noun} decks`
-      const split = free === n ? `${n} free designed ${decks}` : free > 0 ? `${free} free designed ${decks} and ${n - free} more with Pro` : `${n} designed ${decks} with Pro`
+      const deckOf = (k: number) => (k === 1 ? decks.replace(/decks$/, 'deck') : decks)
+      const split = free === n ? `${n} free designed ${deckOf(n)}` : free > 0 ? `${free} free designed ${deckOf(free)} and ${n - free} more with Pro` : `${n} designed ${deckOf(n)} with Pro`
       const head = free > 0 ? `Free ${kw}` : kw.charAt(0).toUpperCase() + kw.slice(1)
       const core = `${head}: ${split}, to edit in your browser with AI that fills them in for your topic.`
-      const short = free === n ? `${n} free designs` : free > 0 ? `${free} free designs and ${n - free} more with Pro` : `${n} designs with Pro`
+      const short = free === n ? `${n} free ${designsWord(n)}` : free > 0 ? `${free} free ${designsWord(free)} and ${n - free} more with Pro` : `${n} ${designsWord(n)} with Pro`
       // the page's free .pptx downloads (rounds 11-15): "free X template download without sign up" is a searched phrase, and true for these designs
       const dls = inCat.filter((d) => d.freeDownload)
       const dlLine = dls.length ? ` ${andList(dls.map((d) => d.name))} ${dls.length === 1 ? 'is a free PPT download' : 'are free PPT downloads'}, no sign-up.` : ''
@@ -90,7 +92,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
             <div className="mt-5 max-w-[760px] flex flex-col gap-3 text-lg leading-7 font-medium text-[#475569]">{l.intro.map((p) => <p key={p}>{p}</p>)}{dls.length > 0 && <p>{dls.map((d, i) => <span key={d.id}>{i > 0 ? (i === dls.length - 1 ? ' and ' : ', ') : ''}<Link href={`/templates/${d.id}`} className="text-primary font-semibold underline underline-offset-2">{d.name}</Link></span>)} {one ? 'is a free download' : 'are free downloads'}: get {one ? 'it' : 'them'} as a PowerPoint (.pptx) file without sign-up or login, on {one ? 'its' : 'their'} own page or with all the <Link href="/free-ppt-templates" className="text-primary font-semibold underline underline-offset-2">free PPT templates to download</Link>.</p>}</div>
             <div className="mt-7 flex flex-wrap items-center gap-4">
               <Button href="#templates" variant="accent" size="lg" arrow>Browse templates</Button>
-              <p className="text-sm font-medium text-[#475569]">{slides} slides each · edit free in your browser · {free} designs free, {designs.length - free} with Pro</p>
+              <p className="text-sm font-medium text-[#475569]">{slides} slides each · edit free in your browser · {free} {designsWord(free)} free, {designs.length - free} with Pro</p>
             </div>
           </div>
         </section>
