@@ -1,4 +1,4 @@
-import { API, WEB, expect, suite } from '../lib.mjs'
+import { API, EDITOR, WEB, expect, suite } from '../lib.mjs'
 
 /**
  * What the 2026-12-10 SEO audit (docs/seo/audit-2026-12-10) found and we fixed, kept as checks so it cannot quietly come back. One check per fixed item; the list grows
@@ -373,7 +373,10 @@ export default async function () {
   })
 
   // ── #14 the comparison pages (/alternatives): only what each vendor says on its own site, dated and sourced; our column matches our plan data ─────────────────────────
-  const COMPARED = { magicslides: 'magicslides.app', 'presentations-ai': 'presentations.ai', gamma: 'gamma.app', 'beautiful-ai': 'beautiful.ai', 'plus-ai': 'plusai.com' }
+  const COMPARED = { magicslides: 'magicslides.app', 'presentations-ai': 'presentations.ai', gamma: 'gamma.app', 'beautiful-ai': 'beautiful.ai', 'plus-ai': 'plusai.com', canva: 'canva.com', slidesgo: 'slidesgo.com' }
+  // the day each tool's facts were read (MagicSlides re-read in rupees and Canva added on 17 December 2026), and the rows a tool is compared on (Canva: what its pricing page states)
+  const CHECKED = { magicslides: '17 December 2026', canva: '17 December 2026', slidesgo: '17 December 2026' }
+  const ROW_COUNT = { canva: 4 }
   const textOf = (html) => html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ')
   const money = (minor, cur) => { const major = minor / 100; return new Intl.NumberFormat(cur === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: cur, maximumFractionDigits: major % 1 === 0 ? 0 : 2 }).format(major) }
   for (const [slug, host] of Object.entries(COMPARED)) {
@@ -385,15 +388,15 @@ export default async function () {
       expect(canonicalOf(r.html).endsWith(path), `canonical is ${canonicalOf(r.html)}`)
       const text = textOf(r.html)
       expect(text.split(' ').length >= 450, `only ${text.split(' ').length} words`)
-      expect(text.includes('10 December 2026'), 'the date the facts were read is not on the page')
+      expect(text.includes(CHECKED[slug] ?? '10 December 2026'), 'the date the facts were read is not on the page')
       expect(/not affiliated with/i.test(text), 'the page does not say it is unaffiliated')
       // every row either names its source or says the vendor does not state it
       const sources = [...r.html.matchAll(/<a href="(https:\/\/[^"]+)" rel="nofollow noopener noreferrer"/g)].map((m) => new URL(m[1]).hostname)
-      expect(sources.length >= 6, `only ${sources.length} source links`)
+      expect(sources.length >= Math.min(6, ROW_COUNT[slug] ?? 7), `only ${sources.length} source links`)
       for (const h of sources) expect(h === host || h.endsWith(`.${host}`), `a source link goes to ${h}, not to ${host}`)
       // ("Source (MagicSlides):" since 2026-12-16, each link named by its page)
       const rows = (text.match(/Source(?:\s*\([^)]*\))?\s*:/g) ?? []).length + (text.match(/Not stated on their site/g) ?? []).length
-      expect(rows >= 7, `only ${rows} of 7 rows are sourced or marked not stated`)
+      expect(rows >= (ROW_COUNT[slug] ?? 7), `only ${rows} of ${ROW_COUNT[slug] ?? 7} rows are sourced or marked not stated`)
       // no review or rating markup (we have no reviews of other tools, and fake review markup is a policy violation)
       expect(!allNodes(r.html).some((n) => ['Review', 'AggregateRating', 'Rating'].some((t) => typesOf(n).includes(t))), 'the page carries review or rating markup')
       expect(hasType(r.html, 'BreadcrumbList') && allNodes(r.html).some((n) => typesOf(n).includes('FAQPage')), 'breadcrumb and FAQ data are missing')
@@ -495,7 +498,7 @@ export default async function () {
     expect(text.includes('support@slidesdone.app'), 'the corrections address is missing')
     // it makes no claim of a human check, and no outbound link: the news is read on our pages
     expect(!/reviewed by (an|our) editor|human[- ]checked|fact[- ]checked by (a|our) (journalist|editor)/i.test(text), 'the page claims a human check')
-    expect(![...r.html.split('<footer')[0].matchAll(/<a [^>]*href="(https?:\/\/[^"]+)"/g)] /* (the page's own words: the site footer's links to our own social profiles are not the news) */.some((m) => !m[1].includes('slidesdone.app') && !m[1].startsWith(WEB)), 'the page links to an outside site')
+    expect(![...r.html.split('<footer')[0].matchAll(/<a [^>]*href="(https?:\/\/[^"]+)"/g)] /* (the page's own words: the site footer's links to our own social profiles are not the news; the header's phone menu, in the served page since 2026-12-17, links to our own editor) */.some((m) => !m[1].includes('slidesdone.app') && !m[1].startsWith(WEB) && !m[1].startsWith(EDITOR)), 'the page links to an outside site')
     expect(hasType(r.html, 'BreadcrumbList') && allNodes(r.html).some((n) => typesOf(n).includes('FAQPage')), 'breadcrumb and FAQ data are missing')
     expect(danglingRefs(r.html).length === 0, `dangling @id: ${danglingRefs(r.html)}`)
     const list = await get('/trending')
@@ -576,6 +579,157 @@ export default async function () {
       const [, free, pro] = shown
       expect(Number(pro) === 0 || d.includes(`${free} free`) && d.includes(`${pro}`), `/free-templates/${slug} description "${d}" does not match ${free} free and ${pro} with Pro`)
     }
+  })
+
+  // ── 2026-12-17 keyword audit (docs/seo/keyword-status-2026-12-17: REPORT.md, KEYWORDS.md, onsite-audit.md gaps G1-G12) ───────────────────────────────────────────
+  const plansData = async () => (await (await fetch(`${API}/api/v1/plans`)).json()).data.plans
+  const freePlanOf = (plans) => plans.find((p) => p.prices.every((x) => x.amountMinor === 0))
+  const LANDING_SLUGS = ['pitch-deck-templates', 'sales-presentation-templates', 'marketing-presentation-templates', 'business-strategy-presentation-templates', 'product-roadmap-presentation-templates', 'technology-presentation-templates', 'report-presentation-templates', 'education-presentation-templates', 'case-study-presentation-templates', 'team-and-hr-presentation-templates']
+
+  await s.check('G1 the template collections are linked in the HTML as served: every page (menus and footer), the home page content, /ai-ppt-maker and every template page', null, async () => {
+    for (const path of ['/', '/ai-ppt-maker', '/pricing', '/free-tools/pdf-to-ppt', '/morph-animation-templates']) {
+      const { html } = await get(path)
+      for (const slug of LANDING_SLUGS) expect(html.includes(`href="/free-templates/${slug}"`), `${path} does not link to /free-templates/${slug}`)
+      for (const href of ['/free-ppt-templates', '/morph-animation-templates']) expect(html.includes(`href="${href}"`), `${path} does not link to ${href}`)
+    }
+    // the header menus are in the page, closed: not shown, not focusable, not read out
+    const home = (await get('/')).html
+    expect(/role="region" aria-label="Templates links" aria-hidden="true" inert=""/.test(home), 'the closed Templates menu is not in the served page, or not hidden from readers (aria-hidden + inert)')
+    expect(/id="mobile-nav"[^>]*inert=""/.test(home) || /inert=""[^>]*id="mobile-nav"/.test(home), 'the closed phone menu is not in the served page as inert')
+    // the home page's own content links each tab to its collection (not to a /templates?category= filter whose canonical is /templates) and to the X-to-PPT tools
+    expect(!home.includes('href="/templates?category='), 'the home page still links to a /templates?category= filter address')
+    for (const t of ['script-to-slides', 'pdf-to-presentation', 'youtube-transcript-to-slides', 'video-to-slides']) expect(home.includes(`href="/free-tools/${t}"`), `the home page does not link to /free-tools/${t}`)
+    // a template page: Home › Templates › its free collection › the template, in the page and in the breadcrumb data, plus "See all free … templates"
+    for (const [id, slug] of [['sales-territory-map', 'sales-presentation-templates'], ['tech-system-design', 'technology-presentation-templates'], ['pitch-launchpad', 'pitch-deck-templates']]) {
+      const { html } = await get(`/templates/${id}`)
+      const crumbs = /<nav aria-label="Breadcrumb"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? ''
+      expect(crumbs.includes(`href="/free-templates/${slug}"`), `/templates/${id}: the breadcrumb does not go through /free-templates/${slug}`)
+      const trail = allNodes(html).find((n) => typesOf(n).includes('BreadcrumbList'))?.itemListElement?.map((x) => new URL(x.item).pathname) ?? []
+      expect(trail.join(' > ') === `/ > /templates > /free-templates/${slug} > /templates/${id}`, `/templates/${id}: breadcrumb data is ${trail.join(' > ')}`)
+      expect(new RegExp(`<a[^>]*href="/free-templates/${slug}"[^>]*>See all free `).test(html), `/templates/${id} has no "See all free … templates" link`)
+    }
+  })
+
+  await s.check('G2/G3 the keyword wording: "Free" on the home page and /ai-ppt-maker (titles and H1), its own FAQ with the AI slide generator questions, "PPT templates" and "slide templates" on /templates', null, async () => {
+    const title = (html) => (/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '').replace(/&amp;/g, '&')
+    const h1 = (html) => textOf(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? '')
+    const home = await get('/'), maker = await get('/ai-ppt-maker'), tpl = await get('/templates')
+    // (the home title leads with the brand, then the free phrase: what a search for our name shows, owner 2026-12-17)
+    expect(/^SlidesDone: Free AI Presentation Maker/.test(title(home.html)) && /Free AI Presentation Maker/.test(h1(home.html)), `home title/H1: "${title(home.html)}" / "${h1(home.html)}"`)
+    expect(/^Free AI PPT Maker/.test(title(maker.html)) && /^Free AI PPT Maker/.test(h1(maker.html)), `/ai-ppt-maker title/H1: "${title(maker.html)}" / "${h1(maker.html)}"`)
+    const qs = (html) => allNodes(html).filter((n) => typesOf(n).includes('Question')).map((n) => n.name)
+    const own = qs(maker.html)
+    for (const q of ['What is AI slides?', 'Is there a free AI PPT maker?']) expect(own.includes(q), `/ai-ppt-maker has no "${q}" question`)
+    expect(own.some((q) => /AI slide generator/.test(q)) && own.some((q) => /text, a PDF or a YouTube/.test(q)), '/ai-ppt-maker lacks the slide-generator and text/PDF/YouTube questions')
+    expect(!qs(home.html).some((q) => own.includes(q)), '/ai-ppt-maker repeats the home page FAQ')
+    const h2s = [...maker.html.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => textOf(m[1])).join(' | ')
+    for (const k of ['AI slide generator', 'AI PowerPoint generator', 'PPT maker AI']) expect(h2s.includes(k), `no /ai-ppt-maker H2 says "${k}": ${h2s}`)
+    for (const t of ['script-to-slides', 'pdf-to-presentation', 'youtube-transcript-to-slides']) expect(maker.html.includes(`href="/free-tools/${t}"`), `/ai-ppt-maker does not link to /free-tools/${t}`)
+    // "free" only for what the free plan does: the page says plainly that downloading is on paid plans (the plan data decides)
+    const free = freePlanOf(await plansData())
+    if (!free.features.exportFormats.length) expect(/Downloading a deck as a PowerPoint \(\.pptx\) or PDF file is on the paid plans/.test(textOf(maker.html)), '/ai-ppt-maker says "free" but not that downloading is on paid plans')
+    const t = textOf(tpl.html)
+    for (const k of ['Free PPT templates', 'slide templates', 'project presentations']) expect(t.includes(k), `/templates does not say "${k}"`)
+    // "free" never next to a claim only the free-download templates (or nothing) can keep; the paid plans' "no watermark" in the pricing cards is true and allowed
+    const overclaim = /free[^.]{0,80}\b(no login|without login|no sign-?up|no watermark|download)|\b(no login|without login|no watermark|free download)[^.]{0,80}\bfree\b|google slides/i
+    for (const path of ['/', '/ai-ppt-maker', '/templates']) {
+      // the page's own words (the menus and footer name the free tools, which really need no sign-up)
+      const t = textOf(/<main[\s\S]*<\/main>/.exec((await get(path)).html)?.[0] ?? '').replace(/free PPT templates to download/gi, '').replace(/The exception is the[^.]*\./g, '')
+      const hit = overclaim.exec(t)
+      expect(!hit, `${path} makes a claim the free plan cannot keep: "${hit?.[0]}"`)
+    }
+  })
+
+  await s.check('G3 the X-to-PPT tools are named the way people search ("Text to PPT", "PDF to PPT with AI", "YouTube to PPT", "Video to PPT"), at the same addresses', null, async () => {
+    for (const [path, k] of [['/free-tools/script-to-slides', 'Text to PPT'], ['/free-tools/pdf-to-presentation', 'PDF to PPT with AI'], ['/free-tools/youtube-transcript-to-slides', 'YouTube to PPT'], ['/free-tools/video-to-slides', 'Video to PPT']]) {
+      const { status, html } = await get(path)
+      expect(status === 200, `${path} answers ${status}`)
+      expect((/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '').startsWith(k) && textOf(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? '').startsWith(k), `${path}: the title and H1 do not lead with "${k}"`)
+    }
+  })
+
+  await s.check('G4 /free-templates moves for good (308) to /free-ppt-templates, and a page that sets no canonical gets none (no site-wide default pointing at the home page)', null, async () => {
+    const r = await fetch(`${WEB}/free-templates`, { redirect: 'manual' })
+    expect(r.status === 308 && new URL(r.headers.get('location'), WEB).pathname === '/free-ppt-templates', `/free-templates answers ${r.status} → ${r.headers.get('location')}`)
+    const missing = await get('/zz-not-a-page')
+    expect(missing.status === 404 && !canonicalOf(missing.html), `a 404 page carries the canonical "${canonicalOf(missing.html)}"`)
+  })
+
+  await s.check('G5 the Morph family pages are light: a still and the titles in the page, the scenes fetched only when the preview is used', null, async () => {
+    for (const fam of ['technology', 'education', 'business-strategy']) {
+      const { html } = await get(`/morph-animation-templates/${fam}`)
+      expect(html.length < 600_000, `/morph-animation-templates/${fam} is ${Math.round(html.length / 1024)} KB of HTML (was 1.5-2.1 MB)`)
+      expect(/\/morph-posters\/[a-z0-9-]+\.webp/.test(html), `/morph-animation-templates/${fam} has no still for its previews`)
+    }
+    const deck = await fetch(`${WEB}/morph-deck/tech-neural`)
+    expect(deck.status === 200 && Array.isArray((await deck.json()).slides), '/morph-deck/<id> does not serve the composed scenes')
+    expect((await fetch(`${WEB}/morph-deck/not-a-template`)).status === 404, 'an unknown Morph template is not a 404')
+  })
+
+  await s.check('G7 a template page shares its own cover: og:image and the structured data image are /template-thumbs/<id>.webp', null, async () => {
+    for (const id of ['pitch-launchpad', 'tech-system-design']) {
+      const { html } = await get(`/templates/${id}`)
+      const og = /<meta property="og:image" content="([^"]*)"/.exec(html)?.[1] ?? ''
+      expect(new URL(og, WEB).pathname === `/template-thumbs/${id}.webp`, `/templates/${id} og:image is ${og}`)
+      const doc = allNodes(html).find((n) => typesOf(n).includes('PresentationDigitalDocument'))
+      expect(doc?.image?.url && new URL(doc.image.url).pathname === `/template-thumbs/${id}.webp`, `/templates/${id}: the template's structured data has no cover image`)
+    }
+  })
+
+  await s.check('G8/G12 the business collection says "Business", and the four thin collections have a "which template for which meeting" table and over 700 words', null, async () => {
+    expect(!/Business Strategy templates/.test(textOf((await get('/free-templates/business-strategy-presentation-templates')).html)), 'the business collection still calls itself "Business Strategy templates"')
+    for (const slug of ['technology-presentation-templates', 'report-presentation-templates', 'case-study-presentation-templates', 'team-and-hr-presentation-templates']) {
+      const { html } = await get(`/free-templates/${slug}`)
+      const main = textOf(/<main[\s\S]*<\/main>/.exec(html)?.[0] ?? '')
+      expect(/template for which meeting/.test(main), `/free-templates/${slug} has no "which template for which meeting" table`)
+      expect(main.split(' ').length >= 640, `/free-templates/${slug} has only ${main.split(' ').length} words in its main content`)
+      expect(/PPT templates/.test(main), `/free-templates/${slug} never says "PPT templates"`)
+    }
+  })
+
+  await s.check('Morph: "Free Morph PowerPoint Templates", with the plain line that editing and using them is on the paid plans that have Morph, and the "Are these Morph templates free?" answer', null, async () => {
+    const plans = await plansData()
+    const morph = plans.filter((p) => p.features.morph).map((p) => p.name)
+    for (const path of ['/morph-animation-templates', '/morph-animation-templates/technology']) {
+      const { html } = await get(path)
+      const text = textOf(html)
+      expect(/Free [A-Za-z ]*Morph PowerPoint Templates/.test(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? ''), `${path}: the title does not say "Free … Morph PowerPoint Templates"`)
+      expect(text.includes('Every Morph template here can be previewed free. Editing and using them in the SlidesDone editor is on the'), `${path} does not say plainly what is free`)
+      for (const n of morph) expect(text.includes(n), `${path} does not name ${n}, which has Morph`)
+      expect(allNodes(html).some((n) => typesOf(n).includes('Question') && n.name === 'Are these Morph templates free?'), `${path} has no "Are these Morph templates free?" answer`)
+    }
+  })
+
+  for (const [path, lang] of [['/ai-ppt-maker-for-students', null], ['/ai-se-ppt-kaise-banaye', 'hi-Latn']]) {
+    await s.check(`new page ${path}: one H1, canonical, sitemap and llms.txt, 700+ words, FAQ and breadcrumb data, free-plan numbers from the plan data, no claim the free plan cannot keep`, null, async () => {
+      const r = await get(path)
+      expect(r.status === 200, `${path} answers ${r.status}`)
+      expect((r.html.match(/<h1[\s>]/g) ?? []).length === 1, 'not exactly one H1')
+      expect(canonicalOf(r.html).endsWith(path), `canonical is ${canonicalOf(r.html)}`)
+      expect((await sitemapUrls()).includes(path), 'not in the sitemap')
+      expect((await (await fetch(`${WEB}/llms.txt`)).text()).includes(path), 'not in llms.txt')
+      expect(hasType(r.html, 'BreadcrumbList') && hasType(r.html, 'WebPage') && hasType(r.html, 'FAQPage'), 'WebPage, BreadcrumbList or FAQPage data missing')
+      expect(danglingRefs(r.html).length === 0, `dangling @id: ${danglingRefs(r.html)}`)
+      const main = textOf(/<main[\s\S]*<\/main>/.exec(r.html)?.[0] ?? '')
+      expect(main.split(' ').length >= 700, `only ${main.split(' ').length} words of content`)
+      if (lang) expect(new RegExp(`<main lang="${lang}"`).test(r.html), `the page's content is not marked lang="${lang}"`)
+      const free = freePlanOf(await plansData())
+      expect(main.includes(`${free.monthlyCredits.toLocaleString('en-US')} credits`), 'the free credits on the page do not match the plan data')
+      expect(main.includes(`${free.maxSlides} slides`), 'the free slide limit on the page does not match the plan data')
+      expect(!/no login|without login|no watermark|google slides/i.test(main), 'the page claims something the free plan cannot keep')
+      expect(/paid plans/i.test(main), 'the page does not say what is on the paid plans')
+    })
+  }
+
+  await s.check('brand: the organisation and the website also carry "Slides Done", every profile is in sameAs, and no page writes the brand as "SlideDone"', null, async () => {
+    const { html } = await get('/')
+    for (const type of ['Organization', 'WebSite']) {
+      const n = allNodes(html).find((x) => typesOf(x).includes(type) && x['@id'] && x.description)
+      expect([n?.alternateName].flat().includes('Slides Done'), `the ${type} has no alternateName "Slides Done"`)
+    }
+    const org = allNodes(html).find((x) => typesOf(x).includes('Organization') && x.logo)
+    for (const u of ['linkedin.com/company/slidesdone', 'instagram.com/slidesdone', 'youtube.com/@SlidesDoneAI', 'x.com/slidesdone']) expect((org?.sameAs ?? []).some((x) => x.includes(u)), `sameAs lacks ${u}`)
+    for (const path of ['/', '/ai-ppt-maker', '/about', '/llms.txt']) expect(!/\bSlideDone\b/.test((await get(path)).html), `${path} writes the brand as "SlideDone"`)
   })
 
   await s.check('#25 AI policy (owner 2026-12-10: yes to search, answers and training on public pages): llms.txt says so, every llms.txt section lists links, robots.txt matches the build', null, async () => {

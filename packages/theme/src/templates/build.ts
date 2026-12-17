@@ -18,6 +18,8 @@ export interface TemplateDesign {
   premium: boolean
   /** has its own sample deck (TEMPLATE_SAMPLES), built in its own layouts, instead of the category's shared one */
   ownSample: boolean
+  /** a FREE DOWNLOAD template: its sample deck downloads as a .pptx with no account (round 11) */
+  freeDownload: boolean
   /** the day it joined the catalogue (YYYY-MM-DD), or '' for the original catalogue; galleries show the newest first (galleryOrder) */
   added: string
   kit: string
@@ -54,7 +56,7 @@ export const DESIGNS: TemplateDesign[] = CATEGORIES.flatMap((cat) =>
       motion: { ...MOTIONS[motion] } as Theme['motion'],
     }
     const look: TemplateDesign['look'] = { mode, ...(bg.startsWith('#') ? { ground: bg } : bg !== '-' ? { bg: bg as 'white' | 'warm' | 'cool' | 'sun' } : {}) }
-    return { id, name, category: cat.id, tagline, index, photoSeed: extra?.seed ?? index, premium: index >= FREE_PER_CATEGORY && !extra?.free, ownSample: !!extra?.sample, added: extra?.added ?? '', kit, motion, theme, look }
+    return { id, name, category: cat.id, tagline, index, photoSeed: extra?.seed ?? index, premium: index >= FREE_PER_CATEGORY && !extra?.free, ownSample: !!extra?.sample, freeDownload: !!extra?.freeDownload, added: extra?.added ?? '', kit, motion, theme, look }
   }),
 )
 

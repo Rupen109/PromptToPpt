@@ -10,6 +10,10 @@ import { firstFit } from './seo'
 
 /** the phrase people type for each template named for a topic, in the form it is searched ("Technology Radar", not "Tech Radar"); keyed by template id */
 export const SEARCH_PHRASE: Record<string, string> = {
+  // round 11 (2026-12-17): the ten free-download templates, each named for what its sample deck is
+  'pitch-seedling': 'Seed Funding Pitch Deck', 'sales-deal-flow': 'Quarterly Pipeline Review', 'marketing-campaign-burst': 'Brand Campaign Plan', 'strategy-north-star': 'Company Vision and Strategy',
+  'product-feature-drop': 'Product Feature Launch', 'tech-circuit': 'Technology Overview', 'reports-quarterly-clean': 'Quarterly Business Review Report', 'education-chalk-talk': 'School Lesson',
+  'case-studies-turnaround': 'Operations Case Study', 'team-team-huddle': 'New Employee Onboarding',
   // Pitch & Investors
   'pitch-seed-round': 'Seed Round Pitch Deck', 'pitch-series-a': 'Series A Pitch Deck', 'pitch-founder-story': 'Founder Story Pitch Deck', 'pitch-term-sheet': 'Term Sheet Presentation',
   'pitch-investor-letter': 'Investor Update', 'pitch-demo-day': 'Demo Day Pitch Deck', 'pitch-series-b-noir': 'Series B Pitch Deck', 'pitch-founder-memo': 'Founder Memo',

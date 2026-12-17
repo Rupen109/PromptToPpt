@@ -4,8 +4,9 @@ import { PdfTool } from '@/components/free-tools/PdfTool'
 import { ToolShell } from '@/components/free-tools/ToolShell'
 
 export const metadata: Metadata = withShare({
-  title: 'Free PDF to Presentation Converter with AI',
-  description: 'Turn any PDF into a presentation with AI. Get a summary and a slide-by-slide outline in seconds, then open a designed, editable deck. Free, no sign-up.',
+  // "PDF to PPT with AI" is the search (KEYWORDS.md §3) and the real difference from a page-by-page converter; the address stays
+  title: 'PDF to PPT with AI: Free PDF to Presentation',
+  description: 'PDF to PPT with AI: turn any PDF into a presentation. Get a summary and a slide-by-slide outline in seconds, then open a designed, editable deck. Free.',
   alternates: { canonical: '/free-tools/pdf-to-presentation' },
 })
 
@@ -13,7 +14,7 @@ export default function Page() {
   return (
     <ToolShell
       path="/free-tools/pdf-to-presentation"
-      title="Turn a PDF into a Presentation with AI"
+      title="PDF to PPT with AI: Turn a PDF into a Presentation"
       intro="Upload a report, paper or plan. AI reads it, pulls out what matters and lays it out as slides you can edit and present."
       steps={[
         { title: 'Upload your PDF', text: 'Reports, research papers, business plans or course notes. Text PDFs up to 5 MB.' },
@@ -37,7 +38,7 @@ export default function Page() {
         { q: 'Does it keep the original layout?', a: 'No. It rebuilds the content as a short presentation. To keep every page as it looks, use the free PDF to PPT converter.' },
         { q: 'Can I change the outline before making the deck?', a: 'Yes. Edit the titles and points, change their order, then continue to the editor.' },
       ]}
-      related={[{ href: '/free-tools/pdf-editor', label: 'Free PDF editor' }, { href: '/free-tools/presentation-outline-generator', label: 'Free presentation outline generator' }, { href: '/templates', label: 'Free presentation templates' }]}
+      related={[{ href: '/free-tools/pdf-to-ppt', label: 'Free PDF to PPT converter' }, { href: '/free-tools/script-to-slides', label: 'Text to PPT' }, { href: '/ai-ppt-maker', label: 'Free AI PPT maker' }, { href: '/templates', label: 'Free presentation templates' }]}
     >
       <PdfTool />
     </ToolShell>

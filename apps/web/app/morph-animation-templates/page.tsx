@@ -10,14 +10,16 @@ import FaqSection from '@/components/sections/FaqSection'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { SITE_URL } from '@/lib/env'
 import { MORPH_CATEGORIES, categoryById } from '@/lib/morph-categories'
-import { MORPH_FAQS, MORPH_POINTS, MORPH_STEPS } from '@/lib/morph-page'
+import { MORPH_FAQS, MORPH_HUB_TITLE, MORPH_POINTS, MORPH_STEPS, morphFreeLine } from '@/lib/morph-page'
+import { planFacts } from '@/lib/plan-facts'
 import { ORG_REF, SITE_NAME, SITE_REF, breadcrumbLd, withShare } from '@/lib/seo'
 import { loadPlans } from '@/lib/plans'
 import { morphPlansPhrase } from '@prompttoppt/api-client'
 
 const PATH = '/morph-animation-templates'
-const TITLE = 'PowerPoint Morph Templates & Morph Animations'
-const DESCRIPTION = 'PowerPoint Morph templates where every slide change is one smooth movement. Business, pitch, marketing, launch, tech and education templates built with AI.'
+// "Free" = every Morph template plays free on these pages; editing and using them is on Gold and Premium, said plainly under the heading and in the FAQ (owner, 2026-12-17)
+const TITLE = MORPH_HUB_TITLE
+const DESCRIPTION = 'Free Morph PowerPoint templates: watch every one play, from business and pitch to launch, tech and education. Edit and use them on the Gold and Premium plans.'
 
 export const metadata: Metadata = withShare({
   title: TITLE,
@@ -46,7 +48,7 @@ export default async function MorphTemplatesPage() {
         <section className="bg-gradient-to-b from-[#f8f9fc] to-[#f0f4f8] border-b-2 border-foreground px-5 md:px-10 py-14 md:py-20">
           <div className="max-w-[880px] mx-auto text-center">
             <p className="font-heading font-extrabold text-xs uppercase tracking-wide text-primary">Morph animation</p>
-            <h1 className="mt-3 font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground">PowerPoint Morph Templates: Morph Animation Templates for Presentations</h1>
+            <h1 className="mt-3 font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground">Free Morph PowerPoint Templates: Morph Animation Templates for Presentations</h1>
             {/* the answer first: what it is, in plain words (also what an AI assistant will quote) */}
             <p className="mt-5 text-lg leading-7 font-medium text-[#475569] max-w-[720px] mx-auto">
               A Morph animation template is a presentation design where every slide change is one smooth movement: the same picture, product or headline grows, shrinks and glides from slide to slide instead of cutting. {SITE_NAME} has Morph templates for different topics, and the AI writes your slides into the one that fits.
@@ -55,7 +57,7 @@ export default async function MorphTemplatesPage() {
               <Link href="#templates" className="inline-flex items-center gap-2 bg-primary text-white font-heading font-extrabold px-6 py-3 rounded-lg border-2 border-foreground shadow-solid">Watch the templates <ArrowRight aria-hidden size={18} /></Link>
               <Link href="/pricing" className="inline-flex items-center gap-2 bg-white text-foreground font-heading font-extrabold px-6 py-3 rounded-lg border-2 border-foreground">See plans</Link>
             </div>
-            <p className="mt-4 text-sm font-medium text-[#475569]">Morph templates are included with the Gold and Premium plans.</p>
+            <p className="mt-4 text-sm font-medium text-[#475569]">{morphFreeLine(planFacts(plans?.plans)?.morphPlans ?? null)}</p>
           </div>
         </section>
 

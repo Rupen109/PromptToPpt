@@ -146,15 +146,15 @@ export function HeroSection({ freeLine = null }: { freeLine?: string | null } = 
       <h1 className="text-[1.7rem] min-[400px]:text-[2.15rem] sm:text-5xl lg:text-6xl leading-[1.18] sm:leading-tight mb-3 sm:mb-6 max-w-[900px] mx-auto font-heading font-extrabold text-balance">
         {/* the page's search phrase is part of the H1 (a small first line), so the headline below stays as designed. A space follows the first line, and another where a
             <br/> replaces one: readers that take the text without the layout (search and answer engines, screen readers, copy and paste) got "MakerTurn" and
-            "Boardroom-ReadyPresentations". Nothing is hidden: the heading reads "SlidesDone · AI Presentation Maker Turn Messy Documents into Boardroom-Ready Presentations in Seconds." */}
-        <span className="block font-heading font-extrabold text-sm sm:text-base uppercase tracking-wide text-primary mb-2 sm:mb-4">SlidesDone · AI Presentation Maker</span>{' '}
+            "Boardroom-ReadyPresentations". Nothing is hidden: the heading reads "SlidesDone · Free AI Presentation Maker Turn Messy Documents into Boardroom-Ready Presentations in Seconds." */}
+        <span className="block font-heading font-extrabold text-sm sm:text-base uppercase tracking-wide text-primary mb-2 sm:mb-4">SlidesDone · Free AI Presentation Maker</span>{' '}
         Turn Messy Documents into <br/>
         <span className="bg-secondary px-2 rounded-sm inline-block max-w-full shadow-solid border-2 border-foreground my-1">Boardroom-Ready</span>{' '}<br/>
         Presentations in Seconds.
       </h1>
       
       <p className="text-base sm:text-lg md:text-xl max-w-[700px] mx-auto mb-5 sm:mb-12 text-slate-600">
-        SlidesDone is an AI presentation maker and slide generator: type a prompt, drop in a PDF or PowerPoint, or paste a website link, and it builds a designed, editable deck for you in seconds.
+        SlidesDone is a free AI presentation maker and slide generator: type a prompt, drop in a PDF or PowerPoint, or paste a website link, and it builds a designed, editable deck for you in seconds, with no design skills needed.
       </p>
 
       {/* Dynamic Prompt Builder */}

@@ -11,7 +11,8 @@ import FaqSection from '@/components/sections/FaqSection'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { SITE_URL } from '@/lib/env'
 import { MORPH_CATEGORIES, categoryBySlug } from '@/lib/morph-categories'
-import { MORPH_FAQS } from '@/lib/morph-page'
+import { MORPH_FAQS, MORPH_HUB_TITLE as HUB_TITLE, morphFreeLine } from '@/lib/morph-page'
+import { loadPlanFacts } from '@/lib/plan-facts'
 import { ORG_REF, SITE_NAME, breadcrumbLd, withShare } from '@/lib/seo'
 
 const HUB = '/morph-animation-templates'
@@ -31,12 +32,13 @@ export default async function MorphCategoryPage({ params }: { params: Promise<{ 
   const path = `${HUB}/${c.slug}`
   const templates = MORPH_TEMPLATES.filter((t) => t.category === c.id)
   // (five at most: the family's own two and three every family shares; what each template suits is on its card)
-  const faqs = [...c.faqs, ...MORPH_FAQS.filter((f) => /plans include|choose which|PowerPoint/i.test(f.q))]
+  const faqs = [...c.faqs, ...MORPH_FAQS.filter((f) => /free\?|plans include|PowerPoint/i.test(f.q))]
+  const facts = await loadPlanFacts()
   const ld = [
     breadcrumbLd([['Home', '/'], ['Morph animation templates', HUB], [c.name, path]]),
     {
       '@context': 'https://schema.org', '@type': 'CollectionPage', '@id': `${SITE_URL}${path}#page`, ...modified(path), name: c.title, description: c.description, url: `${SITE_URL}${path}`, inLanguage: 'en',
-      isPartOf: { '@type': 'CollectionPage', '@id': `${SITE_URL}${HUB}#page`, name: 'PowerPoint Morph Templates & Morph Animations', url: `${SITE_URL}${HUB}` }, publisher: ORG_REF,
+      isPartOf: { '@type': 'CollectionPage', '@id': `${SITE_URL}${HUB}#page`, name: HUB_TITLE, url: `${SITE_URL}${HUB}` }, publisher: ORG_REF,
       mainEntity: { '@type': 'ItemList', name: c.title, numberOfItems: templates.length, itemListElement: templates.map((t, i) => ({ '@type': 'ListItem', position: i + 1, item: { '@type': 'CreativeWork', '@id': `${SITE_URL}${path}#${t.id}`, name: `${t.name} Morph template`, description: t.description, url: `${SITE_URL}${path}#${t.id}` } })) },
     },
   ]
@@ -56,7 +58,7 @@ export default async function MorphCategoryPage({ params }: { params: Promise<{ 
               <Link href="#templates" className="inline-flex items-center gap-2 bg-primary text-white font-heading font-extrabold px-6 py-3 rounded-lg border-2 border-foreground shadow-solid">Watch the templates <ArrowRight aria-hidden size={18} /></Link>
               <Link href="/pricing" className="inline-flex items-center gap-2 bg-white text-foreground font-heading font-extrabold px-6 py-3 rounded-lg border-2 border-foreground">See plans</Link>
             </div>
-            <p className="mt-4 text-sm font-medium text-[#475569]">Morph templates are included with the Gold and Premium plans.</p>
+            <p className="mt-4 text-sm font-medium text-[#475569]">{morphFreeLine(facts?.morphPlans ?? null)}</p>
           </div>
         </section>
 

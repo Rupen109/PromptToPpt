@@ -17,13 +17,13 @@ const Chevron = ({ open }: { open: boolean }) => (
  * Answers describe what the product does today (see lib/faq.ts). The same list is emitted as FAQPage structured data. A page shows at most five questions;
  * `more` adds the way to every question (the FAQ page).
  */
-export default function FaqSection({ faqs = ESSENTIAL_FAQS, heading = 'h2', more = false }: { faqs?: readonly Faq[]; heading?: 'h1' | 'h2'; more?: boolean } = {}) {
+export default function FaqSection({ faqs = ESSENTIAL_FAQS, heading = 'h2', more = false, title = 'Frequently Asked Questions', moreLabel = 'See all questions' }: { faqs?: readonly Faq[]; heading?: 'h1' | 'h2'; more?: boolean; /** a page in another language names the section in it */ title?: string; moreLabel?: string } = {}) {
   const [open, setOpen] = useState<number | null>(null)
   return (
     <Section id="faq" bg="bg-[#f3f4f9]" className="!border-b-0">
       <div className="max-w-[816px] mx-auto">
         <JsonLd data={faqLd(faqs)} />
-        <SectionHeader as={heading} title="Frequently Asked Questions" />
+        <SectionHeader as={heading} title={title} />
         <div className="mt-8 flex flex-col gap-4">
           {faqs.map((f, i) => (
             <Card key={f.q} tone="white" radius="2xl" shadow="sm" border index={i} wrapperClassName="h-auto">
@@ -42,7 +42,7 @@ export default function FaqSection({ faqs = ESSENTIAL_FAQS, heading = 'h2', more
         </div>
         {more && (
           <p className="mt-8 text-center">
-            <Link href="/faq" className="inline-flex items-center gap-1.5 font-heading font-extrabold text-base text-foreground underline underline-offset-4 hover:text-primary">See all questions<ArrowRight aria-hidden size={16} /></Link>
+            <Link href="/faq" className="inline-flex items-center gap-1.5 font-heading font-extrabold text-base text-foreground underline underline-offset-4 hover:text-primary">{moreLabel}<ArrowRight aria-hidden size={16} /></Link>
           </p>
         )}
       </div>

@@ -1,4 +1,4 @@
-import { LayoutList, Clapperboard, Ruler, Pencil } from '@prompttoppt/ui/icons'
+import { ArrowRight, LayoutList, Clapperboard, Ruler, Pencil } from '@prompttoppt/ui/icons'
 import { templateModified } from '@/lib/page-dates'
 import { HoverLink } from '@/components/ui/HoverLink'
 import type { Metadata } from 'next'
@@ -14,12 +14,25 @@ import { Header } from '@/components/layout/Header'
 import { Card } from '@/components/ui/Card'
 import { TemplatePreview, UseTemplateButton } from '@/components/templates/TemplatePreview'
 import { TemplateThumb } from '@/components/templates/TemplateThumb'
-import { THUMB_VERSIONS } from '@/lib/template-thumbs'
+import { FreeDownloadCard } from '@/components/templates/FreeDownloadCard'
+import { THUMB_PX, THUMB_VERSIONS } from '@/lib/template-thumbs'
+import { landingByCategory } from '@/lib/template-landing'
 
 export const dynamicParams = false
 export const generateStaticParams = () => DESIGNS.map((d) => ({ id: d.id }))
 
 const categoryOf = (id: string) => CATEGORIES.find((c) => c.id === id)!
+
+/** the template's cover picture (made ahead of time, 640 × 360): its share card and the `image` of its structured data (SEO keyword audit 2026-12-17, G7) */
+const coverOf = (id: string, name: string) => (THUMB_VERSIONS[id] ? { url: `/template-thumbs/${id}.webp?v=${THUMB_VERSIONS[id]}`, ...THUMB_PX, alt: `Cover slide of the ${name} template` } : undefined)
+
+/** the free template collection a template belongs to (every category has one), named as its own page names itself */
+function collectionOf(categoryId: string) {
+  const l = landingByCategory(categoryId)
+  if (!l) return undefined
+  const free = DESIGNS.some((d) => d.category === categoryId && !d.premium)
+  return { href: `/free-templates/${l.slug}`, name: free ? `Free ${l.keyword}` : l.keyword, all: `See all ${free ? 'free ' : ''}${sentenceCase(l.keyword)}` }
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params
@@ -47,7 +60,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       ], 158)
     })(),
     alternates: { canonical: `/templates/${d.id}` },
-  })
+  }, coverOf(d.id, d.name))
 }
 
 export default async function TemplatePage({ params }: { params: Promise<{ id: string }> }) {
@@ -60,6 +73,9 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
   const covers = templateDeckSource(d.id) === 'category' ? cat.covers : `${slides.slice(1, -1).slice(0, 5).map((x) => slideTitle(x).replace(/[.:]+$/, '').toLowerCase()).join(', ')} and more`
   const related = DESIGNS_NEWEST_FIRST.filter((x) => x.category === d.category && x.id !== d.id).slice(0, 3)
   const motion = d.theme.motion
+  const collection = collectionOf(d.category)
+  const cover = coverOf(d.id, d.name)
+  const trail: [string, string][] = [['Home', '/'], ['Templates', '/templates'], ...(collection ? [[collection.name, collection.href] as [string, string]] : []), [d.name, `/templates/${d.id}`]]
   return (
     <div className="flex flex-col min-h-screen bg-[#f3f4f9]">
       {/* the template as answer engines read it: a presentation document with its slides, look and price, and where it sits */}
@@ -68,13 +84,24 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
         '@graph': [
           { '@type': 'PresentationDigitalDocument', '@id': `${SITE_URL}/templates/${d.id}#template`, ...templateModified(d.id, d.added), url: `${SITE_URL}/templates/${d.id}`, name: templateHeading(d),
             description: `${d.tagline}. ${slides.length} slides covering ${covers}.`, genre: cat.name, inLanguage: 'en', isAccessibleForFree: !d.premium,
+            ...(cover ? { image: { '@type': 'ImageObject', url: `${SITE_URL}${cover.url}`, width: cover.width, height: cover.height, caption: cover.alt } } : {}),
             numberOfPages: slides.length, hasPart: slides.map((x, i) => ({ '@type': 'CreativeWork', position: i + 1, name: slideTitle(x) })), publisher: ORG_REF },
-          { ...breadcrumbLd([['Home', '/'], ['Templates', '/templates'], [d.name, `/templates/${d.id}`]]), '@context': undefined },
+          { ...breadcrumbLd(trail), '@context': undefined },
         ],
       }} />
       <Header />
       <main className="max-w-[1280px] w-full mx-auto px-5 md:px-10 py-8 md:py-12">
-        <nav aria-label="Breadcrumb" className="tap-pad text-sm text-slate-600 mb-6"><Link href="/templates" className="text-primary underline underline-offset-2 hover:no-underline">Templates</Link> <span aria-hidden>/</span> <span>{cat.name}</span> <span aria-hidden>/</span> <span className="text-foreground font-semibold">{d.name}</span></nav>
+        {/* the same trail as the breadcrumb data: Home › Templates › its free collection › this template (the collection is linked from every template page, G1) */}
+        <nav aria-label="Breadcrumb" className="tap-pad text-sm text-slate-600 mb-6">
+          <ol className="flex flex-wrap items-center gap-x-1.5">
+            {trail.map(([name, href], i) => (
+              <li key={href} className="list-none inline-flex items-center gap-x-1.5">
+                {i > 0 && <span aria-hidden>›</span>}
+                {i < trail.length - 1 ? <Link href={href} className="text-primary underline underline-offset-2 hover:no-underline">{name}</Link> : <span aria-current="page" className="text-foreground font-semibold">{name}</span>}
+              </li>
+            ))}
+          </ol>
+        </nav>
         <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_380px] gap-8 lg:gap-12 items-start">
           {/* the browser gets only titles, three colours and the cover picture here; the live deck is fetched when the preview is used (TemplatePreview) */}
           <TemplatePreview designId={d.id} name={d.name} titles={slides.map((x) => slideTitle(x))} cover={THUMB_VERSIONS[d.id]}
@@ -89,6 +116,8 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
               <li className="flex items-start gap-2"><Ruler aria-hidden size={16} className="mt-1 shrink-0" /><span>Works in 16:9, 4:3 and square.</span></li>
               <li className="flex items-start gap-2"><Pencil aria-hidden size={16} className="mt-1 shrink-0" /><span>Fully editable — and the AI assistant can rewrite it for your topic.</span></li>
             </ul>
+            {/* a FREE DOWNLOAD template (round 11): its .pptx downloads with no account, so that comes first */}
+            {d.freeDownload && <FreeDownloadCard id={d.id} name={d.name} fonts={{ heading: d.theme.fonts.heading, body: d.theme.fonts.body }} className="mb-6" />}
             <UseTemplateButton designId={d.id} premium={d.premium} />
             <p className="text-xs text-slate-600 mt-6">Sample text and numbers are placeholders for a fictional company — replace them with your own.</p>
           </aside>
@@ -118,11 +147,15 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
               <dt className="font-bold text-foreground">Sizes</dt><dd className="text-slate-700">16:9, 4:3 and square</dd>
               <dt className="font-bold text-foreground">Price</dt><dd className="text-slate-700">{d.premium ? 'Pro template (paid plans)' : 'Free'}</dd>
               <dt className="font-bold text-foreground">Edit</dt><dd className="text-slate-700">In the browser, by hand or with the AI assistant; export to PowerPoint and PDF on paid plans</dd>
+              {d.freeDownload && <><dt className="font-bold text-foreground">Download</dt><dd className="text-slate-700">Free as a PowerPoint (.pptx) file, no account needed</dd></>}
             </dl>
           </section>
         </div>
         <section className="mt-20" aria-labelledby="more">
-          <h2 id="more" className="font-heading font-extrabold text-2xl text-foreground mb-6">More {cat.name.toLowerCase()} templates</h2>
+          <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+            <h2 id="more" className="font-heading font-extrabold text-2xl text-foreground">More {cat.name.toLowerCase()} templates</h2>
+            {collection && <Link href={collection.href} className="inline-flex items-center gap-1.5 font-heading font-extrabold text-primary underline-offset-2 hover:underline">{collection.all} <ArrowRight aria-hidden size={16} /></Link>}
+          </div>
           <ul className="grid sm:grid-cols-3 gap-8">
             {related.map((r, i) => (
               <li key={r.id}>

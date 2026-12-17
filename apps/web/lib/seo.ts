@@ -1,6 +1,9 @@
 import type { Metadata } from 'next'
 import { SITE_URL } from './env'
 import { modified } from './page-dates'
+import { fit, firstFit, sentenceCase, sentences, sentencesFit, titleFit } from './text-fit'
+
+export { fit, firstFit, sentenceCase, sentences, sentencesFit, titleFit }
 
 export const SITE_NAME = 'SlidesDone'
 export const SUPPORT_MAIL = 'support@slidesdone.app'
@@ -13,6 +16,11 @@ export const SUPPORT_MAIL = 'support@slidesdone.app'
 export const BRAND_HOST = 'slidesdone.app'
 export const BRAND_ALT_NAME = 'SlidesDone.app'
 export const BRAND_FULL = `SlidesDone (${BRAND_HOST})`
+/**
+ * Every other way the brand's name is written, for `alternateName` on the organisation, the website and the product: the web address, and the name with a space, which
+ * is how people type it ("slides done" already reaches the site in Search Console; SEO keyword audit 2026-12-17). Never "SlideDone": that is another company's product.
+ */
+export const BRAND_ALT_NAMES = [BRAND_ALT_NAME, 'Slides Done'] as const
 /** THE one description of SlidesDone: the home page's meta description and the description in the organisation, website and product data (they must not differ) */
 /** what SlidesDone does, one line each: the product's structured data and the About page */
 export const FEATURES = ['AI presentation generation from a prompt, document, web page or video',
@@ -20,7 +28,10 @@ export const FEATURES = ['AI presentation generation from a prompt, document, we
         'Designer templates, light and dark',
         'Export to PowerPoint (PPTX), PDF, PNG, JPG and HTML on paid plans',
         'Share links and live collaboration',] as const
-export const SITE_DESCRIPTION = 'AI presentation maker and AI deck generator: type a topic or add a PDF, Word file or YouTube link and get a designed, editable deck in seconds. Start free.'
+export const SITE_DESCRIPTION = 'AI presentation maker and slide generator: type a topic or add a PDF, Word file or YouTube link and get a designed, editable deck in seconds. Start free.'
+/** the home page's description: the same words, led by "Free" (owner, 2026-12-17: making and editing decks is free on the free plan; "AI deck" is left out, it is a card-game search) */
+/** the home page's description: what someone searching our name reads under the title */
+export const HOME_DESCRIPTION = 'Create stunning presentations in seconds with SlidesDone, the free AI presentation maker. No design skills needed: type a topic or add a PDF or YouTube link.'
 
 /** JSON for a <script type="application/ld+json">: "<" is escaped so content can never close the tag. */
 export const ldJson = (data: unknown): string => JSON.stringify(data).replace(/</g, '\\u003c')
@@ -94,19 +105,19 @@ export const siteGraph = () => ({
       '@type': 'Organization',
       '@id': ORG_ID,
       name: SITE_NAME,
-      alternateName: BRAND_ALT_NAME,
+      alternateName: [...BRAND_ALT_NAMES],
       url: SITE_URL,
       description: SITE_DESCRIPTION,
       logo: { '@type': 'ImageObject', url: `${SITE_URL}/android-chrome-512x512.png`, width: 512, height: 512 },
       ...(SOCIAL_PROFILES.length ? { sameAs: [...SOCIAL_PROFILES] } : {}),
       contactPoint: [{ '@type': 'ContactPoint', contactType: 'customer support', email: SUPPORT_MAIL, url: `${SITE_URL}/support`, availableLanguage: ['English'] }],
     },
-    { '@type': 'WebSite', '@id': SITE_ID, url: SITE_URL, name: SITE_NAME, alternateName: BRAND_ALT_NAME, description: SITE_DESCRIPTION, inLanguage: 'en', publisher: { '@id': ORG_ID } },
+    { '@type': 'WebSite', '@id': SITE_ID, url: SITE_URL, name: SITE_NAME, alternateName: [...BRAND_ALT_NAMES], description: SITE_DESCRIPTION, inLanguage: 'en', publisher: { '@id': ORG_ID } },
     {
       '@type': 'SoftwareApplication',
       '@id': APP_ID,
       name: SITE_NAME,
-      alternateName: BRAND_ALT_NAME,
+      alternateName: [...BRAND_ALT_NAMES],
       url: SITE_URL,
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web',
@@ -118,15 +129,6 @@ export const siteGraph = () => ({
     },
   ],
 })
-
-/** Text cut at a word boundary to at most `max` characters, so search results show a whole sentence instead of a cut-off one. */
-export function fit(text: string, max: number): string {
-  const t = text.replace(/\s+/g, ' ').trim()
-  if (t.length <= max) return t
-  const cut = t.slice(0, max - 1)
-  const at = cut.lastIndexOf(' ')
-  return `${(at > max * 0.6 ? cut.slice(0, at) : cut).replace(/[\s,;:.\-–—]+$/, '')}…`
-}
 
 /**
  * One FREE web tool as search and answer engines should read it: a free browser app (WebApplication, price 0) by us, where it sits (breadcrumbs) and its questions (FAQPage).
@@ -149,7 +151,7 @@ export const toolGraph = (t: { path: string; title: string; intro: string; faqs:
   }
 }
 
-/** The site's share picture (1200 × 630): every page's social card shows it unless the page has its own. */
+/** The site's share picture (1200 × 630): every page's social card shows it unless the page has its own (a template page shows its cover: `withShare(m, image)`). */
 export const OG_IMAGE = { url: '/og-image.png', width: 1200, height: 630, alt: 'SlidesDone — AI Presentation Maker' }
 
 /**
@@ -157,7 +159,8 @@ export const OG_IMAGE = { url: '/og-image.png', width: 1200, height: 630, alt: '
  * like openGraph instead of merging it (docs: generate-metadata, "Merging"), so a page that set none showed the home page's title and description, and a page
  * that set its own lost the picture. Every page's metadata goes through here; what a page sets itself still wins.
  */
-export function withShare(m: Metadata): Metadata {
+export interface ShareImage { url: string; width: number; height: number; alt: string }
+export function withShare(m: Metadata, image: ShareImage = OG_IMAGE): Metadata {
   const t = m.title
   const own = typeof t === 'string' ? t : t && typeof t === 'object' ? ('absolute' in t && t.absolute) || ('default' in t && t.default) || '' : ''
   const absolute = !!t && typeof t === 'object' && 'absolute' in t
@@ -171,49 +174,9 @@ export function withShare(m: Metadata): Metadata {
   return {
     ...m,
     // the page's language (the site is written in English; the header's translation happens in the browser) and the blog's feed, on every page
-    alternates: { ...m.alternates, ...(url ? { languages: { en: url, 'x-default': url } } : {}), types: m.alternates?.types ?? { 'application/rss+xml': [{ url: '/blog/rss.xml', title: `${SITE_NAME} Blog` }] } },
-    openGraph: { type: 'website', siteName: SITE_NAME, locale: 'en_US', ...(title ? { title } : {}), ...(description ? { description } : {}), ...(url ? { url } : {}), images: [OG_IMAGE], ...og } as Metadata['openGraph'],
-    twitter: { card: 'summary_large_image', ...(title ? { title } : {}), ...(description ? { description } : {}), images: [OG_IMAGE.url], ...tw } as Metadata['twitter'],
+    // (a page written in another language names its own: /ai-se-ppt-kaise-banaye is Hinglish)
+    alternates: { ...m.alternates, ...(url ? { languages: m.alternates?.languages ?? { en: url, 'x-default': url } } : {}), types: m.alternates?.types ?? { 'application/rss+xml': [{ url: '/blog/rss.xml', title: `${SITE_NAME} Blog` }] } },
+    openGraph: { type: 'website', siteName: SITE_NAME, locale: 'en_US', ...(title ? { title } : {}), ...(description ? { description } : {}), ...(url ? { url } : {}), images: [image], ...og } as Metadata['openGraph'],
+    twitter: { card: 'summary_large_image', ...(title ? { title } : {}), ...(description ? { description } : {}), images: [image.url], ...tw } as Metadata['twitter'],
   }
-}
-
-/** words a cut title must not end on (a headline cut after "featuring" reads as a mistake) */
-const DANGLING = /\s(?:a|an|the|of|and|or|but|with|for|to|in|on|at|by|as|from|into|that|its|their|is|are|featuring|including|over|after|amid)$/i
-/**
- * A title cut at a word boundary to at most `max` characters, never with "…": a search result adds its own, and a "…" typed into a title tag is part of the title.
- * It does not end on a joining word or inside a bracket ("Nothing introduces Ear (note) wireless earbuds featuring…" becomes "Nothing introduces Ear (note) wireless earbuds").
- * Use firstFit with real alternatives first; this is for text we do not write ourselves (a news headline).
- */
-export function titleFit(text: string, max: number): string {
-  const t = text.replace(/\s+/g, ' ').trim()
-  if (t.length <= max) return t
-  const sliced = t.slice(0, max + 1)
-  let cut = (t[max] === ' ' ? t.slice(0, max) : sliced.slice(0, sliced.lastIndexOf(' ') > max * 0.5 ? sliced.lastIndexOf(' ') : max)).replace(/[\s,;:.\-–—(]+$/, '')
-  for (let i = 0; i < 4 && DANGLING.test(cut); i++) cut = cut.replace(DANGLING, '').replace(/[\s,;:.\-–—(]+$/, '')
-  if ((cut.match(/\(/g) ?? []).length > (cut.match(/\)/g) ?? []).length) cut = cut.slice(0, cut.lastIndexOf('(')).replace(/[\s,;:.\-–—]+$/, '')
-  return cut
-}
-
-/**
- * A description of whole sentences that fits in `max` characters: as many of the text's sentences as fit, never a cut-off one. Only when even the first sentence is
- * too long is it cut at a word (with "…", as `fit` does).
- */
-export function sentencesFit(text: string, max: number): string {
-  const t = text.replace(/\s+/g, ' ').trim()
-  if (t.length <= max) return t
-  let out = ''
-  for (const s of t.match(/[^.!?]+[.!?]+(?=\s|$)/g) ?? []) {
-    const next = out ? `${out} ${s.trim()}` : s.trim()
-    if (next.length > max) break
-    out = next
-  }
-  return out || fit(t, max)
-}
-
-/** "Team and HR": lower case for running text, but acronyms (two or more capitals) stay as they are */
-export const sentenceCase = (s: string): string => s.split(' ').map((w) => (/^[A-Z]{2,}$/.test(w) ? w : w.toLowerCase())).join(' ')
-
-/** The first wording that fits in `max` characters (a title is rewritten shorter, never cut off with "…"); the last one is cut only if none fits. */
-export function firstFit(options: readonly string[], max: number): string {
-  return options.find((o) => o.length <= max) ?? fit(options[options.length - 1]!, max)
 }

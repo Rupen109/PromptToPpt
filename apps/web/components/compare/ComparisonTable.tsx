@@ -1,4 +1,4 @@
-import { CHECKED_ON_LABEL, ROWS, type Competitor } from '@/lib/competitors'
+import { checkedLabel, rowsOf, type Competitor } from '@/lib/competitors'
 
 /**
  * A source named by the page it is (owner 2026-12-16: "magicslides.app, magicslides.app, magicslides.app" read as the same link three times): the home page, the pricing page, a help
@@ -29,7 +29,7 @@ export function ComparisonTable({ them, ours }: { them: Competitor; ours: Record
         <div role="columnheader" className="p-4 border-l-2 border-foreground">SlidesDone</div>
         <div role="columnheader" className="p-4 border-l-2 border-foreground">{them.name}</div>
       </div>
-      {ROWS.map(([key, label]) => {
+      {rowsOf(them).map(([key, label]) => {
         const f = them.facts[key]
         return (
           <div role="row" key={key} className="grid md:grid-cols-[170px_1fr_1fr] border-b border-border last:border-b-0">
@@ -42,7 +42,7 @@ export function ComparisonTable({ them, ours }: { them: Competitor; ours: Record
                   {f.text}{' '}
                   <span className="text-xs text-slate-500">Source ({them.name}): {sourceNames(f.src).map((n, i) => <span key={f.src[i]}>{i > 0 ? ', ' : ''}<a href={f.src[i]} rel="nofollow noopener noreferrer" target="_blank" className="underline underline-offset-2">{n}</a></span>)}</span>
                 </>
-              ) : <span className="text-slate-500">Not stated on their site as of {CHECKED_ON_LABEL}.</span>}
+              ) : <span className="text-slate-500">Not stated on their site as of {checkedLabel(them)}.</span>}
             </div>
           </div>
         )

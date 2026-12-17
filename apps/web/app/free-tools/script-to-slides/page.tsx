@@ -4,8 +4,9 @@ import { ScriptTool } from '@/components/free-tools/ScriptTool'
 import { ToolShell } from '@/components/free-tools/ToolShell'
 
 export const metadata: Metadata = withShare({
-  title: 'Free Script to Slides: Turn Scripts into Decks',
-  description: 'Paste the script of your Reel, video, talk or podcast and get a slide-by-slide outline, then open it as an editable presentation. Free.',
+  // "text to PPT" is how most people search for this (docs/seo/keyword-status-2026-12-17/KEYWORDS.md §3); the address stays
+  title: 'Text to PPT Converter: Free AI Script to Slides',
+  description: 'Text to PPT with AI: paste the script of your Reel, video, talk or podcast and get a slide-by-slide outline, then an editable presentation. Free.',
   alternates: { canonical: '/free-tools/script-to-slides' },
 })
 
@@ -13,8 +14,8 @@ export default function Page() {
   return (
     <ToolShell
       path="/free-tools/script-to-slides"
-      title="Turn a Video or Reel Script into Slides"
-      intro="Paste the script or caption of your Reel, YouTube video, talk or podcast. AI turns each beat into a slide you can edit, present or share."
+      title="Text to PPT: Turn a Video or Reel Script into Slides"
+      intro="Paste the script or caption of your Reel, YouTube video, talk or podcast: any text you will speak. AI turns each beat into a slide you can edit, present or share."
       steps={[
         { title: 'Paste your script', text: 'A Reel caption, a YouTube script, a speech or a podcast outline. Up to 6,000 characters.' },
         { title: 'Get the outline', text: 'One slide per beat, in your order, with the hook first and your call to action last. Your facts and numbers stay as you wrote them.' },
@@ -27,7 +28,7 @@ export default function Page() {
         { q: 'Is it free?', a: 'Yes, no sign-up is needed for the outline. There is a daily limit per visitor. Making the full designed deck uses the free plan credits.' },
         { q: 'What happens to my script?', a: 'It is read by AI for this request and removed within an hour if you do not continue. We do not train models on it.' },
       ]}
-      related={[{ href: '/free-tools/video-to-slides', label: 'Free audio & video to slides' }, { href: '/free-tools/youtube-transcript-to-slides', label: 'Free YouTube transcript to slides' }, { href: '/free-tools/presentation-outline-generator', label: 'Free presentation outline generator' }]}
+      related={[{ href: '/free-tools/video-to-slides', label: 'Video to PPT' }, { href: '/free-tools/youtube-transcript-to-slides', label: 'YouTube to PPT' }, { href: '/free-tools/pdf-to-presentation', label: 'PDF to PPT with AI' }, { href: '/ai-ppt-maker', label: 'Free AI PPT maker' }]}
     >
       <ScriptTool />
     </ToolShell>

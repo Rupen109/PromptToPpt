@@ -155,7 +155,9 @@ export function MobileNav({ collections }: { collections: MobileCollection[] }) 
       >
         <Menu aria-hidden size={22} strokeWidth={2.25} />
       </button>
-      {mounted && createPortal(sheet, document.body)}
+      {/* drawn into <body> in the browser (the header's blur would otherwise trap a fixed sheet); in the page as served it sits here, closed (invisible, inert, aria-hidden),
+          so its links are in the HTML that search engines read (SEO keyword audit 2026-12-17, G1) */}
+      {mounted ? createPortal(sheet, document.body) : sheet}
     </div>
   )
 }

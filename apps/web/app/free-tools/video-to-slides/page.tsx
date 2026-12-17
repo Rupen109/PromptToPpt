@@ -4,7 +4,8 @@ import { MediaTool } from '@/components/free-tools/MediaTool'
 import { ToolShell } from '@/components/free-tools/ToolShell'
 
 export const metadata: Metadata = withShare({
-  title: 'Free Audio & Video to Slides Converter',
+  // "video to PPT" is how people search for it (KEYWORDS.md §3); the address stays
+  title: 'Video to PPT Converter: Free AI Video to Slides',
   description: 'Video to PPT and audio to slides: upload a lecture, meeting or voice note, get a timed transcript, then an editable presentation. Free to try.',
   alternates: { canonical: '/free-tools/video-to-slides' },
 })
@@ -13,7 +14,7 @@ export default function Page() {
   return (
     <ToolShell
       path="/free-tools/video-to-slides"
-      title="Turn a Recording into Slides"
+      title="Video to PPT: Turn a Recording into Slides"
       intro="Upload your own lecture, meeting, voice note or screen recording. AI writes down what is said and you can turn it into a presentation in one click."
       steps={[
         { title: 'Upload your recording', text: 'MP3, M4A, WAV, OGG, FLAC or AAC audio, or an MP4, MOV or WebM video. Up to 4 MB free, about 4 minutes of audio.' },
@@ -27,7 +28,7 @@ export default function Page() {
         { q: 'What happens to my recording?', a: 'It is sent to our AI provider to be transcribed and is not stored by us. The text is kept for one hour so the editor can use it, and removed if you do not continue. We do not train models on it.' },
         { q: 'Can I use a video from YouTube or Instagram?', a: 'This tool is for recordings you made or have the right to use. We do not download videos from other websites.' },
       ]}
-      related={[{ href: '/free-tools/youtube-transcript-to-slides', label: 'Free YouTube transcript to slides' }, { href: '/free-tools/pdf-to-presentation', label: 'Free PDF to presentation' }, { href: '/templates', label: 'Free presentation templates' }]}
+      related={[{ href: '/free-tools/youtube-transcript-to-slides', label: 'YouTube to PPT' }, { href: '/free-tools/script-to-slides', label: 'Text to PPT' }, { href: '/ai-ppt-maker', label: 'Free AI PPT maker' }, { href: '/templates', label: 'Free presentation templates' }]}
     >
       <MediaTool />
     </ToolShell>
