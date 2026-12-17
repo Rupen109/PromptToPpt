@@ -26,6 +26,9 @@ export const FEATURE_GROUPS: { title: string; items: { href: string; label: stri
       { href: '/free-tools/compress-pdf', label: 'Compress PDF', text: 'Make a PDF smaller, in your browser' },
       { href: '/free-tools/pdf-to-jpg', label: 'PDF to JPG', text: 'Save each page as a picture' },
       { href: '/free-tools/presentation-outline-generator', label: 'Outline generator', text: 'A slide-by-slide outline for any topic' },
+      { href: '/free-tools/presentation-topic-generator', label: 'Topic generator', text: '20 presentation topic ideas for any subject' },
+      { href: '/free-tools/speaker-notes-generator', label: 'Speaker notes generator', text: 'What to say on each slide, timed' },
+      { href: '/free-tools/ppt-summarizer', label: 'PPT summarizer', text: 'Key points and a summary of any deck' },
     ],
   },
   {

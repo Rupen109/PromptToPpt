@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { OUTLINE_KINDS, PDF_MODES, PDF_TEXT_CHARS } from './prompts.ts'
 import { YT_BLOCK_SEC, YT_FREE_MINUTES, YT_PLAN_MINUTES } from './youtube.ts'
+import { NOTES_BLOCK, NOTES_MAX_SLIDES, NOTES_SLIDE_CHARS, NOTES_TONES, NOTES_WORDS, WORDS_PER_MINUTE } from './speaker-notes.ts'
+import { SOURCE_MAX_BYTES } from '@prompttoppt/validation/source-limits'
+import { SUMMARY_MAX_SLIDES, SUMMARY_TEXT_CHARS } from './ppt-summary.ts'
+import { TOPIC_AUDIENCES, TOPIC_AVOID_MAX, TOPIC_COUNT, TOPIC_TYPES } from './topic-ideas.ts'
 
 /**
  * The free tool pages (apps/web/app/free-tools/...) state what the tools do: how many slides, how much of a PDF is read, which kinds and results exist. Those statements are kept equal
@@ -74,5 +78,50 @@ describe('what the free tool pages say matches the tools', () => {
       expect([b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff], f).toEqual([w, h])
       expect(p).toContain(`/free-tools/pdf-to-ppt/${f}.webp`)
     }
+  })
+
+  it('the speaker notes page: slides per run, characters per slide, the three lengths, the tones, the speaking speed, the file sizes and the credit block', () => {
+    const p = page('speaker-notes-generator')
+    const tool = readFileSync(new URL('../../../../apps/web/components/free-tools/SpeakerNotesTool.tsx', import.meta.url), 'utf8')
+    expect(p).toContain(`Up to ${NOTES_MAX_SLIDES} slides a run and ${NOTES_SLIDE_CHARS.toLocaleString('en-US')} characters of text per slide`)
+    expect(tool).toContain(`const MAX_SLIDES = ${NOTES_MAX_SLIDES}`)
+    for (const [k, [a, b]] of Object.entries(NOTES_WORDS)) {
+      expect(p, k).toContain(`${k[0]!.toUpperCase()}${k.slice(1)} (${a}–${b}`)
+      expect(tool, k).toContain(`['${k}', '${k[0]!.toUpperCase()}${k.slice(1)}', '${a}–${b} words']`)
+    }
+    for (const t of NOTES_TONES) expect(tool, t).toContain(`['${t}', '${t[0]!.toUpperCase()}${t.slice(1)}']`)
+    expect(p).toContain(`an average ${WORDS_PER_MINUTE} words a minute`)
+    expect(p).toContain(`PowerPoint (.pptx) up to ${SOURCE_MAX_BYTES.pptx / 1024 / 1024} MB and PDFs up to ${SOURCE_MAX_BYTES.pdf / 1024 / 1024} MB`)
+    expect(NOTES_BLOCK).toBe(10)
+    expect(p).toContain('a few credits for every started 10 slides')
+    expect(p).toContain("canonical: '/free-tools/speaker-notes-generator'")
+  })
+
+  it('the topic generator page: 20 ideas a list, up to 60 on screen, the eight kinds, the audiences, and the web\'s idea kinds are the API\'s', () => {
+    const p = page('presentation-topic-generator')
+    const tool = readFileSync(new URL('../../../../apps/web/components/free-tools/TopicTool.tsx', import.meta.url), 'utf8')
+    const lib = readFileSync(new URL('../../../../apps/web/lib/topic-ideas.ts', import.meta.url), 'utf8')
+    const client = readFileSync(new URL('../../../../packages/api-client/src/index.ts', import.meta.url), 'utf8')
+    expect(p).toContain(`${TOPIC_COUNT} ideas a list, and up to ${TOPIC_AVOID_MAX} on screen`)
+    expect(tool).toContain(`const AVOID_MAX = ${TOPIC_AVOID_MAX}`)
+    expect(p).toContain('informative, persuasive, case study, how-to, debate, research, comparison or story')
+    expect(TOPIC_TYPES).toHaveLength(8)
+    for (const t of TOPIC_TYPES) { expect(lib, t).toMatch(new RegExp(`'?${t}'?: '`)); expect(client, t).toContain(`'${t}'`) }
+    for (const a of TOPIC_AUDIENCES) expect(tool, a).toContain(`['${a}', '`)
+    expect(p).toContain("canonical: '/free-tools/presentation-topic-generator'")
+  })
+
+  it('the PPT summarizer page: how much is read, the file sizes, the shorter deck sizes; the browser sends the same part the API reads', () => {
+    const p = page('ppt-summarizer')
+    const tool = readFileSync(new URL('../../../../apps/web/components/free-tools/SummaryTool.tsx', import.meta.url), 'utf8')
+    const lib = readFileSync(new URL('../../../../apps/web/lib/slide-text.ts', import.meta.url), 'utf8')
+    expect(p).toContain(`The first ${SUMMARY_MAX_SLIDES} slides with text, and the first ${SUMMARY_TEXT_CHARS.toLocaleString('en-US')} characters of their text, are read`)
+    expect(tool).toContain(`The first ${SUMMARY_MAX_SLIDES} slides (${SUMMARY_TEXT_CHARS.toLocaleString('en-US')} characters of text) are read`)
+    expect(lib).toContain(`export function firstSlides(slides: SlideText[], maxChars = ${SUMMARY_TEXT_CHARS.toLocaleString('en-US').replace(/,/g, '_')}, maxSlides = ${SUMMARY_MAX_SLIDES})`)
+    expect(p).toContain(`PowerPoint (.pptx) up to ${SOURCE_MAX_BYTES.pptx / 1024 / 1024} MB and PDFs up to ${SOURCE_MAX_BYTES.pdf / 1024 / 1024} MB`)
+    const sizes = JSON.parse(/const SIZES = (\[[\d, ]+\])/.exec(tool)![1]!) as number[]
+    expect(p).toContain(`a designed, editable deck of ${Math.min(...sizes)} to ${Math.max(...sizes)} slides`)
+    expect(p).toContain(`pick ${Math.min(...sizes)} to ${Math.max(...sizes)} slides`)
+    expect(p).toContain("canonical: '/free-tools/ppt-summarizer'")
   })
 })

@@ -99,6 +99,24 @@ export function mockRespond(req: TextRequest): string {
     if (body.includes('FAIL_PLEASE')) throw new Error('mock model failure')
     return JSON.stringify({ title: body.split(/\s+/).slice(0, 6).join(' ') || 'Script', slides: Array.from({ length: n }, (_, i) => ({ title: `Beat ${i + 1}`, points: ['First idea from the script', 'Second idea', 'Third idea'] })) })
   }
+  // the text AI free tools (free-tools/speaker-notes.ts, topic-ideas.ts, ppt-summary.ts): a slide list in <slide n="…"> tags; FAIL_PLEASE in the data = a failing model,
+  // SKIP_A_SLIDE = an answer that leaves a slide out (the gateway re-asks; both answers are wrong, so the run fails)
+  if (task === 'free_notes' || task === 'free_summary') {
+    if (req.prompt.includes('FAIL_PLEASE')) throw new Error('mock model failure')
+    const nums = [...req.prompt.matchAll(/<slide n="(\d+)">\n([\s\S]*?)\n<\/slide>/g)].map((m) => ({ n: Number(m[1]), text: m[2]!.split('\n')[0]!.slice(0, 80) }))
+    const kept = req.prompt.includes('SKIP_A_SLIDE') ? nums.slice(1) : nums
+    if (task === 'free_notes') return JSON.stringify({ notes: kept.map((s) => ({ slide: s.n, text: `Here is what I want you to take from ${s.text}: it matters because it moves our story forward, and next we build on it.` })) })
+    return JSON.stringify({ title: nums[0]?.text || 'Presentation', summary: 'A mock one-paragraph summary of the presentation and its conclusion.', keyPoints: ['First key point.', 'Second key point.', 'Third key point.', 'Fourth key point.'], slides: kept.map((s) => ({ slide: s.n, line: `Says ${s.text}` })) })
+  }
+  if (task === 'free_topics') {
+    const subject = words(req.prompt)
+    if (subject.includes('FAIL_PLEASE')) throw new Error('mock model failure')
+    const avoid = new Set((req.prompt.match(/<avoid>\n([\s\S]*?)\n<\/avoid>/)?.[1] ?? '').split('\n').filter(Boolean))
+    const types = ['informative', 'persuasive', 'case-study', 'how-to', 'debate', 'research', 'comparison', 'story']
+    // asked again with the shown titles in <avoid>: the next 20 numbers, so the answer is new
+    const start = avoid.size
+    return JSON.stringify({ ideas: Array.from({ length: 20 }, (_, i) => ({ title: `${subject.slice(0, 60)} idea ${start + i + 1}`, angle: `Why idea ${start + i + 1} about ${subject.slice(0, 40)} matters to this audience.`, type: types[i % types.length] })) })
+  }
   if (task === 'free_pdf') {
     return JSON.stringify({ title: 'Mock document', summary: 'A short mock summary.', keyPoints: ['One', 'Two', 'Three', 'Four'], slides: Array.from({ length: 6 }, (_, i) => ({ title: `Part ${i + 1}`, points: ['Alpha', 'Beta', 'Gamma'] })) })
   }

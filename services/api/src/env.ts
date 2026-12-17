@@ -174,6 +174,8 @@ const shape = z
     /** YouTube links (Gemini watches the video): visitors without an account may convert this many a day each, and all of them together this many a day (the spend cap above still applies) */
     FREE_YOUTUBE_IP_DAY: z.coerce.number().int().min(0).default(3),
     FREE_YOUTUBE_DAY: z.coerce.number().int().min(0).default(300),
+    /** the text AI tools (speaker notes, topic ideas, PPT summary): runs a visitor without an account may make a day, per tool (signed-in people pay with credits) */
+    FREE_AI_TOOL_IP_DAY: z.coerce.number().int().min(0).default(5),
     /** YouTube links a signed-in person may convert a day (each is paid with credits) */
     YOUTUBE_USER_DAY: z.coerce.number().int().min(1).default(20),
     /** ALERT levels for the shared AI spend (all users): crossing one logs an alert, at most once an hour; nobody is refused. Set them from expected traffic. */

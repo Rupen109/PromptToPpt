@@ -41,6 +41,7 @@ import { live } from './live/routes.ts'
 import { loadSession, requireAuth, type AppEnv } from './middleware/session.ts'
 import { clientIp, rateLimit } from './middleware/rate-limit.ts'
 import { freeTools } from './routes/free-tools.ts'
+import { freeAiTools } from './routes/free-ai-tools.ts'
 import { freeTemplates } from './routes/free-templates.ts'
 import { originCheck } from './middleware/origin-check.ts'
 import { MARKER, markerFor } from './security/signed-in-marker.ts'
@@ -148,7 +149,7 @@ app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
 
 // Every JSON body is small except these (they carry their own, larger, explicit limits): a global ceiling stops multi-megabyte junk before any parsing.
 // (every route with its own bodyLimit must be listed: app-body-limit.test.ts sends a real-sized file to each and fails when the 256 KB ceiling catches it)
-export const OWN_BODY_LIMIT = /^\/api\/v1\/(presentations\/[^/]+(\/images\/upload)?|sources\/(pdf|file|image|media|[^/]+\/(replace|page-picture))|file-templates|free-tools\/(pdf|media|transcript|script)|i18n\/translate|media\/uploads\/[^/]+\/parts\/\d+|drafts\/attachments|support|brand\/(from-file|kits\/[^/]+\/(logo|images))|admin\/posts(\/[^/]+|\/images\/upload)?|webhooks\/.*)$/
+export const OWN_BODY_LIMIT = /^\/api\/v1\/(presentations\/[^/]+(\/images\/upload)?|sources\/(pdf|file|image|media|[^/]+\/(replace|page-picture))|file-templates|free-tools\/(pdf|media|transcript|script|read-slides)|i18n\/translate|media\/uploads\/[^/]+\/parts\/\d+|drafts\/attachments|support|brand\/(from-file|kits\/[^/]+\/(logo|images))|admin\/posts(\/[^/]+|\/images\/upload)?|webhooks\/.*)$/
 const defaultBody = bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ success: false, error: { code: 'TOO_LARGE', message: 'Request is too large' } }, 413) })
 app.use('/api/v1/*', (c, next) => (['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) || OWN_BODY_LIMIT.test(new URL(c.req.url).pathname) ? next() : defaultBody(c, next)))
 app.use('/api/v1/*', originCheck)
@@ -176,6 +177,7 @@ app.put('/api/v1/me/persona', requireAuth, async (c) => {
 })
 app.route('/api/v1/drafts', drafts)
 app.route('/api/v1/free-tools', freeTools)
+app.route('/api/v1/free-tools', freeAiTools)
 app.route('/api/v1/free-templates', freeTemplates)
 app.route('/api/v1/generation', generation)
 app.route('/api/v1/presentations', sharing)

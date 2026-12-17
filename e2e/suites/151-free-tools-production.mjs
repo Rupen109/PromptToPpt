@@ -5,7 +5,9 @@ import { WEB, expect, launch, suite } from '../lib.mjs'
  * FREE TOOLS, production-readiness QA (owner, 2026-12-11: "do QA test end to end, then mark it production ready"). Run against a PRODUCTION build (next build + next start).
  *  A. Every one of the 13 tool pages, on a computer and on a phone: loads, one H1, the tool is there, no script errors, no sideways scroll, every picture loads,
  *     the title fits, valid structured data, and every link on the page that stays on our site answers.
- *  B. The hub lists all 13 tools.
+ *  B. The hub lists every tool.
+ *  D. The text AI tools (speaker notes, the topic generator and the PPT summarizer, added 2026-12-17): the file step reads a real .pptx into its slides and refuses what is not slides (no AI); each page has
+ *     its question headings, a worked example and at least 800 words. Their AI runs are proven by the API tests (routes/free-ai-tools.test.ts) and a real run per tool.
  *  C. PDF to PPT (rebuilt 2026-12-11) end to end: a text PDF becomes a valid PowerPoint with its words; a scanned page with OCR comes back as editable words;
  *     without OCR the scanned page is kept as a picture and the visitor is told; a file that is not a PDF is refused with a message; the new sections are all there.
  * The AI tools' own flows are proven by suites 141 (outline, script, PDF to presentation), 37 (audio/video) and 38 (script); the PDF tools by 104, 106, 107, 40, 62, 67, 117.
@@ -14,9 +16,9 @@ import { WEB, expect, launch, suite } from '../lib.mjs'
  */
 const web = createRequire(new URL('../../apps/web/package.json', import.meta.url))
 const { PDFDocument, StandardFonts } = web('pdf-lib')
-const { unzipSync, strFromU8 } = createRequire(new URL('../../services/api/package.json', import.meta.url))('fflate')
+const { unzipSync, strFromU8, zipSync, strToU8 } = createRequire(new URL('../../services/api/package.json', import.meta.url))('fflate')
 
-const TOOLS = ['pdf-editor', 'presentation-outline-generator', 'pdf-to-presentation', 'pdf-to-ppt', 'merge-pdf', 'split-pdf', 'organize-pdf', 'compress-pdf', 'pdf-to-jpg', 'sitemap-generator', 'youtube-to-ppt', 'video-to-slides', 'script-to-slides']
+const TOOLS = ['pdf-editor', 'presentation-outline-generator', 'pdf-to-presentation', 'pdf-to-ppt', 'merge-pdf', 'split-pdf', 'organize-pdf', 'compress-pdf', 'pdf-to-jpg', 'sitemap-generator', 'youtube-to-ppt', 'video-to-slides', 'script-to-slides', 'speaker-notes-generator', 'presentation-topic-generator', 'ppt-summarizer']
 const DESKTOP = { viewport: { width: 1366, height: 900 } }
 const PHONE = { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true }
 
@@ -73,10 +75,89 @@ export default async function () {
     }
   }
 
-  await s.check('the free tools hub lists all 13 tools', null, async () => {
+  await s.check(`the free tools hub lists all ${TOOLS.length} tools`, null, async () => {
     const html = await (await fetch(`${WEB}/free-tools`)).text()
     const missing = TOOLS.filter((t) => !html.includes(`href="/free-tools/${t}"`))
     expect(missing.length === 0, `not listed: ${missing.join(', ')}`)
+  })
+
+  // ── the text AI tools: what a visitor reads, and the file step (no AI) ──────────────────────────────
+  const para = (t) => `<a:p><a:r><a:t>${t}</a:t></a:r></a:p>`
+  const pptxOf = (slides, notes = {}) => {
+    const files = { 'ppt/presentation.xml': strToU8('<p:presentation/>') }
+    slides.forEach((lines, i) => { files[`ppt/slides/slide${i + 1}.xml`] = strToU8(`<p:sld><p:cSld><p:spTree>${lines.map(para).join('')}</p:spTree></p:cSld></p:sld>`) })
+    for (const [k, v] of Object.entries(notes)) files[`ppt/notesSlides/notesSlide${k}.xml`] = strToU8(`<p:notes>${para(v)}</p:notes>`)
+    return Buffer.from(zipSync(files))
+  }
+  const wordsOf = (p) => p.evaluate(() => document.querySelector('main').innerText.split(/\s+/).filter(Boolean).length)
+
+  for (const [label, opts] of [['computer', DESKTOP], ['phone', PHONE]]) {
+    await s.check(`${label}: speaker notes: a .pptx is read into its slides (its own notes counted), an old .ppt is refused with what to do`, null, async () => {
+      const ctx = await b.newContext(opts); const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e)))
+      try {
+        await p.goto(`${WEB}/free-tools/speaker-notes-generator`, { waitUntil: 'networkidle' })
+        await p.getByRole('tab', { name: 'Upload .pptx or PDF' }).click()
+        await p.getByLabel('Choose a PowerPoint or PDF file').setInputFiles({ name: 'old.ppt', mimeType: 'application/vnd.ms-powerpoint', buffer: Buffer.from('not read') })
+        await p.getByText('Old .ppt files cannot be read: open it in PowerPoint and save it as .pptx.').waitFor({ timeout: 10_000 })
+        await p.getByLabel('Choose a PowerPoint or PDF file').setInputFiles({ name: 'clinic.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: pptxOf([['Harbour clinic plan'], ['Waiting times fell'], []], { 1: 'Welcome' }) })
+        await p.getByText('2 slides with text read · 1 already had speaker notes').waitFor({ timeout: 30_000 })
+        expect(await p.getByRole('button', { name: 'Write speaker notes' }).isEnabled(), 'the button stays off after a good file')
+        expect(errs.length === 0, `errors: ${errs[0]}`)
+      } finally { await ctx.close() }
+    })
+  }
+
+  await s.check('speaker notes: pasted slides are counted as they are typed; the page answers the searched questions with a worked example and 800+ words', null, async () => {
+    const ctx = await b.newContext(PHONE); const p = await ctx.newPage()
+    try {
+      await p.goto(`${WEB}/free-tools/speaker-notes-generator`, { waitUntil: 'networkidle' })
+      expect(!(await p.getByRole('button', { name: 'Write speaker notes' }).isEnabled()), 'the button is on with no slides')
+      await p.getByLabel('Your slides', { exact: true }).fill('Slide 1: Welcome\nWhy we are here\n\nSlide 2: Results\nSales up\n\nSlide 3: Questions')
+      await p.getByText('3 slides found.').waitFor({ timeout: 5000 })
+      for (const h of ['How do I write speaker notes for a presentation?', 'A worked example: three slides and their notes', 'Limits, honestly']) expect((await p.getByRole('heading', { name: h }).count()) === 1, `no heading "${h}"`)
+      const example = p.locator('article').filter({ has: p.getByRole('heading', { name: 'A worked example: three slides and their notes' }) })
+      expect((await example.locator('tbody tr').count()) === 3, 'the worked example does not have 3 slides')
+      expect(/Last updated \d+ \w+ 20\d\d/.test(await p.locator('main').innerText()), 'no "Last updated" date')
+      const words = await wordsOf(p); expect(words >= 800, `only ${words} words`)
+    } finally { await ctx.close() }
+  })
+
+  await s.check('topic generator: the example topics are in the page itself (no JavaScript needed), and "Make this PPT" on one opens the editor with a draft (no AI)', null, async () => {
+    const html = await (await fetch(`${WEB}/free-tools/presentation-topic-generator`)).text()
+    for (const h of ['What are good presentation topics for students?', 'Presentation topics for school students', 'PPT topics for engineering students', 'Presentation topics for work and meetings']) expect(html.includes(h), `the HTML has no "${h}"`)
+    const makes = (html.match(/Make this PPT/g) ?? []).length
+    expect(makes >= 30, `only ${makes} "Make this PPT" buttons in the HTML`)
+    const ctx = await b.newContext(PHONE); const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e)))
+    let opened = null
+    await p.route(/\/start\?draft=/, (r) => { opened = r.request().url(); return r.fulfill({ body: 'editor' }) })
+    try {
+      await p.goto(`${WEB}/free-tools/presentation-topic-generator`, { waitUntil: 'networkidle' })
+      for (const h of ['How does the presentation topic generator work?', 'How do I choose a good presentation topic?', 'A worked example: one subject, five of the 20 ideas']) expect((await p.getByRole('heading', { name: h }).count()) === 1, `no heading "${h}"`)
+      const words = await wordsOf(p); expect(words >= 800, `only ${words} words`)
+      const list = p.getByRole('list', { name: 'PPT topics for engineering students' })
+      await list.getByRole('button', { name: /Make this PPT: Why EV batteries lose range/ }).click()
+      await p.waitForURL(/\/start\?draft=/, { timeout: 20_000 }).catch(() => {})
+      expect(opened && /draft=[\w-]{10,}/.test(opened), `the editor was not opened with a draft (${opened})`)
+      expect(errs.length === 0, `errors: ${errs[0]}`)
+    } finally { await ctx.close() }
+  })
+
+  await s.check('PPT summarizer: a PDF of slides is read (no AI), the button waits for a file, a scanned PDF is refused with what to do; 800+ words, worked example', null, async () => {
+    const ctx = await b.newContext(DESKTOP); const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e)))
+    try {
+      await p.goto(`${WEB}/free-tools/ppt-summarizer`, { waitUntil: 'networkidle' })
+      expect(!(await p.getByRole('button', { name: 'Summarize presentation' }).isEnabled()), 'the button is on with no file')
+      await p.getByLabel('Choose a PowerPoint or PDF file').setInputFiles({ name: 'scan.pdf', mimeType: 'application/pdf', buffer: await scannedPdf(b) })
+      await p.getByText(/its pages are pictures/).waitFor({ timeout: 30_000 })
+      await p.getByLabel('Choose a PowerPoint or PDF file').setInputFiles({ name: 'clinic.pdf', mimeType: 'application/pdf', buffer: await textPdf(3) })
+      await p.getByText('3 slides with text read').waitFor({ timeout: 30_000 })
+      expect(await p.getByRole('button', { name: 'Summarize presentation' }).isEnabled(), 'the button stays off after a good file')
+      const example = p.locator('article').filter({ has: p.getByRole('heading', { name: 'A worked example: a six-slide clinic review' }) })
+      expect((await example.locator('tbody tr').count()) === 6, 'the worked example does not have 6 slides')
+      expect((await p.getByRole('heading', { name: 'How do I summarize a PowerPoint presentation?' }).count()) === 1, 'no question heading')
+      const words = await wordsOf(p); expect(words >= 800, `only ${words} words`)
+      expect(errs.length === 0, `errors: ${errs[0]}`)
+    } finally { await ctx.close() }
   })
 
   // ── PDF to PPT, end to end ──────────────────────────────────────────────
