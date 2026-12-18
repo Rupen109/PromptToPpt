@@ -27,7 +27,7 @@ export const FAMILIES = [
   'background', 'readability', 'polish', 'picture', 'refresh_pictures',
   'palette', 'slide_mode', 'template', 'fonts', 'motion', 'transition', 'restructure', 'combine', 'repair', 'footer',
   'undo', 'rewrite_deck', 'enrich', 'transform',
-  'element', 'brand', 'workflow', 'brand_kit', 'comment', 'history', 'visual', 'source_text', 'icons',
+  'element', 'brand', 'workflow', 'brand_kit', 'comment', 'history', 'visual', 'source_text', 'icons', 'copy_design',
 ] as const
 export type Family = (typeof FAMILIES)[number]
 
@@ -231,6 +231,8 @@ export const VALUES = {
   hide_slide: z.object({ hidden: z.boolean().default(true) }),
   /** one or some slides light or dark while the deck keeps its own mode; deck = follow the deck again */
   slide_mode: z.object({ mode: z.enum(['light', 'dark', 'deck']) }),
+  /** lay slides out like an attached picture of a slide; `attached` (the picture) is set by CODE from the attachment's use */
+  copy_design: z.object({ attached: z.string().max(64).optional() }),
   qr_code: z.object({ url: z.string().max(500).optional() }),
   footer: z.object({ mode: z.enum(['number', 'brand', 'none']).optional(), /** where the company logo sits along the BOTTOM of every slide; none = take it off */ logo: z.enum(['left', 'center', 'right', 'none']).optional(), text: z.string().max(80).optional() }).refine((v) => v.mode !== undefined || v.logo !== undefined || v.text !== undefined, { message: 'footer needs "mode" (number, brand or none) for slide numbers, "logo" (left, center, right, or none to take it off) for the company logo, or "text" (the words the person wants at the bottom left; empty to take them away)' }),
   repair: z.object({ focus: z.enum(['all', 'text', 'design']).default('all') }),
@@ -477,9 +479,12 @@ const READING_RULE = `<reading> (when present) is the same message read before y
 /** the attachments worth asking about: those that can be used for more than their words (a kept picture, a PowerPoint, a link). A document or table file is only ever read, so it is not listed and the prompt stays as it was */
 const listed = (a: AttachmentItem[] | undefined) => (a ?? []).filter((i) => (i.type === 'image' && !!i.url) || i.type === 'pptx' || i.type === 'url')
 /** added only when the message carries attachments (so every other message keeps its short prompt) */
-const ATTACHED_RULE = `13. <attached> lists what the person sent WITH this message (A1, A2…). Add "attachments": [{"ref":"A1","use":"show"|"look"|"logo"|"read"}] saying what they want done with each: "show" = put that picture on slides ("use this picture", "add these photos"); "look" = take its colours, theme or style; "logo" = it is their logo; "read" = use its words or figures. Leave out an item the message says nothing about. Using attached pictures is a picture task (it places THEIR pictures); colours from an attached picture is a palette task with no colours of your own.
+const ATTACHED_RULE = `13. <attached> lists what the person sent WITH this message (A1, A2…). Add "attachments": [{"ref":"A1","use":"show"|"look"|"logo"|"design"|"read"}] saying what they want done with each: "show" = put that picture on slides ("use this picture", "add these photos"); "look" = take ONLY its colours ("use these colours", "this colour scheme"); "design" = lay their slides out LIKE that picture of a slide, its arrangement and look ("make slide 3 look like this", "same design as this", "use this layout"), with a task {"family":"copy_design","targets":[the slides]} and no layout, palette or picture task for it; "logo" = it is their logo; "read" = use its words or figures. Leave out an item the message says nothing about. Using attached pictures is a picture task (it places THEIR pictures); colours from an attached picture is a palette task with no colours of your own.
 `
-export function understandPrompt(s: DeckState, instruction: string, conversation: ConversationTurn[] = [], opts: { except?: string; examples?: boolean; reading?: Reading | null; attached?: AttachmentItem[] | undefined; memory?: MemoryContext | undefined } = {}) {
+// only when this deck copied a picture's design before: a later message can ask for it again without attaching it (capabilities/copy-design.ts)
+const DESIGN_EARLIER_RULE = `14. This deck copied the design of a slide picture before. "Do the same for slide 4", "lay out slides 5-7 like that picture too" = a task {"family":"copy_design","targets":[the slides]}.
+`
+export function understandPrompt(s: DeckState, instruction: string, conversation: ConversationTurn[] = [], opts: { except?: string; examples?: boolean; reading?: Reading | null; attached?: AttachmentItem[] | undefined; memory?: MemoryContext | undefined; designEarlier?: boolean } = {}) {
   // the examples are matched on the reading too: a typo or casual wording ("pafe", "at lat") must not pick the wrong examples
   const examples = opts.examples === false ? '' : examplesFor(opts.reading ? `${instruction}\n${opts.reading.request}` : instruction, 5, opts.except)
   const focus = {
@@ -523,7 +528,7 @@ HOW TO DECIDE
 10b. A saved brand ("use my brand", "apply my brand colours") is family brand. "Use my uploaded/own picture" is family picture with values.replace.
 10. What no family can do goes in "unsupported", one short phrase each (for a listed item give only its id): payments, ${unsupportedLabels('deck')}. An OBJECT change no family offers still goes to family element (the next step refuses it). NEVER do a nearby task instead. Everything in the TASK FAMILIES CAN be done; never list what you return a task for.
 ${s.onlySlideId ? '11. The panel is limited to ONE slide (<focus>.onlyThisSlide): every task is about that slide; whole-deck requests go in "unsupported".\n' : ''}${chartInFocus(s) ? `12. A CHART ${chartInFocus(s) === 'selected' ? 'is selected' : 'made from data is on the slide on screen'}: its LOOK (its colours, highlighting a bar, the legend, its type, sorting) is family element, NEVER palette; its FIGURES ("add the expenses too", "only the top 3", other figures from the data) are family visual with where "update".\n` : ''}
-${listed(opts.attached).length ? ATTACHED_RULE : ''}Reply with ONLY JSON: {"kind":"edit"|"question"|"chat"|"off_topic"|"help","help":"all"|"slide"|"plan"|null,"review":"all"|"text"|"design"|"story"|"brand"|null,"tasks":[{"family":"...","targets":[...],"values":{...},"phrase":"<the part of the message this task is about, a few words>"}],"clarity":"act"|"ask","question":string|null,"answer":string|null,"unsupported":[string]}`,
+${listed(opts.attached).length ? ATTACHED_RULE : ''}${opts.designEarlier ? DESIGN_EARLIER_RULE : ''}Reply with ONLY JSON: {"kind":"edit"|"question"|"chat"|"off_topic"|"help","help":"all"|"slide"|"plan"|null,"review":"all"|"text"|"design"|"story"|"brand"|null,"tasks":[{"family":"...","targets":[...],"values":{...},"phrase":"<the part of the message this task is about, a few words>"}],"clarity":"act"|"ask","question":string|null,"answer":string|null,"unsupported":[string]}`,
     prompt: [
       `<slides>\n${neutralise(slideIndexText(s))}\n</slides>`,
       `<look>${JSON.stringify(s.look)}</look>`,

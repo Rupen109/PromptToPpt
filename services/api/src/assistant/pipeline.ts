@@ -16,13 +16,14 @@ import { reviewDeck, reviewFindings } from '@prompttoppt/theme'
 import { repairRewriteCount } from './capabilities/repair.ts'
 import { capabilityViews, describeCapabilities, isReady, slideKindOf, type CapCtx } from './registry.ts'
 import type { SlideKind } from './capabilities/types.ts'
-import { emptySlideOps, type Capability, type Continuation, type Preflight, type RunCtx, type SlideOps, type Step, type Unmet } from './capabilities/types.ts'
+import { FEATURE_NEEDED, emptySlideOps, type Capability, type Continuation, type Preflight, type RunCtx, type SlideOps, type Step, type Unmet } from './capabilities/types.ts'
 import { blockedText } from './capabilities/preflight.ts'
 import { writePrompt, type WriteRequest } from './planner.ts'
 import { CONFLICT_RULES, checkedConflicts, conflictQuestion, withConflicts, type Conflict } from './conflicts.ts'
 import { needsObjects, resolveElements, resolveTargets, type Question } from './resolve.ts'
 import { buildState, numberOf, type DeckState } from './state.ts'
 import { applyAttachmentUses } from './attachments.ts'
+import { likeCopiedSlide } from './capabilities/copy-design.ts'
 import type { AttachmentItem } from '../attachments/roles.ts'
 import { readingPrompt, type Reading } from './reading.ts'
 import { transformPlanSchema, transformWrites } from './transform-plan.ts'
@@ -85,6 +86,8 @@ export interface AssistantInput {
   previousVersion?: RunCtx['previousVersion']
   kits?: RunCtx['kits']
   findSubject?: RunCtx['findSubject']
+  readDesign?: RunCtx['readDesign']
+  designPictures?: RunCtx['designPictures']
   logoBrand?: RunCtx['logoBrand']
   /** a deck-level plan the person confirmed (see capabilities/restructure.ts) */
   confirm?: Restructure | undefined
@@ -132,7 +135,7 @@ const WAVE = 4
 const PHASE: Partial<Record<Family, number>> = {
   add_slide: 0, duplicate_slide: 0, combine: 0, restructure: 0, remove_slide: 0, move_slide: 0,
   text: 1, enrich: 1, repair: 1,
-  layout: 2, element: 2, readability: 2,
+  layout: 2, element: 2, readability: 2, copy_design: 2,
   palette: 3, template: 3, fonts: 3, background: 3, brand: 3, footer: 3, picture: 3, refresh_pictures: 3, lock_slide: 3, hide_slide: 3, qr_code: 3,
   slide_mode: 3.5, // (after the deck's own design changes: "make it dark, keep slide 1 light" pins slide 1 on the dark deck)
   motion: 4, transition: 4,
@@ -259,14 +262,14 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   } else {
     deps.progress?.('Reading your request')
     reading = await readFirst(deps, state, input)
-    intent = await deps.understand(understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached, memory: input.memory }), { parts: reading?.parts.length ?? 0 })
+    intent = await deps.understand(understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached, memory: input.memory, designEarlier: !!input.designPictures?.length }), { parts: reading?.parts.length ?? 0 })
   }
   // "I can't do that yet" must never be a mistake: when the model said ANY part cannot be done (alone, or beside tasks it will do), it gets one second look at the list of what can
   // really be done for this person now (made by code from the registry). A mixed answer is replaced only when the second look keeps every task and refuses fewer parts.
   // (a part refused by its id on the list of what is not done is a deliberate answer, not a mistake: only the model's own free-worded refusals get the second look;
   //  owner QA 2026-12-13, BR21: the second look turned "a white version of our logo" into re-applying the brand's logo, said as "Done")
   if (!input.confirm && intent.kind === 'edit' && intent.unsupported.some((u) => !UNSUPPORTED_IDS.includes(u as (typeof UNSUPPORTED_IDS)[number]))) {
-    const first = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached, memory: input.memory })
+    const first = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached, memory: input.memory, designEarlier: !!input.designPictures?.length })
     const can = capabilityViews(capCtx).filter((v) => v.availability.available).map((v) => `- ${v.label}`).join('\n')
     const again = await optional(deps.understand({ ...first, prompt: `${first.prompt}\n\n<second look>\nYou said these parts cannot be done: ${JSON.stringify(intent.unsupported)}.\nCheck each against this list of what CAN be done for this person right now. If one fits EXACTLY, answer with that task. Keep a part as unsupported only if nothing in the list does it.\n${can}\n</second look>` }))
     if (again && (intent.tasks.length === 0 ? again.kind !== 'edit' || again.tasks.length > 0 : again.kind === 'edit' && again.tasks.length >= intent.tasks.length && again.unsupported.length < intent.unsupported.length)) intent = again
@@ -277,7 +280,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (!input.confirm && reading && reading.parts.length >= 2 && intent.kind === 'edit' && intent.clarity === 'act') {
     const covers = (x: Intent) => x.tasks.length + x.unsupported.length
     if (covers(intent) < reading.parts.length) {
-      const base = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached, memory: input.memory })
+      const base = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached, memory: input.memory, designEarlier: !!input.designPictures?.length })
       const list = reading.parts.map((p, i) => `${i + 1}. ${p}`).join('\n')
       const again = await optional(deps.understand({ ...base, prompt: `${base.prompt}\n\n<every part>\nThe message has ${reading.parts.length} separate requests:\n${list}\nYour answer covered only ${covers(intent)} of them. Answer again with one task (or one "unsupported" entry) for EVERY request, in this order, each with "phrase" = that request's words.\n</every part>` }, { parts: reading.parts.length }))
       if (again && again.kind === 'edit' && covers(again) > covers(intent)) intent = again
@@ -315,12 +318,14 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   // what was sent WITH this message: the tasks that use it are decided here, in code, from what the person wants each one for (assistant/attachments.ts)
   let attachRefusals: string[] = []
   if (!input.confirm) ({ intent, notes: attachRefusals } = applyAttachmentUses(intent, input.attached ?? []))
+  // "make slide 4 like slide 3" where slide 3 was laid out like a picture: the same picture's design (capabilities/copy-design.ts)
+  if (!input.confirm) intent = likeCopiedSlide(intent, input.doc.slides, [...(input.attached ?? []), ...(input.designPictures ?? [])].map((i) => i.id))
   if (!input.confirm) intent = foldVisualSlides(retargetVisualToSelection(intent, state, input.instruction))
   if (!input.confirm) intent = wordsDecide(intent, input)
   // (a part the plan does is never also said as "can't do": HN41, 2026-12-16, "I can't do that yet: duplicate this slide" beside the duplicate)
   if (!input.confirm && intent.unsupported.length) intent = { ...intent, unsupported: intent.unsupported.filter((u) => !doneByATask(u, intent)) }
   // QA trace (never on in production): the plan as the word rules leave it, to explain a wrong answer (ASSIST_TRACE=1 on the local QA server)
-  if (process.env['ASSIST_TRACE'] === '1') console.error('[assist-trace] plan', JSON.stringify({ instruction: input.instruction, kind: intent.kind, tasks: intent.tasks, unsupported: intent.unsupported, unread: intent.unread }))
+  if (process.env['ASSIST_TRACE'] === '1') console.error('[assist-trace] plan', JSON.stringify({ instruction: input.instruction, reading: reading?.request ?? null, attachments: intent.attachments ?? null, kind: intent.kind, tasks: intent.tasks, unsupported: intent.unsupported, unread: intent.unread }))
   else if (proceed && needOps.length) intent = objectWords(namedObject(intent, said, input.selection?.elementIds?.length ?? 0), said)
   // "remember that our company is called Zentora": nothing on the slides changes; the route keeps the note and acknowledges it (memory/, docs/ASSISTANT_MEMORY.md)
   if (!input.confirm && intent.kind === 'edit' && onlyToRemember(input.instruction)) intent = { ...intent, kind: 'chat', tasks: [] }
@@ -405,7 +410,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     return rest as T
   }
   const ctxFor = (found?: Conflict[]): RunCtx => ({
-    memory: input.memory, makeQr: input.makeQr, state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, earlierData: input.earlierData, sourcePieces: input.sourcePieces, maxSlides: input.maxSlides, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], attached: input.attached ?? [], pictureColors: input.pictureColors, brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, confirm: input.confirm,
+    memory: input.memory, makeQr: input.makeQr, state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, earlierData: input.earlierData, sourcePieces: input.sourcePieces, maxSlides: input.maxSlides, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], attached: input.attached ?? [], pictureColors: input.pictureColors, brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, readDesign: input.readDesign, designPictures: input.designPictures, confirm: input.confirm,
     resolveAnchor: (refs) => resolveTargets(state, refs, { instruction: input.instruction, addedByTask, anchor: true }),
     write: writeWith(found),
     ...(deps.progress ? { progress: deps.progress } : {}),
@@ -674,7 +679,7 @@ export function retargetToSelection(intent: Intent, state: DeckState, instructio
 /** The reading of the message (reading.ts). It only helps: when it fails, times out or comes back empty, the message is understood on its own, as before. */
 async function readFirst(deps: AssistantDeps, state: DeckState, input: AssistantInput): Promise<Reading | null> {
   if (!deps.read) return null
-  try { const r = await deps.read(readingPrompt(state, input.instruction, input.conversation ?? [], input.memory)); if (!r.request.trim()) return null; deps.onRead?.(r); return r } catch { return null }
+  try { const r = await deps.read(readingPrompt(state, input.instruction, input.conversation ?? [], input.memory, input.attached ?? [])); if (!r.request.trim()) return null; deps.onRead?.(r); return r } catch { return null }
 }
 
 /** animated-template slides a family may not touch (its META rule), split from the rest; one rule for the feasibility check and the run */
@@ -700,7 +705,7 @@ function admit(task: Task, ctx: CapCtx): { text: string; upgrade?: true } | null
   const m = META[task.family]
   if (!isReady(task.family)) return { text: "I can't do that yet." }
   if (m.ownerOnly && !ctx.isOwner) return { text: 'Only the owner of this presentation can do that.' }
-  if (m.needsFeature && !(ctx.features as Record<string, unknown>)[m.needsFeature]) return { text: m.needsFeature === 'advancedEditor' ? "Changing objects from the chat is part of the advanced editor, which your plan does not include, so nothing was changed." : "Applying your brand needs a plan with brand kits, so nothing was changed.", upgrade: true }
+  if (m.needsFeature && !(ctx.features as Record<string, unknown>)[m.needsFeature]) return { text: FEATURE_NEEDED[m.needsFeature].refuse, upgrade: true }
   const v = task.values as { cutout?: boolean; source?: string }
   if (task.family === 'picture' && v.cutout && ctx.flags['background_removal'] === false) return { text: "Removing a picture's background is not available yet, so nothing was changed." }
   if (task.family === 'picture' && v.source === 'ai' && ctx.flags['image_generation'] === false) return { text: 'Generating pictures is switched off right now, so nothing was changed.' }

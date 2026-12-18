@@ -791,6 +791,25 @@ export function setSlideMode(d: D, slideIds: string[], mode: 'light' | 'dark' | 
   return changed
 }
 
+/**
+ * A slide laid out like a picture of a slide (Edit with AI "copy this design", Gold and Premium): its new objects and background, drawn by CODE with its own words
+ * (packages/theme assist/design-copy.ts). From now on the slide is arranged by hand (its boxes are its own, so a later design or layout change keeps them); its words
+ * (content) stay, so its words can still be changed. Its own earlier look gives way to the picture's colours. Locked slides are left alone. Returns whether it changed.
+ */
+export function applyDesignCopy(d: D, slideId: string, elements: SlideElement[], background: NonNullable<Slide['background']>, sourceId?: string): boolean {
+  const s = findSlide(d, slideId)
+  if (!s || s.locked) return false
+  swapElements(s, elements.map((e) => makeElement(e as unknown as Record<string, unknown>)))
+  s.background = structuredClone(background) as Draft<Slide>['background']
+  s.manual = true
+  if (sourceId) s.designFrom = sourceId // ("make slide 4 like slide 3" copies the same picture's design)
+  else delete s.designFrom
+  delete s.ownLook
+  delete s.themeOverrides
+  makeSlideReadable(d, slideId)
+  return true
+}
+
 /** Drops one of the brand kit's pictures onto a slide (centred, kept in proportion). */
 export function addBrandImage(d: D, slideId: string, img: { url: string; name: string; aspect: number }) {
   const { width: W, height: H } = CANVAS[d.aspectRatio]
@@ -840,6 +859,8 @@ export interface AssistChanges {
   slideBrands?: { slideIds: string[]; brand: NonNullable<Slide['brand']> | null }[] | undefined
   /** slides given a light or dark mode of their own, or put back to following the deck (mode null) */
   slideModes?: { slideIds: string[]; mode: 'light' | 'dark' | null }[] | undefined
+  /** slides laid out like a picture of a slide: their new objects and background */
+  designCopies?: { slideId: string; elements: SlideElement[]; background: NonNullable<Slide['background']>; sourceId?: string | undefined }[] | undefined
   clearPictures?: string[] | undefined
   pictureSwaps?: { slideId: string; elementId: string; url: string; alt: string }[] | undefined
   readability?: string[] | undefined
@@ -902,6 +923,8 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
   }))
   // a slide's own light / dark mode: the slide menu's own command
   ;(r.slideModes ?? []).forEach((g, i) => add(`slide_mode:${i}`, (d) => { setSlideMode(d, g.slideIds, g.mode) }))
+  // a slide laid out like a picture of a slide (its objects were drawn by code on the server, with its own words)
+  ;(r.designCopies ?? []).forEach((g, i) => add(`design_copy:${i}`, (d) => { applyDesignCopy(d, g.slideId, g.elements, g.background, g.sourceId) }))
   ;(r.clearPictures ?? []).forEach((id, i) => add(`clear_pictures:${i}`, (d) => clearPictures(d, id)))
   ;(r.pictureSwaps ?? []).forEach((x, i) => add(`picture_swap:${i}`, (d) => swapPicture(d, x.slideId, x.elementId, { url: x.url, alt: x.alt, fit: 'contain' })))
   ;(r.readability ?? []).forEach((id, i) => add(`readability:${i}`, (d) => { makeSlideReadable(d, id) }))
@@ -1149,8 +1172,8 @@ export interface AssistUndo {
   speakerNotes?: Record<string, string>
   /** slides the person had arranged by hand that the change gave a new layout (they agreed): each whole slide as it was, so Undo puts their own placement back exactly */
   handSlides?: Record<string, Slide>
-  /** slides whose own light/dark mode the change set or took off: each whole slide as it was (its mode, colours, background and objects go back together) */
-  modeSlides?: Record<string, Slide>
+  /** slides the change rebuilt as a whole (their own light/dark mode, a design copied from a picture): each whole slide as it was (mode, colours, background and objects go back together) */
+  wholeSlides?: Record<string, Slide>
   /** slides whose OBJECTS or object animations the change touched (a size, a new shape, a sorted table, an animation): how each one was, so it can be put back whole */
   objects?: Record<string, { elements: Slide['elements']; effects: Slide['effects'] | null; manual: boolean }>
   added: string[]
@@ -1187,7 +1210,10 @@ export function lookSlideIds(r: AssistChanges): string[] {
   ])]
 }
 
-export function snapshotAssist(before: Presentation, after: Presentation, themeChanged: boolean, summary: string[], id: string = newId(), lookIds: string[] = []): AssistUndo {
+/** the slides an answer rebuilds as a whole (a copied design): put back whole by its Undo (snapshotAssist's `wholeIds`) */
+export const wholeSlideIds = (r: AssistChanges): string[] => [...new Set((r.designCopies ?? []).map((g) => g.slideId))]
+
+export function snapshotAssist(before: Presentation, after: Presentation, themeChanged: boolean, summary: string[], id: string = newId(), lookIds: string[] = [], wholeIds: string[] = []): AssistUndo {
   const had = new Set(before.slides.map((s) => s.id))
   const contents: Record<string, SlideContent> = {}
   for (const s of before.slides) {
@@ -1219,25 +1245,25 @@ export function snapshotAssist(before: Presentation, after: Presentation, themeC
   for (const s of before.slides) { const now = after.slides.find((x) => x.id === s.id); if (now && JSON.stringify(now.transition ?? null) !== JSON.stringify(s.transition ?? null)) transitions[s.id] = s.transition ? (structuredClone(s.transition) as Transition) : null }
   const handSlides: Record<string, Slide> = {}
   for (const s of before.slides) if (s.manual && contents[s.id]) handSlides[s.id] = structuredClone(s) as Slide
-  const modeSlides: Record<string, Slide> = {}
-  for (const s of before.slides) { const now = after.slides.find((x) => x.id === s.id); if (now && (now.mode ?? null) !== (s.mode ?? null) && !handSlides[s.id]) { modeSlides[s.id] = structuredClone(s) as Slide; delete backgrounds[s.id] } }
+  const wholeSlides: Record<string, Slide> = {}
+  for (const s of before.slides) { const now = after.slides.find((x) => x.id === s.id); if (now && ((now.mode ?? null) !== (s.mode ?? null) || wholeIds.includes(s.id)) && !handSlides[s.id]) { wholeSlides[s.id] = structuredClone(s) as Slide; delete backgrounds[s.id] } }
   const speakerNotes: Record<string, string> = {}
   for (const s of before.slides) { const now = after.slides.find((x) => x.id === s.id); if (now && !contents[s.id] && (now.speakerNotes ?? '') !== (s.speakerNotes ?? '')) speakerNotes[s.id] = s.speakerNotes ?? '' }
   // a slide whose objects or object animations changed (and that was not rebuilt from its words or got a picture the placed-pictures undo already knows): the whole object list as it was
   const objects: NonNullable<AssistUndo['objects']> = {}
   for (const s of before.slides) {
     const now = after.slides.find((x) => x.id === s.id)
-    if (themeChanged || !now || contents[s.id] || placed[s.id] || backgrounds[s.id] || modeSlides[s.id]) continue // (a new design recomposes objects: that is undone with the design)
+    if (themeChanged || !now || contents[s.id] || placed[s.id] || backgrounds[s.id] || wholeSlides[s.id]) continue // (a new design recomposes objects: that is undone with the design)
     if (JSON.stringify(now.elements) !== JSON.stringify(s.elements) || JSON.stringify(now.effects ?? null) !== JSON.stringify(s.effects ?? null)) objects[s.id] = { elements: structuredClone(s.elements) as Slide['elements'], effects: s.effects ? (structuredClone(s.effects) as Slide['effects']) : null, manual: !!s.manual }
   }
   return {
-    id, ...(Object.keys(objects).length ? { objects } : {}), ...(Object.keys(transitions).length ? { transitions } : {}), ...(Object.keys(speakerNotes).length ? { speakerNotes } : {}), ...(Object.keys(handSlides).length ? { handSlides } : {}), ...(Object.keys(modeSlides).length ? { modeSlides } : {}), ...(Object.keys(placed).length ? { placed } : {}), theme: themeChanged ? (structuredClone(before.theme) as Theme) : null, contents, ...(Object.keys(backgrounds).length ? { backgrounds } : {}),
+    id, ...(Object.keys(objects).length ? { objects } : {}), ...(Object.keys(transitions).length ? { transitions } : {}), ...(Object.keys(speakerNotes).length ? { speakerNotes } : {}), ...(Object.keys(handSlides).length ? { handSlides } : {}), ...(Object.keys(wholeSlides).length ? { wholeSlides } : {}), ...(Object.keys(placed).length ? { placed } : {}), theme: themeChanged ? (structuredClone(before.theme) as Theme) : null, contents, ...(Object.keys(backgrounds).length ? { backgrounds } : {}),
     ...(removed.length ? { removed } : {}), ...(moved.length ? { order: before.slides.map((s) => s.id), moved } : {}), ...(Object.keys(locks).length ? { locks } : {}), ...(Object.keys(hides).length ? { hides } : {}),
     added: after.slides.filter((s) => !had.has(s.id)).map((s) => s.id), summary,
   }
 }
 /** Ids of every slide the change touched (rewritten or added). */
-export const undoSlideIds = (u: AssistUndo) => [...new Set([...Object.keys(u.contents), ...Object.keys(u.backgrounds ?? {}), ...Object.keys(u.placed ?? {}), ...Object.keys(u.locks ?? {}), ...Object.keys(u.hides ?? {}), ...Object.keys(u.transitions ?? {}), ...Object.keys(u.speakerNotes ?? {}), ...Object.keys(u.objects ?? {}), ...Object.keys(u.modeSlides ?? {}), ...(u.moved ?? []), ...(u.removed ?? []).map((r) => r.slide.id), ...u.added])]
+export const undoSlideIds = (u: AssistUndo) => [...new Set([...Object.keys(u.contents), ...Object.keys(u.backgrounds ?? {}), ...Object.keys(u.placed ?? {}), ...Object.keys(u.locks ?? {}), ...Object.keys(u.hides ?? {}), ...Object.keys(u.transitions ?? {}), ...Object.keys(u.speakerNotes ?? {}), ...Object.keys(u.objects ?? {}), ...Object.keys(u.wholeSlides ?? {}), ...(u.moved ?? []), ...(u.removed ?? []).map((r) => r.slide.id), ...u.added])]
 
 /**
  * Puts back (all of, or part of) an assistant change. Slides first (added ones are removed), then the design so everything is recomposed together.
@@ -1267,11 +1293,11 @@ export function revertAssist(d: D, undo: AssistUndo, part: 'all' | 'theme' | 'sl
     if (was.effects) s.effects = structuredClone(was.effects) as typeof s.effects; else delete s.effects
     if (was.manual) s.manual = true; else delete s.manual
   }
-  for (const [id, was] of Object.entries({ ...(undo.modeSlides ?? {}), ...(undo.handSlides ?? {}) })) { const i = ids.includes(id) ? d.slides.findIndex((x) => x.id === id) : -1; if (i >= 0 && !d.slides[i]!.locked) d.slides[i] = structuredClone(was) as Draft<Slide> }
+  for (const [id, was] of Object.entries({ ...(undo.wholeSlides ?? {}), ...(undo.handSlides ?? {}) })) { const i = ids.includes(id) ? d.slides.findIndex((x) => x.id === id) : -1; if (i >= 0 && !d.slides[i]!.locked) d.slides[i] = structuredClone(was) as Draft<Slide> }
   for (const [id, was] of Object.entries(undo.speakerNotes ?? {})) { const s = ids.includes(id) ? d.slides.find((x) => x.id === id) : undefined; if (s && !s.locked) s.speakerNotes = was }
   for (const [id, was] of Object.entries(undo.transitions ?? {})) { const s = ids.includes(id) ? d.slides.find((x) => x.id === id) : undefined; if (s && !s.locked) { if (was) s.transition = structuredClone(was) as typeof s.transition; else delete s.transition } }
   for (const id of ids) {
-    if (undo.handSlides?.[id] || undo.modeSlides?.[id] || undo.removed?.some((r) => r.slide.id === id) || (undo.locks && id in undo.locks && !undo.contents[id] && !undo.backgrounds?.[id]) || (undo.hides && id in undo.hides && !undo.contents[id] && !undo.backgrounds?.[id]) || (undo.transitions && id in undo.transitions && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id]) || (undo.speakerNotes && id in undo.speakerNotes && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id]) || (undo.objects && id in undo.objects && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id])) continue
+    if (undo.handSlides?.[id] || undo.wholeSlides?.[id] || undo.removed?.some((r) => r.slide.id === id) || (undo.locks && id in undo.locks && !undo.contents[id] && !undo.backgrounds?.[id]) || (undo.hides && id in undo.hides && !undo.contents[id] && !undo.backgrounds?.[id]) || (undo.transitions && id in undo.transitions && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id]) || (undo.speakerNotes && id in undo.speakerNotes && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id]) || (undo.objects && id in undo.objects && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id])) continue
     if (undo.added.includes(id)) { const i = d.slides.findIndex((s) => s.id === id); if (i >= 0 && !d.slides[i]!.locked) d.slides.splice(i, 1); continue }
     const put = undo.placed?.[id]
     const target = put ? d.slides.find((x) => x.id === id) : undefined

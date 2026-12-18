@@ -1,5 +1,5 @@
 import type { BackgroundOp } from './background-ops'
-import type { PhotoCredit, Dataset, Slide, SlideContent, TextElement, Theme } from './presentation'
+import type { PhotoCredit, Dataset, Slide, SlideContent, SlideElement, TextElement, Theme } from './presentation'
 
 /** a brand on ONE slide (packages/theme slide-theme.ts) */
 export type SlideBrand = NonNullable<Slide['brand']>
@@ -92,6 +92,8 @@ export type Expectation = { key: string } & (
   | { kind: 'slide_brand'; slideId: string; brand: SlideBrand | null }
   /** a light or dark mode of THIS slide's own (null = the slide follows the deck's mode again); `was` = its own mode before */
   | { kind: 'slide_mode'; slideId: string; mode: 'light' | 'dark' | null; was: 'light' | 'dark' | null }
+  /** a slide laid out like a picture of a slide: it carries exactly these objects (by id), and every word it had before */
+  | { kind: 'design_copy'; slideId: string; elementIds: string[]; words: string[] }
   /** the slide has the background of `fromSlideId`, as it is */
   | { kind: 'background_copy'; slideId: string; fromSlideId: string }
   | { kind: 'clear_pictures'; slideId: string; hadPicture: boolean }
@@ -134,6 +136,8 @@ export interface AnswerChanges {
   slideBrands?: { slideIds: string[]; brand: SlideBrand | null }[] | undefined
   /** a light or dark mode of some slides' own, or back to following the deck (mode null): the editor's setSlideMode */
   slideModes?: { slideIds: string[]; mode: 'light' | 'dark' | null }[] | undefined
+  /** slides laid out like a picture of a slide: their new objects and background (the editor's applyDesignCopy) */
+  designCopies?: { slideId: string; elements: SlideElement[]; background: NonNullable<Slide['background']>; /** the picture's source id */ sourceId?: string | undefined }[] | undefined
   clearPictures?: string[] | undefined
   pictureSwaps?: { slideId: string; elementId: string; url: string; alt: string; transparentShare?: number | undefined; replaced?: boolean | undefined; /** where the replacing picture came from: a free stock photo (absent = the person's own upload) */ source?: 'photo' | undefined }[] | undefined
   readability?: string[] | undefined

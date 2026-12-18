@@ -11,6 +11,7 @@ import { backgroundOpHolds, backgroundPrint, backgroundState, backgroundTone } f
 import type { AnswerChanges, Expectation, ThemePart } from '@prompttoppt/validation'
 import { alreadyAsked, effectAlready, groupAlready, layerAlready } from './element-ops'
 import { transitionMatches } from './evaluate'
+import { designCopySourceTexts } from './design-copy'
 export type { AnswerChanges, Expectation, ExpectationKind, ThemePart } from '@prompttoppt/validation'
 
 const slideOf = (d: Presentation, id: string): Slide | undefined => d.slides.find((s) => s.id === id)
@@ -56,6 +57,8 @@ export function expectationsFromChanges(before: Presentation, r: AnswerChanges):
   ;(r.patterns ?? []).forEach((g, i) => add({ key: `pattern:${i}`, kind: 'background_pattern', slideId: g.slideId, pattern: g.kind }))
   ;(r.backgroundCopies ?? []).forEach((g, i) => g.slideIds.forEach((id, j) => add({ key: `background_copy:${i}:${j}`, kind: 'background_copy', slideId: id, fromSlideId: g.fromSlideId })))
   ;(r.slideBrands ?? []).forEach((g, i) => g.slideIds.forEach((id, j) => add({ key: `slide_brand:${i}:${j}`, kind: 'slide_brand', slideId: id, brand: g.brand })))
+  // a slide laid out like a picture: its new objects, and every word it had (read from the slide before the change, as the engine reads it)
+  ;(r.designCopies ?? []).forEach((g, i) => { const s = slideOf(before, g.slideId); add({ key: `design_copy:${i}`, kind: 'design_copy', slideId: g.slideId, elementIds: g.elements.map((e) => e.id), words: s ? designCopySourceTexts(s, before.theme, before.aspectRatio) : [] }) })
   ;(r.slideModes ?? []).forEach((g, i) => g.slideIds.forEach((id, j) => add({ key: `slide_mode:${i}:${j}`, kind: 'slide_mode', slideId: id, mode: g.mode, was: slideOf(before, id)?.mode ?? null })))
   ;(r.blurs ?? []).forEach((g, i) => add({ key: `blur:${i}`, kind: 'background_blur', slideId: g.slideId, blur: g.blur }))
   ;(r.gradients ?? []).forEach((g, i) => add({ key: `gradient:${i}`, kind: 'gradient', slideId: g.slideId, from: g.from, to: g.to, ...(g.kind === 'radial' ? { radial: true } : {}) }))

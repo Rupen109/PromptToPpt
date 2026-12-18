@@ -3,7 +3,7 @@ import type { Entitlements } from '@prompttoppt/validation'
 import { META } from './capabilities/meta.ts'
 import { NEVER, NOT_YET } from './not-supported.ts'
 import { describeReadable } from '../sources/readable.ts'
-import type { CapabilityMeta, CapabilityPart, SlideKind } from './capabilities/types.ts'
+import { FEATURE_NEEDED, type CapabilityMeta, type CapabilityPart, type SlideKind } from './capabilities/types.ts'
 import { SCENARIO_FAMILIES } from './scenarios.ts'
 import { FAMILIES, type Family } from './understand.ts'
 
@@ -44,7 +44,7 @@ export function capabilityAvailability(family: Family, ctx: CapCtx): Availabilit
   const m = META[family]
   if (!isReady(family)) return no('not_ready', 'not available yet')
   if (m.ownerOnly && !ctx.isOwner) return no('owner', 'only the owner of the presentation can do this')
-  if (m.needsFeature && !(ctx.features as Record<string, unknown>)[m.needsFeature]) return no('plan', `needs a plan with ${m.needsFeature === 'advancedEditor' ? 'the advanced editor' : 'brand kits'}`)
+  if (m.needsFeature && !(ctx.features as Record<string, unknown>)[m.needsFeature]) return no('plan', `needs a plan with ${FEATURE_NEEDED[m.needsFeature].short}`)
   if (m.needsSources && !ctx.hasSources) return no('sources', 'attach a document or a link first')
   if (m.parts?.length && m.parts.every((p) => !partAvailability(p, ctx).available)) return no('plan', 'not available on your plan or right now')
   const s = ctx.slide
@@ -108,7 +108,7 @@ export function capabilitiesGreeting(): string {
 /** The chip groups of the assistant panel. EXHAUSTIVE over the families: a new capability must say where it is offered, or it does not compile. `null` = never a chip (answers, not actions). */
 export type ChipGroup = 'Edit' | 'Design' | 'Create' | 'Animations'
 const CHIP_GROUP: Record<Family, ChipGroup | null> = {
-  text: 'Edit', layout: 'Design', add_slide: 'Create', remove_slide: 'Edit', move_slide: 'Edit', duplicate_slide: 'Edit', lock_slide: null, hide_slide: null, qr_code: 'Create', slide_mode: 'Design',
+  text: 'Edit', layout: 'Design', add_slide: 'Create', remove_slide: 'Edit', move_slide: 'Edit', duplicate_slide: 'Edit', lock_slide: null, hide_slide: null, qr_code: 'Create', slide_mode: 'Design', copy_design: 'Design',
   background: 'Design', readability: 'Edit', polish: 'Design', picture: 'Create', refresh_pictures: 'Create',
   palette: 'Design', template: 'Design', fonts: 'Design', motion: 'Animations', transition: 'Animations', restructure: 'Edit', combine: null, repair: 'Edit', footer: 'Design', icons: 'Design',
   undo: null, rewrite_deck: null, transform: 'Edit', enrich: 'Create', element: 'Edit', brand: 'Design', workflow: null, brand_kit: null, comment: null, history: null, visual: 'Create', source_text: null,

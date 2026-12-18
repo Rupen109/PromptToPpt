@@ -42,6 +42,19 @@ describe('copy a design: the colours come from the picture\'s pixels', () => {
     expect(c.regions?.[3]?.ink).toBe('#FFFFFF')
   })
 
+  it('a box drawn tightly around bold letters (a kicker) is text on the ground: its ink is the letters\' colour and it gets NO panel of its own', () => {
+    const width = 200, height = 100, data = new Uint8Array(width * height * 3)
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const fx = x / width, fy = y / height
+      // orange letter strokes cover about 45 % of the box from (0.05, 0.1) to (0.3, 0.16)
+      const inBox = fx >= 0.05 && fx < 0.3 && fy >= 0.1 && fy < 0.16
+      data.set(rgb(inBox && x % 9 < 4 ? '#E8603C' : '#F4F1EA'), (y * width + x) * 3)
+    }
+    const kicker = normaliseDesignPlan({ background: { kind: 'color' }, regions: [{ role: 'title', x: 0.05, y: 0.1, w: 0.25, h: 0.06, size: 'm', order: 0 }] })
+    const c = coloursOfPixels({ width, height, data }, kicker)
+    expect(c.regions?.[0]?.fill).toBeUndefined()
+    expect(near(c.regions?.[0]?.ink, '#E8603C')).toBe(true)
+  })
   it('reads a real PNG and JPEG through sharp (resized), and bytes that are not a picture give null', async () => {
     const raw = slidePicture(640, 360)
     const png = await sharp(Buffer.from(raw.data), { raw: { width: 640, height: 360, channels: 3 } }).png().toBuffer()

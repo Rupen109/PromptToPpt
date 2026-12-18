@@ -346,6 +346,8 @@ export const sourceDocument = pgTable(
     readMode: text('read_mode').notNull().default('static'),
     /** a picture only: what the picture reader saw in it (photo, document, table, chart, screenshot…; sources/image-read.ts). Decides what an attached picture is for when the person's words do not say (attachments/roles.ts): a photo is shown on the slides, a picture of text is read. Null = not a picture, or added before 2026-12-13 */
     pictureKind: text('picture_kind'),
+    /** a picture of a slide read once as a DESIGN PLAN (layout only) for "copy this design" (assistant/design-read.ts): kept so the same picture is never read twice */
+    designPlan: jsonb('design_plan'),
     /** what could NOT be read, in plain sentences (a canvas chart that exposes no data, requests refused, the time limit): shown to the person and told to the assistant */
     limitations: jsonb('limitations').$type<string[]>(),
     changeSummary: jsonb('change_summary').$type<{ added: number; modified: number; removed: number; tablesAdded: number; tablesRemoved: number; tablesChanged: number }>(),

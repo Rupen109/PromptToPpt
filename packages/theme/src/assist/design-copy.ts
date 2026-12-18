@@ -260,6 +260,7 @@ const kindOf = (role: TextElement['role']): Kind => (role === 'title' ? 'title' 
 
 /** the size buckets as a share of the slide's height (1080 px: 26, 32, 43, 63, 92 px) */
 const SIZE_SHARE: Record<DesignTextSize, number> = { xs: 0.024, s: 0.03, m: 0.04, l: 0.058, xl: 0.085 }
+const SIZE_RANK: Record<DesignTextSize, number> = { xs: 0, s: 1, m: 2, l: 3, xl: 4 }
 const DEFAULT_SIZE: Partial<Record<DesignRegionRole, DesignTextSize>> = { title: 'l', subtitle: 'm', body: 's', bullets: 's', number: 'xl', quote: 'm', caption: 'xs' }
 const ELEMENT_ROLE: Partial<Record<DesignRegionRole, TextElement['role']>> = { title: 'title', subtitle: 'subtitle', body: 'body', bullets: 'body', number: 'metric', quote: 'quote', caption: 'caption' }
 const MIN_PX = SMALL_TEXT_PX // 11 pt: the floor, never below
@@ -385,11 +386,48 @@ export function placeIntoDesign(input: PlaceInput): PlaceResult {
   const textOut: { area: Area; paras: Para[]; kind: Kind | 'body' }[] = []
   const toBody: TextPiece[] = []
   const dedicated: Record<Exclude<Kind, 'body'>, DesignRegionRole> = { title: 'title', subtitle: 'subtitle', number: 'number', quote: 'quote', caption: 'caption' }
+  // The HEADLINE area. A slide picture's reader often calls a small kicker ("THE PROBLEM") the title and the real headline a big figure ("1 in 5") or a large lead line.
+  // A title put in the kicker reads as a label and leaves the headline area empty (copy design QA, 2026-12-18). So the title takes the design's most prominent heading
+  // area: its title area, unless a larger figure, quote or subtitle area (size l or xl) has nothing of this slide's own to hold.
+  const has = new Set(pieces.map((p) => p.kind))
+  const prominence = (r: DesignRegion) => SIZE_RANK[r.size ?? DEFAULT_SIZE[r.role] ?? 's'] * 10 + Math.min(9, area(r) * 40)
+  const titleArea = byRole('title')[0]
+  const headline = byRole('number', 'quote', 'subtitle')
+    .filter((r) => !has.has(r.region.role as Kind) && SIZE_RANK[r.region.size ?? DEFAULT_SIZE[r.region.role] ?? 's'] >= SIZE_RANK.l)
+    .sort((a, b) => prominence(b.region) - prominence(a.region))[0]
+  const titleTo = headline && (!titleArea || prominence(headline.region) > prominence(titleArea.region)) ? headline : titleArea
+  // GROW BEFORE SHRINKING. A heading area in the picture is the size of ITS words ("Sprigly"); a longer title squeezed into it comes out small with the slide around it
+  // empty (copy design QA 2026-12-18). Like a designer, the area first takes the free room beside it (the way its text is aligned), then below it, before the text gets
+  // smaller than the design's size. Inside a card it stays inside the card; it never runs into another area, the slide's margins or the footer.
+  const M = 0.04, GAP = 0.02
+  const growToFit = (a: Area, paras: Para[]): Area => {
+    if (fitsAt(a, paras, a.target)) return a
+    const r = a.region
+    const holder = plan.regions.find((o) => o !== r && o.role === 'shape' && area(o) <= 0.5 && o.x <= r.x && o.y <= r.y && o.x + o.w >= r.x + r.w && o.y + o.h >= r.y + r.h)
+    const lim = holder ? { x0: holder.x + GAP, x1: holder.x + holder.w - GAP, y1: holder.y + holder.h - GAP } : { x0: M, x1: 1 - M, y1: 0.9 }
+    const others = plan.regions.filter((o) => o !== r && o !== holder && !(o.role === 'shape' && area(o) > 0.5))
+    const rowsMeet = (o: DesignRegion, y0: number, y1: number) => o.y < y1 && o.y + o.h > y0
+    const colsMeet = (o: DesignRegion, x0: number, x1: number) => o.x < x1 && o.x + o.w > x0
+    const right = Math.min(lim.x1, ...others.filter((o) => rowsMeet(o, r.y, r.y + r.h) && o.x >= r.x + r.w - 1e-6).map((o) => o.x - GAP))
+    const left = Math.max(lim.x0, ...others.filter((o) => rowsMeet(o, r.y, r.y + r.h) && o.x + o.w <= r.x + 1e-6).map((o) => o.x + o.w + GAP))
+    let x0 = r.x, x1 = r.x + r.w
+    const align = r.align ?? 'left'
+    if (align === 'left') x1 = Math.max(x1, right)
+    else if (align === 'right') x0 = Math.min(x0, left)
+    else { const d = Math.min(right - x1, x0 - left); if (d > 0) { x0 -= d; x1 += d } }
+    const at = (box: { x: number; y: number; w: number; h: number }) => areaOf({ region: { ...r, ...box }, index: a.index }, a.role)
+    let grown = at({ x: x0, y: r.y, w: x1 - x0, h: r.h })
+    if (!fitsAt(grown, paras, a.target)) {
+      const below = Math.min(lim.y1, ...others.filter((o) => colsMeet(o, x0, x1) && o.y >= r.y + r.h - 1e-6).map((o) => o.y - GAP))
+      if (below > r.y + r.h) grown = at({ x: x0, y: r.y, w: x1 - x0, h: below - r.y })
+    }
+    return grown
+  }
   for (const p of pieces) {
     if (p.kind === 'body') { toBody.push(p); continue }
-    const free = byRole(dedicated[p.kind]).find((r) => !used.has(r.index))
+    const free = p.kind === 'title' ? (titleTo && !used.has(titleTo.index) ? titleTo : undefined) : byRole(dedicated[p.kind]).find((r) => !used.has(r.index))
     if (!free) { toBody.push(p); continue }
-    const a = areaOf(free, ELEMENT_ROLE[free.region.role]!)
+    const a = growToFit(areaOf(free, p.kind === 'title' ? 'title' : ELEMENT_ROLE[free.region.role]!), p.paras)
     if (!fitsAt(a, p.paras, MIN_PX)) {
       // the title must be the title: one that does not fit its area at 11 pt is said, not spread around
       if (p.kind === 'title') return refuse(slide, theme, 'The title is too long for the title area of the design in the picture, even at 11 pt. Shorten the title, or pick a design with a larger title.')
@@ -498,14 +536,20 @@ export function placeIntoDesign(input: PlaceInput): PlaceResult {
   for (const { region, index } of regions) {
     const fill = fillOf(index)
     if (region.role === 'shape') {
-      // a line is drawn as a thin bar (at least 4 px), so it shows in every renderer and export the same way
-      const b = region.shape === 'line' ? { ...region, w: Math.max(region.w, 4 / W), h: Math.max(region.h, 4 / H) } : region
+      // a line is drawn as a thin bar (4 to 6 px across, centred in the box the reader gave, which holds the line with room around it), so it shows the same in every
+      // renderer and export; a box read loosely around a thin accent line must not become a thick block
+      const thin = (n: number, of: number) => Math.min(Math.max(n * of, 4), 6) / of
+      const b = region.shape !== 'line' ? region
+        : region.w * W >= region.h * H
+          ? { ...region, w: Math.max(region.w, 4 / W), y: region.y + region.h / 2 - thin(region.h, H) / 2, h: thin(region.h, H) }
+          : { ...region, h: Math.max(region.h, 4 / H), x: region.x + region.w / 2 - thin(region.w, W) / 2, w: thin(region.w, W) }
       out.push({ type: 'shape', ...base(b), shape: region.shape === 'circle' ? 'ellipse' : 'rect', fill: fill ?? (region.shape === 'line' ? 'accent' : 'surface'), radius: radiusOf(region, b) })
       shapes++
       continue
     }
-    // an area with a colour of its own in the picture (a card, a band behind a title): drawn under what it holds; a picture area that got a picture needs none
-    if (!fill || (region.role === 'picture' && used.has(index)) || contrastRatio(fill, bgHex) < 1.15) continue
+    // an area with a colour of its own in the picture (a card, a band behind a title): drawn under what it holds; a picture area that got a picture needs none,
+    // and a TEXT area this slide has nothing for draws no empty panel (copy design QA 2026-12-18: a subtitle's band showed as a grey block under the title)
+    if (!fill || (region.role === 'picture' && used.has(index)) || (isText(region) && !used.has(index)) || contrastRatio(fill, bgHex) < 1.15) continue
     out.push({ type: 'shape', ...base(region), shape: region.shape === 'circle' ? 'ellipse' : 'rect', fill, radius: radiusOf(region, region) })
     if (region.role === 'picture' && !used.has(index)) notes.push('The design has a picture area; this slide has no picture for it, so it shows as a block of its colour.')
   }
@@ -543,10 +587,13 @@ export function placeIntoDesign(input: PlaceInput): PlaceResult {
   }
   // one size for the body text (each area's own size, if smaller, still caps it)
   const bodySize = Math.min(...bodyGroups.map((g) => sizeFor(g.area, g.paras)))
+  const mostBody = [...bodyGroups].sort((x, y) => y.paras.length - x.paras.length)[0]
+  const bodyInk = mostBody && mostBody.area.index >= 0 ? inkOf(mostBody.area.index) : undefined
   for (const t of allText) {
     const a = t.area, paras = shown(a, t.paras)
     const single = a.region.role !== 'body' && a.region.role !== 'bullets'
-    const ink = a.index >= 0 ? inkOf(a.index) : undefined
+    // one list keeps ONE colour in every column it runs over (the ink of the area holding most of it), as it keeps one size
+    const ink = bodyGroups.includes(t as never) ? bodyInk : a.index >= 0 ? inkOf(a.index) : undefined
     out.push({
       type: 'text', id: newId(), x: a.px.x, y: a.px.y, width: a.px.w, height: a.px.h, rotation: 0, locked: false, zIndex: z++, opacity: 1,
       role: a.role, paragraphs: paras, fontSize: bodyGroups.includes(t as never) ? Math.min(bodySize, a.target) : sizeFor(a, paras), align: a.region.align ?? (a.region.role === 'number' || a.region.role === 'quote' ? 'center' : 'left'),

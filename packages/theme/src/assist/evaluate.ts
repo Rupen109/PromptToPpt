@@ -4,6 +4,7 @@ import { unreadableTexts, type Expectation } from './expectations'
 import { backgroundOpHolds, backgroundState, describeBackground } from '../background-state'
 import { isDark } from '../color'
 import { slideTheme } from '../slide-theme'
+import { designCopyTexts } from './design-copy'
 
 /**
  * Did it really happen? A pure check of ONE expectation against a DOCUMENT (never against what a command returned). The editor runs it on its live deck right after applying an answer, the
@@ -109,6 +110,16 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
       // compared by value, key by key (a saved deck may keep keys in another order)
       const flat = (b: unknown) => (b ? JSON.stringify(Object.entries(b as object).filter(([, v]) => v !== undefined).sort(([a], [b2]) => a.localeCompare(b2))) : 'null')
       return flat(s.brand) === flat(e.brand) ? ok(e, [e.brand ? 'the slide carries the brand' : 'the slide is in the deck\'s look'], { slideId: e.slideId }) : no(e, 'not_applied', { slideId: e.slideId })
+    }
+    case 'design_copy': {
+      const s = slideOf(doc, e.slideId)
+      if (!s) return no(e, 'missing_slide', { slideId: e.slideId })
+      const has = new Set(s.elements.map((x) => x.id))
+      if (!e.elementIds.every((id) => has.has(id))) return no(e, s.locked ? 'locked' : 'not_applied', { slideId: e.slideId })
+      // every word the slide had is still on it (the engine refuses rather than lose one; this proves it on the deck as saved)
+      const now = designCopyTexts(s.elements).join('\n')
+      const lost = e.words.filter((w) => w.trim() && !now.includes(w.trim()))
+      return lost.length ? no(e, 'not_applied', { slideId: e.slideId }) : ok(e, ['the slide is laid out like the picture, every word kept'], { slideId: e.slideId })
     }
     case 'slide_mode': {
       const s = slideOf(doc, e.slideId)

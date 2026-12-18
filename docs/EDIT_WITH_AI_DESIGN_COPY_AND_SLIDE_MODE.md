@@ -68,3 +68,24 @@ Every view already gets a slide's colours from one function, `slideTheme(deck, s
   - "copy the design of page 2 of this PDF"
   - a Pro account refused
   - "use the colours from this picture" (still colours only)
+
+## As built (2026-12-18)
+
+### A. Light or dark for one slide (commit 9e9eba5)
+- `slide.mode` (pin), `theme.look` (the design's own ground, filled in when a slide gets a mode), `slideBase` builds the pinned slide's colours with `themeInMode`.
+- Editor: `setSlideMode` (one undo step), Style → Colours "This slide: Like deck / Light / Dark", slide menu "Make this slide dark / light" and "… again, like the deck".
+- Edit with AI: `slide_mode` task (code only, one AI edit), checked after the edit (`slide_mode` expectation: the flag AND what the slide shows). "Theme dark, keep slide 1 light" keeps slide 1 light even when the model plans only the deck part (`keepSlideMode`). The reading step keeps "light"/"dark" said of slides as their look, never a background colour unless a colour or the background is named ("darker"/"lighter" keep their own meaning): QA found "make slide 3 dark" restated as "a dark background colour".
+- Proof: slide-mode.test.ts (8), 4 scenarios, pptx-slide-mode.test.ts, suite 160 (6/6 on the real model), screenshots checked by eye (dark slides are the dark version of the design; a light slide in a dark deck gets the design's own warm paper).
+
+### B. Copy a design from a picture
+- Attachment use `design` (attachments/roles.ts) → `copy_design` task (capabilities/copy-design.ts), Gold and Premium (`referenceDesign`, migration 0075, refusal from the one `FEATURE_NEEDED` table).
+- One vision read per picture (`assist_design`, design-vision.ts), kept in `source_document.design_plan` (design-read.ts): measured, the second and later uses of the same picture make no vision call. Colours from the pixels (design-pixels.ts). The slide's own words placed by code (packages/theme assist/design-copy.ts); the after-edit check proves every word is still on the slide.
+- A slide laid out like a picture remembers it (`slide.designFrom`): "do the same for slide 4" / "make slide 4 like slide 3" in a later message copies that same picture (`likeCopiedSlide`), no re-attaching, no second read.
+- Undo: the whole slide comes back (`wholeSlides` in the AI undo record).
+- What real-model QA found and how it was fixed (structure, not wording patches):
+  1. The reading step did not see attachments, so "make slide 3 look like this" became "like slide 2" → the reading step now gets the `<attached>` list (only when something is attached).
+  2. "Look like this" was taken as colours only → the attachment rule separates "look" (colours only) from "design" (layout and look).
+  3. The model sometimes planned a layout change with no layout named → with a picture to copy, that change IS the copy, on the same slides.
+  4. Quality: a title put in a small kicker area (the reader called "THE PROBLEM" the title) → the title takes the design's most prominent heading area; a heading area sized for the picture's own short words → grow into free room before shrinking; a tight box around bold letters read as a coloured panel → a text area has a panel only when one colour covers most of it; an accent line drawn as a thick block → lines stay 4-6 px with the line's own colour; an empty text area's panel is not drawn; one list keeps one colour across columns.
+- Proof: design-copy.test.ts (13), design-pixels.test.ts (6), attachments tests (copy design: 6), 4 scenarios, suite 161 (4/4 on the real model), a three-picture sweep checked by eye (title slide, content slide with photo, table slide).
+- Measured on the free keys: the whole copy ~9 s; the vision read 3.7-4.8 s, once per picture.

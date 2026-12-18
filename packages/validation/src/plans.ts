@@ -45,6 +45,8 @@ export const planFeaturesSchema = z.object({
   morphDecksPerMonth: z.number().int().min(0).default(0),
   /** "Use a file's design": upload a PowerPoint and build new decks in its exact look (theme, fonts, layouts). One value per plan; enforced on the server on upload and on starting a deck from it. */
   templateFromFile: z.boolean().default(false),
+  /** "Copy a design from a picture" in Edit with AI (Gold and Premium, owner 2026-12-03): one vision read of an attached slide picture, its layout put on the person's slides with their own words (docs/EDIT_WITH_AI_DESIGN_COPY_AND_SLIDE_MODE.md, part B). */
+  referenceDesign: z.boolean().default(false),
 })
 export type PlanFeatures = z.infer<typeof planFeaturesSchema>
 

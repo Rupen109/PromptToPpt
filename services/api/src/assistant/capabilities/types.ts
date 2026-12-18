@@ -45,6 +45,8 @@ export interface SlideOps {
   slideBrands: { slideIds: string[]; brand: SlideBrand | null }[]
   /** slides given a light or dark mode of their own, or back to following the deck (mode null) */
   slideModes: { slideIds: string[]; mode: 'light' | 'dark' | null }[]
+  /** slides laid out like a picture of a slide (copy_design): their new objects and background, drawn by code with their own words */
+  designCopies: { slideId: string; elements: import('@prompttoppt/validation').SlideElement[]; background: NonNullable<import('@prompttoppt/validation').Slide['background']>; sourceId: string }[]
   /** objects the editor is to SELECT ("select all pictures on slide 3"): nothing in the deck changes, so it is free; `say` is the reply */
   select: { slideId: string; elementIds: string[]; say: string }[]
   /** one of the person's OWN uploads put on a slide that has no picture yet (placed like a found photo, checked the same way) */
@@ -56,7 +58,15 @@ export interface SlideOps {
   /** datasets to keep in the deck (Presentation.datasets): the checked figures a chart or table was made from, with where they came from */
   datasets: Dataset[]
 }
-export const emptySlideOps = (): SlideOps => ({ slideBrands: [], slideModes: [], removals: [], moves: [], duplicates: [], locks: [], hides: [], transitions: [], speakerNotes: [], gradients: [], blurs: [], patterns: [], clearPictures: [], cutouts: [], elementChanges: [], swaps: [], brandThemes: [], select: [], uploads: [], backgroundCopies: [], backgroundOps: [], datasets: [] })
+/** the plan features a whole capability can need, and what the person is told when their plan does not have it (pipeline.ts admit, registry.ts) */
+export const FEATURE_NEEDED = {
+  advancedEditor: { refuse: 'Changing objects from the chat is part of the advanced editor, which your plan does not include, so nothing was changed.', short: 'the advanced editor' },
+  brandKit: { refuse: 'Applying your brand needs a plan with brand kits, so nothing was changed.', short: 'brand kits' },
+  referenceDesign: { refuse: 'Copying a design from a picture is on the Gold and Premium plans, so nothing was changed.', short: 'copying a design from a picture (Gold and Premium)' },
+} as const
+export type NeedsFeature = keyof typeof FEATURE_NEEDED
+
+export const emptySlideOps = (): SlideOps => ({ slideBrands: [], slideModes: [], designCopies: [], removals: [], moves: [], duplicates: [], locks: [], hides: [], transitions: [], speakerNotes: [], gradients: [], blurs: [], patterns: [], clearPictures: [], cutouts: [], elementChanges: [], swaps: [], brandThemes: [], select: [], uploads: [], backgroundCopies: [], backgroundOps: [], datasets: [] })
 
 /** present / export / share, prepared by the assistant and done only when the person presses the button the chat shows */
 export type UiAction = { kind: 'present'; fromSlide: number } | { kind: 'export'; format: 'pptx' | 'pdf' | 'png' | 'jpg' | 'html'; /** only these slides (ids), and their numbers when the answer was made (for the button) */ slideIds?: string[]; slides?: number[] } | { kind: 'share'; email?: string | undefined; /** invite them to view and comment only */ role?: 'viewer' | undefined }
@@ -163,6 +173,10 @@ export interface RunCtx {
   picture?: ((url: string) => Promise<{ aspect: number; bytes: Uint8Array; mime: string } | null>) | undefined
   /** the vision step: where the named subject is in a picture (fractions of the whole picture), or null when it is not there */
   findSubject?: ((pic: { bytes: Uint8Array; mime: string }, subject: string) => Promise<{ x: number; y: number; w: number; h: number } | null>) | undefined
+  /** "copy this design": an attached picture of a slide read into a design plan (once, kept with the picture) and its colours from its pixels (assistant/design-read.ts); absent = cannot be read here */
+  readDesign?: ((pic: import('../../attachments/roles.ts').AttachmentItem) => Promise<import('../design-read.ts').ReadDesign | null>) | undefined
+  /** the pictures whose design this deck copied before, newest first ("do the same for slide 4" once the attachment has left the message box) */
+  designPictures?: import('../../attachments/roles.ts').AttachmentItem[] | undefined
   /** reads the shape and brand colours of one of the person's uploaded logo pictures for "use my logo" */
   logoBrand?: ((url: string) => Promise<LogoBrand>) | undefined
   /** the data tables of the deck's sources, attached files and linked pages (read by code: sources/tables.ts); absent when the deployment has none */
@@ -239,7 +253,7 @@ export interface CapabilityMeta {
   /** only the owner of the deck can use it */
   ownerOnly?: boolean
   /** a plan feature the person's plan must have (the editor's own gate for the same thing) */
-  needsFeature?: 'advancedEditor' | 'brandKit'
+  needsFeature?: NeedsFeature
   /** needs something attached (a document or a link) */
   needsSources?: boolean
   /** the sub-abilities with their own requirements (flags, plan features, costs) */

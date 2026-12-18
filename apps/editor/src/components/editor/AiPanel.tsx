@@ -306,7 +306,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       if (r.changed) { attention = introducedAttention(r.before, r.after).slice(0, MAX_ATTENTION); checked = true }
       let next = log.filter((u) => !reverted.includes(u.id))
       if (r.changed) {
-        const u = C.snapshotAssist(r.before, r.after, !!res.theme, r.composed.applied, undefined, [...C.lookSlideIds(res), ...changedPictureSlides(r.before, r.after)])
+        const u = C.snapshotAssist(r.before, r.after, !!res.theme, r.composed.applied, undefined, [...C.lookSlideIds(res), ...changedPictureSlides(r.before, r.after)], C.wholeSlideIds(res))
         next = [...next, u]
         AFTER.set(u.id, r.after); BEFORE.set(u.id, r.before)
         const json = JSON.stringify(u)
@@ -327,7 +327,7 @@ export function AiPanel({ doc, slide, presentationId, onClose, onBeforeSend, onR
       const after = useDoc.getState().doc
       let next = log.filter((u) => !reverted.includes(u.id))
       if (before && after && before !== after) {
-        const u = C.snapshotAssist(before, after, !!res.theme, res.applied, undefined, [...C.lookSlideIds(res), ...changedPictureSlides(before, after)])
+        const u = C.snapshotAssist(before, after, !!res.theme, res.applied, undefined, [...C.lookSlideIds(res), ...changedPictureSlides(before, after)], C.wholeSlideIds(res))
         next = [...next, u]
         AFTER.set(u.id, after); BEFORE.set(u.id, before)
         const json = JSON.stringify(u)

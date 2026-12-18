@@ -149,8 +149,20 @@ describe('copy a design from a picture: placing the slide into the plan', () => 
     expect(r.refused).toMatch(/do not fit the text areas of the design in the picture, even at 11 pt/)
     expect(r.elements).toEqual([])
     const big = manual([text('t', 'A very long title that goes on and on about every single thing this slide is going to cover today and tomorrow', { role: 'title' })])
-    const tinyTitle: DesignPlan = { background: { kind: 'color' }, regions: [{ role: 'title', x: 0.1, y: 0.1, w: 0.2, h: 0.04, order: 0 }] }
+    // a tiny title area hemmed in by other areas (a picture beside it, text right under it): no room to grow, so it is said
+    const tinyTitle: DesignPlan = { background: { kind: 'color' }, regions: [
+      { role: 'title', x: 0.1, y: 0.1, w: 0.2, h: 0.04, order: 0 },
+      { role: 'picture', x: 0.32, y: 0.05, w: 0.64, h: 0.4, order: 1 },
+      { role: 'body', x: 0.1, y: 0.16, w: 0.2, h: 0.7, order: 2 },
+    ] }
     expect(placeIntoDesign({ slide: big, plan: tinyTitle, theme, aspect: '16:9', newId }).refused).toMatch(/title is too long/)
+    // the same tiny area alone on the slide GROWS into the free room beside and below it (grow before shrinking) and the title keeps a readable size
+    const lone: DesignPlan = { background: { kind: 'color' }, regions: [{ role: 'title', x: 0.1, y: 0.1, w: 0.2, h: 0.04, order: 0 }] }
+    const grown = placeIntoDesign({ slide: big, plan: lone, theme, aspect: '16:9', newId })
+    expect(grown.refused).toBeUndefined()
+    const t = texts(grown).find((x) => x.role === 'title')!
+    expect(t.width).toBeGreaterThan(0.5 * W)
+    expect(t.fontSize).toBeGreaterThanOrEqual(30)
   })
 
   it('the extra text goes into the spare text areas, largest first, before anything is refused', () => {
@@ -276,3 +288,31 @@ describe('copy a design from a picture: placing the slide into the plan', () => 
     expect(placed).toBeGreaterThanOrEqual(15)
   })
 })
+
+describe('copy a design: the headline area', () => {
+  // a slide picture read as: a small kicker the reader called "title", a big figure, a lead line, a short list, a photo (copy design QA 2026-12-18)
+  const kicker: DesignPlan = { background: { kind: 'color' }, regions: [
+    { role: 'title', x: 0.048, y: 0.098, w: 0.192, h: 0.044, size: 'm', align: 'left', order: 0 },
+    { role: 'number', x: 0.048, y: 0.232, w: 0.281, h: 0.207, size: 'xl', align: 'left', order: 1 },
+    { role: 'body', x: 0.048, y: 0.499, w: 0.478, h: 0.116, size: 'l', align: 'left', order: 2 },
+    { role: 'bullets', x: 0.048, y: 0.665, w: 0.3, h: 0.082, size: 's', align: 'left', order: 3 },
+    { role: 'picture', x: 0.57, y: 0.075, w: 0.382, h: 0.616, shape: 'rounded', order: 4 },
+  ] }
+  it('a slide with no figure of its own: its title takes the big figure area (the headline), not the small kicker the reader called "title"', () => {
+    const s = designed({ layout: 'title-body', title: 'Weekly orders since launch', bullets: ['Orders grow 9% a week, with no paid advertising.'], speakerNotes: '', sources: [] } as SlideContent)
+    const r = placeIntoDesign({ slide: s, plan: kicker, theme, aspect: '16:9', newId })
+    expectSound(s, r)
+    const title = texts(r).find((t) => t.role === 'title')!
+    expect(words(title)).toEqual(['Weekly orders since launch'])
+    expect(title.y).toBeGreaterThanOrEqual(Math.round(0.232 * H) - 2)
+    expect(title.fontSize).toBeGreaterThan(40)
+  })
+  it('a slide WITH a figure of its own keeps the figure in the figure area; its title goes to the title area', () => {
+    const s = designed({ layout: 'big-number', title: 'Missed visits', value: '1 in 5', label: 'clinic appointments are missed', context: [], speakerNotes: '', sources: [] } as unknown as SlideContent)
+    const r = placeIntoDesign({ slide: s, plan: kicker, theme, aspect: '16:9', newId })
+    if (r.refused) return // (a figure that needs more room than the plan gives is said, never squeezed)
+    const fig = texts(r).find((t) => words(t).join(' ').includes('1 in 5'))!
+    expect(fig.y).toBeGreaterThanOrEqual(Math.round(0.232 * H) - 2)
+  })
+})
+

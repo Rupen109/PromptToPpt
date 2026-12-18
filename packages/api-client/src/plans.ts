@@ -84,6 +84,7 @@ export function planHighlights(plan: PlanView, previous?: PlanView): { lead: str
   items.push('Object animations and slide transitions')
   if (f.morph) items.push(`Morph animation: ${f.morphDecksPerMonth} AI-built Morph decks a month`)
   if (f.templateFromFile) items.push("Use your own PowerPoint's design: upload a .pptx and make new decks in the same look")
+  if (f.referenceDesign) items.push('Copy a design from a picture: attach a slide picture and Edit with AI lays your slides out like it')
   items.push('Write decks in 100+ languages')
   if (f.askDeck) items.push('Chat with your presentation (AskPPT)')
   if (f.webData === 'web') items.push('Wikipedia & live web search data')

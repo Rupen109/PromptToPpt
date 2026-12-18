@@ -7,6 +7,7 @@ import type { Intent, Task } from './understand.ts'
  *  - pictures to show → the picture task places THOSE pictures (values.attached); with no picture task, one is added (on the slide a task adds, else the slide on screen, else the deck)
  *  - a picture to take the look from → the palette task takes its colours from the pixels (values.fromPicture); a link → the brand task reads that site
  *  - a picture that is the logo → the brand task uses it (values.logoFrom)
+ *  - a picture of a slide whose layout to copy → the copy_design task lays the slides out like it (values.attached); with none, one is added for the slide on screen
  * A PowerPoint's or PDF's design cannot be put on an open deck from the chat: that is said, with where it is done.
  */
 export function applyAttachmentUses(intent: Intent, items: AttachmentItem[]): { intent: Intent; notes: string[] } {
@@ -48,6 +49,19 @@ export function applyAttachmentUses(intent: Intent, items: AttachmentItem[]): { 
     const br = tasks.find((t) => t.family === 'brand' && !(t.values as { site?: string }).site)
     if (br) br.values = { ...(br.values as Record<string, unknown>), logoFrom: plan.logo.id }
     else tasks.push({ family: 'brand', targets: [], values: { logoFrom: plan.logo.id, colors: true, fonts: false, logo: true }, phrase: 'your logo' } as Task)
+  }
+  if (plan.design) {
+    // "make slide 3 look like this" is sometimes planned as a layout change of slide 3 with no layout of its own: with a picture of a slide to copy, that change IS the copy
+    // (a layout cannot be read from a picture by the layout task), on the same slides. A layout the person named, or "like slide N", stays a layout task.
+    if (!tasks.some((t) => t.family === 'copy_design')) {
+      const k = tasks.findIndex((t) => t.family === 'layout' && !(t.values as { layout?: string }).layout && (t.values as { like?: number }).like === undefined)
+      if (k >= 0) tasks[k] = { ...tasks[k]!, family: 'copy_design', values: {} } as Task
+    }
+    const copy = tasks.find((t) => t.family === 'copy_design')
+    if (copy) copy.values = { ...(copy.values as Record<string, unknown>), attached: plan.design.id }
+    else tasks.push({ family: 'copy_design', targets: [{ by: 'current' }], values: { attached: plan.design.id }, phrase: 'the design of your picture' } as Task)
+    // the picture is the design to copy, never also a photo to place
+    tasks = tasks.filter((t) => !(t.family === 'picture' && ((t.values as { attached?: string[] }).attached ?? []).every((x) => x === plan.design!.id) && (t.values as { attached?: string[] }).attached?.length))
   }
   if (lookFile) notes.push(`I can't put the design of ${lookFile.title} on this presentation from the chat. To use it, start a new presentation from the Home screen with the file attached and choose "Use its design too".`)
   return { intent: { ...intent, tasks }, notes }

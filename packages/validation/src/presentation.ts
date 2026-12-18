@@ -602,6 +602,8 @@ export const slideSchema = z.object({
    * the deck again (absent = follows the deck). Its colours are the deck's (or its own brand's) worked out in that mode (packages/theme slide-theme.ts).
    */
   mode: z.enum(['light', 'dark']).optional(),
+  /** the attached picture (its source id) this slide was laid out like (Edit with AI "copy this design"): "make slide 4 like slide 3" then copies that same picture's design */
+  designFrom: z.string().max(64).optional(),
   elements: z.array(elementSchema).max(400),
   /** stored separately from visible content (spec §9) */
   speakerNotes: z.string().max(5000).default(''),

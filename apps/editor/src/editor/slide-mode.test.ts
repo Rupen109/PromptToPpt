@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { DESIGNS, composeSlide, contrastRatio, effectiveBackground, getTheme, isDark, resolveColor, slideTheme, themeMode } from '@prompttoppt/theme'
+import { DESIGNS, composeSlide, contrastRatio, effectiveBackground, isDark, resolveColor, slideTheme, themeMode } from '@prompttoppt/theme'
 import type { Presentation, Slide, SlideContent, TextElement, Theme } from '@prompttoppt/validation'
 import * as C from './commands'
 import { useDoc } from './store'
@@ -108,7 +108,7 @@ describe("a slide's own light / dark mode", () => {
     const after = doc()
     expect(slide('s1').mode).toBe('dark')
     const undo = C.snapshotAssist(before, after, false, ['Made slide 2 dark'], 'u1', C.lookSlideIds({ edits: [], slideModes: [{ slideIds: ['s1'], mode: 'dark' }] } as unknown as C.AssistChanges))
-    expect(Object.keys(undo.modeSlides ?? {})).toEqual(['s1'])
+    expect(Object.keys(undo.wholeSlides ?? {})).toEqual(['s1'])
     expect(C.undoSlideIds(undo)).toContain('s1')
     apply('Undo AI', (d) => C.revertAssist(d, undo, 'all'))
     expect(slide('s1')).toEqual(before.slides[1])

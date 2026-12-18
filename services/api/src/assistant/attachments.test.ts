@@ -144,3 +144,61 @@ describe('round-2 fixes (found by the real-AI suite 154)', () => {
     expect(p.prompt).not.toMatch(/<attached>/); expect(p.system).not.toMatch(/"attachments"/)
   })
 })
+
+/** "Copy a design from a picture" (docs/EDIT_WITH_AI_DESIGN_COPY_AND_SLIDE_MODE.md, part B): an attached picture of a slide, read into a plan (given here), the slides laid out by code */
+describe('a picture of a slide attached to copy its DESIGN', () => {
+  const pic: AttachmentItem = { id: 'ref1', ref: 'A1', type: 'image', pictureKind: 'slide', title: 'their-slide.png', url: 'https://x.test/their-slide.png' }
+  const plan = { background: { kind: 'color' as const }, regions: [
+    { role: 'title' as const, x: 0.06, y: 0.08, w: 0.88, h: 0.14, align: 'left' as const, size: 'l' as const, order: 0 },
+    { role: 'bullets' as const, x: 0.06, y: 0.3, w: 0.44, h: 0.6, align: 'left' as const, size: 's' as const, order: 1 },
+    { role: 'picture' as const, x: 0.56, y: 0.3, w: 0.38, h: 0.6, shape: 'rounded' as const, order: 2 },
+  ] }
+  const goldDesign = { features: { premiumTemplates: true, brandKit: true, referenceDesign: true } } as never
+  const reader = () => { const calls: string[] = []; return { calls, readDesign: async (i: AttachmentItem) => { calls.push(i.id); return { plan, colours: { background: { from: '#F4EFE6' }, regions: {} } } } } }
+  const words = (els: { type: string; paragraphs?: { runs: { text: string }[] }[] }[]) => els.filter((e) => e.type === 'text').flatMap((e) => e.paragraphs!.map((p) => p.runs.map((r) => r.text).join(''))).join('\n')
+
+  it('"make slide 4 look like this": slide 4 is laid out like the picture with ALL its own words; the picture is not also placed as a photo; one read', async () => {
+    const f = fake({ tasks: [{ family: 'copy_design', targets: [{ by: 'number', n: 4 }], values: {} }, { family: 'picture', targets: [{ by: 'number', n: 4 }], values: { attached: ['ref1'] } }] as never, attachments: [{ ref: 'A1', use: 'design' }] })
+    const rd = reader()
+    const r = done(await runAssistant({ doc: deck(), ent: goldDesign, instruction: 'make slide 4 look like this', activeSlideId: 's1', attached: [pic], readDesign: rd.readDesign }, f.deps))
+    expect(rd.calls).toEqual(['ref1'])
+    expect(r.slideOps.designCopies.map((g) => g.slideId)).toEqual(['s4'])
+    const text = words(r.slideOps.designCopies[0]!.elements as never)
+    for (const w of ['Our team', 'First point here', 'Second point here', 'Third point here']) expect(text).toContain(w)
+    expect(r.slideOps.uploads).toEqual([])
+    expect(r.applied.join(' ')).toMatch(/Laid out slide 4 like your picture, with its own words/)
+  })
+  it('the model said the picture is a design but planned no task: the slide on screen is laid out like it', async () => {
+    const f = fake({ tasks: [] as never, attachments: [{ ref: 'A1', use: 'design' }] })
+    const r = done(await runAssistant({ doc: deck(), ent: goldDesign, instruction: 'copy this design', activeSlideId: 's2', attached: [pic], readDesign: reader().readDesign }, f.deps))
+    expect(r.slideOps.designCopies.map((g) => g.slideId)).toEqual(['s2'])
+  })
+  it('"make slide 3 look like this" planned as a layout change of slide 3 with no layout of its own: it is the copy, on slide 3 (not the slide on screen)', async () => {
+    const f = fake({ tasks: [{ family: 'layout', targets: [{ by: 'number', n: 3 }], values: {} }] as never, attachments: [{ ref: 'A1', use: 'design' }] })
+    const r = done(await runAssistant({ doc: deck(), ent: goldDesign, instruction: 'make slide 3 look like this', activeSlideId: 's1', attached: [pic], readDesign: reader().readDesign }, f.deps))
+    expect(r.slideOps.designCopies.map((g) => g.slideId)).toEqual(['s3'])
+  })
+  it('a later message with nothing attached: "do the same for slide 4", planned as "like slide 3" where slide 3 was laid out like the picture, copies that picture again', async () => {
+    const d = deck(); d.slides[2]!.manual = true; d.slides[2]!.designFrom = 'ref1'
+    const f = fake({ tasks: [{ family: 'layout', targets: [{ by: 'number', n: 4 }], values: { like: 3 } }] as never })
+    const rd = reader()
+    const r = done(await runAssistant({ doc: d, ent: goldDesign, instruction: 'do the same for slide 4', activeSlideId: 's1', attached: [], designPictures: [pic], readDesign: rd.readDesign }, f.deps))
+    expect(rd.calls).toEqual(['ref1'])
+    expect(r.slideOps.designCopies.map((g) => [g.slideId, g.sourceId])).toEqual([['s4', 'ref1']])
+    expect(r.applied.join(' ')).toMatch(/Laid out slide 4 like the picture you sent before/)
+  })
+  it('over the whole deck, the title slide is left alone and named (the picture shows a content slide)', async () => {
+    const f = fake({ tasks: [{ family: 'copy_design', targets: [{ by: 'all' }], values: {} }] as never, attachments: [{ ref: 'A1', use: 'design' }] })
+    const r = done(await runAssistant({ doc: deck(), ent: goldDesign, instruction: 'use this layout for all my slides', activeSlideId: 's1', attached: [pic], readDesign: reader().readDesign }, f.deps))
+    expect(r.slideOps.designCopies.map((g) => g.slideId)).toEqual(['s2', 's3', 's4', 's5'])
+    expect(r.notes.join(' ')).toMatch(/Slide 1 is a title slide and your picture shows a content slide/)
+  })
+  it('a plan without the feature (Pro): refused with the upgrade, the picture is never read, nothing changes', async () => {
+    const f = fake({ tasks: [{ family: 'copy_design', targets: [{ by: 'number', n: 2 }], values: {} }] as never, attachments: [{ ref: 'A1', use: 'design' }] })
+    const rd = reader()
+    const r = await runAssistant({ doc: deck(), ent: gold, instruction: 'make slide 2 look like this', activeSlideId: 's1', attached: [pic], readDesign: rd.readDesign }, f.deps)
+    expect(rd.calls).toEqual([])
+    expect(JSON.stringify(r)).toMatch(/Copying a design from a picture is on the Gold and Premium plans/)
+    expect(r.kind === 'done' ? r.slideOps.designCopies : []).toEqual([])
+  })
+})

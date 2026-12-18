@@ -50,6 +50,7 @@ const DONE: Record<string, (rows: Row[], num: (r: Row) => number, doc: Presentat
   background: (rows, num) => `Changed the background of ${listOf(rows.map(num))}`,
   background_copy: (rows, num, doc) => { const e = rows[0]!.e as Extract<Expectation, { kind: 'background_copy' }>; const n = doc.slides.findIndex((x) => x.id === e.fromSlideId) + 1; return `Gave ${listOf(rows.map(num))} the background of ${n ? `slide ${n}` : 'that slide'}` },
   slide_brand: (rows, num) => { const b = rows[0]!.e.kind === 'slide_brand' ? rows[0]!.e.brand : null; return b ? `Applied ${b.name ? `the ${b.name} brand` : 'your brand'} to ${listOf(rows.map(num))}` : `Put ${listOf(rows.map(num))} back in the deck's own look` },
+  design_copy: (rows, num) => `Laid out ${listOf(rows.map(num))} like your picture, with ${rows.length === 1 ? 'its' : 'their'} own words`,
   slide_mode: (rows, num, doc) => {
     const m = rows[0]!.e.kind === 'slide_mode' ? rows[0]!.e.mode : null
     const deck = themeMode(doc.theme), which = listOf(rows.map(num))
@@ -111,7 +112,7 @@ const WHAT: Record<string, string> = {
   'swap:replace': 'The new picture',
   speaker_notes: 'The speaker notes',
   'swap:photo': 'The new photo',
-  theme: 'The design change', edit: 'The text change', addition: 'The new slide', background: 'The background change', background_op: 'The background change', background_copy: 'Copying the background', gradient: 'The gradient', background_blur: 'Softening the background picture', background_pattern: 'The background pattern', slide_brand: 'The brand change', slide_mode: 'The light or dark change', clear_pictures: 'Removing the pictures',
+  theme: 'The design change', edit: 'The text change', addition: 'The new slide', background: 'The background change', background_op: 'The background change', background_copy: 'Copying the background', gradient: 'The gradient', background_blur: 'Softening the background picture', background_pattern: 'The background pattern', slide_brand: 'The brand change', slide_mode: 'The light or dark change', design_copy: 'Copying the design', clear_pictures: 'Removing the pictures',
   picture_swap: 'The new picture', readability: 'The text fix', photo: 'The picture', duplicate: 'The copy', move: 'The move', lock: 'The lock change', transition: 'The transition change', removal: 'Deleting the slide', revert: 'Putting it back', element: 'The change',
 }
 

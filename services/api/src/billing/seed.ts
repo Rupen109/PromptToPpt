@@ -6,7 +6,7 @@ import { seedCatalog } from '../ai/catalog-seed.ts'
 const base: PlanFeatures = {
   watermark: true, exportFormats: [], aiEdits: false, advancedEditor: true, premiumTemplates: false, advancedSharing: false,
   modelTiers: ['starter'], brandKit: false, knowledgeBase: false, support: 'community', speed: 'standard', projects: false, askDeck: false, webData: 'none',
-  livePreview: false, modelChoice: false, fixedModels: [], morph: false, morphDecksPerMonth: 0, templateFromFile: false,
+  livePreview: false, modelChoice: false, fixedModels: [], morph: false, morphDecksPerMonth: 0, templateFromFile: false, referenceDesign: false,
 }
 /**
  * AI-built Morph decks a month. Measured on 11 real Morph jobs: one planning call (about 1,000 tokens in, 1,300 out) plus a tiny design pick = $0.0058 a deck on the default Gemini model
@@ -38,11 +38,11 @@ export const PLAN_SEED = [
   },
   {
     id: 'gold', name: 'Gold', sortOrder: 2, monthlyCredits: 2000, maxSlides: 25, maxPresentationsPerMonth: 50, maxImagesPerPresentation: 20, maxImagesPerMonth: 100,
-    features: { ...base, watermark: false, exportFormats: [...ALL_EXPORTS], aiEdits: true, premiumTemplates: true, advancedSharing: true, brandKit: true, knowledgeBase: true, support: 'whatsapp', speed: 'ultra', projects: true, askDeck: true, webData: 'web', livePreview: true, fixedModels: PAID_MODELS, morph: true, morphDecksPerMonth: MORPH_DECKS.gold, templateFromFile: true },
+    features: { ...base, watermark: false, exportFormats: [...ALL_EXPORTS], aiEdits: true, premiumTemplates: true, advancedSharing: true, brandKit: true, knowledgeBase: true, support: 'whatsapp', speed: 'ultra', projects: true, askDeck: true, webData: 'web', livePreview: true, fixedModels: PAID_MODELS, morph: true, morphDecksPerMonth: MORPH_DECKS.gold, templateFromFile: true, referenceDesign: true },
   },
   {
     id: 'premium', name: 'Premium', sortOrder: 3, monthlyCredits: 3700, maxSlides: 100, maxPresentationsPerMonth: 150, maxImagesPerPresentation: 40, maxImagesPerMonth: 300,
-    features: { ...base, watermark: false, exportFormats: [...ALL_EXPORTS], aiEdits: true, premiumTemplates: true, advancedSharing: true, modelTiers: ['starter', 'premium', 'frontier'], brandKit: true, knowledgeBase: true, support: 'whatsapp', speed: 'ultra', projects: true, askDeck: true, webData: 'web', livePreview: true, modelChoice: true, fixedModels: PAID_MODELS, morph: true, morphDecksPerMonth: MORPH_DECKS.premium, templateFromFile: true },
+    features: { ...base, watermark: false, exportFormats: [...ALL_EXPORTS], aiEdits: true, premiumTemplates: true, advancedSharing: true, modelTiers: ['starter', 'premium', 'frontier'], brandKit: true, knowledgeBase: true, support: 'whatsapp', speed: 'ultra', projects: true, askDeck: true, webData: 'web', livePreview: true, modelChoice: true, fixedModels: PAID_MODELS, morph: true, morphDecksPerMonth: MORPH_DECKS.premium, templateFromFile: true, referenceDesign: true },
   },
 ] as const
 

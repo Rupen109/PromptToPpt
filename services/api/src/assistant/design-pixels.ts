@@ -17,6 +17,7 @@ type Box = { x: number; y: number; w: number; h: number }
 
 const TEXT_ROLES = new Set(['title', 'subtitle', 'body', 'bullets', 'number', 'quote', 'caption'])
 const toHex = ([r, g, b]: Rgb) => `#${[r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`.toUpperCase()
+const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb
 const dist = (a: Rgb, b: Rgb) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 const inside = (b: Box, x: number, y: number) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h
 
@@ -50,6 +51,8 @@ const average = (px: Rgb[]): Rgb | null => (px.length ? px.reduce<Rgb>((s, p) =>
 const SAME = 30
 /** letters must be clearly away from their ground, and at least this share of an area, to count as its ink */
 const INK_GAP = 60, INK_SHARE = 0.02
+/** a text area has a panel of its own only when one colour covers at least this share of its middle */
+const PANEL_SHARE = 0.6
 
 export function coloursOfPixels(img: RawPicture, plan: DesignPlan): DesignColours {
   const regions = plan.regions
@@ -81,14 +84,21 @@ export function coloursOfPixels(img: RawPicture, plan: DesignPlan): DesignColour
     if (r.role === 'picture') { const c = average(all); if (c) out[i] = { fill: toHex(c) }; return }
     // the fill from the middle of the area (its edges blend with what is around it once the picture is resized)
     const core = { x: r.x + r.w * 0.1, y: r.y + r.h * 0.1, w: r.w * 0.8, h: r.h * 0.8 }
-    const fill = dominant(pixels(img, (fx, fy) => inside(core, fx, fy))) ?? dominant(all)!
+    const corePx = pixels(img, (fx, fy) => inside(core, fx, fy))
+    const fill = dominant(corePx) ?? dominant(all)!
     const entry: { fill?: string; ink?: string } = {}
-    if (r.role === 'shape') entry.fill = toHex(fill)
+    // a thin line: its box holds mostly the ground around it, so its colour is the colour that stands out from the ground (an accent rule under a title)
+    const ground0 = background ? rgb(background.from) : null
+    const lineInk = r.role === 'shape' && r.shape === 'line' && ground0 ? dominant(all.filter((p) => dist(p, ground0) > INK_GAP)) : null
+    if (r.role === 'shape') entry.fill = toHex(lineInk ?? fill)
     else {
       // only a fill of its own: the ring just around the area, outside every other region, is a different colour
       const m = 0.03, ring = { x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m }
       const around = dominant(pixels(img, (fx, fy) => inside(ring, fx, fy) && !inside(r, fx, fy) && !regions.some((o, k) => k !== i && o.role !== 'shape' && inside(o, fx, fy))))
-      if (!around || dist(around, fill) > SAME) entry.fill = toHex(fill)
+      // ...and one colour covers most of its middle: in a box drawn tightly around bold letters the commonest colour is the LETTERS' (a kicker read as a coloured panel,
+      // copy design QA 2026-12-18), and letters never cover most of their box
+      const share = corePx.length ? corePx.filter((p) => dist(p, fill) <= SAME).length / corePx.length : 0
+      if ((!around || dist(around, fill) > SAME) && share >= PANEL_SHARE) entry.fill = toHex(fill)
     }
     if (TEXT_ROLES.has(r.role)) {
       const letters = all.filter((p) => dist(p, fill) > INK_GAP)

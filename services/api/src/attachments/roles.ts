@@ -9,10 +9,11 @@ import { sourceDocument } from '../db/schema.ts'
  *  - show: put THIS picture on the slides (the person's own photo, never a stock photo in its place)
  *  - look: take its colours / design / brand (a picture's colours, a PowerPoint's or PDF's design, a website's brand)
  *  - logo: use this picture as the company logo
+ *  - design: copy the LAYOUT of this picture of a slide onto the person's slides (Edit with AI only: capabilities/copy-design.ts)
  * The model reads the person's words and says the use of each attachment (that is meaning, its job); this file checks the answer against what each attachment CAN do, and decides
  * from facts when the words say nothing: a photo is shown, a picture of text / a table / a chart is read, files and links are read.
  */
-export const ATTACHMENT_USES = ['read', 'show', 'look', 'logo'] as const
+export const ATTACHMENT_USES = ['read', 'show', 'look', 'logo', 'design'] as const
 export type AttachmentUse = (typeof ATTACHMENT_USES)[number]
 
 /** what the model answers: the use of each attachment, by the short reference it was shown (A1, A2…); tolerant: a bad answer is dropped, never fails the call */
@@ -61,12 +62,15 @@ export interface AttachmentPlan {
   look: AttachmentItem[]
   /** the picture to use as the logo (the first one asked) */
   logo: AttachmentItem | null
+  /** the picture of a slide whose layout to copy (the first one asked) */
+  design: AttachmentItem | null
   /** a use that was asked for but cannot be done with that attachment, in plain words */
   notes: string[]
 }
 
 const why = (i: AttachmentItem, use: AttachmentUse) =>
-  use === 'show' || use === 'logo'
+  use === 'design' ? `${i.title} has no slide layout I can copy: a JPG or PNG picture of a slide can.`
+  : use === 'show' || use === 'logo'
     ? `${i.title} cannot be ${use === 'show' ? 'shown on a slide' : 'used as the logo'}: only a JPG or PNG picture can.`
     : `${i.title} has no look I can copy: a picture, a PowerPoint, a PDF or a website can give one.`
 
@@ -80,7 +84,7 @@ export function resolveAttachmentUses(said: SaidUses, items: AttachmentItem[]): 
     if (asked.length) {
       for (const u of asked) {
         if (u === 'read') continue
-        const ok = u === 'look' ? canLook(i) : canShow(i)
+        const ok = u === 'look' ? canLook(i) : canShow(i) // (show, logo and design need a kept JPG or PNG picture)
         if (ok) set.add(u)
         else notes.push(why(i, u))
       }
@@ -88,7 +92,9 @@ export function resolveAttachmentUses(said: SaidUses, items: AttachmentItem[]): 
     uses.set(i.id, set)
   }
   const pick = (u: AttachmentUse) => items.filter((i) => uses.get(i.id)!.has(u))
-  return { uses, show: pick('show'), look: pick('look'), logo: pick('logo')[0] ?? null, notes: [...new Set(notes)] }
+  // a picture whose layout is copied is not ALSO put on the slides as a photo
+  const design = pick('design')[0] ?? null
+  return { uses, show: pick('show').filter((i) => i !== design), look: pick('look'), logo: pick('logo')[0] ?? null, design, notes: [...new Set(notes)] }
 }
 
 /** whether the address the model passed is written in the person's message (scheme, "www." and a trailing slash do not matter) */
