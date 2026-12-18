@@ -23,8 +23,7 @@ export const NOT_YET: Unsupported[] = [
   // (a shadow on a shape or on text is supported now: shape_style.shadow, text_style.shadow; this line once made the model refuse them)
   // the company logo is drawn by the layout engine along the bottom of every slide (theme.brand.logo: a picture, its shape, left / centre / right): not these
   { id: 'logo', label: 'logo bigger, smaller, at the top, animated or a 2nd version', instead: 'the logo is one picture along the bottom of every slide: I can put it at the left, centre or right, or take it off (to change the picture itself, edit your brand kit in the Brand tab)' },
-  // (MX04, 2026-12-16: "change the theme to dark, keep slide 1 light" dropped the second part in silence) every slide follows the deck's light or dark mode
-  { id: 'slide_mode', label: 'one slide light while the deck is dark (or the other way)', instead: 'every slide follows the deck\'s light or dark mode; I can give one slide its own background colour, but its text keeps the deck\'s colours', byCode: true },
+  // (a slide light while the deck is dark, or the other way, is supported now: the slide_mode task, 2026-12-18)
   { id: 'transition_3d', label: '3D cube or flip transitions', instead: 'a slide can arrive with fade, slide, zoom, push, wipe or morph' },
   { id: 'hand_path', label: 'draw a motion path by hand', instead: 'draw it in the Animation pane (I can add a line, arc, turn or circle path)', objects: true },
 ]

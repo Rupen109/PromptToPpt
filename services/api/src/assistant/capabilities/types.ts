@@ -43,6 +43,8 @@ export interface SlideOps {
   brandThemes: Theme[]
   /** a brand put on SOME slides only, or taken off them (brand null) */
   slideBrands: { slideIds: string[]; brand: SlideBrand | null }[]
+  /** slides given a light or dark mode of their own, or back to following the deck (mode null) */
+  slideModes: { slideIds: string[]; mode: 'light' | 'dark' | null }[]
   /** objects the editor is to SELECT ("select all pictures on slide 3"): nothing in the deck changes, so it is free; `say` is the reply */
   select: { slideId: string; elementIds: string[]; say: string }[]
   /** one of the person's OWN uploads put on a slide that has no picture yet (placed like a found photo, checked the same way) */
@@ -54,7 +56,7 @@ export interface SlideOps {
   /** datasets to keep in the deck (Presentation.datasets): the checked figures a chart or table was made from, with where they came from */
   datasets: Dataset[]
 }
-export const emptySlideOps = (): SlideOps => ({ slideBrands: [], removals: [], moves: [], duplicates: [], locks: [], hides: [], transitions: [], speakerNotes: [], gradients: [], blurs: [], patterns: [], clearPictures: [], cutouts: [], elementChanges: [], swaps: [], brandThemes: [], select: [], uploads: [], backgroundCopies: [], backgroundOps: [], datasets: [] })
+export const emptySlideOps = (): SlideOps => ({ slideBrands: [], slideModes: [], removals: [], moves: [], duplicates: [], locks: [], hides: [], transitions: [], speakerNotes: [], gradients: [], blurs: [], patterns: [], clearPictures: [], cutouts: [], elementChanges: [], swaps: [], brandThemes: [], select: [], uploads: [], backgroundCopies: [], backgroundOps: [], datasets: [] })
 
 /** present / export / share, prepared by the assistant and done only when the person presses the button the chat shows */
 export type UiAction = { kind: 'present'; fromSlide: number } | { kind: 'export'; format: 'pptx' | 'pdf' | 'png' | 'jpg' | 'html'; /** only these slides (ids), and their numbers when the answer was made (for the button) */ slideIds?: string[]; slides?: number[] } | { kind: 'share'; email?: string | undefined; /** invite them to view and comment only */ role?: 'viewer' | undefined }

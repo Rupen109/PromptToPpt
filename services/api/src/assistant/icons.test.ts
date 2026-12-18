@@ -458,13 +458,19 @@ describe('numbers after a move, and the theme mode said (MX03 / MX04, 2026-12-15
     expect((layoutRedraws(withShapes, msg) as { tasks: unknown[] }).tasks).toHaveLength(1)
     expect((layoutRedraws(withShapes, 'make slide 4 an architecture diagram and add 4 boxes') as { tasks: unknown[] }).tasks).toHaveLength(2)
   })
-  it('the model\'s own words for the logo get the logo\'s answer; "keep slide 1 light" after a dark theme is said, never dropped (MX04)', async () => {
-    const { logoIsNotAPhoto, slideModeNotYet } = await import('./pipeline.ts')
+  it('the model\'s own words for the logo get the logo\'s answer; "keep slide 1 light" after a dark theme gives slide 1 a light mode of its own, never dropped (MX04)', async () => {
+    const { logoIsNotAPhoto, keepSlideMode } = await import('./pipeline.ts')
     const msg = 'Change the theme to dark, keep slide 1 light, and make the logo bigger'
     const t = { tasks: [{ family: 'palette', targets: [], values: { mode: 'dark' } }], unsupported: ['make the logo bigger'] } as never
-    const out = slideModeNotYet(logoIsNotAPhoto(t, msg), msg) as { unsupported: string[] }
-    expect(out.unsupported).toEqual(['logo', 'slide_mode'])
-    // no change of mode in the message: nothing to say
-    expect((slideModeNotYet({ tasks: [], unsupported: [] } as never, 'keep slide 1 light') as { unsupported: string[] }).unsupported).toEqual([])
+    const out = keepSlideMode(logoIsNotAPhoto(t, msg), msg) as { unsupported: string[]; tasks: { family: string; targets: unknown[]; values: unknown }[] }
+    expect(out.unsupported).toEqual(['logo'])
+    expect(out.tasks[1]).toEqual({ family: 'slide_mode', targets: [{ by: 'number', n: 1 }], values: { mode: 'light' } })
+    // "slides 1 and 4 stay dark": both, dark
+    const two = keepSlideMode({ tasks: [{ family: 'palette', targets: [], values: { mode: 'light' } }], unsupported: [] } as never, 'make it light, slides 1 and 4 stay dark') as { tasks: { targets: unknown[]; values: unknown }[] }
+    expect(two.tasks[1]).toMatchObject({ targets: [{ by: 'number', n: 1 }, { by: 'number', n: 4 }], values: { mode: 'dark' } })
+    // the model planned it already: left as it is; no change of the deck's mode: nothing added
+    const planned = { tasks: [{ family: 'palette', targets: [], values: { mode: 'dark' } }, { family: 'slide_mode', targets: [{ by: 'number', n: 1 }], values: { mode: 'light' } }], unsupported: [] } as never
+    expect((keepSlideMode(planned, msg) as { tasks: unknown[] }).tasks).toHaveLength(2)
+    expect((keepSlideMode({ tasks: [], unsupported: [] } as never, 'keep slide 1 light') as { tasks: unknown[] }).tasks).toEqual([])
   })
 })

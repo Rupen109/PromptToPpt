@@ -78,6 +78,10 @@ export const CATALOGUE: Entry[] = [
   // ── colours, theme, fonts
   { say: 'make theme light', read: { tasks: [T('palette', [], { mode: 'light' })] } },
   { say: 'make theme dark again ..', read: { tasks: [T('palette', [], { mode: 'dark' })] } },
+  // ONE or SOME slides in the other mode: slide_mode, never the deck's palette
+  { say: 'make slide 4 dark', read: { tasks: [T('slide_mode', [n(4)], { mode: 'dark' })] } },
+  { say: 'change the theme to dark but keep slide 1 light', read: { tasks: [T('palette', [], { mode: 'dark' }), T('slide_mode', [n(1)], { mode: 'light' })] } },
+  { say: 'make slide 3 like the other slides again', read: { tasks: [T('slide_mode', [n(3)], { mode: 'deck' })] } },
   { say: 'make the dark theme of environment', read: { tasks: [T('palette', [], { mode: 'dark', primary: '#2E7D32' })] }, loose: ['primary'] },
   { say: 'color should be brown', read: { tasks: [T('palette', [], { primary: '#8B5A2B' })] }, loose: ['primary'] },
   { say: 'green color is not good, update it', read: { tasks: [T('palette', [], { accent: '#1565C0' })] }, loose: ['values'] },

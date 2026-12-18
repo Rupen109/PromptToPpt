@@ -47,6 +47,15 @@ export function StyleDrawer({ doc, slide, onClose }: { doc: Presentation; slide:
               })}
             </div>
             <p className="text-xs text-slate-500">Switches every slide and keeps your brand colours, fonts and content.</p>
+            {/* this slide's OWN mode ("keep slide 1 light"): a pin that stays when the deck's mode changes (commands.ts setSlideMode) */}
+            <div className="text-xs font-semibold text-slate-500">This slide</div>
+            <div role="group" aria-label="This slide's mode" className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-lg text-sm font-semibold">
+              {([['deck', 'Like deck'], ['light', 'Light'], ['dark', 'Dark']] as const).map(([m, label]) => {
+                const on = (slide.mode ?? 'deck') === m
+                return <button key={m} aria-pressed={on} disabled={!!slide.locked} title={slide.locked ? 'Unlock the slide first' : undefined} onClick={() => !on && apply('Slide mode', (d) => { C.setSlideMode(d, [slide.id], m === 'deck' ? null : m) })} className={`py-1.5 rounded-md disabled:opacity-50 ${on ? 'bg-white shadow-sm' : 'text-slate-500'}`}>{label}</button>
+              })}
+            </div>
+            <p className="text-xs text-slate-500">Light or dark for this slide only. It stays that way when the deck's mode changes.</p>
             <div className="text-xs font-semibold text-slate-500">Slide background</div>
             <div className="flex flex-wrap gap-2">
               {Object.entries(doc.theme.colors).filter(([k]) => k !== 'onPrimary').map(([k, v]) => (

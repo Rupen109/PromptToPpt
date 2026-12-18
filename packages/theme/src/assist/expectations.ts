@@ -56,6 +56,7 @@ export function expectationsFromChanges(before: Presentation, r: AnswerChanges):
   ;(r.patterns ?? []).forEach((g, i) => add({ key: `pattern:${i}`, kind: 'background_pattern', slideId: g.slideId, pattern: g.kind }))
   ;(r.backgroundCopies ?? []).forEach((g, i) => g.slideIds.forEach((id, j) => add({ key: `background_copy:${i}:${j}`, kind: 'background_copy', slideId: id, fromSlideId: g.fromSlideId })))
   ;(r.slideBrands ?? []).forEach((g, i) => g.slideIds.forEach((id, j) => add({ key: `slide_brand:${i}:${j}`, kind: 'slide_brand', slideId: id, brand: g.brand })))
+  ;(r.slideModes ?? []).forEach((g, i) => g.slideIds.forEach((id, j) => add({ key: `slide_mode:${i}:${j}`, kind: 'slide_mode', slideId: id, mode: g.mode, was: slideOf(before, id)?.mode ?? null })))
   ;(r.blurs ?? []).forEach((g, i) => add({ key: `blur:${i}`, kind: 'background_blur', slideId: g.slideId, blur: g.blur }))
   ;(r.gradients ?? []).forEach((g, i) => add({ key: `gradient:${i}`, kind: 'gradient', slideId: g.slideId, from: g.from, to: g.to, ...(g.kind === 'radial' ? { radial: true } : {}) }))
   ;(r.backgroundOps ?? []).forEach((g, i) => {

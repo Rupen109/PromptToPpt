@@ -25,7 +25,7 @@ import { attachmentUsesSchema, attachmentsBlock, type AttachmentItem } from '../
 export const FAMILIES = [
   'text', 'layout', 'add_slide', 'remove_slide', 'move_slide', 'duplicate_slide', 'lock_slide', 'hide_slide', 'qr_code',
   'background', 'readability', 'polish', 'picture', 'refresh_pictures',
-  'palette', 'template', 'fonts', 'motion', 'transition', 'restructure', 'combine', 'repair', 'footer',
+  'palette', 'slide_mode', 'template', 'fonts', 'motion', 'transition', 'restructure', 'combine', 'repair', 'footer',
   'undo', 'rewrite_deck', 'enrich', 'transform',
   'element', 'brand', 'workflow', 'brand_kit', 'comment', 'history', 'visual', 'source_text', 'icons',
 ] as const
@@ -229,6 +229,8 @@ export const VALUES = {
   duplicate_slide: z.object({}),
   lock_slide: z.object({ locked: z.boolean().default(true) }),
   hide_slide: z.object({ hidden: z.boolean().default(true) }),
+  /** one or some slides light or dark while the deck keeps its own mode; deck = follow the deck again */
+  slide_mode: z.object({ mode: z.enum(['light', 'dark', 'deck']) }),
   qr_code: z.object({ url: z.string().max(500).optional() }),
   footer: z.object({ mode: z.enum(['number', 'brand', 'none']).optional(), /** where the company logo sits along the BOTTOM of every slide; none = take it off */ logo: z.enum(['left', 'center', 'right', 'none']).optional(), text: z.string().max(80).optional() }).refine((v) => v.mode !== undefined || v.logo !== undefined || v.text !== undefined, { message: 'footer needs "mode" (number, brand or none) for slide numbers, "logo" (left, center, right, or none to take it off) for the company logo, or "text" (the words the person wants at the bottom left; empty to take them away)' }),
   repair: z.object({ focus: z.enum(['all', 'text', 'design']).default('all') }),
@@ -406,6 +408,7 @@ readability    text on a slide does not read on what is behind it
 polish         one or a few SLIDES made tidier / more professional / better looking, every word kept ("make slide 3 more professional", "tidy this slide"). values: {}. The words too: add a text task
 picture        add or take off pictures on slides, cut the BACKGROUND out of a picture, or put THEIR OWN UPLOADED picture on a slide ("use my coffee photo"). values: {"source":"photo"|"ai","placement":"background"|"beside"|"floating","subject":"<2-5 English words for the photo>","remove":true,"cutout":true,"replace":"<upload name or latest>"}. source "photo" (free stock) ALWAYS unless they say generate / AI / illustration. "remove":true ONLY when they want the picture itself gone. "cutout":true to KEEP the picture without its background ("remove the background of this image", "only the product"), never "remove"
 refresh_pictures replace every slide's pictures with better matching ones, keeping the words
+slide_mode     SOME slides light/dark ("keep slide 1 light"; "like the others" = deck). values: {"mode":"light"|"dark"|"deck"}
 palette        the colour SCHEME of the whole deck or light/dark mode; NEVER text colour (that is element). values: {"primary":"#RRGGBB","accent":"#RRGGBB","mode":"light"|"dark","background":"#RRGGBB"} (only mode for "make it dark"; a mode WITH a colour or topic gives mode AND primary; no direction: a tasteful pair for the topic; background = the colour the SLIDES should be, hex as typed)
 template       restyle the WHOLE deck (another template or design). values: {"name":"<template or their own theme's name>","mood":"<the look they want, in words>"}
 fonts          the fonts of the whole deck. values: {"font":"<font they named>"} or, for a kind, {"pair":"<key>"}: ${FONT_LIST}

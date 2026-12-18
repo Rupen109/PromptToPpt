@@ -17,7 +17,7 @@ export function LayoutsTab({ doc, slide }: { doc: Presentation; slide: Slide }) 
   const design = doc.theme.templateId ? designById(doc.theme.templateId) : undefined
   const name = design?.name ?? doc.theme.name
   const own = useMemo(() => templateLayouts(doc.theme), [doc.theme])
-  const theme = useMemo(() => slideBase(doc.theme, slide.brand ? { brand: slide.brand } : null), [doc.theme, slide.brand])
+  const theme = useMemo(() => slideBase(doc.theme, { ...(slide.brand ? { brand: slide.brand } : {}), ...(slide.mode ? { mode: slide.mode } : {}) }), [doc.theme, slide.brand, slide.mode])
   const choices = useMemo(() => {
     if (!slide.content) return []
     const photo = C.slidePhoto(slide)

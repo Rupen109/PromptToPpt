@@ -57,7 +57,7 @@ Also handled without a family: **review** ("check my deck", "is it consistent wi
 | 3D cube or flip transitions | a slide can arrive with fade, slide, zoom, push, wipe or morph |
 | the logo bigger, smaller, at the top, animated, a 2nd version | the logo is one picture along the bottom of every slide (left, centre or right, or off) |
 | a motion path drawn by hand | draw it in the Animation pane (line, arc, turn or circle paths can be added) |
-| one slide light while the deck is dark ("keep slide 1 light"), or the other way | every slide follows the deck's light or dark mode; one slide can get its own background colour, its text keeps the deck's colours (found by code, 2026-12-16) |
+| ~~one slide light while the deck is dark ("keep slide 1 light"), or the other way~~ | **done 2026-12-18**: the `slide_mode` task (a slide's own light or dark mode, docs/EDIT_WITH_AI_DESIGN_COPY_AND_SLIDE_MODE.md); suite 160 |
 | anything else no family does | "I can't do that yet: <the person's words>", in one fixed shape, never a nearby action |
 
 ## 3. What people will ask next (expected prompts) and where each stands
@@ -215,7 +215,7 @@ What these rounds found and fixed:
 | P05 "make slide 4 an architecture diagram: web app, API, database, queue": first "Should I delete it?", then the old steps kept | the model planned deletes to clear the slide; the layout writer never got the person's items | deletes planned WITH a new layout (and not asked) are dropped (`layoutRedraws`); the items listed for one slide go to the layout writer and an answer that leaves one out is sent back |
 | P06 "Q1 beta" written as "Q1 · Execute the beta testing phase" was called left out | the check wanted the item's words in a row | an item is shown when all its words are on the slide |
 | MX04 "make the logo bigger" made every picture of the deck bigger | the model read "logo" as the slides' photos | a picture change for a message about the logo (no picture words) is dropped and the logo's own answer is given; the model's own words for the logo get that answer too |
-| MX04 "change the theme to dark, keep slide 1 light" dropped the second part | every slide follows the deck's mode; nothing said so | said as not possible yet, with what can be done (`slide_mode`, found by code, never listed to the model) |
+| MX04 "change the theme to dark, keep slide 1 light" dropped the second part | every slide follows the deck's mode; nothing said so | said as not possible yet, with what can be done (`slide_mode`, found by code, never listed to the model); since 2026-12-18 slide 1 really stays light (`slide_mode`, suite 160) |
 | L01 "shorter" by 1 word | the measure | "shorter" = one measure meets its cut and the other is within 5% |
 | Translated replies saved late (the chat showed an empty message) | the save waited for the translation | the message is saved at once and updated when translated |
 

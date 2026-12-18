@@ -2,6 +2,8 @@ import type { Presentation, Slide, SlideElement, ThemePart, TransitionSpec } fro
 import { alreadyAsked, effectAlready, groupAlready, layerAlready, standIn } from './element-ops'
 import { unreadableTexts, type Expectation } from './expectations'
 import { backgroundOpHolds, backgroundState, describeBackground } from '../background-state'
+import { isDark } from '../color'
+import { slideTheme } from '../slide-theme'
 
 /**
  * Did it really happen? A pure check of ONE expectation against a DOCUMENT (never against what a command returned). The editor runs it on its live deck right after applying an answer, the
@@ -107,6 +109,15 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
       // compared by value, key by key (a saved deck may keep keys in another order)
       const flat = (b: unknown) => (b ? JSON.stringify(Object.entries(b as object).filter(([, v]) => v !== undefined).sort(([a], [b2]) => a.localeCompare(b2))) : 'null')
       return flat(s.brand) === flat(e.brand) ? ok(e, [e.brand ? 'the slide carries the brand' : 'the slide is in the deck\'s look'], { slideId: e.slideId }) : no(e, 'not_applied', { slideId: e.slideId })
+    }
+    case 'slide_mode': {
+      const s = slideOf(doc, e.slideId)
+      if (!s) return no(e, 'missing_slide', { slideId: e.slideId })
+      if ((s.mode ?? null) !== e.mode) return no(e, s.locked ? 'locked' : 'not_applied', { slideId: e.slideId })
+      // what the slide SHOWS must be that mode too (its own colours drawn in it), not only the flag
+      const shown = s.background?.type === 'color' ? s.background.value : slideTheme(doc.theme, s).colors.background
+      if (e.mode && s.background?.type !== 'image' && isDark(shown) !== (e.mode === 'dark')) return no(e, 'not_applied', { slideId: e.slideId })
+      return e.was === e.mode ? same(e, [e.mode ? `already ${e.mode}` : "already follows the deck's mode"], { slideId: e.slideId }) : ok(e, [e.mode ? `the slide is ${e.mode}` : "the slide follows the deck's mode"], { slideId: e.slideId })
     }
     case 'background_copy': {
       const s = slideOf(doc, e.slideId), from = slideOf(doc, e.fromSlideId)

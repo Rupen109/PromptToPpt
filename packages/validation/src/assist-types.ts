@@ -90,6 +90,8 @@ export type Expectation = { key: string } & (
   | { kind: 'background_op'; slideId: string; op: BackgroundOp; was?: { tone: number; print: string } | undefined; already: boolean }
   /** a brand on THIS slide only (null = the slide is back in the deck's own look) */
   | { kind: 'slide_brand'; slideId: string; brand: SlideBrand | null }
+  /** a light or dark mode of THIS slide's own (null = the slide follows the deck's mode again); `was` = its own mode before */
+  | { kind: 'slide_mode'; slideId: string; mode: 'light' | 'dark' | null; was: 'light' | 'dark' | null }
   /** the slide has the background of `fromSlideId`, as it is */
   | { kind: 'background_copy'; slideId: string; fromSlideId: string }
   | { kind: 'clear_pictures'; slideId: string; hadPicture: boolean }
@@ -130,6 +132,8 @@ export interface AnswerChanges {
   datasets?: Dataset[] | undefined
   /** a brand put on some slides only, or taken off them (brand null): the editor's applyBrandToSlides / removeSlideBrand */
   slideBrands?: { slideIds: string[]; brand: SlideBrand | null }[] | undefined
+  /** a light or dark mode of some slides' own, or back to following the deck (mode null): the editor's setSlideMode */
+  slideModes?: { slideIds: string[]; mode: 'light' | 'dark' | null }[] | undefined
   clearPictures?: string[] | undefined
   pictureSwaps?: { slideId: string; elementId: string; url: string; alt: string; transparentShare?: number | undefined; replaced?: boolean | undefined; /** where the replacing picture came from: a free stock photo (absent = the person's own upload) */ source?: 'photo' | undefined }[] | undefined
   readability?: string[] | undefined

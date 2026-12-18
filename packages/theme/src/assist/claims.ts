@@ -1,6 +1,7 @@
 import type { Presentation } from '@prompttoppt/validation'
 import type { Check, SkipReason } from './evaluate'
 import type { Expectation, ThemePart } from './expectations'
+import { themeMode } from '../slide-theme'
 
 /**
  * The ONLY place that words what happened. Every sentence is built from verified checks (evaluate.ts), never from the model's prose and never from the plan: "Done" is a fact about the deck.
@@ -49,6 +50,13 @@ const DONE: Record<string, (rows: Row[], num: (r: Row) => number, doc: Presentat
   background: (rows, num) => `Changed the background of ${listOf(rows.map(num))}`,
   background_copy: (rows, num, doc) => { const e = rows[0]!.e as Extract<Expectation, { kind: 'background_copy' }>; const n = doc.slides.findIndex((x) => x.id === e.fromSlideId) + 1; return `Gave ${listOf(rows.map(num))} the background of ${n ? `slide ${n}` : 'that slide'}` },
   slide_brand: (rows, num) => { const b = rows[0]!.e.kind === 'slide_brand' ? rows[0]!.e.brand : null; return b ? `Applied ${b.name ? `the ${b.name} brand` : 'your brand'} to ${listOf(rows.map(num))}` : `Put ${listOf(rows.map(num))} back in the deck's own look` },
+  slide_mode: (rows, num, doc) => {
+    const m = rows[0]!.e.kind === 'slide_mode' ? rows[0]!.e.mode : null
+    const deck = themeMode(doc.theme), which = listOf(rows.map(num))
+    if (!m) return `Put ${which} back in the deck's own ${deck} mode`
+    // a slide pinned in the mode the deck is in shows no change today: what it does is said (it keeps that mode when the deck's changes)
+    return m === deck ? `${which[0]!.toUpperCase()}${which.slice(1)} will stay ${m} even when the deck's mode changes` : `Made ${which} ${m} (the rest of the deck stays ${deck})`
+  },
   background_pattern: (rows, num) => { const k = rows[0]!.e.kind === 'background_pattern' ? rows[0]!.e.pattern : null; return k ? `Gave ${listOf(rows.map(num))} a ${k === 'grid' ? 'grid' : k === 'dots' ? 'dotted' : k === 'lines' ? 'lined' : 'diagonal-line'} background pattern` : `Took the pattern off the background of ${listOf(rows.map(num))}` },
   background_blur: (rows, num) => (rows.every((r) => r.e.kind === 'background_blur' && r.e.blur === 0) ? `Made the background picture of ${listOf(rows.map(num))} sharp again` : `Softened the background picture of ${listOf(rows.map(num))}`),
   background_op: (rows, num) => { const e = rows[0]!.e; return e.kind === 'background_op' ? backgroundOpSentence(e.op, listOf(rows.map(num))) : `Changed the background of ${listOf(rows.map(num))}` },
@@ -103,7 +111,7 @@ const WHAT: Record<string, string> = {
   'swap:replace': 'The new picture',
   speaker_notes: 'The speaker notes',
   'swap:photo': 'The new photo',
-  theme: 'The design change', edit: 'The text change', addition: 'The new slide', background: 'The background change', background_op: 'The background change', background_copy: 'Copying the background', gradient: 'The gradient', background_blur: 'Softening the background picture', background_pattern: 'The background pattern', slide_brand: 'The brand change', clear_pictures: 'Removing the pictures',
+  theme: 'The design change', edit: 'The text change', addition: 'The new slide', background: 'The background change', background_op: 'The background change', background_copy: 'Copying the background', gradient: 'The gradient', background_blur: 'Softening the background picture', background_pattern: 'The background pattern', slide_brand: 'The brand change', slide_mode: 'The light or dark change', clear_pictures: 'Removing the pictures',
   picture_swap: 'The new picture', readability: 'The text fix', photo: 'The picture', duplicate: 'The copy', move: 'The move', lock: 'The lock change', transition: 'The transition change', removal: 'Deleting the slide', revert: 'Putting it back', element: 'The change',
 }
 

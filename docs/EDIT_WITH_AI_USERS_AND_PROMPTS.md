@@ -143,7 +143,7 @@ People type in their own language, in Roman script (Hinglish), or a mix. What mu
 - "On slides 2 to 5 make the titles blue, the body text 20 pt, and add a fade transition; on slide 6 move the chart left and add a title above it"
 - "Make every picture round, every title bold, and remove the footer on the cover"
 - "Swap slides 3 and 5, then make the new slide 3 a timeline and add a thank-you slide"
-- "Change the theme to dark, keep slide 1 light, and make the logo bigger" (the last part is said as not possible)
+- "Change the theme to dark, keep slide 1 light, and make the logo bigger" (slide 1 stays light since 2026-12-18; the logo part is said as not possible)
 - "Add icons to the points on slides 2, 4 and 6 and animate them one after another"
 
 ## 5. What every answer must satisfy (the bar, whatever the request)

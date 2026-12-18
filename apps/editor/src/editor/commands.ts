@@ -1,5 +1,5 @@
 import { current, isDraft, type Draft } from 'immer'
-import { IMAGE_BG_LAYOUTS, MAX_WEIGHT, PHOTO_LAYOUTS, applyBrandToTheme, composeDesigned, contentHoldsSlideWords, convertContent as convertWords, layoutChoices, syncTypedWords, slideBase, slideTheme, brandLogoElements, commonSlideBackground, composePlaceholderSlide, composeSlide, contrastRatio, effectiveBackground, standIn, isDark, mix, readableOn, resolveColor, designById, getTheme, makeColors, recolor } from '@prompttoppt/theme'
+import { IMAGE_BG_LAYOUTS, MAX_WEIGHT, themeMode, PHOTO_LAYOUTS, applyBrandToTheme, composeDesigned, contentHoldsSlideWords, convertContent as convertWords, layoutChoices, syncTypedWords, slideBase, slideTheme, brandLogoElements, commonSlideBackground, composePlaceholderSlide, composeSlide, contrastRatio, effectiveBackground, standIn, isDark, mix, readableOn, resolveColor, designById, getTheme, makeColors, recolor } from '@prompttoppt/theme'
 import type { PlaceholderKind } from '@prompttoppt/theme'
 import { composeTemplateScene, getMorphTemplate, pictureSlots } from '@prompttoppt/theme/morph-templates'
 import { CANVAS, EFFECTS, elementSchema, themeStyleSchema, isRunBold, isRunItalic, type AspectRatio, type PhotoCredit, type ElementChange, type Effect, type LayoutId, type Presentation, type Slide, type SlideContent, type SlideElement, type TextElement, type Theme, type Transition, type TransitionSpec } from '@prompttoppt/validation'
@@ -22,7 +22,9 @@ export const newId: IdGen = () => globalThis.crypto.randomUUID()
 /** a draft (or anything) as a plain copy: structuredClone throws on immer draft proxies, so they are unwrapped first */
 export const plain = <T>(x: T): T => structuredClone(isDraft(x) ? (current(x as Draft<T>) as T) : x)
 /** the theme a slide is composed and its own look worked out in: the deck's, with the slide's own brand on it (theme slide-theme.ts); a plain copy, never a draft */
-export const baseOf = (d: D, s: Draft<Slide> | Slide): Theme => slideBase(plain(d.theme) as Theme, plain(s.brand) ? { brand: plain(s.brand) as Slide['brand'] } : null)
+export const baseOf = (d: D, s: Draft<Slide> | Slide): Theme => slideBase(plain(d.theme) as Theme, ownInputs(s))
+/** what makes a slide's theme its own before its own look: its own brand and its own light/dark mode (theme slide-theme.ts) */
+const ownInputs = (s: Draft<Slide> | Slide): Pick<Slide, 'brand' | 'mode'> => ({ ...(s.brand ? { brand: plain(s.brand) as Slide['brand'] } : {}), ...(s.mode ? { mode: s.mode } : {}) })
 
 export const findSlide = (d: D, slideId: string) => d.slides.find((s) => s.id === slideId)
 const findEl = (s: Draft<Slide>, elId: string) => s.elements.find((e) => e.id === elId)
@@ -630,10 +632,13 @@ function placeLogo(s: Draft<Slide>, theme: Theme, aspect: Presentation['aspectRa
  */
 export function applyThemeObject(d: D, incoming: Theme, opts: { keepBrand?: boolean } = {}) {
   const old = d.theme as Theme
-  const next: Theme = opts.keepBrand !== false && old.brand && !incoming.brand ? { ...incoming, brand: old.brand } : incoming
+  const next: Theme = opts.keepBrand !== false && old.brand && !incoming.brand ? { ...incoming, brand: old.brand } : { ...incoming }
+  // a slide given a mode of its own needs the design's own light/dark ground to be drawn in it (theme.look): kept up to date with the design in force
+  if (d.slides.some((s) => s.mode)) { const look = designLookOf(next); if (look) next.look = look; else if (next.look && next.templateId !== old.templateId) delete next.look }
   d.theme = next as Draft<Theme>
   const aspect = d.aspectRatio
-  const themeOf = (s: Draft<Slide>) => slideBase(next, s.brand ? { brand: plain(s.brand) as Slide['brand'] } : null) // (a slide with its own brand keeps it)
+  const themeOf = (s: Draft<Slide>) => slideBase(next, ownInputs(s)) // (a slide with its own brand or its own light/dark mode keeps it)
+  const oldOf = (s: Draft<Slide>) => slideBase(old, ownInputs(s))
   // Every designed slide is drawn again by the deck engine (packages/theme layout/designed.ts): the new design's own layout for each slide type, bullet slides rotating
   // through their looks, one type size per kind of text across the deck. These are the slides the new template builds from the same words; the pictures they show stay.
   const designed = d.slides.filter((s) => !s.manual && s.content)
@@ -645,14 +650,14 @@ export function applyThemeObject(d: D, incoming: Theme, opts: { keepBrand?: bool
     s.background = f.background
     if (!s.transition?.own) s.transition = f.transition as Draft<Slide>['transition'] // a transition a person chose stays
     // a colour chosen from the old palette (the deck's own background, its primary…) follows the new palette; any other colour stays
-    reapplyOwnLook(d, s, look, (value) => { const k = colorKey(old, value); return k ? next.colors[k] : value })
+    reapplyOwnLook(d, s, look, (value) => { const k = colorKey(oldOf(s), value); return k ? themeOf(s).colors[k] : value })
   })
   // A slide arranged by hand keeps its objects where the person put them: it takes the new colours (its background maps to the same colour role, text uses theme tokens) and fonts.
   for (const s of d.slides) {
     if (!s.manual && s.content) continue
     if (s.background?.type === 'color') {
-      const k = colorKey(old, s.background.value)
-      if (k) s.background = { type: 'color', value: next.colors[k] }
+      const k = colorKey(oldOf(s), s.background.value)
+      if (k) s.background = { type: 'color', value: themeOf(s).colors[k] }
     }
     // A hand-edited slide is never redrawn from its content, so its logo is swapped directly: the old one (and plate) out, the new one in.
     placeLogo(s, themeOf(s), aspect)
@@ -745,6 +750,47 @@ export function removeSlideBrand(d: D, slideIds: string[]): number {
   return n
 }
 
+/** the design's own light/dark look (its mode and ground), from the catalogue: what a slide in that mode is drawn on (Theme.look) */
+function designLookOf(t: Theme): Theme['look'] {
+  const des = t.templateId ? designById(t.templateId) : undefined
+  if (!des) return t.look
+  return { mode: des.look.mode, ...(des.look.bg ? { bg: des.look.bg } : {}), ...(des.look.ground ? { ground: des.look.ground } : {}) }
+}
+
+/**
+ * Gives slides a light or dark mode of their OWN ("keep slide 1 light" in a dark deck), or puts them back to following the deck (mode null). The mode is a pin: the
+ * slide keeps it when the deck's mode changes. The slide is drawn again in the deck's colours worked out in that mode (theme slide-theme.ts `themeInMode`), the same
+ * way a slide brand is: a designed slide gets its layout again in the new colours; a slide arranged by hand keeps every object where it is, its background follows
+ * its colour role and its text is made readable. A background colour the person chose gives way (they asked for the mode); a background picture stays.
+ * Locked slides are left alone. Returns the slides that changed.
+ */
+export function setSlideMode(d: D, slideIds: string[], mode: 'light' | 'dark' | null): string[] {
+  const changed: string[] = []
+  if (mode) { const look = designLookOf(plain(d.theme) as Theme); if (look) d.theme.look = look as Draft<Theme>['look'] }
+  for (const id of slideIds) {
+    const s = findSlide(d, id)
+    if (!s || s.locked || (s.mode ?? null) === mode) continue
+    const before = baseOf(d, s)
+    if (mode) s.mode = mode
+    else delete s.mode
+    const after = baseOf(d, s)
+    // the slide's own colour (or gradient) background was chosen for the other mode: the slide now takes its mode's own background; a picture stays
+    if (s.ownLook && s.background?.type !== 'image') { delete s.ownLook; delete s.themeOverrides; if (s.manual || !s.content) delete s.background }
+    if (s.manual || !s.content) {
+      // its background follows its colour role; a design's own ground that is no role (a tinted paper) but belongs to the other mode becomes this mode's background
+      if (s.background?.type === 'color') {
+        const k = colorKey(before, s.background.value)
+        const value = k ? after.colors[k] : isDark(s.background.value) !== (themeMode(after) === 'dark') ? after.colors.background : s.background.value
+        s.background = { ...s.background, value }
+      }
+      if (s.background?.type === 'gradient') delete s.background
+    }
+    redrawInOwnTheme(d, s)
+    changed.push(id)
+  }
+  return changed
+}
+
 /** Drops one of the brand kit's pictures onto a slide (centred, kept in proportion). */
 export function addBrandImage(d: D, slideId: string, img: { url: string; name: string; aspect: number }) {
   const { width: W, height: H } = CANVAS[d.aspectRatio]
@@ -792,6 +838,8 @@ export interface AssistChanges {
   backgroundOps?: { slideId: string; op: BackgroundOp }[] | undefined
   /** a brand on some slides only, or taken off them (brand null) */
   slideBrands?: { slideIds: string[]; brand: NonNullable<Slide['brand']> | null }[] | undefined
+  /** slides given a light or dark mode of their own, or put back to following the deck (mode null) */
+  slideModes?: { slideIds: string[]; mode: 'light' | 'dark' | null }[] | undefined
   clearPictures?: string[] | undefined
   pictureSwaps?: { slideId: string; elementId: string; url: string; alt: string }[] | undefined
   readability?: string[] | undefined
@@ -852,6 +900,8 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
     const b = g.brand
     applyBrandToSlides(d, g.slideIds, { name: b.name ?? null, colors: { primary: b.primary ?? null, accent: b.accent ?? null }, fonts: { heading: b.headingFont ? { family: b.headingFont } : null, body: b.bodyFont ? { family: b.bodyFont } : null }, logo: b.logo ?? null }, { colors: !!b.primary, fonts: !!b.headingFont, logo: !!b.logo })
   }))
+  // a slide's own light / dark mode: the slide menu's own command
+  ;(r.slideModes ?? []).forEach((g, i) => add(`slide_mode:${i}`, (d) => { setSlideMode(d, g.slideIds, g.mode) }))
   ;(r.clearPictures ?? []).forEach((id, i) => add(`clear_pictures:${i}`, (d) => clearPictures(d, id)))
   ;(r.pictureSwaps ?? []).forEach((x, i) => add(`picture_swap:${i}`, (d) => swapPicture(d, x.slideId, x.elementId, { url: x.url, alt: x.alt, fit: 'contain' })))
   ;(r.readability ?? []).forEach((id, i) => add(`readability:${i}`, (d) => { makeSlideReadable(d, id) }))
@@ -1099,6 +1149,8 @@ export interface AssistUndo {
   speakerNotes?: Record<string, string>
   /** slides the person had arranged by hand that the change gave a new layout (they agreed): each whole slide as it was, so Undo puts their own placement back exactly */
   handSlides?: Record<string, Slide>
+  /** slides whose own light/dark mode the change set or took off: each whole slide as it was (its mode, colours, background and objects go back together) */
+  modeSlides?: Record<string, Slide>
   /** slides whose OBJECTS or object animations the change touched (a size, a new shape, a sorted table, an animation): how each one was, so it can be put back whole */
   objects?: Record<string, { elements: Slide['elements']; effects: Slide['effects'] | null; manual: boolean }>
   added: string[]
@@ -1131,7 +1183,7 @@ export function movedSlideIds(before: string[], after: string[]): string[] {
 export function lookSlideIds(r: AssistChanges): string[] {
   return [...new Set([
     ...(r.backgrounds ?? []).map((b) => b.slideId), ...(r.gradients ?? []).map((g) => g.slideId), ...(r.blurs ?? []).map((g) => g.slideId), ...(r.patterns ?? []).map((g) => g.slideId),
-    ...(r.backgroundCopies ?? []).flatMap((g) => g.slideIds), ...(r.backgroundOps ?? []).map((g) => g.slideId), ...(r.slideBrands ?? []).flatMap((g) => g.slideIds), ...(r.clearPictures ?? []), ...(r.pictures ?? []).map((x) => x.slideId), ...(r.readability ?? []),
+    ...(r.backgroundCopies ?? []).flatMap((g) => g.slideIds), ...(r.backgroundOps ?? []).map((g) => g.slideId), ...(r.slideBrands ?? []).flatMap((g) => g.slideIds), ...(r.slideModes ?? []).flatMap((g) => g.slideIds), ...(r.clearPictures ?? []), ...(r.pictures ?? []).map((x) => x.slideId), ...(r.readability ?? []),
   ])]
 }
 
@@ -1167,23 +1219,25 @@ export function snapshotAssist(before: Presentation, after: Presentation, themeC
   for (const s of before.slides) { const now = after.slides.find((x) => x.id === s.id); if (now && JSON.stringify(now.transition ?? null) !== JSON.stringify(s.transition ?? null)) transitions[s.id] = s.transition ? (structuredClone(s.transition) as Transition) : null }
   const handSlides: Record<string, Slide> = {}
   for (const s of before.slides) if (s.manual && contents[s.id]) handSlides[s.id] = structuredClone(s) as Slide
+  const modeSlides: Record<string, Slide> = {}
+  for (const s of before.slides) { const now = after.slides.find((x) => x.id === s.id); if (now && (now.mode ?? null) !== (s.mode ?? null) && !handSlides[s.id]) { modeSlides[s.id] = structuredClone(s) as Slide; delete backgrounds[s.id] } }
   const speakerNotes: Record<string, string> = {}
   for (const s of before.slides) { const now = after.slides.find((x) => x.id === s.id); if (now && !contents[s.id] && (now.speakerNotes ?? '') !== (s.speakerNotes ?? '')) speakerNotes[s.id] = s.speakerNotes ?? '' }
   // a slide whose objects or object animations changed (and that was not rebuilt from its words or got a picture the placed-pictures undo already knows): the whole object list as it was
   const objects: NonNullable<AssistUndo['objects']> = {}
   for (const s of before.slides) {
     const now = after.slides.find((x) => x.id === s.id)
-    if (themeChanged || !now || contents[s.id] || placed[s.id] || backgrounds[s.id]) continue // (a new design recomposes objects: that is undone with the design)
+    if (themeChanged || !now || contents[s.id] || placed[s.id] || backgrounds[s.id] || modeSlides[s.id]) continue // (a new design recomposes objects: that is undone with the design)
     if (JSON.stringify(now.elements) !== JSON.stringify(s.elements) || JSON.stringify(now.effects ?? null) !== JSON.stringify(s.effects ?? null)) objects[s.id] = { elements: structuredClone(s.elements) as Slide['elements'], effects: s.effects ? (structuredClone(s.effects) as Slide['effects']) : null, manual: !!s.manual }
   }
   return {
-    id, ...(Object.keys(objects).length ? { objects } : {}), ...(Object.keys(transitions).length ? { transitions } : {}), ...(Object.keys(speakerNotes).length ? { speakerNotes } : {}), ...(Object.keys(handSlides).length ? { handSlides } : {}), ...(Object.keys(placed).length ? { placed } : {}), theme: themeChanged ? (structuredClone(before.theme) as Theme) : null, contents, ...(Object.keys(backgrounds).length ? { backgrounds } : {}),
+    id, ...(Object.keys(objects).length ? { objects } : {}), ...(Object.keys(transitions).length ? { transitions } : {}), ...(Object.keys(speakerNotes).length ? { speakerNotes } : {}), ...(Object.keys(handSlides).length ? { handSlides } : {}), ...(Object.keys(modeSlides).length ? { modeSlides } : {}), ...(Object.keys(placed).length ? { placed } : {}), theme: themeChanged ? (structuredClone(before.theme) as Theme) : null, contents, ...(Object.keys(backgrounds).length ? { backgrounds } : {}),
     ...(removed.length ? { removed } : {}), ...(moved.length ? { order: before.slides.map((s) => s.id), moved } : {}), ...(Object.keys(locks).length ? { locks } : {}), ...(Object.keys(hides).length ? { hides } : {}),
     added: after.slides.filter((s) => !had.has(s.id)).map((s) => s.id), summary,
   }
 }
 /** Ids of every slide the change touched (rewritten or added). */
-export const undoSlideIds = (u: AssistUndo) => [...new Set([...Object.keys(u.contents), ...Object.keys(u.backgrounds ?? {}), ...Object.keys(u.placed ?? {}), ...Object.keys(u.locks ?? {}), ...Object.keys(u.hides ?? {}), ...Object.keys(u.transitions ?? {}), ...Object.keys(u.speakerNotes ?? {}), ...Object.keys(u.objects ?? {}), ...(u.moved ?? []), ...(u.removed ?? []).map((r) => r.slide.id), ...u.added])]
+export const undoSlideIds = (u: AssistUndo) => [...new Set([...Object.keys(u.contents), ...Object.keys(u.backgrounds ?? {}), ...Object.keys(u.placed ?? {}), ...Object.keys(u.locks ?? {}), ...Object.keys(u.hides ?? {}), ...Object.keys(u.transitions ?? {}), ...Object.keys(u.speakerNotes ?? {}), ...Object.keys(u.objects ?? {}), ...Object.keys(u.modeSlides ?? {}), ...(u.moved ?? []), ...(u.removed ?? []).map((r) => r.slide.id), ...u.added])]
 
 /**
  * Puts back (all of, or part of) an assistant change. Slides first (added ones are removed), then the design so everything is recomposed together.
@@ -1213,11 +1267,11 @@ export function revertAssist(d: D, undo: AssistUndo, part: 'all' | 'theme' | 'sl
     if (was.effects) s.effects = structuredClone(was.effects) as typeof s.effects; else delete s.effects
     if (was.manual) s.manual = true; else delete s.manual
   }
-  for (const [id, was] of Object.entries(undo.handSlides ?? {})) { const i = ids.includes(id) ? d.slides.findIndex((x) => x.id === id) : -1; if (i >= 0 && !d.slides[i]!.locked) d.slides[i] = structuredClone(was) as Draft<Slide> }
+  for (const [id, was] of Object.entries({ ...(undo.modeSlides ?? {}), ...(undo.handSlides ?? {}) })) { const i = ids.includes(id) ? d.slides.findIndex((x) => x.id === id) : -1; if (i >= 0 && !d.slides[i]!.locked) d.slides[i] = structuredClone(was) as Draft<Slide> }
   for (const [id, was] of Object.entries(undo.speakerNotes ?? {})) { const s = ids.includes(id) ? d.slides.find((x) => x.id === id) : undefined; if (s && !s.locked) s.speakerNotes = was }
   for (const [id, was] of Object.entries(undo.transitions ?? {})) { const s = ids.includes(id) ? d.slides.find((x) => x.id === id) : undefined; if (s && !s.locked) { if (was) s.transition = structuredClone(was) as typeof s.transition; else delete s.transition } }
   for (const id of ids) {
-    if (undo.handSlides?.[id] || undo.removed?.some((r) => r.slide.id === id) || (undo.locks && id in undo.locks && !undo.contents[id] && !undo.backgrounds?.[id]) || (undo.hides && id in undo.hides && !undo.contents[id] && !undo.backgrounds?.[id]) || (undo.transitions && id in undo.transitions && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id]) || (undo.speakerNotes && id in undo.speakerNotes && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id]) || (undo.objects && id in undo.objects && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id])) continue
+    if (undo.handSlides?.[id] || undo.modeSlides?.[id] || undo.removed?.some((r) => r.slide.id === id) || (undo.locks && id in undo.locks && !undo.contents[id] && !undo.backgrounds?.[id]) || (undo.hides && id in undo.hides && !undo.contents[id] && !undo.backgrounds?.[id]) || (undo.transitions && id in undo.transitions && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id]) || (undo.speakerNotes && id in undo.speakerNotes && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id]) || (undo.objects && id in undo.objects && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id])) continue
     if (undo.added.includes(id)) { const i = d.slides.findIndex((s) => s.id === id); if (i >= 0 && !d.slides[i]!.locked) d.slides.splice(i, 1); continue }
     const put = undo.placed?.[id]
     const target = put ? d.slides.find((x) => x.id === id) : undefined
@@ -1279,7 +1333,7 @@ export function redrawHandSlides(d: D, slideIds: readonly string[]): number {
 
 /** Whether a hand-arranged slide can be drawn again from its content without losing a word it shows (packages/theme contentHoldsSlideWords). */
 export function canRedrawHandSlide(d: D | Presentation, s: Draft<Slide> | Slide): boolean {
-  return contentHoldsSlideWords(plain(s) as Slide, slideBase(plain(d.theme) as Theme, s.brand ? { brand: plain(s.brand) as Slide['brand'] } : null), d.aspectRatio)
+  return contentHoldsSlideWords(plain(s) as Slide, baseOf(d, s), d.aspectRatio)
 }
 
 /** Shows a slide as another slide type (the Layouts list of the Style panel), drawn in the deck's template. Resets hand edits on that slide (the person chose a new layout); its picture stays. */

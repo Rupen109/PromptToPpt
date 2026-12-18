@@ -134,6 +134,7 @@ const PHASE: Partial<Record<Family, number>> = {
   text: 1, enrich: 1, repair: 1,
   layout: 2, element: 2, readability: 2,
   palette: 3, template: 3, fonts: 3, background: 3, brand: 3, footer: 3, picture: 3, refresh_pictures: 3, lock_slide: 3, hide_slide: 3, qr_code: 3,
+  slide_mode: 3.5, // (after the deck's own design changes: "make it dark, keep slide 1 light" pins slide 1 on the dark deck)
   motion: 4, transition: 4,
 }
 const phaseOf = (f: Family) => PHASE[f] ?? 5
@@ -1013,7 +1014,7 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => gifIsStill(x, t), // "add an animated GIF" is said (moving pictures are not supported), never a still picture and "Done"
     (x) => brandFontsWin(x, t), // "apply my brand" = the brand's fonts, never a pair the model added on its own
     (x) => stackedIsStyle(x, t), // "make the chart a 100% stacked bar chart" = a style of the chart that is there, never rebuilt from its figures
-    (x) => slideModeNotYet(x, t), // "…dark, keep slide 1 light": every slide follows the deck's mode, so that part is said, never dropped
+    (x) => keepSlideMode(x, t), // "…dark, keep slide 1 light": slide 1 gets a light mode of its own, never dropped
     (x) => thisSection(x, t), // "the rest of this section" = the section the slide on screen is in (the editor's own section rule), never numbers the model counted
     (x) => lookIsDesign(x, t), // "make the deck LOOK more premium" = a design (template), not a rewrite of every slide's words
   ]
@@ -1302,14 +1303,23 @@ export function stackedIsStyle<I extends { tasks: Task[] }>(intent: I, instructi
 }
 
 /**
- * "change the theme to dark, KEEP SLIDE 1 LIGHT": every slide follows the deck's mode, so the second part cannot be done and is said (MX04, 2026-12-16: dropped in silence).
- * Only when the deck's mode changes in the same message and nothing else was planned for those slides' backgrounds.
+ * "change the theme to dark, KEEP SLIDE 1 LIGHT" (MX04, 2026-12-16: the second part was dropped in silence). A slide can have its own mode now (slide_mode), so the
+ * person's own words decide: slides they NUMBER as kept light / dark get that mode when the plan has no slide_mode task for them. Only beside a change of the deck's
+ * mode in the same message (that is when "keep" means anything) and only when nothing else was planned for those slides' backgrounds.
  */
-const KEEP_MODE = /\b(keep|leave)\s+slides?\s+\d+(\s*(,|and|&)\s*\d+)*\s+(as\s+)?(light|dark|white|bright|black)\b|\bslides?\s+\d+(\s*(,|and|&)\s*\d+)*\s+(stays?|remains?|should\s+stay)\s+(light|dark|white|bright|black)\b/i
-export function slideModeNotYet<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
-  if (!latinWords(instruction) || !KEEP_MODE.test(instruction) || intent.unsupported.includes('slide_mode')) return intent
+const KEEP_MODE = /\b(?:keep|leave)\s+slides?\s+(\d+(?:\s*(?:,|and|&)\s*\d+)*)\s+(?:as\s+)?(light|dark|white|bright|black)\b|\bslides?\s+(\d+(?:\s*(?:,|and|&)\s*\d+)*)\s+(?:stays?|remains?|should\s+stay)\s+(light|dark|white|bright|black)\b/i
+export function keepSlideMode<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
+  const m = latinWords(instruction) ? KEEP_MODE.exec(instruction) : null
+  if (!m || intent.tasks.some((x) => x.family === 'slide_mode')) return intent
   if (!intent.tasks.some((x) => x.family === 'palette' && (x.values as { mode?: string }).mode) || intent.tasks.some((x) => x.family === 'background')) return intent
-  return { ...intent, unsupported: [...intent.unsupported.filter((u) => !/\b(keep|leave)\b.*\bslide\b/i.test(u)), 'slide_mode'] }
+  const nums = [...new Set((m[1] ?? m[3] ?? '').match(/\d+/g)!.map(Number))].filter((n) => n >= 1 && n <= 500)
+  const mode = /light|white|bright/i.test(m[2] ?? m[4] ?? '') ? 'light' : 'dark'
+  if (!nums.length) return intent
+  return {
+    ...intent,
+    unsupported: intent.unsupported.filter((u) => u !== 'slide_mode' && !/\b(keep|leave)\b.*\bslide\b/i.test(u)),
+    tasks: [...intent.tasks, { family: 'slide_mode', targets: nums.map((n) => ({ by: 'number', n })), values: { mode } } as Task],
+  }
 }
 
 /** shapes in the person's own words: a shape picked without one ("update the shape of this image") was made up by the model, so the shape is asked (R21, 2026-12-15) */

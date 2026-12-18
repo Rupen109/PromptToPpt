@@ -6,7 +6,7 @@ import type { Slide, Theme } from '@prompttoppt/validation'
 import { api } from '@/lib/api'
 import type { LayoutId, Presentation } from '@prompttoppt/validation'
 import { SlideCanvas } from '@prompttoppt/ui'
-import { PLACEHOLDER_KINDS, PLACEHOLDER_LABEL, designById, layoutLabel, templateLayouts, type PlaceholderKind } from '@prompttoppt/theme'
+import { PLACEHOLDER_KINDS, PLACEHOLDER_LABEL, designById, layoutLabel, templateLayouts, themeMode, type PlaceholderKind } from '@prompttoppt/theme'
 import { othersOf, useLive } from '@/editor/live'
 import * as C from '@/editor/commands'
 import { useDoc } from '@/editor/store'
@@ -139,6 +139,13 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
     closeGallery()
   }
 
+  function modeItem(slide: Slide): MenuItem {
+    const deck = themeMode(doc.theme)
+    if (slide.mode && slide.mode !== deck) return { label: `Make this slide ${deck} again, like the deck`, onClick: () => apply('Slide mode', (d) => { C.setSlideMode(d, [slide.id], null) }) }
+    const other = deck === 'dark' ? 'light' : 'dark'
+    return { label: `Make this slide ${other}`, onClick: () => apply('Slide mode', (d) => { C.setSlideMode(d, [slide.id], other) }) }
+  }
+
   function menuItems(slideId: string): MenuItem[] {
     const i = indexOf(slideId)
     const slide = doc.slides[i]!
@@ -151,6 +158,8 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
       { label: 'Move down', disabled: i === doc.slides.length - 1, onClick: () => apply('Move slide', (d) => C.moveSlide(d, i, i + 1)) },
       { type: 'divider' },
       ...(slide.locked ? [] : [{ type: 'swatches' as const, label: 'Slide colors', options: Object.entries(doc.theme.colors).filter(([k]) => k !== 'onPrimary').map(([k, v]) => ({ value: v, css: v, title: k })), onPick: (v: string) => apply('Slide colour', (d) => { applyBackground(d, slideId, { kind: 'color', color: v }) }) }]),
+      // this slide's own light / dark mode (a pin that stays when the deck's mode changes), or back to the deck's
+      ...(slide.locked ? [] : [modeItem(slide as Slide)]),
       { label: 'Speaker notes', onClick: () => { setActiveSlide(slideId); toggleNotes(true) } },
       ...(useUi.getState().canExport ? [{ label: 'Download this slide…', onClick: () => { setActiveSlide(slideId); useUi.getState().openExport('current') } }] : []),
       { label: slide.locked ? 'Unlock slide' : 'Lock slide', onClick: () => apply('Lock slide', (d) => C.setSlideLocked(d, slideId, !slide.locked)) },

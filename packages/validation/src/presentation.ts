@@ -287,6 +287,11 @@ export const themeSchema = z.object({
   motion: motionSchema.optional(),
   /** template this design came from, if any */
   templateId: z.string().max(80).optional(),
+  /**
+   * The design's OWN light/dark look (its mode and its ground: a warm paper, a deep navy…), kept so a slide shown in the design's own mode while the deck is in the
+   * other one gets that ground back, not a plain white or black (packages/theme slide-theme.ts `themeInMode`). Filled in when a slide is given a mode of its own.
+   */
+  look: z.object({ mode: z.enum(['light', 'dark']), bg: z.enum(['white', 'warm', 'cool', 'sun']).optional(), ground: hex.optional() }).optional(),
   /** the company's brand (from "use my brand"): its logo is drawn on every slide by the layout engine, and it survives template and palette changes */
   brand: z.object({
     name: z.string().max(80).optional(),
@@ -592,6 +597,11 @@ export const slideSchema = z.object({
     bodyFont: z.string().min(1).max(80).optional(),
     logo: z.object({ url: z.string().max(2048), aspect: z.number().positive().max(20) }).optional(),
   }).optional(),
+  /**
+   * This slide's OWN light or dark mode ("keep slide 1 light" in a dark deck). A pin: the slide stays in it when the deck's mode changes, until it is set to follow
+   * the deck again (absent = follows the deck). Its colours are the deck's (or its own brand's) worked out in that mode (packages/theme slide-theme.ts).
+   */
+  mode: z.enum(['light', 'dark']).optional(),
   elements: z.array(elementSchema).max(400),
   /** stored separately from visible content (spec §9) */
   speakerNotes: z.string().max(5000).default(''),
