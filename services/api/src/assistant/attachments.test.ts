@@ -192,6 +192,16 @@ describe('a picture of a slide attached to copy its DESIGN', () => {
     const r = done(await runAssistant({ doc: deck(), ent: goldDesign, instruction: 'use this layout for all my slides', activeSlideId: 's1', attached: [pic], readDesign: reader().readDesign }, f.deps))
     expect(r.slideOps.designCopies.map((g) => g.slideId)).toEqual(['s2', 's3', 's4', 's5'])
     expect(r.notes.join(' ')).toMatch(/Slide 1 is a title slide and your picture shows a content slide/)
+    // the price is the work done: 4 slides laid out = the AI edit + 3 further slides (5 slides were aimed at; the cover was left alone, not charged)
+    expect(r.units).toBe(4)
+  })
+  it('"make slide 4 look like this" with a photo the model gave no use for: the photo is the design to copy, never put on the slide on screen', async () => {
+    const f = fake({ tasks: [{ family: 'copy_design', targets: [{ by: 'number', n: 4 }], values: {} }] as never })
+    const rd = reader()
+    const r = done(await runAssistant({ doc: deck(), ent: goldDesign, instruction: 'make slide 4 look like this', activeSlideId: 's1', attached: [photo(1, 'Product shot')], readDesign: rd.readDesign }, f.deps))
+    expect(rd.calls).toEqual(['p1'])
+    expect(r.slideOps.uploads).toEqual([])
+    expect(r.slideOps.designCopies.map((g) => g.slideId)).toEqual(['s4'])
   })
   it('a plan without the feature (Pro): refused with the upgrade, the picture is never read, nothing changes', async () => {
     const f = fake({ tasks: [{ family: 'copy_design', targets: [{ by: 'number', n: 2 }], values: {} }] as never, attachments: [{ ref: 'A1', use: 'design' }] })

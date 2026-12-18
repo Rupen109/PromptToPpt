@@ -53,6 +53,14 @@ const SAME = 30
 const INK_GAP = 60, INK_SHARE = 0.02
 /** a text area has a panel of its own only when one colour covers at least this share of its middle */
 const PANEL_SHARE = 0.6
+/** whether colour c lies (within SAME) on the straight line between a and b: a blend of the two, not a colour of its own */
+function onSegment(c: Rgb, a: Rgb, b: Rgb): boolean {
+  const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+  const len2 = ab[0]! ** 2 + ab[1]! ** 2 + ab[2]! ** 2
+  if (!len2) return dist(c, a) <= SAME
+  const t = Math.max(0, Math.min(1, (ac[0]! * ab[0]! + ac[1]! * ab[1]! + ac[2]! * ab[2]!) / len2))
+  return dist(c, [a[0] + t * ab[0]!, a[1] + t * ab[1]!, a[2] + t * ab[2]!]) <= SAME
+}
 
 export function coloursOfPixels(img: RawPicture, plan: DesignPlan): DesignColours {
   const regions = plan.regions
@@ -98,7 +106,10 @@ export function coloursOfPixels(img: RawPicture, plan: DesignPlan): DesignColour
       // ...and one colour covers most of its middle: in a box drawn tightly around bold letters the commonest colour is the LETTERS' (a kicker read as a coloured panel,
       // copy design QA 2026-12-18), and letters never cover most of their box
       const share = corePx.length ? corePx.filter((p) => dist(p, fill) <= SAME).length / corePx.length : 0
-      if ((!around || dist(around, fill) > SAME) && share >= PANEL_SHARE) entry.fill = toHex(fill)
+      // ...and it is not just the letters blended into the ground around them (thin letters in a small picture read as one in-between colour: a kicker became a panel)
+      const lettersA = around ? dominant(all.filter((p) => dist(p, around) > INK_GAP)) : null
+      const blend = !!around && !!lettersA && onSegment(fill, around, lettersA)
+      if ((!around || dist(around, fill) > SAME) && share >= PANEL_SHARE && !blend) entry.fill = toHex(fill)
     }
     if (TEXT_ROLES.has(r.role)) {
       const letters = all.filter((p) => dist(p, fill) > INK_GAP)
@@ -113,8 +124,16 @@ export function coloursOfPixels(img: RawPicture, plan: DesignPlan): DesignColour
 /** the colours of a JPEG/PNG picture's bytes for this plan; null when the bytes are not a picture sharp can read */
 export async function designColours(bytes: Uint8Array, plan: DesignPlan): Promise<DesignColours | null> {
   try {
-    // 192 px wide is plenty for areas and letters, and keeps this a few milliseconds
-    const { data, info } = await sharp(bytes, { limitInputPixels: 50_000_000 }).rotate().resize(192, 192, { fit: 'inside', withoutEnlargement: true }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true })
+    // 480 px wide: thin letters of a small label stay letters (at 192 px they blurred into one colour); still a few milliseconds
+    // a slide inside a photo (plan.crop): only the slide itself is read, so the regions (fractions of the slide) land on its own pixels
+    let img = sharp(bytes, { limitInputPixels: 50_000_000 }).rotate()
+    if (plan.crop) {
+      const meta = await sharp(await img.toBuffer()).metadata()
+      const W = meta.width ?? 0, H = meta.height ?? 0
+      const left = Math.max(0, Math.floor(plan.crop.x * W)), top = Math.max(0, Math.floor(plan.crop.y * H))
+      img = sharp(await img.toBuffer()).extract({ left, top, width: Math.max(1, Math.min(W - left, Math.round(plan.crop.w * W))), height: Math.max(1, Math.min(H - top, Math.round(plan.crop.h * H))) })
+    }
+    const { data, info } = await img.resize(480, 480, { fit: 'inside', withoutEnlargement: true }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true })
     return coloursOfPixels({ width: info.width, height: info.height, data: new Uint8Array(data) }, plan)
   } catch {
     return null

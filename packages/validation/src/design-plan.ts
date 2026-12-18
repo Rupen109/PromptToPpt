@@ -38,5 +38,11 @@ export const designPlanSchema = z.object({
     angle: z.number().min(0).max(360).optional(),
   }),
   regions: z.array(designRegionSchema).max(DESIGN_MAX_REGIONS),
+  /**
+   * Where the SLIDE is inside the picture (fractions of the picture), when the picture shows it inside something else: a phone photo of a screen or a projector, a screenshot with
+   * a window around it. The regions are fractions of the slide itself; the pixel sampler reads the colours inside this box only (copy design QA 2026-12-18: a phone photo's desk
+   * became the slide's grey frame).
+   */
+  crop: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0.05).max(1), h: z.number().min(0.05).max(1) }).optional(),
 })
 export type DesignPlan = z.infer<typeof designPlanSchema>

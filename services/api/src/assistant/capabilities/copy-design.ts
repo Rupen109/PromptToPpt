@@ -28,6 +28,8 @@ export const copyDesign: Capability<z.infer<typeof VALUES.copy_design>> = {
     if (!ctx.readDesign) return { ops: [], refused: ['I could not read the picture just now, so nothing was changed. Please try again.'] }
     const read = await ctx.readDesign(pic).catch(() => null)
     if (!read) return { ops: [], refused: [`I could not see a slide layout in ${pic.title}, so nothing was changed. A picture of one whole slide works best.`] }
+    // not a slide at all (a photo of a product, a place, a person): there is no layout to copy; what CAN be done with the picture is offered
+    if ('notSlide' in read) return { ops: [], refused: ['Your picture does not look like a slide, so there is no layout to copy and nothing was changed. I can use its colours ("use the colours of this picture") or put it on a slide ("put this picture on slide 3").'] }
     const titleLike = planLooksLikeTitleSlide(read.plan)
     const several = ids.length > 1
     const copies: { slideId: string; elements: unknown[]; background: unknown; sourceId: string }[] = []

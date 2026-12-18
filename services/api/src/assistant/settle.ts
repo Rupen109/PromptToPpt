@@ -25,8 +25,8 @@ const KIND_CLASS: Record<ExpectationKind, 'change' | 'info'> = {
   revert: 'info', proposal: 'info', rewrite: 'info',
 }
 const CHANGE_KINDS = new Set((Object.keys(KIND_CLASS) as ExpectationKind[]).filter((k) => KIND_CLASS[k] === 'change'))
-/** the kinds whose work a model WROTE */
-const WRITTEN_KINDS = new Set(['edit', 'addition'])
+/** the kinds priced per slide (the AI wrote it, or laid it out like a picture: one vision read and a slide drawn per slide, priced as writing) */
+const WRITTEN_KINDS = new Set(['edit', 'addition', 'design_copy'])
 
 export interface Plan { refund: string[]; keep: string[]; reason: string; verified: number; judged: number }
 

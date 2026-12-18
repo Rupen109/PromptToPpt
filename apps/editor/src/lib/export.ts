@@ -6,6 +6,7 @@ import { jsPDF } from 'jspdf'
 import { strToU8, zipSync } from 'fflate'
 import { MOTION_CSS, SlideCanvas, ensureFonts, fontsHref, transitionStyle } from '@prompttoppt/ui'
 import { CANVAS, slidesFileSuffix, type Presentation } from '@prompttoppt/validation'
+import { slideTheme } from '@prompttoppt/theme/render'
 
 type Progress = (done: number, total: number) => void
 export type ClientFormat = 'pdf' | 'png' | 'jpg' | 'html'
@@ -81,14 +82,24 @@ async function withSlides<T>(doc: Presentation, fn: (node: HTMLElement, index: n
 
 const dataUrlToBytes = (u: string) => Uint8Array.from(atob(u.split(',')[1]!), (c) => c.charCodeAt(0))
 
+/**
+ * The colour under a slide in a picture or PDF file: the slide's OWN background colour, else its own theme's (its light/dark mode and brand: theme slide-theme.ts). The picture
+ * library paints this over the slide's own background colour, so the deck's colour here turned a navy slide, or a dark slide in a light deck, light in every PNG, JPG and PDF
+ * while its words kept their light colours (full QA 2026-12-18).
+ */
+export const groundOf = (doc: Presentation, i: number): string => {
+  const s = doc.slides[i]!
+  return s.background?.type === 'color' && /^#[0-9a-f]{6}$/i.test(s.background.value) ? s.background.value : slideTheme(doc.theme, s).colors.background
+}
+
 async function renderImages(doc: Presentation, type: 'png' | 'jpg', which: number[], onProgress?: Progress): Promise<string[]> {
   const { width: W, height: H } = CANVAS[doc.aspectRatio]
   let fontCss: string | undefined
-  return withSlides(doc, async (node) => {
+  return withSlides(doc, async (node, i) => {
     // the picture library fetches every picture and font again to put it in the file: each fetch gets the same time limit, and a picture it cannot get is drawn blank instead of failing the slide
     const fetchRequestInit = { signal: AbortSignal.timeout(PICTURE_WAIT_MS) }
     fontCss ??= await getFontEmbedCSS(node, { fetchRequestInit }).catch(() => '')
-    const opts = { width: W, height: H, pixelRatio: 1, fontEmbedCSS: fontCss, backgroundColor: doc.theme.colors.background, cacheBust: false, fetchRequestInit, imagePlaceholder: BLANK_PIXEL }
+    const opts = { width: W, height: H, pixelRatio: 1, fontEmbedCSS: fontCss, backgroundColor: groundOf(doc, i), cacheBust: false, fetchRequestInit, imagePlaceholder: BLANK_PIXEL }
     return type === 'png' ? toPng(node, opts) : toJpeg(node, { ...opts, quality: 0.92 })
   }, onProgress, false, which)
 }

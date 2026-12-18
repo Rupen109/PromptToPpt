@@ -476,6 +476,8 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   const slideOps = emptySlideOps()
   const applied: string[] = []
   let written = 0
+  /** what each task really wrote (its own count; its estimate when it reports none): the price is the work done, never the slides it was aimed at */
+  const wrote = new Map<Planned, number>()
   let ui: UiAction | undefined
   const outside: string[] = []
   const answers: string[] = []
@@ -534,6 +536,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     if (step.outside) outside.push(step.outside)
     if (step.answer) answers.push(step.answer)
     written += step.written ?? 0
+    wrote.set(x.p, step.written ?? x.p.estimate)
     traced.push(...(step.traced ?? []))
     if (step.continuation) continuation = step.continuation
     for (const t of step.next ?? []) if (!later.includes(t)) later.push(t)
@@ -581,12 +584,15 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     }
     i += wave.length
   }
-  let charged = units
   if (firstFailure) {
     const nothingDone = !ops.length && !applied.length && !answers.length && !outside.length && !ui && !continuation && Object.values(slideOps).every((a) => !(a as unknown[]).length)
     if (nothingDone) throw firstFailure
-    charged = Math.max(units > 0 ? 1 : 0, priceUnits(planned.filter((p) => !failed.includes(p)))) // the price of what ran; the route gives the rest back
   }
+  // PAY FOR THE WORK DONE (docs/MARGIN_POLICY.md): the price of what ran, each writing task at the slides it really wrote. Reserved up front by the estimate (its targets),
+  // it never goes above that, and the route gives the rest back: "lay out all my slides like this" with 3 of 10 laid out (the rest refused or skipped, said) is 3 slides
+  // of work, not 10 (full QA 2026-12-18: 31 credits were taken for 3 slides). A failed task is not charged.
+  const ran = planned.filter((p) => !failed.includes(p)).map((p) => ({ cap: p.cap, estimate: Math.min(p.estimate, wrote.get(p) ?? p.estimate) }))
+  const charged = Math.min(units, Math.max(units > 0 ? 1 : 0, priceUnits(ran)))
   return { ...done(input, state, ops, slideOps, applied, notes, kinds, charged, planned.map((p) => p.task.family), written, virtual, traced), ...(upgrade ? { upgrade } : {}), ...(later.length ? { later } : {}), ...(retry.length ? { retry } : {}), ...(continuation ? { continuation } : {}), ...(ui ? { ui } : {}), ...(outside.length ? { outside } : {}), ...(answers.length ? { answers } : {}) }
 }
 

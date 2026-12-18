@@ -55,6 +55,17 @@ describe('copy a design: the colours come from the picture\'s pixels', () => {
     expect(c.regions?.[0]?.fill).toBeUndefined()
     expect(near(c.regions?.[0]?.ink, '#E8603C')).toBe(true)
   })
+  it('thin letters blurred into their ground (one in-between colour over the whole box) are still not a panel', () => {
+    const width = 200, height = 100, data = new Uint8Array(width * height * 3)
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const fx = x / width, fy = y / height
+      const inBox = fx >= 0.05 && fx < 0.3 && fy >= 0.1 && fy < 0.16
+      // the box is mostly the blend of the dark green ground and gold letters; a few letter pixels keep the gold
+      data.set(rgb(!inBox ? '#0F3D3E' : x % 11 === 0 ? '#E2B44B' : '#3B5644'), (y * width + x) * 3)
+    }
+    const kicker = normaliseDesignPlan({ background: { kind: 'color' }, regions: [{ role: 'caption', x: 0.05, y: 0.1, w: 0.25, h: 0.06, size: 'xs', order: 0 }] })
+    expect(coloursOfPixels({ width, height, data }, kicker).regions?.[0]?.fill).toBeUndefined()
+  })
   it('reads a real PNG and JPEG through sharp (resized), and bytes that are not a picture give null', async () => {
     const raw = slidePicture(640, 360)
     const png = await sharp(Buffer.from(raw.data), { raw: { width: 640, height: 360, channels: 3 } }).png().toBuffer()
@@ -85,7 +96,9 @@ describe('copy a design: the vision answer becomes a plan', () => {
   }
 
   it('reads the mock two-column answer into a normalised plan, and the slide is placed into it with the picture\'s colours', async () => {
-    const p = await readDesignPlan(run, { mime: 'image/png', bytes: new Uint8Array([1]) })
+    const read = await readDesignPlan(run, { mime: 'image/png', bytes: new Uint8Array([1]) })
+    if (!read || read === 'not_a_slide') throw new Error('expected a plan')
+    const p = read
     expect(p!.regions.map((r) => r.role)).toEqual(['shape', 'title', 'bullets', 'bullets', 'caption'])
     expect(p!.regions[2]).toMatchObject({ x: 0.06, y: 0.28, w: 0.42, h: 0.58 })
     const raw = slidePicture(192, 108)
@@ -110,3 +123,19 @@ describe('copy a design: the vision answer becomes a plan', () => {
     expect(designVisionOutput.safeParse({ background: { kind: 'color' }, regions: Array.from({ length: 40 }, () => ({ role: 'body', box_2d: [0, 0, 10, 10] })) }).success).toBe(false)
   })
 })
+
+describe('copy a design: a picture that is not a slide, and a slide inside a photo', () => {
+  it('"not a slide" (a product photo): no plan, said by the caller; nothing is guessed', async () => {
+    const run: GatewayRun = async (input) => input.schema.parse({ slide: false, regions: [] })
+    expect(await readDesignPlan(run, { mime: 'image/png', bytes: new Uint8Array([1]) })).toBe('not_a_slide')
+  })
+  it('a phone photo of a slide: the areas become fractions of the SLIDE inside the photo, and the colours are read inside it only', () => {
+    // the slide is the box from (0.2, 0.1) to (0.8, 0.7) of the photo; its title sits at its top-left quarter
+    const p = planFromVision({ slide: true, slide_box: [100, 200, 700, 800], background: { kind: 'color' }, regions: [{ role: 'title', box_2d: [160, 260, 280, 560], size: 'l' }] })
+    expect(p.crop).toEqual({ x: 0.2, y: 0.1, w: 0.6, h: 0.6 })
+    expect(p.regions[0]).toMatchObject({ role: 'title', x: 0.1, y: 0.1, w: 0.5, h: 0.2 })
+    // a box that is nearly the whole picture is no crop at all
+    expect(planFromVision({ slide: true, slide_box: [0, 0, 1000, 1000], background: { kind: 'color' }, regions: [{ role: 'title', box_2d: [100, 100, 200, 600] }] }).crop).toBeUndefined()
+  })
+})
+

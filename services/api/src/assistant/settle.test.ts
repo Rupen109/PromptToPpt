@@ -36,6 +36,10 @@ describe('settlementPlan: the money policy, row by row', () => {
     const p = settlementPlan([R('base'), R('more')], [E('edit', 'e0'), E('addition', 'a0')], [S('e0', 'done'), S('a0', 'done')])
     expect(p.keep).toEqual(['base', 'more']); expect(p.refund).toEqual([])
   })
+  it('two slides laid out like a picture (copy a design) are per-slide work: the second unit stays (full QA 2026-12-18: it was refunded)', () => {
+    const p = settlementPlan([R('base'), R('more')], [E('design_copy', 'd0'), E('design_copy', 'd1')], [S('d0', 'done'), S('d1', 'done')])
+    expect(p.keep).toEqual(['base', 'more']); expect(p.refund).toEqual([])
+  })
   it('a change that is not written (a background): base stays, second and enrich units are refunded', () => {
     const p = settlementPlan(all, [E('background')], [S('background', 'done')])
     expect(p.keep).toEqual(['base']); expect(p.refund).toEqual(['more', 'enrich'])

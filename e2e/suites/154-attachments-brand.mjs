@@ -103,7 +103,7 @@ export default async function () {
       const r = await build('A 5-slide product update for our launcher app, in the brand of raycast.com.', [], 5)
       const t = r.doc.theme
       expect(lum(t.colors.background) < 0.2, `background ${t.colors.background} is not dark`)
-      expect(t.radius === 10, `radius ${t.radius}`)
+      expect(t.radius === 8, `radius ${t.radius}`) // raycast.com's own button corners: 10 px until December 2026, 8 px since (checked 2026-12-18); the site changed, not our reader
       expect(/dark look/.test((r.job.quality?.notes ?? []).join(' ')), `notes: ${JSON.stringify(r.job.quality?.notes)}`)
     })
 

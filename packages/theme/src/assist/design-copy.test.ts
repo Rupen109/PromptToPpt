@@ -316,3 +316,43 @@ describe('copy a design: the headline area', () => {
   })
 })
 
+
+describe('copy a design: an empty panel and the markers of empty rows', () => {
+  // a slide picture from another tool: a title, three rows of points each with a round marker beside it, and a big empty rounded panel on the right (its picture placeholder)
+  const rows: DesignPlan = { background: { kind: 'color' }, regions: [
+    { role: 'title', x: 0.07, y: 0.15, w: 0.47, h: 0.16, size: 'l', order: 0 },
+    ...[0, 1, 2].flatMap((i) => [
+      { role: 'shape' as const, x: 0.07, y: 0.47 + i * 0.133, w: 0.035, h: 0.062, shape: 'circle' as const, order: 1 + i * 2 },
+      { role: 'bullets' as const, x: 0.125, y: 0.475 + i * 0.133, w: 0.4, h: 0.05, size: 's' as const, order: 2 + i * 2 },
+    ]),
+    { role: 'shape', x: 0.6, y: 0.1, w: 0.34, h: 0.8, shape: 'rounded', order: 8 },
+  ] }
+  it("the slide's picture goes into the big empty panel (not a thin free strip), and the markers of rows left empty are not drawn", () => {
+    const pic = el({ id: 'p', type: 'image', x: 900, y: 200, width: 600, height: 400, src: 'https://x.test/photo.jpg', alt: 'A photo', fit: 'cover', clip: 'none' })
+    const s = manual([text('t', 'The round', { role: 'title' }), text('b', 'What the money buys', { y: 300 }), pic])
+    const r = placeIntoDesign({ slide: s, plan: rows, theme, aspect: '16:9', newId })
+    expect(r.refused).toBeUndefined()
+    const img = r.elements.find((e) => e.type === 'image')!
+    expect(img.x).toBe(Math.round(0.6 * W)); expect(img.width).toBe(Math.round(0.34 * W))
+    // one point: one marker beside it; the two empty rows' markers are left out
+    const markers = r.elements.filter((e) => e.type === 'shape' && e.width < 0.05 * W)
+    expect(markers).toHaveLength(1)
+  })
+})
+
+describe('copy a design: text that runs over keeps the reading order', () => {
+  it("a funnel's stages that run over a short list area never land in a label area above the title", () => {
+    const plan: DesignPlan = { background: { kind: 'color' }, regions: [
+      { role: 'caption', x: 0.06, y: 0.18, w: 0.2, h: 0.04, size: 'xs', order: 0 },
+      { role: 'title', x: 0.06, y: 0.25, w: 0.42, h: 0.16, size: 'l', order: 1 },
+      { role: 'bullets', x: 0.06, y: 0.5, w: 0.38, h: 0.06, size: 's', order: 2 },
+      { role: 'shape', x: 0.52, y: 0.1, w: 0.42, h: 0.8, shape: 'rounded', order: 3 },
+    ] }
+    const s = designed({ layout: 'funnel', title: 'From download to weekly customer', stages: [['Download the app', '41,000'], ['First order', '14,500'], ['Third order', '8,200'], ['Weekly customer', '5,100']].map(([label, value]) => ({ label, value })), speakerNotes: '', sources: [] } as unknown as SlideContent)
+    const r = placeIntoDesign({ slide: s, plan, theme, aspect: '16:9', newId })
+    expect(r.refused).toBeUndefined()
+    const title = texts(r).find((t) => t.role === 'title')!
+    for (const t of texts(r)) if (t !== title) expect(t.y, `"${words(t).join(' ')}" is above the title`).toBeGreaterThanOrEqual(title.y)
+    expect(designCopyTexts(r.elements).join(' ')).toContain('5,100')
+  })
+})

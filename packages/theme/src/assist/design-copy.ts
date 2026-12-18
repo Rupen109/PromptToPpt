@@ -108,7 +108,7 @@ export function normaliseDesignPlan(plan: DesignPlan): DesignPlan {
     }
     kept.push(r)
   }
-  return { background: { ...plan.background }, regions: kept.slice(0, DESIGN_MAX_REGIONS).map((r, order) => ({ ...r, order })) }
+  return { background: { ...plan.background }, regions: kept.slice(0, DESIGN_MAX_REGIONS).map((r, order) => ({ ...r, order })), ...(plan.crop ? { crop: { ...plan.crop } } : {}) }
 }
 
 /**
@@ -423,8 +423,11 @@ export function placeIntoDesign(input: PlaceInput): PlaceResult {
     }
     return grown
   }
+  // a figure gets the design's big-figure area only when it is the slide's ONE figure: figures that belong to a list (a funnel's stages, a card's value) stay with
+  // their labels in the text (full QA 2026-12-18: "5,100" was pulled away from "Weekly customer" to the top of the slide)
+  const figures = pieces.filter((p) => p.kind === 'number').length
   for (const p of pieces) {
-    if (p.kind === 'body') { toBody.push(p); continue }
+    if (p.kind === 'body' || (p.kind === 'number' && figures > 1)) { toBody.push(p); continue }
     const free = p.kind === 'title' ? (titleTo && !used.has(titleTo.index) ? titleTo : undefined) : byRole(dedicated[p.kind]).find((r) => !used.has(r.index))
     if (!free) { toBody.push(p); continue }
     const a = growToFit(areaOf(free, p.kind === 'title' ? 'title' : ELEMENT_ROLE[free.region.role]!), p.paras)
@@ -448,7 +451,10 @@ export function placeIntoDesign(input: PlaceInput): PlaceResult {
     for (const para of p.paras) units.push(p.heading || p.kind === 'title' || p.kind === 'number' ? { ...para, runs: para.runs.map((r) => ({ ...r, bold: r.bold ?? true })) } : para)
   }
   const bodyAreas = byRole('body', 'bullets').map((r) => areaOf(r, 'body'))
-  const spare = () => regions.filter((r) => isText(r.region) && r.region.role !== 'body' && r.region.role !== 'bullets' && !used.has(r.index)).sort((a, b) => area(b.region) - area(a.region))
+  // text that runs over continues in a spare text area AFTER the text areas in reading order (below or beside them), never one above them: the last point of a list must not
+  // appear above the title (full QA 2026-12-18: a funnel's last stage went into the kicker area at the top)
+  const lastBody = Math.max(-1, ...byRole('body', 'bullets').map((r) => r.region.order))
+  const spare = () => regions.filter((r) => isText(r.region) && r.region.role !== 'body' && r.region.role !== 'bullets' && !used.has(r.index) && r.region.order > lastBody).sort((a, b) => area(b.region) - area(a.region))
   const occupied = (): Box[] => plan.regions.filter((r) => !(r.role === 'shape' && area(r) > 0.5)) // a band covering most of the slide is a background, text may sit on it
   const freeBoxes: Box[] = []
   const takeFree = (): Box | null => { const b = freeArea([...occupied(), ...freeBoxes]); if (b) freeBoxes.push(b); return b }
@@ -461,6 +467,15 @@ export function placeIntoDesign(input: PlaceInput): PlaceResult {
       const even = balanced(units, starts, areas)
       if (even.every((g, k) => !g.length || fitsAt(areas[k]!, g, Math.min(size, areas[k]!.target)))) groups = even
       else { const p = pour(units, areas, size); if (!p.rest.length) groups = p.groups }
+    }
+    // GROW BEFORE SPILLING: the last text area first takes the free room beside and below it (as a heading does), so a list that runs over stays one list, in order
+    // (full QA 2026-12-18: a funnel's last stage landed at the top of the slide)
+    if (!groups && areas.length) {
+      const last = areas[areas.length - 1]!, grown = growToFit(last, units)
+      if (grown !== last) {
+        const wider = [...areas.slice(0, -1), grown]
+        for (let size = Math.max(MIN_PX, ...wider.map((a) => a.target)); size >= MIN_PX && !groups; size -= 2) { const p = pour(units, wider, size); if (!p.rest.length) { groups = p.groups; areas = wider } }
+      }
     }
     if (!groups) {
       const first = pour(units, areas)
@@ -499,6 +514,10 @@ export function placeIntoDesign(input: PlaceInput): PlaceResult {
   const dataSpots: { el: (typeof data)[number]; box: Box; region?: DesignRegion }[] = []
   const takeRegion = (roles: DesignRegionRole[]) => { const r = byRole(...roles).find((x) => !used.has(x.index)); if (r) used.add(r.index); return r }
   const leftPictures: typeof pictures = [], leftData: typeof data = []
+  // an EMPTY PANEL (a large card with nothing of the design's inside it) is where a design shows its picture: a slide picture read as a "shape". The slide's picture,
+  // chart or table goes there before a free space (copy design QA 2026-12-18: the slide's photo went into a thin strip beside a big empty panel)
+  const inside = (o: DesignRegion, c: DesignRegion) => o.x >= c.x - 0.01 && o.y >= c.y - 0.01 && o.x + o.w <= c.x + c.w + 0.01 && o.y + o.h <= c.y + c.h + 0.01
+  const takePanel = () => { const r = regions.find((x) => x.region.role === 'shape' && x.region.shape !== 'line' && !used.has(x.index) && area(x.region) >= 0.08 && area(x.region) <= 0.5 && !plan.regions.some((o) => o !== x.region && o.role !== 'shape' && inside(o, x.region))); if (r) used.add(r.index); return r }
   for (const el of pictures) { const r = takeRegion(['picture']); if (r) pictureSpots.push({ el, box: r.region, region: r.region }); else leftPictures.push(el) }
   for (const el of data) { const r = takeRegion(el.type === 'table' ? ['table'] : ['chart']) ?? takeRegion(['chart', 'table']); if (r) dataSpots.push({ el, box: r.region, region: r.region }); else leftData.push(el) }
   let photoBackground = false
@@ -511,7 +530,7 @@ export function placeIntoDesign(input: PlaceInput): PlaceResult {
       placed.push('the picture as the background, as in the design')
       continue
     }
-    const r = takeRegion(['chart', 'table'])
+    const r = takeRegion(['chart', 'table']) ?? takePanel()
     const box = r?.region ?? takeFree()
     if (!box) return refuse(slide, theme, 'The design in the picture has no room for the slide\'s picture. Pick a design with a picture area, or remove the picture first.')
     pictureSpots.push({ el, box, ...(r ? { region: r.region } : {}) })
@@ -519,7 +538,7 @@ export function placeIntoDesign(input: PlaceInput): PlaceResult {
   }
   for (const el of leftData) {
     const what = el.type === 'table' ? 'table' : el.type === 'chart' ? 'chart' : 'diagram'
-    const r = takeRegion(['picture'])
+    const r = takeRegion(['picture']) ?? takePanel()
     const box = r?.region ?? takeFree()
     if (!box) return refuse(slide, theme, `The design in the picture has no room for the slide's ${what}. Pick a design with a chart or table area.`)
     dataSpots.push({ el, box, ...(r ? { region: r.region } : {}) })
@@ -533,8 +552,12 @@ export function placeIntoDesign(input: PlaceInput): PlaceResult {
   const base = (b: Box) => { const p = toPx(b); return { id: newId(), x: p.x, y: p.y, width: p.w, height: p.h, rotation: 0, locked: false, zIndex: z++, opacity: 1 } }
   const radiusOf = (r: DesignRegion | undefined, b: Box) => (r?.shape === 'rounded' ? Math.round(0.08 * Math.min(toPx(b).w, toPx(b).h)) : 0)
   let shapes = 0
+  // a small marker (a dot, a numbered circle, an icon tile) BESIDE a text row this slide has nothing for is left out with its row: an empty dot reads as a missing point
+  const unusedRows = regions.filter((r) => isText(r.region) && !used.has(r.index)).map((r) => r.region)
+  const markerOfUnused = (m: DesignRegion) => area(m) <= 0.02 && unusedRows.some((t) => { const cy = m.y + m.h / 2; return cy >= t.y && cy <= t.y + t.h && m.x + m.w <= t.x + 0.02 && t.x - (m.x + m.w) <= 0.12 })
   for (const { region, index } of regions) {
     const fill = fillOf(index)
+    if ((region.role === 'shape' || region.role === 'icon') && markerOfUnused(region)) continue
     if (region.role === 'shape') {
       // a line is drawn as a thin bar (4 to 6 px across, centred in the box the reader gave, which holds the line with room around it), so it shows the same in every
       // renderer and export; a box read loosely around a thin accent line must not become a thick block

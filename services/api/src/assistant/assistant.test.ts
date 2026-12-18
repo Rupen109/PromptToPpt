@@ -1058,7 +1058,7 @@ describe('the deck lane: what the real model taught (2026-11-26)', () => {
     const out = done(await runAssistant({ doc: deck(), ent: pro, instruction: 'Yes', confirm: { kind: 'transform', plan } as never }, f.deps))
     expect(out.compiled.edits.map((e) => e.slideId)).toEqual(['s2'])
     expect(out.refused.join(' ')).toMatch(/Slide 4: I couldn't do that \(the AI service was busy; ask again for this slide\)/)
-    expect(out.units).toBe(2) // the price of the plan as confirmed (the route settles what really landed)
+    expect(out.units).toBe(1) // the work done: one slide written (s4's call failed, not charged); settlement would have come to the same (the second unit needs two written slides)
   })
 })
 

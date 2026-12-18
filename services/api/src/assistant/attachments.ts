@@ -13,6 +13,12 @@ import type { Intent, Task } from './understand.ts'
 export function applyAttachmentUses(intent: Intent, items: AttachmentItem[]): { intent: Intent; notes: string[] } {
   if (intent.kind !== 'edit' || !items.length) return { intent, notes: [] }
   const plan = resolveAttachmentUses(intent.attachments, items)
+  // a message that asks to COPY A DESIGN ("make slide 7 look like this") is about the attached picture's layout: a kept picture the model gave no use for is that design,
+  // never a photo to put on the slide on screen (full QA 2026-12-18: a product photo landed on slide 1 while slide 7 was refused as "not a slide")
+  if (!plan.design && intent.tasks.some((t) => t.family === 'copy_design')) {
+    const unsaid = items.filter((i) => i.type === 'image' && !!i.url && !(intent.attachments ?? []).some((u) => u.ref.trim().toUpperCase() === i.ref))
+    if (unsaid.length === 1) { plan.design = unsaid[0]!; plan.show = plan.show.filter((i) => i !== plan.design) }
+  }
   const notes = [...plan.notes]
   let tasks: Task[] = intent.tasks.map((t) => ({ ...t, targets: [...t.targets], values: { ...(t.values as Record<string, unknown>) } }))
   const isPlacing = (t: Task) => t.family === 'picture' && !(t.values as { remove?: boolean }).remove && !(t.values as { cutout?: boolean }).cutout
