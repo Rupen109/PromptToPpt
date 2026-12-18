@@ -13,6 +13,7 @@ import { api } from '@/lib/api'
 import { useEntitlements } from '@/lib/entitlements'
 import { notify } from '@/lib/notify'
 import { asPending, uploadDesign } from '@/components/FileTemplatePicker'
+import { customLengthMax, lengthCap, parseCustomLength, presetLengths } from '@/lib/deck-length'
 import { clearPending, getPendingDesignFile, getPendingFileTemplate, getPendingJob, getPendingLanguage, getPendingMorphTemplate, getPendingPrompt, getPendingSources, setPendingJob, type PendingFileTemplate } from '@/lib/pending-prompt'
 
 type Retry = { type: 'analyze' } | { type: 'start'; result: AnalyzeResult; slideCount: number; direction?: Direction | undefined } | { type: 'home' }
@@ -42,8 +43,10 @@ function Card({ children }: { children: ReactNode }) {
  */
 /** the look of the new deck: the default brand kit on a design picked for the topic, a theme made from a kit, or neither */
 type BrandChoice = { kit: BrandKit | null; themes: BrandTheme[]; value: string; onChange: (v: string) => void }
-function PickLength({ result, direction, models, modelId, choice, lengths, onStart, brand, morph }: { choice: boolean; morph?: MorphOption | undefined; brand?: BrandChoice | undefined; result: AnalyzeResult; direction?: Direction | undefined; models: ModelOption[]; modelId: string | null; lengths: readonly (readonly [string, number])[]; onStart: (slides: number, model?: string) => void }) {
+function PickLength({ result, direction, models, modelId, choice, lengths, customMax, onStart, brand, morph }: { choice: boolean; morph?: MorphOption | undefined; brand?: BrandChoice | undefined; result: AnalyzeResult; direction?: Direction | undefined; models: ModelOption[]; modelId: string | null; lengths: readonly (readonly [string, number])[]; /** plans with long decks: a custom number of slides, up to this (null = only the ready-made lengths) */ customMax: number | null; onStart: (slides: number, model?: string) => void }) {
   const [chosen, setChosen] = useState<number | null>(lengths.length === 1 ? lengths[0]![1] : null)
+  const [custom, setCustom] = useState<string | null>(null) // what is typed in the custom length (null = a ready-made length is the choice)
+  const customN = custom !== null && customMax ? parseCustomLength(custom, customMax) : null
   const [nudge, setNudge] = useState(false)
   const fixed = !!result.analysis.slideCount
   return (
@@ -64,11 +67,28 @@ function PickLength({ result, direction, models, modelId, choice, lengths, onSta
       {morph?.allowed && morph.checked && <MorphTemplatePicker value={morph.template} onChange={morph.onTemplate} maxSlides={morph.maxSlides} auto={morph.auto} fromWebsite={!!morph.fromWebsite} />}
       <div role="radiogroup" aria-label="Presentation length" className={`mt-6 flex flex-wrap gap-3 rounded-2xl ${nudge && chosen === null ? 'ring-2 ring-primary p-2 -m-2 animate-pulse-soft' : ''}`}>
         {lengths.map(([label, n]) => (
-          <button key={label} role="radio" aria-checked={chosen === n} disabled={!!morph?.checked && (morph.auto.loading)} title={morph?.checked && morph.auto.loading ? 'Choosing the best template for your topic…' : undefined} onClick={() => { setChosen(n); setNudge(false); if (!choice) onStart(n, modelId ?? undefined) /* the plan decides the model: choosing the length starts the build */ }} className={`bg-white border rounded-xl px-5 py-3 text-left transition disabled:opacity-50 disabled:cursor-wait ${chosen === n ? 'border-primary ring-2 ring-primary/25' : 'border-border hover:border-slate-400'}`}>
+          <button key={label} role="radio" aria-checked={custom === null && chosen === n} disabled={!!morph?.checked && (morph.auto.loading)} title={morph?.checked && morph.auto.loading ? 'Choosing the best template for your topic…' : undefined} onClick={() => { setCustom(null); setChosen(n); setNudge(false); if (!choice) onStart(n, modelId ?? undefined) /* the plan decides the model: choosing the length starts the build */ }} className={`bg-white border rounded-xl px-5 py-3 text-left transition disabled:opacity-50 disabled:cursor-wait ${custom === null && chosen === n ? 'border-primary ring-2 ring-primary/25' : 'border-border hover:border-slate-400'}`}>
             <div className="font-semibold">{label}</div>
             <div className="text-sm text-slate-500">{n} slides</div>
           </button>
         ))}
+        {customMax && (
+          // plans with long decks: any length up to the plan's slides per deck (the server checks the same limit)
+          <div data-testid="custom-length" className={`bg-white border rounded-xl px-5 py-3 text-left transition ${custom !== null ? 'border-primary ring-2 ring-primary/25' : 'border-border'}`}>
+            <label htmlFor="custom-length" className="font-semibold block">Custom</label>
+            <div className="mt-0.5 flex items-center gap-2 text-sm text-slate-500">
+              <input id="custom-length" type="number" inputMode="numeric" min={3} max={customMax} step={1} placeholder={`3-${customMax}`} aria-describedby="custom-length-hint" aria-invalid={custom !== null && custom !== '' && customN === null}
+                value={custom ?? ''} disabled={!!morph?.checked && morph.auto.loading}
+                onFocus={() => { if (custom === null) { setCustom(''); setChosen(null) } }}
+                onChange={(e) => { setCustom(e.target.value); const n = parseCustomLength(e.target.value, customMax); setChosen(n); if (n !== null) setNudge(false) }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !choice && customN !== null) onStart(customN, modelId ?? undefined) }}
+                className="w-20 rounded-lg border border-border bg-white px-2 py-1 text-slate-900" />
+              slides
+              {!choice && <button type="button" disabled={customN === null} onClick={() => customN !== null && onStart(customN, modelId ?? undefined)} className="ml-1 bg-primary text-white rounded-lg px-3 py-1 text-sm font-semibold disabled:opacity-50">Start</button>}
+            </div>
+            <div id="custom-length-hint" className={`text-xs mt-1 ${custom !== null && custom !== '' && customN === null ? 'text-red-700' : 'text-slate-500'}`}>From 3 to {customMax} slides on your plan</div>
+          </div>
+        )}
       </div>
       {morph?.checked && morph.template && morph.leftOut.length > 0 && <p className="mt-2 text-sm text-slate-600" data-testid="morph-left-out">Left out of this template because your request gives no {morph.leftOut.length === 1 ? 'details for it' : 'details for them'}: {morph.leftOut.join(', ')}.</p>}
       {brand && brand.themes.length === 0 && brand.kit && (
@@ -96,7 +116,7 @@ function PickLength({ result, direction, models, modelId, choice, lengths, onSta
         highlight={chosen !== null}
         hint={chosen !== null ? `${chosen} slides selected — click an AI model to start (the highlighted one is your default).` : undefined}
         onChange={(id) => { if (chosen === null) setNudge(true); else onStart(chosen, id) }}
-      /> : fixed && <button onClick={() => onStart(lengths[0]![1], modelId ?? undefined)} className="mt-6 bg-primary text-white rounded-xl px-6 py-3 font-semibold">Start</button>}
+      /> : fixed && custom === null && <button onClick={() => onStart(lengths[0]![1], modelId ?? undefined)} className="mt-6 bg-primary text-white rounded-xl px-6 py-3 font-semibold">Start</button>}
     </>
   )
 }
@@ -352,12 +372,9 @@ export function CreatePage() {
 
   if (!leaving && !prompt && !getPendingJob()) return <Navigate to="/" replace />
 
-  const lengths = (r: AnalyzeResult, d?: Direction) => {
-    // A slide count the user wrote in their prompt is an instruction, not a suggestion: offer exactly that.
-    if (r.analysis.slideCount) return [['As you asked', Math.min(r.maxSlides, r.analysis.slideCount)]] as const
-    const std = d?.suggestedSlideCount ?? r.suggestedSlideCount
-    return [['Short', Math.max(4, Math.min(6, std - 2))], ['Standard', std], ['Detailed', Math.min(r.maxSlides, std + 5)]] as const
-  }
+  /** a Morph deck from a template has the template's lengths; every other deck the ready-made lengths, and a custom one on plans with longer decks (lib/deck-length.ts) */
+  const morphDeck = morph && !!ent?.features.morph
+  const lengths = (r: AnalyzeResult, d?: Direction) => presetLengths({ asked: r.analysis.slideCount, suggested: d?.suggestedSlideCount ?? r.suggestedSlideCount, cap: lengthCap(r.maxSlides, morphDeck) })
 
   return (
     <div className="min-h-screen bg-[#f6f6f6] relative">
@@ -400,6 +417,7 @@ export function CreatePage() {
             modelId={modelId}
             choice={choice}
             lengths={morph && ent?.features.morph && morphTpl ? tplLengths(morphTpl) : lengths(phase.result, phase.direction)}
+            customMax={morphDeck && morphTpl ? null : customLengthMax(phase.result.maxSlides, morphDeck)}
             onStart={(n, model) => { if (model) setModelId(model); void start(phase.result, n, phase.direction, model) }}
             brand={defaultKit || brandThemes.length ? { kit: defaultKit, themes: brandThemes, value: defaultKit || look !== 'kit' ? look : 'none', onChange: setLook } : undefined}
             morph={{ allowed: !!ent?.features.morph && (ent.usage.morphDecksThisPeriod < ent.features.morphDecksPerMonth), checked: morph, onChange: setMorph, template: morphTpl, fromWebsite: !!arrivedTpl, onTemplate: (id) => { setMorphAuto(false); setMorphTpl(id) }, maxSlides: ent?.limits.maxSlides ?? 10, leftOut: tplLenDone?.leftOut ?? [], auto: { on: morphAuto, loading: !!matchKey && !matchDone, decision: matchDone?.decision ?? null, failed: !!matchDone && !matchDone.decision, onChange: (on) => { setMorphAuto(on); if (!on) setMorphTpl(null) } }, onLocked: () => upgrade.show(ent?.features.morph ? `You've used your ${ent.features.morphDecksPerMonth} Morph decks for this month.` : 'Morph animation is available on the Gold plan.') }}

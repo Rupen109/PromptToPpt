@@ -7,7 +7,7 @@ import { env } from '../env.ts'
 import { audit } from '../lib/audit.ts'
 import * as mail from '../lib/email-templates.ts'
 import { sendMail } from '../lib/mailer.ts'
-import { clawbackPlanCredits } from './credits.ts'
+import { clawbackPlanCredits, creditPots } from './credits.ts'
 import { addMonthsUtc } from './entitlements.ts'
 import { BillingError } from './errors.ts'
 import { ONCE_PROVIDER } from './providers.ts'
@@ -23,8 +23,8 @@ import { priceId, recordPayment } from './subscriptions.ts'
  *  · The browser only names the plan and month/year. Price and currency come from `plan_price` here, and are written down before anyone pays.
  *  · While it runs, the person's `subscription` row is provider 'razorpay_once' with the paid end date: every plan gate, limit and credit grant already reads that
  *    row. Credits renew every month of the paid time (entitlements.ts periodFor), the same as a yearly plan.
- *  · Buying the SAME plan again adds the time after the current end (nothing is lost by extending early). A DIFFERENT plan starts now and replaces the current
- *    one; the unused time of the old one is not credited (the same rule as switching subscriptions, refund policy section 2).
+ *  · Buying the SAME plan again adds the time after the current end (nothing is lost by extending early). A HIGHER plan starts now and replaces the current one;
+ *    the old plan's unused credits and remaining months move over (billing/plan-change.ts). A lower plan is refused before any order is made.
  *  · It never replaces a running subscription that renews by itself: that person would be paying twice.
  *  · A few days before the end the person is e-mailed (remindEndingPlans), because nothing renews by itself.
  *  · A full refund or a dispute takes back the time that payment bought (and the plan's credits, if it was the running time).
@@ -104,6 +104,15 @@ export async function grantPurchase(order: RzpOrder, pay: RzpPayment | null, opt
   if (order.status !== 'paid' && pay?.status !== 'captured') return 'ignored' // not money yet
   if ((order.amount_paid ?? pay?.amount ?? 0) < row.amountMinor) return 'ignored' // paid less than the order: never grant
 
+  if (row.status === 'created') {
+    // a DIFFERENT plan replacing a running one is an upgrade (the server refuses the rest): its unused credits and remaining months move over first, before the new
+    // plan's period resets the balance (billing/plan-change.ts). Idempotent, so the webhook and the browser's confirmation can both get here.
+    const [cur] = await db.select().from(subscription).where(eq(subscription.userId, row.userId))
+    if (cur && !(cur.provider === ONCE_PROVIDER && cur.planId === row.planId)) {
+      const { carryOnPlanChange } = await import('./plan-change.ts')
+      await carryOnPlanChange(row.userId, cur, row.id, now)
+    }
+  }
   const applied = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`purchase:${row.userId}`}))`)
     const [fresh] = await tx.select().from(planPurchase).where(eq(planPurchase.id, row.id)).for('update')
@@ -167,6 +176,11 @@ export async function revokePurchaseForPayment(providerPaymentId: string, kind: 
     return true
   })
   if (running) await clawbackPlanCredits(row.userId, `${kind}:${providerPaymentId}`)
+  else {
+    // this purchase's plan was since upgraded: only what moved over from it goes (billing/plan-change.ts); a no-op when nothing did
+    const { revokeCarryFrom } = await import('./plan-change.ts')
+    await revokeCarryFrom(row.userId, row.id, `${kind}:${providerPaymentId}`)
+  }
   void audit(row.userId, 'billing.plan_purchase_revoked', { purchaseId: row.id, reason: kind, paymentId: providerPaymentId, runningTime: running }, null)
   return true
 }
@@ -195,6 +209,33 @@ export async function remindEndingPlans(now = new Date()): Promise<number> {
       sent++
     } catch (e) {
       await db.update(planPurchase).set({ reminderSentAt: null }).where(eq(planPurchase.id, claimed.id)) // try again on the next round
+      console.error('[plan reminder]', (e as Error).message)
+    }
+  }
+  return sent + (await remindCancelledSubscriptions(now))
+}
+
+/**
+ * The same reminder for a SUBSCRIPTION whose renewal was cancelled: it ends on its own date, and its plan credits end with it (bought credits stay). Claimed per
+ * ending (`end_reminder_for` = "<provider ref>:<end>"), so each ending gets one e-mail however often this runs.
+ */
+async function remindCancelledSubscriptions(now: Date): Promise<number> {
+  const soon = new Date(now.getTime() + REMIND_DAYS_BEFORE * 86_400_000)
+  const due = await db.select({ sub: subscription, u: { email: user.email, name: user.name } }).from(subscription)
+    .innerJoin(user, eq(user.id, subscription.userId))
+    .where(and(eq(subscription.provider, 'razorpay'), eq(subscription.cancelAtPeriodEnd, true), inArray(subscription.status, LIVE), gt(subscription.currentPeriodEnd, now), lte(subscription.currentPeriodEnd, soon)))
+  let sent = 0
+  for (const { sub, u } of due) {
+    const tag = `${sub.providerRef ?? sub.id}:${sub.currentPeriodEnd.toISOString()}`
+    const [claimed] = await db.update(subscription).set({ endReminderFor: tag })
+      .where(and(eq(subscription.id, sub.id), sql`${subscription.endReminderFor} is distinct from ${tag}`)).returning({ id: subscription.id })
+    if (!claimed) continue
+    try {
+      const pots = await creditPots(sub.userId)
+      await sendMail({ to: u.email, ...mail.subscriptionEndingSoon({ name: u.name, planId: sub.planId, endsOn: sub.currentPeriodEnd, planCredits: pots.plan, boughtCredits: pots.extra }) })
+      sent++
+    } catch (e) {
+      await db.update(subscription).set({ endReminderFor: null }).where(eq(subscription.id, sub.id)) // try again on the next round
       console.error('[plan reminder]', (e as Error).message)
     }
   }

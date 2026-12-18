@@ -8,13 +8,26 @@
 5. Credits: the plan allowance is granted lazily when the subscription period key changes (no rollover). Upgrading resets the balance to the new plan's allowance. Each period is granted once: coming back to one already granted (Starter's month after a plan ends early in it, e.g. a revoked owner grant or a refund) grants nothing again and cuts the plan's credits to that plan's allowance, so a bigger plan's credits never stay on a smaller one (`ensureAllowance`, proved in `grants.test.ts`). A refunded subscription payment empties the plan's credits only, never credits bought with top-ups.
 
 ## Rules enforced in code (`services/api/src/billing/subscriptions.ts`, covered by `payments.test.ts`)
-- Events about a replaced subscription are ignored; switching plan cancels the old Razorpay subscription immediately (no proration yet).
+- Events about a replaced subscription are ignored; an upgrade cancels the old Razorpay subscription immediately (no money proration: credits move instead, see "Plan changes").
 - A running period never moves backwards (out-of-order delivery). Cancelled/completed keep access until the paid period ends; `halted` (renewals failing) ends access.
 - A subscription is only applied if its Razorpay `plan_id` equals the one we created for exactly (plan, currency, interval) — notes alone are not trusted.
 - Webhook dedupe by `X-Razorpay-Event-Id` (else content hash), recorded only after successful handling → failures return 500 and Razorpay retries.
 - `payment` table: one row per Razorpay payment id (captured / failed / refunded) — feeds the owner Sales & Margin sections.
 - USD checkout is refused (`CURRENCY_UNAVAILABLE`) unless `RAZORPAY_INTERNATIONAL=true`.
 - Production boot fails if keys/mode don't match `APP_ENV` (live keys ⇔ production) or the webhook secret is missing.
+
+## Plan changes (owner decisions 2026-12-18, `billing/plan-change.ts`, tests `plan-change.test.ts` + e2e suite 159)
+- **One rule, three places:** `planChange()` in `packages/validation/src/plans.ts` says what buying a plan is (`new`, `upgrade`, `extend`, `current`, `ending`, `downgrade`). The server refuses (`POST /billing/checkout` → `assertPlanChange`), and the website cards and editor plan window show only what is allowed (`planStanding` / `standingBuys` in `packages/api-client/src/plans.ts`).
+- **Plans only go up.** A lower plan, or yearly → monthly of the same plan, is `DOWNGRADE_NOT_ALLOWED` (409) and its card shows "Your X plan already includes everything here", with no button. To get a smaller plan: cancel renewal, keep the plan to its end, buy the smaller one after.
+- **An upgrade** (a higher plan, or monthly → yearly of the same plan) charges the new plan's full price; the old one is not refunded. Instead (`carryOnPlanChange`, called from `applySubscription` and `grantPurchase` before the new period starts):
+  - the old plan's unused credits for the running month move to the bought pot (`extra`, never expires; ledger reason `carry`);
+  - a yearly, granted or paid-once plan with whole months still ahead gets those months scheduled in `credit_schedule` and delivered on their days into the bought pot (`grantDueSchedules`, lazily from `getEntitlements`; a trailing stub under 7 days does not count).
+  - The plan window shows both before paying (`GET /billing/change-preview`, `upgradeCarryLines`).
+- **A cancelled plan that still runs** is not sold again (`PLAN_ENDING`): buying it would charge twice for the same days. An upgrade from it is allowed.
+- **Refunds:** a refund/dispute of the CURRENT plan's payment ends it and claws back its plan credits (as before). A refund of an OLD, already-upgraded plan's payment no longer touches the new plan: only what moved from the refunded plan is taken back (`revokeCarryFrom`: pending months cancelled, moved/delivered credits clawed back from the bought pot, never below zero). (Before 2026-12-18 it zeroed the new plan's credits.)
+- **Rollover (flag `credit_rollover`, default OFF):** when on, unused plan credits of the SAME plan (`credit_balance.period_ref` = the subscription's provider ref) carry into its next period, capped at 2× the monthly allowance (`ROLLOVER_MONTHS`); bought credits never count toward the cap; a plan that ends drops to the free allowance. Owner: switch it on WITH the 2027-01-01 re-pricing, and in the same release change the "credits do not roll over" sentences (PricingSection, pricing/india, BillingPage, terms) to "Unused credits carry over to next month, up to 2 months' worth, while your plan renews". Known gap: a plan paid once that is EXTENDED gets a new provider ref, so its first month after an extension does not roll over.
+- **Reminder:** a cancelled subscription gets one e-mail 5 days before it ends with its plan credits left and that bought credits stay (`remindCancelledSubscriptions`, claimed per ending in `subscription.end_reminder_for`).
+- **Limits (migration 0074):** Premium 100 slides a deck, 150 decks / month, 40 AI pictures a deck, 300 a month, 15 brand kits; editors per deck Pro 2, Gold 3, Premium 5 (decks shared before keep their people; only new invites are checked).
 
 ## Dollars through PayPal: plans paid once (built 2026-12-10, not live yet)
 The owner is not a registered business, and Razorpay sends unregistered sellers to **PayPal** for international payments. Razorpay subscriptions cannot charge PayPal (only cards, UPI and Indian bank mandates recur), so customers paying in **US dollars buy a month or a year once** instead of subscribing.

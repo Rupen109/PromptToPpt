@@ -1,6 +1,6 @@
 import { CalendarClock, Check, Coins, Layers, Sparkles, X } from '@prompttoppt/ui/icons'
 import { useEffect, useState } from 'react'
-import { currentPlanNote, formatMoney, planActionLabel, planHighlights, planStanding, priceFor, type BillingInterval, type PlansResponse, type SubscriptionSummary, type TopUpOffer } from '@prompttoppt/api-client'
+import { currentPlanNote, formatMoney, planActionLabel, planHighlights, planStanding, priceFor, standingBuys, standingNote, upgradeCarryLines, type BillingInterval, type ChangePreview, type PlansResponse, type SubscriptionSummary, type TopUpOffer } from '@prompttoppt/api-client'
 import type { PaidPlanId, PlanId } from '@prompttoppt/validation'
 import { api } from '@/lib/api'
 import { buyCredits, checkoutErrorMessage, setSimulatorMode, subscribe, testModeHint } from '@/lib/checkout'
@@ -23,9 +23,12 @@ export function UpgradeModal() {
   const [testHint, setTestHint] = useState(false)
   /** the person's running paid plan (null = free plan): marks "Current plan" and turns the other cards into upgrade / switch */
   const [sub, setSub] = useState<SubscriptionSummary | null>(null)
+  /** an upgrade waiting for the person's OK, with what moves over (owner 2026-12-18: they are told before paying that no credits are lost) */
+  const [confirm, setConfirm] = useState<{ planId: PaidPlanId; name: string; price: string; lines: string[] } | null>(null)
   const close = () => {
     setError(null)
     setPaid(null)
+    setConfirm(null)
     upgrade.hide()
   }
   const dialogRef = useDialog<HTMLDivElement>(upgrade.open, close)
@@ -44,7 +47,23 @@ export function UpgradeModal() {
   const outOfCredits = upgrade.code === 'INSUFFICIENT_CREDITS'
   const choices = plans?.plans.filter((p) => p.id !== 'starter') ?? []
 
+  /** An upgrade first shows what carries over; anything else goes straight to the payment window. */
+  async function choose(id: PaidPlanId, name: string, price: string, standing: string) {
+    if (standing !== 'upgrade' && standing !== 'other-interval') return pay(id)
+    setBusy(id)
+    setError(null)
+    try {
+      const preview: ChangePreview = await api.changePreview(id, interval)
+      setConfirm({ planId: id, name, price, lines: upgradeCarryLines(preview, plans?.plans.find((x) => x.id === sub?.planId)?.name ?? 'current', name) })
+    } catch (e) {
+      setError(checkoutErrorMessage(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
   async function pay(id: PaidPlanId) {
+    setConfirm(null)
     setBusy(id)
     setError(null)
     try {
@@ -135,13 +154,27 @@ export function UpgradeModal() {
                 ))}
               </div>
             </div>
+            {confirm && (
+              <div data-testid="upgrade-confirm" role="region" aria-label="Confirm upgrade" className="mb-5 rounded-2xl border border-primary bg-primary/5 p-4">
+                <p className="font-semibold">{sub?.planId === confirm.planId ? `Switch ${confirm.name} to annual billing for ${confirm.price}` : `Upgrade to ${confirm.name} for ${confirm.price}`}</p>
+                <ul className="mt-1 text-sm text-slate-700 space-y-0.5">
+                  {confirm.lines.map((l) => <li key={l} className="flex items-start gap-1.5"><Check aria-hidden size={16} className="mt-0.5 shrink-0 text-green-700" />{l}</li>)}
+                  <li className="text-slate-600">Your new plan starts today with its own credits.</li>
+                </ul>
+                <div className="mt-3 flex gap-2">
+                  <button onClick={() => void pay(confirm.planId)} disabled={busy !== null} data-testid="upgrade-confirm-pay" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Opening secure checkout…' : `Continue to payment`}</button>
+                  <button onClick={() => setConfirm(null)} className="rounded-lg border border-border px-4 py-2 text-sm font-semibold">Back</button>
+                </div>
+              </div>
+            )}
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {choices.map((p) => {
                 const price = priceFor(p, interval)
                 const h = planHighlights(p, p.id === 'gold' ? plans?.plans.find((x) => x.id === 'pro') : p.id === 'premium' ? plans?.plans.find((x) => x.id === 'gold') : undefined)
                 const standing = planStanding(p.id, interval, sub)
                 const current = standing === 'current'
-                const mine = current || standing === 'extend' // a plan paid once is theirs and can be extended (validation soldOnce)
+                const mine = current || standing === 'extend' || standing === 'ending' // a plan paid once is theirs and can be extended (validation soldOnce)
+                const note = standingNote(standing, sub, Object.fromEntries((plans?.plans ?? []).map((x) => [x.id, x.name])))
                 return (
                   <div key={p.id} data-plan={p.id} data-standing={standing} className="relative rounded-xl border border-border p-4 flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
@@ -153,9 +186,14 @@ export function UpgradeModal() {
                     {standing === 'other-interval' && sub && <p className="text-xs font-semibold text-slate-600">Your plan, billed {sub.interval === 'year' ? 'annually' : 'monthly'} now</p>}
                     {h.lead && <p className="mt-2 text-sm font-semibold text-slate-800">{h.lead}</p>}
                     <ul className="text-sm text-slate-700 space-y-1 my-2">{h.items.slice(0, 7).map((x) => <li key={x} className="flex items-start gap-1.5"><Check aria-hidden size={16} className="mt-0.5 shrink-0 text-primary" />{x}</li>)}</ul>
-                    <button onClick={() => void pay(p.id as PaidPlanId)} disabled={busy !== null || current} className={`mt-auto text-center rounded-lg py-2 text-sm font-semibold ${current ? 'bg-white border border-green-700 text-green-800 cursor-default' : 'bg-primary text-white disabled:opacity-50'}`}>
-                      {busy === p.id ? 'Opening secure checkout…' : standing === 'none' ? (plans && soldOnce(plans.currency) ? `Get ${p.name}` : `Subscribe to ${p.name}`) : planActionLabel(p, standing, interval)}
-                    </button>
+                    {/* plans only go up (owner 2026-12-18): a lower plan, or a cancelled plan that still runs, gets a line saying why, never a buy button */}
+                    {standingBuys(standing) || current ? (
+                      <button onClick={() => void choose(p.id as PaidPlanId, p.name, (() => { const c = p.prices.find((x) => x.interval === interval); return c ? `${formatMoney(c.amountMinor, c.currency)}${interval === 'year' ? ' a year' : ' a month'}` : '' })(), standing)} disabled={busy !== null || current} className={`mt-auto text-center rounded-lg py-2 text-sm font-semibold ${current ? 'bg-white border border-green-700 text-green-800 cursor-default' : 'bg-primary text-white disabled:opacity-50'}`}>
+                        {busy === p.id ? 'One moment…' : standing === 'none' ? (plans && soldOnce(plans.currency) ? `Get ${p.name}` : `Subscribe to ${p.name}`) : planActionLabel(p, standing, interval)}
+                      </button>
+                    ) : (
+                      <p data-testid="plan-no-buy" className="mt-auto rounded-lg bg-slate-50 border border-border px-3 py-2 text-xs text-slate-600">{note}</p>
+                    )}
                   </div>
                 )
               })}

@@ -2,7 +2,7 @@
 
 import { X } from '@prompttoppt/ui/icons'
 import { useEffect, useState, type ReactNode } from 'react'
-import { currentPlanNote, planActionLabel, planHighlights, planStanding, priceFor, type BillingInterval, type PlansResponse, type SubscriptionSummary } from '@prompttoppt/api-client'
+import { currentPlanNote, planActionLabel, planHighlights, planStanding, priceFor, standingBuys, standingNote, type BillingInterval, type PlansResponse, type SubscriptionSummary } from '@prompttoppt/api-client'
 import { api } from '@/lib/api'
 import { EDITOR_URL } from '@/lib/env'
 import { useViewer } from '@/components/layout/AuthActions'
@@ -24,8 +24,8 @@ const Cross = () => <span className="w-5 h-5 rounded-full grid place-items-cente
 const CARD: Record<'starter' | 'pro' | 'gold' | 'premium', { label: string; tone: CardTone; labelColor: string; desc: string }> = {
   starter: { label: 'Free explorer', tone: 'cream', labelColor: 'text-[#475569]', desc: 'Try the AI presentation engine with free monthly credits.' },
   pro: { label: 'For founders & teams', tone: 'peach', labelColor: 'text-[#b02f00]', desc: 'Export, no watermark and AI pictures — for anyone who presents often.' },
-  gold: { label: 'Power users & firms', tone: 'lavender', labelColor: 'text-primary', desc: 'High-quality generation, brand control and every export format.' },
-  premium: { label: 'Studios & heavy users', tone: 'cream', labelColor: 'text-[#475569]', desc: 'Our best AI models, with no slide limit beyond your credits.' },
+  gold: { label: 'Power users & firms', tone: 'lavender', labelColor: 'text-primary', desc: 'Brand kits, live web search, Morph animation and every export format.' },
+  premium: { label: 'Studios & heavy users', tone: 'cream', labelColor: 'text-[#475569]', desc: 'Our best AI models, the most credits and up to 100 slides a presentation.' },
 }
 
 /**
@@ -98,7 +98,7 @@ export function PricingCards({ initial }: { initial: Both }) {
           const items = h.items.slice(0, 10)
           const standing = planStanding(plan.id, interval, sub)
           const current = standing === 'current'
-          const mine = current || standing === 'extend' // a plan paid once is theirs and can be extended (validation soldOnce)
+          const mine = current || standing === 'extend' || standing === 'ending' // a plan paid once is theirs and can be extended (validation soldOnce)
           const href = plan.id === 'starter' ? '/signup' : current ? `${EDITOR_URL}/billing` : `${EDITOR_URL}/billing?plan=${plan.id}&interval=${interval}`
           const free = plan.id === 'starter'
           return (
@@ -132,7 +132,12 @@ export function PricingCards({ initial }: { initial: Both }) {
                   )
                 })}
               </ul>
-              <Button href={href} block size="md" variant={current ? 'white' : plan.id === 'gold' ? 'primary' : plan.id === 'pro' ? 'accent' : 'white'} className="mt-8 max-lg:order-1 max-lg:mt-6" data-standing={standing}>{free ? 'Start free now' : current ? 'Manage your plan' : planActionLabel(plan, standing, interval)}</Button>
+              {/* plans only go up (owner 2026-12-18): a lower plan, or the person's own plan while it is ending, shows why instead of a button */}
+              {free || current || standingBuys(standing) ? (
+                <Button href={href} block size="md" variant={current ? 'white' : plan.id === 'gold' ? 'primary' : plan.id === 'pro' ? 'accent' : 'white'} className="mt-8 max-lg:order-1 max-lg:mt-6" data-standing={standing}>{free ? 'Start free now' : current ? 'Manage your plan' : planActionLabel(plan, standing, interval)}</Button>
+              ) : (
+                <p data-testid="plan-no-buy" data-standing={standing} className="mt-8 max-lg:order-1 max-lg:mt-6 rounded-xl border-2 border-dashed border-foreground/30 px-4 py-3 text-center text-sm font-semibold text-[#475569]">{standingNote(standing, sub, Object.fromEntries(order.map((x) => [x.id, x.name])))}</p>
+              )}
             </Card>
           )
         })}

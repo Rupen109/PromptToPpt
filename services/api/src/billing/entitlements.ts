@@ -62,8 +62,10 @@ export async function livePlanFor(userId: string, now = new Date()) {
 /** Everything the server needs to authorise an action for this user. Never derived from client input. */
 export async function getEntitlements(userId: string, now = new Date()): Promise<Entitlements & { period: Period }> {
   const { creditPots, ensureAllowance } = await import('./credits.ts')
-  const { plan: p, period } = await livePlanFor(userId, now)
-  await ensureAllowance(userId, p, period)
+  const { grantDueSchedules, rolloverOn } = await import('./plan-change.ts')
+  const { plan: p, period, sub } = await livePlanFor(userId, now)
+  await ensureAllowance(userId, p, period, { ref: sub?.providerRef ?? null, rollover: !!sub && (await rolloverOn()) })
+  await grantDueSchedules(userId, now) // months still owed by a plan that was upgraded (billing/plan-change.ts)
   const pots = await creditPots(userId)
 
   const [{ n: created } = { n: 0 }] = await db

@@ -42,7 +42,7 @@ export function mockRespond(req: TextRequest): string {
   if (task === 'analyze') {
     const text = words(req.prompt)
     const n = text.split(/\s+/).filter(Boolean).length
-    const count = text.match(/(\d{1,2})\s*slides?/i)?.[1]
+    const count = text.match(/(\d{1,3})\s*slides?/i)?.[1]
     return JSON.stringify({
       topic: text.slice(0, 120) || 'Untitled', language: 'en',
       ...(count ? { slideCount: Number(count) } : {}),
@@ -224,15 +224,23 @@ export function mockRespond(req: TextRequest): string {
       imageIntent: 'A team working together at a table', imageQuery: 'team working together',
     })
   }
+  if (task === 'deck_parts') {
+    const k: number = p['parts'] ?? 2
+    return JSON.stringify({ title: String(p['topic'] ?? 'Deck').slice(0, 100), parts: Array.from({ length: k }, (_, i) => ({ heading: `Part ${i + 1} of the story`, covers: [`What part ${i + 1} covers`] })) })
+  }
   if (task === 'outline') {
     const n: number = p['slideCount'] ?? 8
     const mid = ['title-body', 'process', 'comparison', 'split-image-text', 'timeline', 'table']
+    // one part of a long deck (params.part): only the first part opens with the title slide and only the last one closes, as the real model is told
+    const part = p['part'] as { number: number; of: number } | undefined
+    const opens = !part || part.number === 1
+    const closes = !part || part.number === part.of
     return JSON.stringify({
       title: String(p['topic'] ?? 'Deck').slice(0, 100),
       slides: Array.from({ length: n }, (_, i) => ({
-        title: i === 0 ? String(p['topic']).slice(0, 80) : i === n - 1 ? 'Thank you' : `Key point ${i}`,
+        title: i === 0 && opens ? String(p['topic']).slice(0, 80) : i === n - 1 && closes ? 'Thank you' : part ? `Part ${part.number}, key point ${i + 1}` : `Key point ${i}`,
         purpose: `Slide ${i + 1} purpose`,
-        layout: i === 0 ? 'title' : i === n - 1 ? 'thank-you' : mid[(i - 1) % mid.length],
+        layout: i === 0 && opens ? 'title' : i === n - 1 && closes ? 'thank-you' : mid[(i - 1 + mid.length) % mid.length],
         keyPoints: ['Point A', 'Point B'], needsVisual: false,
       })),
     })

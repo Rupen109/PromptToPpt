@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import { checkOrder, checkReduce, checkSections, duplicateSlideIds, emptySlideIds, planRestructure } from '@prompttoppt/theme'
-import type { Restructure } from '@prompttoppt/validation'
+import { MAX_DECK_SLIDES, type Restructure } from '@prompttoppt/validation'
 import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
 import type { Question } from '../resolve.ts'
@@ -50,7 +50,7 @@ async function propose_(ctx: RunCtx, v: z.infer<typeof VALUES.restructure>): Pro
     const need = n - target
     const lockedCount = ctx.virtual.slides.filter((s) => s.locked).length
     if (n - lockedCount < need) return { ops: [], refused: [`${lockedCount} locked slides cannot be deleted, so the deck cannot get down to ${target}. Unlock some and ask again.`] }
-    const got = await propose(ctx, 'restructure_reduce', `Choose ${need} slides to DELETE so the deck ends with exactly ${target} slides. Delete the ones that matter least to the deck's story: repeats, filler, weak or off-topic slides. NEVER delete slide 1 and never a slide marked locked. Do not rewrite anything. Answer {"remove":[slide numbers]}: exactly ${need} different numbers.`, { request: ctx.instruction, slides: digest(ctx), target, deleteCount: need }, zod.object({ remove: zod.array(zod.number()).max(60) }), (x) => { const c = checkReduce(ctx.virtual, x.remove, target); return c.ok ? { ok: true } : c })
+    const got = await propose(ctx, 'restructure_reduce', `Choose ${need} slides to DELETE so the deck ends with exactly ${target} slides. Delete the ones that matter least to the deck's story: repeats, filler, weak or off-topic slides. NEVER delete slide 1 and never a slide marked locked. Do not rewrite anything. Answer {"remove":[slide numbers]}: exactly ${need} different numbers.`, { request: ctx.instruction, slides: digest(ctx), target, deleteCount: need }, zod.object({ remove: zod.array(zod.number()).max(MAX_DECK_SLIDES) }), (x) => { const c = checkReduce(ctx.virtual, x.remove, target); return c.ok ? { ok: true } : c })
     if (!got.ok) return { ops: [], refused: [`I could not make a sensible plan to get down to ${target} slides (${got.why}), so nothing was changed.`] }
     const ids = checkReduce(ctx.virtual, got.value.remove, target) as { ok: true; slideIds: string[] }
     return removeProposal(ctx, ids.slideIds, `To bring the deck from ${n} to ${target} slides I would delete ${need === 1 ? 'this slide' : `these ${need} slides`}. It is my judgement of what matters least, so please look:`)
@@ -65,7 +65,7 @@ async function propose_(ctx: RunCtx, v: z.infer<typeof VALUES.restructure>): Pro
   }
   // reorder
   if (n < 3) return { ops: [], refused: ['The deck is too short to need a new order.'] }
-  const got = await propose(ctx, 'restructure_reorder', `Put the slides in the best order for presenting this deck${v.brief ? ` (the person wants: ${v.brief.slice(0, 200)})` : ''}. Keep slide 1 first unless it clearly is not an opening, keep slides marked locked at their own number, do not rewrite anything. Answer {"order":[slide numbers]}: every slide number from 1 to ${n} exactly once, in the new order.`, { request: ctx.instruction, slides: digest(ctx) }, zod.object({ order: zod.array(zod.number()).max(60) }), (x) => { const c = checkOrder(ctx.virtual, x.order); return c.ok ? { ok: true } : c })
+  const got = await propose(ctx, 'restructure_reorder', `Put the slides in the best order for presenting this deck${v.brief ? ` (the person wants: ${v.brief.slice(0, 200)})` : ''}. Keep slide 1 first unless it clearly is not an opening, keep slides marked locked at their own number, do not rewrite anything. Answer {"order":[slide numbers]}: every slide number from 1 to ${n} exactly once, in the new order.`, { request: ctx.instruction, slides: digest(ctx) }, zod.object({ order: zod.array(zod.number()).max(MAX_DECK_SLIDES) }), (x) => { const c = checkOrder(ctx.virtual, x.order); return c.ok ? { ok: true } : c })
   if (!got.ok) return { ops: [], refused: [`I could not find a better order that I am sure about (${got.why}), so nothing was changed.`] }
   const order = (checkOrder(ctx.virtual, got.value.order) as { ok: true; order: string[] }).order
   const moved = order.map((id, i) => ({ id, from: ctx.virtual.slides.findIndex((s) => s.id === id) + 1, to: i + 1 })).filter((x) => x.from !== x.to)

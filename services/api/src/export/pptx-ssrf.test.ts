@@ -28,4 +28,12 @@ describe('PPTX export never fetches internal addresses (security S6)', () => {
     await load('http://127.0.0.1:1/a.png'); await load('http://127.0.0.1:1/b.png')
     expect(await load('https://example.com/c.png')).toBeNull() // third call exceeds the cap before any network access
   })
+  it('a picture used on many slides (a Morph hero, a logo) is read once and counts once against the cap', async () => {
+    const load = fetchImageLoader({ maxImages: 1 })
+    const first = load('http://127.0.0.1:1/hero.png')
+    expect(load('http://127.0.0.1:1/hero.png')).toBe(first) // the same read, not a second one
+    await first
+    expect(await load('http://127.0.0.1:1/hero.png')).toBeNull()
+    expect(hits).toBe(0)
+  })
 })

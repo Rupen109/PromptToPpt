@@ -19,7 +19,7 @@ import { EMPTY_MEMORY, type MemoryContext } from '../assistant/memory/blocks.ts'
 import { z } from 'zod'
 import { AIUnavailableError } from '@prompttoppt/ai'
 import { PREMIUM_THEME_IDS, composeSlide, describeElement, designById, expectationsFromChanges, getTheme, slideTitle, templateSlides } from '@prompttoppt/theme'
-import { SOURCE_TYPES, aspectRatioSchema, compactSlides, findUrls, presentationSchema, profileColumns, LAYOUTS_BEFORE_DATA_SLIDES, type AccessTier, type Presentation, type PhotoCredit, type SlideContent, ASSIST_LIMITS, clip, withoutIcons } from '@prompttoppt/validation'
+import { MAX_DECK_SLIDES, SOURCE_TYPES, aspectRatioSchema, compactSlides, findUrls, presentationSchema, profileColumns, LAYOUTS_BEFORE_DATA_SLIDES, type AccessTier, type Presentation, type PhotoCredit, type SlideContent, ASSIST_LIMITS, clip, withoutIcons } from '@prompttoppt/validation'
 import { aiAssistInput, aiAssistOutput, aiAssistPrompt, compileAssist, isSmallTalk, smallTalkReply, CHAT_REPLY, LIST_SHORTFALL, morePointsAsked, aimsAtOneSlide, namesOneSlide, needsSlideChoice, photoApplied } from '../ai/ai-assist.ts'
 import { resolvePhoto } from '../ai/photo-resolve.ts'
 import { readLinkedPages, type LinkedPage } from '../ai/linked-pages.ts'
@@ -223,9 +223,14 @@ presentations.get('/:id', async (c) => {
  * another device) we answer 409 instead of silently overwriting. Autosave calls this constantly, so history snapshots are
  * cut at most every 5 minutes (or when asked) and in-between saves update the newest snapshot in place.
  */
+/**
+ * The largest deck a save may send: 50 KB a slide at the most slides a deck can have (it was 3 MB for 60 slides). A generated slide is about 6 KB, and the heaviest
+ * worst-case sample layout 14 KB (packages/theme samples.ts), so a full 100-slide deck has room for slides arranged by hand with many objects and long notes.
+ */
+const SAVE_BODY_BYTES = MAX_DECK_SLIDES * 50 * 1024
 presentations.put(
   '/:id',
-  bodyLimit({ maxSize: 3 * 1024 * 1024, onError: (c) => c.json({ success: false, error: { code: 'TOO_LARGE', message: 'Presentation is too large' } }, 413) }),
+  bodyLimit({ maxSize: SAVE_BODY_BYTES, onError: (c) => c.json({ success: false, error: { code: 'TOO_LARGE', message: 'Presentation is too large' } }, 413) }),
   rateLimit({ windowMs: 60_000, max: 120, key: byUser('save') }),
   // keepPrevious: the copy the server holds now must stay in Version history as it is (recovering edits made offline, or keeping both sides of a
   // conflict). Unlike `snapshot` it is never folded into the newest version: if the account asks for it too often the answer is 429 (retried), not a quiet overwrite.
@@ -271,7 +276,7 @@ presentations.put(
       // Only the user's own recent autosave snapshot is mutable. Generation / restore / AI-edit snapshots are history and
       // are never overwritten — otherwise the first autosave would destroy "the deck as generated".
       const mutable = !!latest && latest.createdBy === 'user' && Date.now() - latest.createdAt.getTime() <= SNAPSHOT_EVERY_MS
-      // explicit "save a version" is honoured up to 12 times a minute per account (otherwise 120 saves/min × 3 MB would flood the database with history)
+      // explicit "save a version" is honoured up to 12 times a minute per account (otherwise 120 saves/min × 5 MB would flood the database with history)
       const cut = body.keepPrevious || (body.snapshot && allowSnapshot(userId)) || !mutable
       let version = p.latestVersion
       if (cut) {

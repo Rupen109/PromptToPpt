@@ -5,13 +5,13 @@ import { nanoid } from 'nanoid'
 import { applyValidation, composeDeck, composeSlide, designById, pickDesign, type Photo } from '@prompttoppt/theme'
 import { getMorphTemplate, templateTheme } from '@prompttoppt/theme/morph-templates'
 import {
-  SCHEMA_VERSION, SOURCE_TYPES, accessTierSchema, aspectRatioSchema, deckLanguage, directionSchema, morphPlanSchema, outlineSchema, promptAnalysisSchema, slideContentSchema,
+  MAX_DECK_SLIDES, MORPH_MAX_SLIDES, SCHEMA_VERSION, SOURCE_TYPES, accessTierSchema, aspectRatioSchema, deckLanguage, deckPartsSchema, directionSchema, morphPlanSchema, outlineSchema, promptAnalysisSchema, slideContentSchema,
   presentationSchema, type Direction, type MorphPlan, type Outline, type Presentation, type PromptAnalysis, type Slide, type SlideContent,
 } from '@prompttoppt/validation'
 import { z } from 'zod'
 import { runPool } from './pool.ts'
 import { gateway } from '../ai/gateway.ts'
-import { analyzePrompt, criticPrompt, morphPlanPrompt, outlinePrompt, slidesPrompt, templateFillPrompt } from '../ai/prompts.ts'
+import { analyzePrompt, asDeckParts, criticPrompt, deckPartsPrompt, morphPlanPrompt, outlinePrompt, slidesPrompt, templateFillPrompt } from '../ai/prompts.ts'
 import { INSTRUCTIONS_VERSION } from '../ai/instructions/index.ts'
 import { openPictureSession, type PictureRequest, type PictureSession } from '../pictures/pick.ts'
 import { themeForAnalysis } from './theming.ts'
@@ -24,7 +24,7 @@ import { db } from '../db/index.ts'
 import { generationJob, presentation, presentationVersion, type JobStatus } from '../db/schema.ts'
 import { env } from '../env.ts'
 import { publishRevision } from '../live/bus.ts'
-import { condense, hasNumbers, resolveSlideCount, sanitizeContent, sanitizeOutline } from './policy.ts'
+import { condense, hasNumbers, joinOutlineParts, partSizes, resolveSlideCount, sanitizeContent, sanitizeOutline, sanitizeParts } from './policy.ts'
 import { loadSources, productPictures } from './sources.ts'
 import { analysisWithLook, ownPictureNotes, preferredMode, prepareAttachments, themeWithRequest, themeWithSite, type DeckAttachments } from './attachments.ts'
 import { describeItem, loadAttachmentItems } from '../attachments/roles.ts'
@@ -84,7 +84,7 @@ const optionsSchema = z.object({
   templateMode: z.enum(['ai', 'manual']).default('ai'),
 })
 /** `slideIds`: the ids of the deck's slides, fixed when the deck is created so every write addresses the same slide. `marks`: milliseconds from job creation to each visible milestone (the numbers the speed targets are measured on). */
-type Checkpoint = { /** what the attachments are for and the look they give (generation/attachments.ts), worked out once */ attach?: DeckAttachments; slideIds?: string[]; marks?: Record<string, number>; analysis?: PromptAnalysis; outline?: Outline; morph?: MorphPlan; templateFill?: TemplateFill; fileFill?: UploadedFill; contents?: SlideContent[]; repaired?: boolean; designId?: string; report?: Record<string, unknown> }
+type Checkpoint = { /** what the attachments are for and the look they give (generation/attachments.ts), worked out once */ attach?: DeckAttachments; slideIds?: string[]; marks?: Record<string, number>; analysis?: PromptAnalysis; outline?: Outline; /** a long deck's parts (title, headings, what each covers) and the outline of each part written so far */ parts?: ReturnType<typeof sanitizeParts>; outlineParts?: (Outline['slides'] | null)[]; morph?: MorphPlan; templateFill?: TemplateFill; fileFill?: UploadedFill; contents?: SlideContent[]; repaired?: boolean; designId?: string; report?: Record<string, unknown> }
 
 /** Moves the job to a stage, extends the lease, and aborts if the user cancelled in the meantime. */
 async function stage(jobId: string, status: JobStatus, progress: number) {
@@ -259,7 +259,7 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
       const ok = !!w && w.length >= 2 && w.every((id, i) => all.includes(id) && (i === 0 || all.indexOf(id) > all.indexOf(w[i - 1]!))) && w[0] === all[0] && w.at(-1) === all.at(-1)
       return ok ? w : all
     })() : []
-    const slideCount = tpl ? sceneIds.length : resolveSlideCount(analysis, opts.direction as Direction | undefined, opts.slideCount)
+    const slideCount = tpl ? sceneIds.length : resolveSlideCount(analysis, opts.direction as Direction | undefined, opts.slideCount, opts.morph ? MORPH_MAX_SLIDES : undefined)
 
     // The deck is already on screen. Its slide ids are fixed now, so every later write (placeholders, batches, the finished deck) addresses the same slides.
     if (deckId) { while (slideIds.length < slideCount) slideIds.push(nanoid(12)); await saveCheckpoint(jobId, cp) }
@@ -347,8 +347,27 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
       // 2 ─ outline
       await stage(jobId, 'outlining', 15)
       if (!cp.outline) {
-        const raw = await gateway.run({ priority: job.lane, route: tierRoute, model: opts.model, requestType: 'outline_generation', ...outlinePrompt({ analysis, direction: opts.direction, slideCount, allowNumericLayouts: allowNumeric, sources, userPrompt: prompt, ownPictures: cp.attach?.own.map((o) => o.alt) }), schema: outlineSchema, ctx })
-        cp.outline = sanitizeOutline(raw, slideCount, allowNumeric)
+        const sizes = partSizes(slideCount)
+        if (sizes.length === 1) {
+          const raw = await gateway.run({ priority: job.lane, route: tierRoute, model: opts.model, requestType: 'outline_generation', ...outlinePrompt({ analysis, direction: opts.direction, slideCount, allowNumericLayouts: allowNumeric, sources, userPrompt: prompt, ownPictures: cp.attach?.own.map((o) => o.alt) }), schema: outlineSchema, ctx })
+          cp.outline = sanitizeOutline(raw, slideCount, allowNumeric)
+        } else {
+          // a long deck: its parts first (one small call), then each part's outline, side by side; every finished step is checkpointed, so a retry never repeats paid work
+          if (!cp.parts) {
+            const raw = await gateway.run({ priority: job.lane, route: tierRoute, model: opts.model, requestType: 'outline_generation', ...deckPartsPrompt({ analysis, direction: opts.direction, sizes, sources, userPrompt: prompt }), schema: deckPartsSchema, ctx })
+            cp.parts = sanitizeParts(raw, sizes, analysis.topic)
+            await saveCheckpoint(jobId, cp)
+          }
+          const parts = asDeckParts(cp.parts)
+          const written = (cp.outlineParts ??= parts.map(() => null))
+          const todo = parts.filter((p) => !written[p.index])
+          await runPool(todo, opts.parallel ?? PARALLEL_CALLS, async (p) => {
+            // the person's own photos are offered to the first part only (each photo goes on one slide; the picture step matches them to slides anyway)
+            const raw = await gateway.run({ priority: job.lane, route: tierRoute, model: opts.model, requestType: 'outline_generation', ...outlinePrompt({ analysis, direction: opts.direction, slideCount: p.size, allowNumericLayouts: allowNumeric, sources, userPrompt: prompt, ownPictures: p.index === 0 ? cp.attach?.own.map((o) => o.alt) : undefined, part: p }), schema: outlineSchema, ctx })
+            return raw.slides
+          }, async (slides, i) => { written[todo[i]!.index] = slides; await saveCheckpoint(jobId, cp) })
+          cp.outline = sanitizeOutline(joinOutlineParts(cp.parts.title, written.map((s) => ({ slides: s ?? [] })), sizes, parts.map((p) => p.heading)), slideCount, allowNumeric)
+        }
         await saveCheckpoint(jobId, cp)
       }
       outline = cp.outline
@@ -432,7 +451,7 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
         // premium/frontier plans also get a second model reading the whole deck against the brief
         if (opts.tier !== 'starter') {
           try {
-            const critic = await gateway.run({ priority: job.lane, route: 'quality', model: opts.model, requestType: 'deck_critic', ...criticPrompt({ analysis, userPrompt: prompt, slides: contents.map((c) => textOf(c).join(' | ').slice(0, 600)) }), schema: z.object({ defects: z.array(z.object({ slide: z.number().int().min(1).max(60), issue: z.string().max(240) })).max(8).default([]) }), ctx })
+            const critic = await gateway.run({ priority: job.lane, route: 'quality', model: opts.model, requestType: 'deck_critic', ...criticPrompt({ analysis, userPrompt: prompt, slides: contents.map((c) => textOf(c).join(' | ').slice(0, 600)) }), schema: z.object({ defects: z.array(z.object({ slide: z.number().int().min(1).max(MAX_DECK_SLIDES), issue: z.string().max(240) })).max(8).default([]) }), ctx })
             todo = [...todo, ...critic.defects.filter((d) => d.slide <= contents.length).map((d) => ({ slide: d.slide, problem: d.issue }))]
           } catch { /* the critic is a bonus: never fail a deck because it was unavailable */ }
         }

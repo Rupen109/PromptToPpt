@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { estimateTextHeight, metricOptsFor, type Photo } from '@prompttoppt/theme'
-import { SCHEMA_VERSION, type Presentation, type Slide, type SlideElement, type TextElement } from '@prompttoppt/validation'
+import { MAX_DECK_SLIDES, SCHEMA_VERSION, type Presentation, type Slide, type SlideElement, type TextElement } from '@prompttoppt/validation'
 import type { SlotRole, TemplateSlide, TemplateSlot, UploadedTemplate } from '../template-import/types.ts'
 import { fitText, sanitizeFill, stopgap, tooLong, type TemplateSceneSlots, type TemplateFill } from './template-deck.ts'
 import { numberTokens } from './quality.ts'
@@ -91,7 +91,7 @@ export function assignSlides(tpl: UploadedTemplate, n: number, proposed?: readon
 }
 
 /** The slide count of a deck from this template: the person's number wins, else the template's own count, never above the plan or the document limit. */
-export const templateSlideCount = (tpl: { slides: unknown[] }, requested: number | undefined, planMax: number) => Math.max(1, Math.min(planMax, 60, Math.round(requested ?? tpl.slides.length)))
+export const templateSlideCount = (tpl: { slides: unknown[] }, requested: number | undefined, planMax: number) => Math.max(1, Math.min(planMax, MAX_DECK_SLIDES, Math.round(requested ?? tpl.slides.length)))
 
 // ─── the words ────────────────────────────────────────────────────────────────
 
@@ -107,7 +107,7 @@ export const uploadedFillSchema = z.object({
       series: z.array(z.object({ name: z.string().max(80), values: z.array(z.number()).max(24) })).max(6),
       unit: z.string().max(16).optional(),
     })).optional(),
-  })).max(60),
+  })).max(MAX_DECK_SLIDES),
 })
 export type UploadedFill = z.infer<typeof uploadedFillSchema>
 

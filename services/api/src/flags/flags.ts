@@ -79,6 +79,7 @@ const MESSAGES: Record<FlagKey, { status: 403 | 503; code: string; message: stri
   assistant_v2: { status: 403, code: 'FEATURE_DISABLED', message: 'The AI assistant is switched off right now.' },
   image_generation: { status: 403, code: 'FEATURE_DISABLED', message: 'Image generation is switched off right now.' },
   exports: { status: 403, code: 'FEATURE_DISABLED', message: 'Exporting is switched off right now.' },
+  credit_rollover: { status: 403, code: 'FEATURE_DISABLED', message: 'Credit rollover is not on.' },
   background_removal: { status: 403, code: 'FEATURE_DISABLED', message: 'Background removal is not available yet.' },
 }
 

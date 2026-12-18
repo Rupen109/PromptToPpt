@@ -80,8 +80,12 @@ export function BillingPage() {
     if (started.current || !plan.success || (interval !== 'month' && interval !== 'year')) return
     started.current = true
     setParams({}, { replace: true })
-    void run(() => subscribe(plan.data, interval, (c) => setTestHint(c.testMode)), 'Payment successful — your plan is active.')
-  }, [params, setParams, run])
+    // someone who already has a paid plan gets the plan window: it shows what an upgrade carries over before they pay, and never sells a lower plan
+    void api.billing().then((b) => {
+      if (b.subscription) upgrade.show()
+      else void run(() => subscribe(plan.data, interval, (c) => setTestHint(c.testMode)), 'Payment successful — your plan is active.')
+    }).catch(() => void run(() => subscribe(plan.data, interval, (c) => setTestHint(c.testMode)), 'Payment successful — your plan is active.'))
+  }, [params, setParams, run, upgrade])
 
   const sub = data?.subscription
   const credits = ent?.credits

@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import { reviewFindings, slideTitle } from '@prompttoppt/theme'
-import { LAYOUT_IDS, textGoalProblem, type ElementChange, type SlideContent } from '@prompttoppt/validation'
+import { LAYOUT_IDS, MAX_DECK_SLIDES, textGoalProblem, type ElementChange, type SlideContent } from '@prompttoppt/validation'
 import { LAYOUT_SHAPES } from '../../ai/prompts.ts'
 import { figuresOf } from '../../generation/policy.ts'
 import { textOf } from '../../generation/quality.ts'
@@ -27,7 +27,7 @@ import { inPlaceBoxes, linesOf, rewriteInPlace } from './in-place.ts'
 type Values = z.infer<typeof VALUES.transform>
 const WAVE = 4
 const BATCH = 4
-const MAX_DECK = 60
+const MAX_DECK = MAX_DECK_SLIDES
 
 const figures = (c: SlideContent | undefined | null) => (c ? figuresOf(textOf(c).join(' ')) : [])
 const slideOf = (ctx: RunCtx, id: string) => ctx.virtual.slides.find((s) => s.id === id)

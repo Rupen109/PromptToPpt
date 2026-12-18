@@ -21,6 +21,7 @@ import { byUser, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
 import { confirmPurchase, startPurchase } from '../billing/once.ts'
 import { soldOnce } from '../billing/providers.ts'
+import { assertPlanChange, previewPlanChange } from '../billing/plan-change.ts'
 
 export const billing = new Hono<AppEnv>()
 
@@ -83,9 +84,17 @@ billing.post('/billing/checkout', requireAuth, rateLimit({ windowMs: 60_000, max
   const { user } = c.get('session')!
   const { planId, interval } = c.req.valid('json')
   const { currency } = detectCurrency(c.req.raw.headers)
+  // plans only go UP (owner 2026-12-18): a downgrade, the plan they already have, or buying again a cancelled plan that still runs is refused before any payment session exists
+  await assertPlanChange(user.id, planId, interval)
   // the server decides how the plan is sold: a subscription that renews by itself (rupees), or a month/year paid once (US dollars, paid through PayPal: billing/once.ts)
   const session = soldOnce(currency) ? await startPurchase(user.id, planId, interval, currency) : { mode: 'subscription' as const, ...(await startCheckout(user.id, planId, interval, currency)) }
   return c.json({ success: true, data: { ...session, prefill: { name: user.name ?? '', email: user.email } } })
+})
+
+/** What buying this plan would be (upgrade, new, …) and what an upgrade carries over, for the sentence the plan window shows BEFORE the person pays. Read-only. */
+billing.get('/billing/change-preview', requireAuth, zValidator('query', z.object({ planId: paidPlanIdSchema, interval: z.enum(['month', 'year']) })), async (c) => {
+  const { planId, interval } = c.req.valid('query')
+  return c.json({ success: true, data: await previewPlanChange(c.get('session')!.user.id, planId, interval) })
 })
 
 /** A plan paid once finished in the browser: verify the signature, then start (or extend) the plan. (The webhook does the same independently.) */

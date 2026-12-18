@@ -204,12 +204,12 @@ describe('collaboration (level 2)', () => {
     expect(job.status).toBe(404)
   })
 
-  it('the per-deck limit (Pro: 3) holds under parallel invites; removing a collaborator ends their access at once; they can also leave', async () => {
+  it('the per-deck limit (Pro: 2, owner 2026-12-18) holds under parallel invites; removing a collaborator ends their access at once; they can also leave', async () => {
     const s = await setup()
     const emails = Array.from({ length: 6 }, () => `inv-${rid()}-${rid()}@example.com`)
     const results = await Promise.all(emails.map((e) => invite(s.owner, s.deck.id, e)))
-    expect(results.filter((r) => r.status === 201)).toHaveLength(3)
-    expect(results.filter((r) => r.status === 429)).toHaveLength(3)
+    expect(results.filter((r) => r.status === 201)).toHaveLength(2)
+    expect(results.filter((r) => r.status === 429)).toHaveLength(4)
 
     const t = await accepted()
     const list = await json(await api(t.owner.cookie, 'GET', `/presentations/${t.deck.id}/members`))

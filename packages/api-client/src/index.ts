@@ -414,6 +414,14 @@ export interface SourceSummary {
 }
 
 export type { Entitlements, PlanView, SubscriptionSummary, TopUpOffer }
+/** GET /billing/change-preview (services/api billing/plan-change.ts) */
+export interface ChangePreview {
+  change: 'new' | 'extend' | 'upgrade' | 'current' | 'ending' | 'downgrade'
+  /** unused credits of the current plan that move over now (they never expire) */
+  moveCredits: number
+  /** later months of the current plan that keep arriving after an upgrade */
+  monthly: { credits: number; months: number; last: string } | null
+}
 export interface CheckoutSession {
   /** a subscription that renews by itself (rupees) */
   mode?: 'subscription'
@@ -1087,6 +1095,8 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     billing: () => request<BillingOverview>('/api/v1/billing/subscription'),
     /** What buying credits now would give and cost (the plan's own credits at the plan's own price). */
     topUpOffer: () => request<TopUpOffer>('/api/v1/billing/top-up'),
+    /** what buying this plan would be, and what an upgrade carries over (shown before paying) */
+    changePreview: (planId: PaidPlanId, interval: 'month' | 'year') => request<ChangePreview>(`/api/v1/billing/change-preview?planId=${planId}&interval=${interval}`),
     /** Server decides the credits and the price; the browser then pays the returned one-off order. */
     startTopUp: () => request<TopUpSession>('/api/v1/billing/top-up/checkout', { method: 'POST', body: '{}' }),
     /** Send the success payload; the server verifies the signature before adding the credits. */

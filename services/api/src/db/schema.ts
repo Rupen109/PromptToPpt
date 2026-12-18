@@ -444,10 +444,37 @@ export const subscription = pgTable(
     cancelAtPeriodEnd: boolean('cancel_at_period_end').notNull().default(false),
     provider: text('provider').notNull().default('manual'), // manual | razorpay | stripe
     providerRef: text('provider_ref'),
+    /** "<providerRef>:<period end ISO>" of the last "your plan ends soon" e-mail for a cancelled subscription: one reminder per ending, however often the job runs */
+    endReminderFor: text('end_reminder_for'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('subscription_user_uq').on(t.userId)],
+)
+
+/**
+ * Credits still owed from a plan that was UPGRADED before its paid time ended (owner 2026-12-18: no refunds on an upgrade; what was paid for and not used moves to the
+ * new plan). A yearly plan, a granted plan or a plan paid once for several months still has whole months ahead: each of those months' credits arrives on the day the
+ * old plan would have given them, into the bought pot (they never expire). `sourceRef` is the replaced plan's provider ref, so a refund of THAT plan's payment can
+ * cancel what is still pending (billing/plan-change.ts).
+ */
+export const creditSchedule = pgTable(
+  'credit_schedule',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    sourceRef: text('source_ref').notNull(),
+    /** the month of the old plan this is (1 = the first whole month after the upgrade) */
+    seq: integer('seq').notNull(),
+    planId: text('plan_id').notNull(),
+    credits: integer('credits').notNull(),
+    dueAt: timestamp('due_at').notNull(),
+    /** pending | granted | cancelled */
+    status: text('status').notNull().default('pending'),
+    grantedAt: timestamp('granted_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('credit_schedule_uq').on(t.userId, t.sourceRef, t.seq), index('credit_schedule_due_idx').on(t.userId, t.status, t.dueAt), check('credit_schedule_positive', sql`${t.credits} > 0`)],
 )
 
 /**
@@ -649,6 +676,11 @@ export const creditBalance = pgTable(
     extra: integer('extra').notNull().default(0),
     /** which allowance period the last grant was for (YYYY-MM for Starter, period-start date for paid) */
     periodKey: text('period_key').notNull(),
+    /**
+     * the plan that period belonged to (the subscription's provider ref; null = the free plan). Unused plan credits only roll over to the next period of the SAME
+     * plan (credit rollover, flag `credit_rollover`): a plan that ended, or was replaced by an upgrade, never passes its credits on through the reset.
+     */
+    periodRef: text('period_ref'),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
   // Defence in depth: even a buggy query cannot take a balance negative.
@@ -665,7 +697,7 @@ export const creditLedger = pgTable(
     /** how much of `delta` came from (or went back to) the BOUGHT pot, so a refund returns each credit to the pot it was taken from */
     extraDelta: integer('extra_delta').notNull().default(0),
     balanceAfter: integer('balance_after').notNull(),
-    reason: text('reason').notNull(), // plan_grant | reserve | refund | clawback | adjustment | topup
+    reason: text('reason').notNull(), // plan_grant | reserve | refund | clawback | adjustment | topup | carry (plan credits moved to the bought pot on an upgrade) | scheduled (an upgraded plan's later month)
     refType: text('ref_type'),
     refId: text('ref_id'),
     idempotencyKey: text('idempotency_key').notNull().unique(),

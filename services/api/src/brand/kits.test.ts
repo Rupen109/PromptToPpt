@@ -21,18 +21,18 @@ const paid = async () => { const u = await signUp('bk'); await setPlan(u.id, 'go
 const kit = (cookie: string, body: object = {}) => api(cookie, 'POST', '/brand/kits', { name: 'Acme', primary: '#e4572e', accent: '#17bebb', headingFont: 'Playfair Display', bodyFont: 'Inter', ...body })
 
 describe('brand kits: plans and limits', () => {
-  it('Starter and Pro have none (limit 0, the list is empty, creating and editing are refused); Gold and Premium keep 5', async () => {
+  it('Starter and Pro have none (limit 0, the list is empty, creating and editing are refused); Gold keeps 5, Premium 15', async () => {
     for (const plan of ['starter', 'pro'] as const) {
       const u = await signUp('bk'); if (plan !== 'starter') await setPlan(u.id, plan)
       expect((await json(await api(u.cookie, 'GET', '/brand/kits'))).data).toMatchObject({ kits: [], limit: 0 })
       const denied = await kit(u.cookie)
       expect(denied.status).toBe(403); expect((await json(denied)).error).toMatchObject({ code: 'UPGRADE_REQUIRED', message: 'Brand kits are available on Gold and Premium.' })
     }
-    for (const plan of ['gold', 'premium'] as const) {
+    for (const [plan, cap] of [['gold', 5], ['premium', 15]] as const) { // Premium keeps 15 (owner 2026-12-18)
       const g = await signUp('bk'); await setPlan(g.id, plan)
-      expect((await json(await api(g.cookie, 'GET', '/brand/kits'))).data.limit).toBe(5)
-      for (let i = 0; i < 5; i++) expect((await kit(g.cookie, { name: `K${i}` })).status).toBe(201)
-      const sixth = await kit(g.cookie, { name: 'K6' })
+      expect((await json(await api(g.cookie, 'GET', '/brand/kits'))).data.limit).toBe(cap)
+      for (let i = 0; i < cap; i++) expect((await kit(g.cookie, { name: `K${i}` })).status).toBe(201)
+      const sixth = await kit(g.cookie, { name: 'K-over' })
       expect(sixth.status).toBe(429); expect((await json(sixth)).error.code).toBe('LIMIT_REACHED')
     }
   })

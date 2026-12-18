@@ -64,7 +64,7 @@ Prices as shown on each company's own pricing page on 17 December 2026; MagicSli
 
 ## Which plan is right for you
 
-- **Free**: students and anyone trying SlidesDone. Make decks, change them with AI and present from the browser.
+- **Free**: students and anyone trying SlidesDone. Make decks and change them with AI in the browser; presenting, sharing and downloading come with a paid plan.
 - **Pro (₹300)**: people who present every week and need the PowerPoint or PDF file.
 - **Gold (₹700)**: teams and founders who want their brand kit on every deck, Morph animation and more decks a month.
 - **Premium (₹1,300)**: heavy use, the longest decks and the most credits.

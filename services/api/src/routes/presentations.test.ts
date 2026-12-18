@@ -85,7 +85,7 @@ describe('save: optimistic concurrency + versions', () => {
     expect((await api(other.cookie, 'GET', `/presentations/${id}/versions`)).status).toBe(404)
     expect((await api(other.cookie, 'POST', `/presentations/${id}/versions/1/restore`, { baseRevision: 1 })).status).toBe(404)
     expect((await save(u.cookie, id, 1, { ...document, slides: [{ ...document.slides[0], speakerNotes: 'y'.repeat(6000) }] })).status).toBe(400) // schema limit
-    expect((await save(u.cookie, id, 1, { junk: 'a'.repeat(3.5e6) })).status).toBe(413) // body limit
+    expect((await save(u.cookie, id, 1, { junk: 'a'.repeat(5.2e6) })).status).toBe(413) // body limit (50 KB a slide at 100 slides)
   })
 
   it('plan limits hold on save: Starter cannot add slides past its limit; premium themes need Pro', async () => {

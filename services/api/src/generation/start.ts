@@ -6,7 +6,7 @@ import { getMorphTemplate } from '@prompttoppt/theme/morph-templates'
 import { planScenes, requestFacts } from './morph-scenes.ts'
 import { productPicture } from './sources.ts'
 import { markUsed } from './morph-log.ts'
-import { DECK_PROMPT_LIMIT, SCHEMA_VERSION, aspectRatioSchema, deckLanguage, deckPromptTooLong, directionSchema, promptAnalysisSchema, type AspectRatio } from '@prompttoppt/validation'
+import { DECK_PROMPT_LIMIT, MORPH_MAX_SLIDES, SCHEMA_VERSION, aspectRatioSchema, deckLanguage, deckPromptTooLong, directionSchema, promptAnalysisSchema, type AspectRatio } from '@prompttoppt/validation'
 import { catalog } from '../ai/gateway.ts'
 import { chooseModel } from '../routes/models.ts'
 import { assertBrand, getKit } from '../brand/kits.ts'
@@ -169,7 +169,9 @@ export async function startDeckJob(userId: string, body: CreateJobInput): Promis
     const keep = morphPlan.scenes.filter((id, k) => k === 0 || k === morphPlan!.scenes.length - 1 || !drop.has(id))
     if (keep.length >= 2) morphPlan = { ...morphPlan, scenes: keep }
   }
-  const slideCount = fileTpl ? templateSlideCount(fileTpl, body.slideCount ?? body.analysis?.slideCount, ent.limits.maxSlides) : morphPlan ? morphPlan.scenes.length : resolveSlideCount(body.analysis ?? ({ slideCount: undefined } as never), body.direction, body.slideCount ?? (target ? Math.min(Math.max(target.slideCount, 4), ent.limits.maxSlides) : undefined), ent.limits.maxSlides)
+  // a Morph deck's scenes are planned in one call, so it stays within MORPH_MAX_SLIDES whatever the plan allows (every plan with Morph allows fewer today, except Premium)
+  const lengthCap = body.morph ? Math.min(ent.limits.maxSlides, MORPH_MAX_SLIDES) : ent.limits.maxSlides
+  const slideCount = fileTpl ? templateSlideCount(fileTpl, body.slideCount ?? body.analysis?.slideCount, ent.limits.maxSlides) : morphPlan ? morphPlan.scenes.length : resolveSlideCount(body.analysis ?? ({ slideCount: undefined } as never), body.direction, body.slideCount ?? (target ? Math.min(Math.max(target.slideCount, 4), ent.limits.maxSlides) : undefined), lengthCap)
   // Model: the user's pick (or the plan default), validated against the live catalogue and THEIR plan's tiers.
   const { rows } = await catalog()
   const picked = chooseModel(ent, rows, body.model)

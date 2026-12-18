@@ -4,7 +4,7 @@ import { presentationSchema, type Presentation, type TextElement } from '@prompt
 import { validateDeck } from '@prompttoppt/theme'
 import { app } from '../app.ts'
 import { db } from '../db/index.ts'
-import { aiUsageEvent, creditBalance, generationJob, userTemplate } from '../db/schema.ts'
+import { aiUsageEvent, creditBalance, generationJob, plan, userTemplate } from '../db/schema.ts'
 import { setStorage, type AssetStorage } from '../storage/index.ts'
 import { miniPptx, para, picture, sp, testPng } from '../template-import/test-fixtures.ts'
 import { picturePagesPdf, portraitPdf, sampleDeckPdf } from '../template-import/pdf-fixtures.ts'
@@ -506,4 +506,33 @@ describe('the words never copy the sample (buildDeck)', () => {
     expect(s.elements.some((e) => e.type === 'image' && !e.src)).toBe(true)
     expect(layoutSlide(tpl, 99, 'x')).toBeNull()
   })
+})
+
+describe('a long deck in a file\'s design (Premium: up to 100 slides)', () => {
+  it('100 slides are written in parts (no single call writes all of them): cover first, closing last, a valid deck', async () => {
+    const [p] = await db.select({ maxSlides: plan.maxSlides }).from(plan).where(eq(plan.id, 'premium'))
+    await db.update(plan).set({ maxSlides: 100 }).where(eq(plan.id, 'premium')) // the owner's seed change; put back below
+    try {
+      const u = await signUp('ftl'); await setPlan(u.id, 'premium')
+      const id = (await json(await upload(u.cookie, fixture()))).data.id as string
+      const r = await start(u.cookie, { prompt: 'Create a full training course about volcano safety for school children', fromTemplateId: id, slideCount: 100 })
+      expect(r.status).toBe(201)
+      const job = await drain((await json(r)).data.id)
+      expect(job.status).toBe('completed')
+      const doc = (await deckOf(u.cookie, job.presentationId!)).document
+      expect(presentationSchema.safeParse(doc).success).toBe(true)
+      expect(doc.slides).toHaveLength(100)
+      const t = (await getUserTemplate(u.id, id))!.template
+      const cp = job.checkpoint as { fileFill: UploadedFill; fileParts: { parts: { from: number; size: number }[] } }
+      expect(cp.fileParts.parts.map((x) => [x.from, x.size])).toEqual([[0, 25], [25, 25], [50, 25], [75, 25]])
+      const used = assignSlides(t, 100, cp.fileFill.slides.map((s) => s.use))
+      expect(used[0]).toBe(0) // the cover
+      expect(used[99]).toBe(4) // the closing slide
+      expect(used.slice(1, 99).filter((k) => k === 0 || k === 4)).toHaveLength(0) // each part's own "first" and "last" slide did not become a cover or a closing in the middle
+      const calls = await db.select({ type: aiUsageEvent.requestType }).from(aiUsageEvent).where(eq(aiUsageEvent.jobId, job.id))
+      expect(calls.filter((c) => c.type === 'outline_generation').length).toBeGreaterThanOrEqual(5) // the parts plan + 4 parts of 25 (+ a shortening pass)
+    } finally {
+      await db.update(plan).set({ maxSlides: p!.maxSlides }).where(eq(plan.id, 'premium'))
+    }
+  }, 120_000)
 })

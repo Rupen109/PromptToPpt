@@ -298,6 +298,26 @@ export function planEndingSoon(o: { name: string; planId: string | null; endsOn:
   }
 }
 
+/**
+ * A few days before a CANCELLED subscription ends (billing/once.ts remindEndingPlans): when it ends, what happens to the credits still in the account. Plan credits end
+ * with the plan; bought credits stay (owner 2026-12-18: the reminder tells people before, so nobody is surprised).
+ */
+export function subscriptionEndingSoon(o: { name: string; planId: string | null; endsOn: Date; planCredits: number; boughtCredits: number }): Rendered {
+  const hi = first(o.name), plan = planName(o.planId), until = day(o.endsOn)
+  const url = `${app()}/billing`
+  const n = (x: number) => x.toLocaleString('en-US')
+  const left = o.planCredits > 0 ? `You still have ${n(o.planCredits)} plan credits: use them before ${until}, they end with the plan.` : `Your plan credits for this month are used up.`
+  const bought = o.boughtCredits > 0 ? ` Your ${n(o.boughtCredits)} bought credits stay in your account after that.` : ''
+  return {
+    subject: `Your SlidesDone ${plan} plan ends on ${until}`,
+    text: `Hi ${hi},\n\nYou cancelled renewal, so your ${plan} plan ends on ${until} and your account then moves to the free Starter plan. Your presentations stay in your account.\n\n${left}${bought}\n\nTo keep ${plan}, subscribe again after ${until}:\n${url}${sign}`,
+    html: shell({
+      preheader: o.planCredits > 0 ? `${n(o.planCredits)} credits left: use them before ${until}.` : `Your ${plan} plan ends on ${until}.`,
+      body: h1(`Your plan ends on ${until}`) + p(`Hi ${esc(hi)}, you cancelled renewal, so your <strong>${esc(plan)}</strong> plan ends on <strong>${esc(until)}</strong> and your account then moves to the free Starter plan. Your presentations stay in your account.`) + p(esc(left + bought)) + button('Open SlidesDone', url) + note(`To keep ${plan}, subscribe again after ${until}.`),
+    }),
+  }
+}
+
 export function subscriptionEnding(o: { name: string; planId: string | null; endsOn: Date }): Rendered {
   const hi = first(o.name), plan = planName(o.planId), until = day(o.endsOn)
   const url = `${app()}/billing`

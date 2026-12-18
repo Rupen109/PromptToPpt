@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { brandKitLimit, collaboratorLimit, type PlanView } from '@prompttoppt/validation'
-import { currentPlanNote, formatMoney, freePlanLine, morphPlansPhrase, planActionLabel, planHighlights, planStanding, priceFor } from './plans'
+import { currentPlanNote, formatMoney, freePlanLine, morphPlansPhrase, planActionLabel, planHighlights, planStanding, priceFor, standingBuys, upgradeCarryLines } from './plans'
 
 // the v5 plans (docs/PLANS_AND_FEATURES_V5.md), as the server sends them
 const base = { watermark: false, exportFormats: ['pdf', 'pptx', 'jpg'], aiEdits: true, advancedEditor: false, premiumTemplates: true, advancedSharing: true, modelTiers: ['starter'], brandKit: false, knowledgeBase: false, support: 'whatsapp', speed: 'fast', projects: true, askDeck: true, webData: 'wikipedia', livePreview: true, modelChoice: false, fixedModels: ['a'] } as unknown as PlanView['features']
 const starter: PlanView = { id: 'starter', name: 'Starter', monthlyCredits: 150, maxSlides: 10, maxPresentationsPerMonth: 5, maxImagesPerPresentation: 0, maxImagesPerMonth: 0, features: { ...base, watermark: true, exportFormats: [], aiEdits: false, premiumTemplates: false, advancedSharing: false, support: 'community', speed: 'standard', projects: false, askDeck: false, webData: 'none', livePreview: false }, prices: [{ interval: 'month', amountMinor: 0, currency: 'USD' }, { interval: 'year', amountMinor: 0, currency: 'USD' }] }
 const pro: PlanView = { id: 'pro', name: 'Pro', monthlyCredits: 1150, maxSlides: 15, maxPresentationsPerMonth: 15, maxImagesPerPresentation: 10, maxImagesPerMonth: 60, features: base, prices: [{ interval: 'month', amountMinor: 1500, currency: 'USD' }, { interval: 'year', amountMinor: 14400, currency: 'USD' }] }
 const gold: PlanView = { ...pro, id: 'gold', name: 'Gold', monthlyCredits: 2000, maxSlides: 25, maxPresentationsPerMonth: 50, maxImagesPerPresentation: 20, maxImagesPerMonth: 100, features: { ...base, exportFormats: ['pdf', 'pptx', 'png', 'jpg', 'html'], brandKit: true, speed: 'ultra', webData: 'web' }, prices: [{ interval: 'month', amountMinor: 3000, currency: 'USD' }, { interval: 'year', amountMinor: 28800, currency: 'USD' }] }
-const premium: PlanView = { ...gold, id: 'premium', name: 'Premium', monthlyCredits: 3700, maxSlides: 60, features: { ...gold.features, modelTiers: ['starter', 'premium', 'frontier'], modelChoice: true } }
+const premium: PlanView = { ...gold, id: 'premium', name: 'Premium', monthlyCredits: 3700, maxSlides: 100, features: { ...gold.features, modelTiers: ['starter', 'premium', 'frontier'], modelChoice: true } }
 
 describe('pricing copy is derived from plan data', () => {
   it('Starter says exactly what Starter is: no export, no preview or share links, watermark, no AI edits or pictures', () => {
@@ -18,7 +18,7 @@ describe('pricing copy is derived from plan data', () => {
   })
   it('Pro lists the agreed features, with the model picked for the person', () => {
     const items = planHighlights(pro).items
-    expect(items).toEqual(expect.arrayContaining(['1,150 credits / month', '15 presentations / month', 'Up to 15 slides per presentation', 'Premium templates', 'No watermark', 'Export in PDF, PPTX, JPG', 'AI edits', 'Live preview, present mode and share links', 'AI models chosen for each job: fast for edits, our best for writing slides and pictures', 'Up to 10 AI images per presentation']))
+    expect(items).toEqual(expect.arrayContaining(['1,150 credits / month', '15 presentations / month', 'Up to 15 slides per presentation', 'Premium templates', 'No watermark', 'Export in PDF, PPTX, JPG', 'AI edits', 'Live preview, present mode and share links', 'AI models chosen for each job: fast for edits, our best for writing slides', 'Up to 10 AI images per presentation']))
     expect(items).not.toContain('Wikipedia & live web search data')
     expect(items.join(' ')).not.toMatch(/Google Slides|Clone/) // deferred features are never advertised
   })
@@ -45,7 +45,7 @@ describe('pricing copy is derived from plan data', () => {
   it('Premium is the only plan that may say "most capable" (it is the only one with the frontier models)', () => {
     const h = planHighlights(premium, gold)
     expect(h.lead).toBe('All Gold features, plus:')
-    expect(h.items).toEqual(expect.arrayContaining(['3,700 credits / month', 'Up to 60 slides per presentation', 'Best AI models: fast and most capable for each deck']))
+    expect(h.items).toEqual(expect.arrayContaining(['3,700 credits / month', 'Up to 100 slides per presentation', 'Best AI models: fast and most capable for each deck']))
   })
   it('formats money per locale', () => {
     expect(formatMoney(14400, 'USD')).toBe('$144')
@@ -81,7 +81,14 @@ describe('plan cards know the plan the person already has', () => {
   })
   it('other plans say upgrade or switch; signed-out and free visitors see the usual offer', () => {
     expect(planActionLabel(premium, planStanding('premium', 'month', sub('pro', 'month')), 'month')).toBe('Upgrade to Premium')
-    expect(planActionLabel(pro, planStanding('pro', 'month', sub('gold', 'year')), 'month')).toBe('Switch to Pro')
+    // plans only go up (owner 2026-12-18): a lower plan is never offered, it says the current plan already includes it
+    expect(planStanding('pro', 'month', sub('gold', 'year'))).toBe('downgrade')
+    expect(standingBuys('downgrade')).toBe(false)
+    expect(planActionLabel(pro, 'downgrade', 'month')).toBe('Included in your plan')
+    expect(planStanding('gold', 'month', sub('gold', 'year'))).toBe('downgrade') // yearly → monthly
+    expect(planStanding('gold', 'month', { ...sub('gold', 'month'), cancelAtPeriodEnd: true })).toBe('ending')
+    expect(standingBuys('ending')).toBe(false)
+    expect(standingBuys('upgrade') && standingBuys('other-interval') && standingBuys('none') && standingBuys('extend')).toBe(true)
     expect(planStanding('gold', 'month', null)).toBe('none')
     expect(planActionLabel(gold, 'none', 'month')).toBe('Get Gold')
   })
@@ -126,5 +133,14 @@ describe('the Morph plans phrase (the quotable answer on /morph-animation-templa
     expect(morphPlansPhrase([m(starter, 0), m(pro, 0), m(gold, 10), m({ ...gold, id: 'premium', name: 'Premium' }, 30)])).toBe('the Gold plan (10 AI-built Morph decks a month) and the Premium plan (30 a month)')
     expect(morphPlansPhrase([m(gold, 10)])).toBe('the Gold plan (10 AI-built Morph decks a month)')
     expect(morphPlansPhrase([m(starter, 0), m(pro, 0)])).toBeNull()
+  })
+})
+
+describe('the promise shown before an upgrade (owner 2026-12-18)', () => {
+  it('names the credits that move and the months still to come; says nothing when nothing moves', () => {
+    expect(upgradeCarryLines({ moveCredits: 575, monthly: null }, 'Pro', 'Gold')).toEqual(['Your 575 unused Pro credits move to Gold and never expire.', 'No credits you paid for are lost.'])
+    const l = upgradeCarryLines({ moveCredits: 1500, monthly: { credits: 2000, months: 10, last: '2027-12-01T00:00:00.000Z' } }, 'Gold', 'Premium')
+    expect(l[1]).toBe('The 10 months of Gold you already paid for still arrive: +2,000 credits each month, until 1 Dec 2027.')
+    expect(upgradeCarryLines({ moveCredits: 0, monthly: null }, 'Pro', 'Gold')).toEqual([])
   })
 })

@@ -92,6 +92,42 @@ Angles must differ in purpose (e.g. executive overview, how it works, use cases/
   prompt: `<params>${JSON.stringify({ topic: analysis.topic, language: analysis.language })}</params>`,
 })
 
+/**
+ * One part of a long deck (generation/policy.ts partSizes): the call writes only these slides. `index` is 0-based; `from` is the deck position of its first slide (0-based);
+ * `headings` are every part's heading in order, so each call knows the story around its own part.
+ */
+export interface DeckPart { index: number; of: number; from: number; size: number; total: number; heading: string; covers: string[]; headings: string[]; deckTitle: string }
+/** the parts of a long deck as each part's call sees them, from the checked plan (generation/policy.ts sanitizeParts) */
+export const asDeckParts = (plan: { title: string; parts: { heading: string; covers: string[]; from: number; size: number }[] }): DeckPart[] => {
+  const total = plan.parts.reduce((a, p) => a + p.size, 0)
+  return plan.parts.map((p, index, all) => ({ index, of: all.length, from: p.from, size: p.size, total, heading: p.heading, covers: p.covers, headings: all.map((x) => x.heading), deckTitle: plan.title }))
+}
+
+/** The rules a call that writes ONE part of a longer deck follows (outline and "a file's design" alike). */
+const partRules = (p: DeckPart, cover: string, closing: string) => `
+THIS CALL WRITES ONLY PART ${p.index + 1} OF ${p.of} of a ${p.total}-slide deck titled "${neutralise(p.deckTitle).slice(0, 120)}": its slides ${p.from + 1} to ${p.from + p.size}. params.part has this part's heading and what it covers, and params.part.allParts the heading of every part in order (the other parts are written separately: do not repeat what they cover).
+Write exactly ${p.size} slides for this part. ${p.index === 0 ? `It opens the deck: its first slide is the ${cover}.` : `The deck is already under way: do NOT start with a ${cover} (open the part with a section divider or straight with its content).`} ${p.index === p.of - 1 ? `It ends the deck: its last slide is the ${closing}.` : `The deck goes on after it: do NOT end with a ${closing}.`} Every item in params.part.covers must appear in this part.`
+
+const partParams = (p: DeckPart | undefined) => (p ? { part: { number: p.index + 1, of: p.of, slides: `${p.from + 1}-${p.from + p.size} of ${p.total}`, heading: p.heading, covers: p.covers, allParts: p.headings } } : {})
+
+/**
+ * The first step of a long deck (more slides than one outline call writes reliably): its title and its parts, in story order. The CODE has already fixed how many parts
+ * and how many slides each has (`sizes`); the model names each part and shares out what the deck must cover.
+ */
+export const deckPartsPrompt = (i: { analysis: PromptAnalysis; direction?: Direction | undefined; sizes: number[]; sources: { id: string; title: string; text: string }[]; userPrompt: string }) => ({
+  system: `[task:deck_parts]
+You are a presentation strategist planning a long presentation of ${i.sizes.reduce((a, b) => a + b, 0)} slides as ONE coherent story (opening → body → close). ${DATA_RULES}
+It is written in ${i.sizes.length} parts, in order, with these numbers of slides: ${i.sizes.join(', ')}. For each part give a "heading" (at most 8 words, the part's point) and "covers": 2 to 8 short items saying what that part's slides cover, specific to the request and sources, never generic filler. The parts follow one another: the first opens the deck (what it is about, for whom, the agenda), the last closes it (conclusions, next steps). Each part covers different ground; together they cover everything.
+Story: follow this arc unless the user gave their own structure — ${i.analysis.category && STORY_ARCS[i.analysis.category] ? STORY_ARCS[i.analysis.category] : GENERIC_ARC}.
+Every item in params.mustCover (the user's required sections and facts) must appear in the "covers" of exactly one part.
+Return JSON: {"title": string (the deck's title, at most 10 words), "parts": [{"heading": string, "covers": string[]}]} with exactly ${i.sizes.length} parts.`,
+  prompt: [
+    `<params>${JSON.stringify({ slideCount: i.sizes.reduce((a, b) => a + b, 0), parts: i.sizes.length, slidesPerPart: i.sizes, language: i.analysis.language, audience: i.analysis.audience, tone: i.analysis.tone, topic: i.analysis.topic, objective: i.analysis.objective, requiredSections: i.analysis.requiredSections, mustCover: [...i.analysis.requiredSections, ...(i.analysis.facts ?? [])].slice(0, 25), direction: i.direction ? { title: i.direction.title, description: i.direction.description } : undefined })}</params>`,
+    `<user_request>\n${neutralise(i.userPrompt)}\n</user_request>`,
+    sourceBlock(i.sources),
+  ].join('\n'),
+})
+
 export interface OutlineInput {
   analysis: PromptAnalysis
   direction?: Direction | undefined
@@ -101,6 +137,8 @@ export interface OutlineInput {
   userPrompt: string
   /** what each of the person's OWN attached photos shows (they go on the slides before any stock photo: pictures/pick.ts) */
   ownPictures?: string[] | undefined
+  /** a long deck is outlined part by part (deckPartsPrompt first): this call writes only this part, `slideCount` being the part's size */
+  part?: DeckPart | undefined
 }
 
 export const outlinePrompt = (i: OutlineInput) => ({
@@ -115,10 +153,10 @@ Make it visual: when there are 6 or more slides, use "split-image-text" (needsVi
 Story: follow this arc unless the user gave their own structure — ${i.analysis.category && STORY_ARCS[i.analysis.category] ? STORY_ARCS[i.analysis.category] : GENERIC_ARC}. If the request is a personal experience (internship, project, course) use: ${EXPERIENCE_ARC}.
 Every item in params.mustCover (the user's required sections and facts) must appear as a slide or inside one. Add "imageIntent" (≤ 15 words, what the picture should SHOW — concrete subject, setting, no text/logos; e.g. "tester reviewing bug report on two monitors") for the title slide, every split-image-text slide and the closing slide; omit it elsewhere.
 For every slide that has an imageIntent also add "imageQuery": what to type into a stock-photo website's search box to find that picture — 2 to 4 plain, common words a photographer would tag it with (e.g. "electric car charging", "engineers laptop meeting", "lithium battery pack"). Never jargon, product or brand names, or abstract ideas; name the most photographable thing in the picture.
-${i.ownPictures?.length ? `The person attached ${i.ownPictures.length} photo${i.ownPictures.length > 1 ? 's' : ''} of their own to show (params.ownPictures, what each shows): plan at least ${Math.min(i.ownPictures.length, i.slideCount)} slides that carry a picture (the title slide, split-image-text slides, the closing slide) and write each such slide's imageIntent to match one of their photos, each photo once, on the slide its subject belongs to.\n` : ''}Exactly ${i.slideCount} slides. Return JSON: {"title": string, "slides": [{"title": string, "purpose": string, "layout": one of the layouts,
+${i.ownPictures?.length ? `The person attached ${i.ownPictures.length} photo${i.ownPictures.length > 1 ? 's' : ''} of their own to show (params.ownPictures, what each shows): plan at least ${Math.min(i.ownPictures.length, i.slideCount)} slides that carry a picture (the title slide, split-image-text slides, the closing slide) and write each such slide's imageIntent to match one of their photos, each photo once, on the slide its subject belongs to.\n` : ''}${i.part ? `${partRules(i.part, '"title" slide', '"thank-you" slide')}\n` : ''}Exactly ${i.slideCount} slides. Return JSON: {"title": string, "slides": [{"title": string, "purpose": string, "layout": one of the layouts,
 "keyPoints": string[], "needsVisual": boolean, "imageIntent"?: string, "imageQuery"?: string}]}.`,
   prompt: [
-    `<params>${JSON.stringify({ ...(i.ownPictures?.length ? { ownPictures: i.ownPictures.map((t) => t.slice(0, 160)) } : {}), slideCount: i.slideCount, language: i.analysis.language, audience: i.analysis.audience, tone: i.analysis.tone, topic: i.analysis.topic, objective: i.analysis.objective, requiredSections: i.analysis.requiredSections, mustCover: [...i.analysis.requiredSections, ...(i.analysis.facts ?? [])].slice(0, 25), direction: i.direction ? { title: i.direction.title, description: i.direction.description } : undefined })}</params>`,
+    `<params>${JSON.stringify({ ...(i.ownPictures?.length ? { ownPictures: i.ownPictures.map((t) => t.slice(0, 160)) } : {}), ...partParams(i.part), slideCount: i.slideCount, language: i.analysis.language, audience: i.analysis.audience, tone: i.analysis.tone, topic: i.analysis.topic, objective: i.analysis.objective, requiredSections: i.analysis.requiredSections, mustCover: i.part ? i.part.covers : [...i.analysis.requiredSections, ...(i.analysis.facts ?? [])].slice(0, 25), direction: i.direction ? { title: i.direction.title, description: i.direction.description } : undefined })}</params>`,
     `<user_request>\n${neutralise(i.userPrompt)}\n</user_request>`,
     sourceBlock(i.sources),
   ].join('\n'),
@@ -200,6 +238,8 @@ export interface FileTemplateFillInput {
   sources: { id: string; title: string; text: string }[]
   userPrompt: string
   shorten?: { scene: string; id: string; text: string; maxChars: number }[]
+  /** a long deck is written part by part (deckPartsPrompt first): this call writes only this part, `slideCount` being the part's size */
+  part?: DeckPart | undefined
 }
 
 /**
@@ -217,9 +257,9 @@ params.templateSlides lists the file's slides by shape only: "index", "layout" (
 5. ${i.figuresAllowed ? 'Use only figures that appear in the request or the sources.' : 'Do not write any figure, percentage, date or statistic: the request gave none. Say it in words.'} ${i.quotesAllowed ? 'A quotation may be used only if it appears in the request, word for word.' : 'No quotations: write the single sentence to remember, in your own words, with no credit.'}
 6. "notes": what the presenter says on that slide (1-3 sentences). "title": the deck's title (at most 8 words). "chrome": the file's small repeated labels (params.chrome: a wordmark, a section label) once for the whole deck within maxChars: the deck's short name or kind; "" if it would need a date, edition, place or author you were not given.
 7. "charts": a template slide may list "charts" (id, chartType, number of categories, number of series, labelChars). ${i.figuresAllowed ? 'For a chart of the slide you chose, add "charts": {"<chart id>": {"labels": [category names, each within labelChars], "series": [{"name": string, "values": [numbers, one per label]}], "unit": optional short unit}} ONLY when the request or sources contain figures for it, and every number must be one of THEIR figures, copied exactly; never estimate, round, convert, sum or invent one. A pie or doughnut has one series. If the figures do not fit a chart, leave that chart out of "charts".' : 'The request gave no figures: do NOT return "charts" (leave it out); the chart keeps neutral sample data.'}
-Return JSON: {"title": string, "chrome": {"<chrome id>": string}, "slides": [{"use": number, "notes": string, "fields": {"<box id>": string}, "charts"?: {"<chart id>": {"labels": string[], "series": [{"name": string, "values": number[]}], "unit"?: string}}}]} with EXACTLY ${i.slideCount} slides in order.${i.shorten ? ' This is a repair: return one entry per slide, in order, with "use" as before and in "fields" ONLY the boxes listed in params.shorten for that slide ("scene" is "s<position>"), each rewritten shorter (at most its maxChars) and saying the same thing; empty fields for a slide with nothing listed.' : ''}`,
+Return JSON: {"title": string, "chrome": {"<chrome id>": string}, "slides": [{"use": number, "notes": string, "fields": {"<box id>": string}, "charts"?: {"<chart id>": {"labels": string[], "series": [{"name": string, "values": number[]}], "unit"?: string}}}]} with EXACTLY ${i.slideCount} slides in order.${i.part && !i.shorten ? partRules(i.part, '"cover" slide', '"closing" slide') : ''}${i.shorten ? ' This is a repair: return one entry per slide, in order, with "use" as before and in "fields" ONLY the boxes listed in params.shorten for that slide ("scene" is "s<position>"), each rewritten shorter (at most its maxChars) and saying the same thing; empty fields for a slide with nothing listed.' : ''}`,
   prompt: [
-    `<params>${JSON.stringify({ language: i.analysis.language, audience: i.analysis.audience, tone: i.analysis.tone, topic: i.analysis.topic, objective: i.analysis.objective, requiredSections: i.analysis.requiredSections, mustCover: [...i.analysis.requiredSections, ...(i.analysis.facts ?? [])].slice(0, 25), slideCount: i.slideCount, templateSlides: i.shorten ? undefined : i.templateSlides, chrome: i.shorten ? undefined : i.chrome, shorten: i.shorten })}</params>`,
+    `<params>${JSON.stringify({ language: i.analysis.language, audience: i.analysis.audience, tone: i.analysis.tone, topic: i.analysis.topic, objective: i.analysis.objective, requiredSections: i.analysis.requiredSections, mustCover: i.part && !i.shorten ? i.part.covers : [...i.analysis.requiredSections, ...(i.analysis.facts ?? [])].slice(0, 25), ...(i.shorten ? {} : partParams(i.part)), slideCount: i.slideCount, templateSlides: i.shorten ? undefined : i.templateSlides, chrome: i.shorten ? undefined : i.chrome, shorten: i.shorten })}</params>`,
     `<user_request>\n${neutralise(i.userPrompt)}\n</user_request>`,
     sourceBlock(i.sources),
   ].join('\n'),

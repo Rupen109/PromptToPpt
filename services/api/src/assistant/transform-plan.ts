@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_DECK_SLIDES } from '@prompttoppt/validation'
 
 /**
  * The plan of a whole-deck change ("make it more professional", "turn it into an investor pitch", "fit 15 minutes"): ONE action per slide, the slides to add
@@ -24,11 +25,11 @@ export const transformPlanSchema = z.preprocess(nullsOut, z.object({
     layout: z.string().max(40).optional(),
     /** for delete: why (shown to the person) */
     reason: z.string().max(160).optional(),
-  })).max(80),
+  })).max(MAX_DECK_SLIDES + 20), // one per slide; the room above the deck limit lets checkPlan name a repeated slide instead of failing the answer
   /** new slides: after which existing slide (null = at the end), with a title and what they say; a pitch section the deck has no material for gets blanks, never invented figures */
   add: z.array(z.object({ afterSlideId: z.string().max(64).nullable(), title: z.string().min(1).max(120), about: z.string().min(1).max(300), layout: z.string().max(40).optional(), /** before every other slide */ atStart: z.boolean().optional() })).max(10).default([]),
   /** the surviving existing slides in their new order (ids); absent = the order stays */
-  order: z.array(z.string().max(64)).max(80).optional(),
+  order: z.array(z.string().max(64)).max(MAX_DECK_SLIDES + 20).optional(),
   /** section divider slides to add, each before the slide named */
   sections: z.array(z.object({ title: z.string().min(1).max(60), beforeSlideId: z.string().max(64) })).max(8).optional(),
   /** a talk length: every surviving slide gets speaker notes of about this many seconds (code counts the words) */

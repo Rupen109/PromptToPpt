@@ -1,4 +1,4 @@
-import type { Direction, Outline, PromptAnalysis, SlideContent, SourceRef } from '@prompttoppt/validation'
+import { MAX_DECK_SLIDES, type DeckParts, type Direction, type Outline, type PromptAnalysis, type SlideContent, type SourceRef } from '@prompttoppt/validation'
 
 /**
  * Deterministic policy layer around the model (spec §5): the model proposes, these rules decide.
@@ -6,8 +6,55 @@ import type { Direction, Outline, PromptAnalysis, SlideContent, SourceRef } from
  */
 
 /** Hard ceiling (document schema max). The per-plan cap comes from entitlements. */
-export const MAX_SLIDES = 60
+export const MAX_SLIDES = MAX_DECK_SLIDES
 export const DEFAULT_SLIDES = 10
+
+/**
+ * A long deck is planned in parts (deckPartsSchema): one outline call for every slide of a 100-slide deck would be about 17,000 output tokens, past the 16,000 a call
+ * may write (packages/ai MAX_OUTPUT_TOKENS_DEFAULT) and its 60-second limit. Decks up to ONE_CALL_SLIDES keep the single call they always had; longer ones are split
+ * into parts of at most PART_SLIDES (about 4,500 output tokens each), written side by side.
+ */
+export const ONE_CALL_SLIDES = 30
+export const PART_SLIDES = 25
+
+/** How many slides each part of a deck of `n` slides has: one part when it fits one call, otherwise as even as possible, none above PART_SLIDES. */
+export function partSizes(n: number): number[] {
+  if (n <= ONE_CALL_SLIDES) return [n]
+  const k = Math.ceil(n / PART_SLIDES)
+  return Array.from({ length: k }, (_, i) => Math.floor(n / k) + (i < n % k ? 1 : 0))
+}
+
+/**
+ * Makes the parts plan obey the code's split, whatever the model returned: exactly `sizes.length` parts (a missing one is named after the deck's topic, extra ones
+ * are folded into the last), each with the slide range it owns.
+ */
+export function sanitizeParts(p: DeckParts, sizes: number[], topic: string): { title: string; parts: { heading: string; covers: string[]; from: number; size: number }[] } {
+  const parts = p.parts.slice(0, sizes.length).map((x) => ({ heading: x.heading, covers: [...x.covers] }))
+  for (const extra of p.parts.slice(sizes.length)) parts[parts.length - 1]!.covers.push(...extra.covers)
+  while (parts.length < sizes.length) parts.push({ heading: `${topic.slice(0, 80)}: part ${parts.length + 1}`, covers: [topic.slice(0, 200)] })
+  let from = 0
+  return { title: p.title, parts: parts.map((x, i) => { const out = { ...x, covers: x.covers.slice(0, 8), from, size: sizes[i]! }; from += sizes[i]!; return out }) }
+}
+
+/**
+ * Joins the outlines of the parts into the deck's one outline: each part cut or padded to its own size (so a short part never shifts the next part's slides), and the
+ * openings and closings a part should not have (a "title" slide or a "thank-you" in the middle of the deck) turned into a section divider or a plain content slide.
+ * The deck's own first and last slide are then set by sanitizeOutline, as for every deck.
+ */
+export function joinOutlineParts(title: string, parts: { slides: Outline['slides'] }[], sizes: number[], headings: string[]): Outline {
+  const total = sizes.reduce((a, b) => a + b, 0)
+  const slides: Outline['slides'] = []
+  parts.forEach((p, i) => {
+    const own = p.slides.slice(0, sizes[i]!)
+    while (own.length < sizes[i]!) own.push({ title: headings[i] ?? 'Key points', purpose: 'Summarise this part of the deck', layout: 'title-body', keyPoints: [], needsVisual: false })
+    for (const s of own) {
+      const at = slides.length
+      const layout = s.layout === 'title' && at > 0 ? 'section-divider' : s.layout === 'thank-you' && at < total - 1 ? 'title-body' : s.layout
+      slides.push({ ...s, layout })
+    }
+  })
+  return { title, slides }
+}
 
 const wordCount = (s: string) => s.trim().split(/\s+/).filter(Boolean).length
 

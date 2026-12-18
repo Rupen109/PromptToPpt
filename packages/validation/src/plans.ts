@@ -62,8 +62,9 @@ export type PaidPlanId = z.infer<typeof paidPlanIdSchema>
  * ONE place for each, because the server enforces them (services/api src/brand/kits.ts, src/collab/access.ts) and the pricing copy prints them
  * (planHighlights): if they lived twice they could disagree. The plan's flag decides whether the feature exists at all (`brandKit`, `advancedSharing`).
  */
-const BRAND_KITS: Record<string, number> = { gold: 5, premium: 5 }
-const COLLABORATORS: Record<string, number> = { pro: 3, gold: 10, premium: 10 }
+// owner 2026-12-18: Premium keeps 15 brand kits; editors per deck are Pro 2, Gold 3, Premium 5 (decks shared before keep their people, only new invites are checked)
+const BRAND_KITS: Record<string, number> = { gold: 5, premium: 15 }
+const COLLABORATORS: Record<string, number> = { pro: 2, gold: 3, premium: 5 }
 export const brandKitLimit = (planId: string, features: Pick<PlanFeatures, 'brandKit'>): number => (features.brandKit === true ? (BRAND_KITS[planId] ?? 5) : 0)
 export const collaboratorLimit = (planId: string, features: Pick<PlanFeatures, 'advancedSharing'>): number => (features.advancedSharing === true ? (COLLABORATORS[planId] ?? 0) : 0)
 
@@ -119,6 +120,31 @@ export interface SubscriptionSummary {
   /** renewals are off; access continues until currentPeriodEnd */
   cancelAtPeriodEnd: boolean
   provider: string
+}
+
+/** Plans from lowest to highest. A plan change goes UP only (owner 2026-12-18: there is no downgrade; a smaller plan is bought after the current one ends). */
+export const PLAN_RANK: Record<string, number> = { starter: 0, pro: 1, gold: 2, premium: 3 }
+
+/**
+ * What buying `target` means for someone whose running paid plan is `current` (null = none). ONE rule for the server (which refuses what is not allowed),
+ * the website's pricing cards and the editor's plan window (which only offer what is allowed):
+ *  · `new`: no running paid plan.
+ *  · `extend`: the same plan held as a plan paid once (US dollars): more time is added after its end.
+ *  · `upgrade`: a higher plan, or the same plan billed yearly instead of monthly. Allowed: the plan's unused credits move with the person (billing/plan-change.ts).
+ *  · `current`: the plan they have (a granted plan counts whatever the billing period: it is not billed). Never sold twice.
+ *  · `ending`: the plan they have, renewal cancelled, still running: buying it again now would charge for time already paid, so it is offered after the end.
+ *  · `downgrade`: a lower plan, or yearly → monthly of the same plan. Never offered and refused by the server.
+ */
+export type PlanChange = 'new' | 'extend' | 'upgrade' | 'current' | 'ending' | 'downgrade'
+export function planChange(current: Pick<SubscriptionSummary, 'planId' | 'interval' | 'provider' | 'cancelAtPeriodEnd'> | null | undefined, target: { planId: string; interval: 'month' | 'year' }): PlanChange {
+  if (!current) return 'new'
+  const from = PLAN_RANK[current.planId] ?? 0, to = PLAN_RANK[target.planId] ?? 0
+  if (to > from) return 'upgrade'
+  if (to < from) return 'downgrade'
+  if (current.provider === ONCE_PROVIDER) return 'extend'
+  if (current.provider === 'grant') return 'current'
+  if (current.interval === target.interval) return current.cancelAtPeriodEnd ? 'ending' : 'current'
+  return target.interval === 'year' ? 'upgrade' : 'downgrade'
 }
 
 /**

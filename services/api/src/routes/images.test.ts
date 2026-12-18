@@ -138,7 +138,7 @@ describe('POST /presentations/:id/images', () => {
     const top = await setup('premium')
     const ok = await json(await gen(top.u.cookie, top.id, { model: premium.id }))
     expect(ok.data.creditsCharged).toBe(premium.creditsPerImage)
-    expect(ok.data.usage.deck.max).toBe(20)
+    expect(ok.data.usage.deck.max).toBe(40) // Premium: 40 a deck (owner 2026-12-18)
   })
 
   it('insufficient credits: 402, nothing stored, slot released', async () => {

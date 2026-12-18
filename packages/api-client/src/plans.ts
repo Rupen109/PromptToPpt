@@ -1,4 +1,4 @@
-import { brandKitLimit, collaboratorLimit, ONCE_PROVIDER, soldOnce, type PlanView, type SubscriptionSummary } from '@prompttoppt/validation'
+import { brandKitLimit, collaboratorLimit, ONCE_PROVIDER, planChange, soldOnce, type PlanView, type SubscriptionSummary } from '@prompttoppt/validation'
 
 /** "$20", "₹1,499" — Intl handles grouping/symbols; amounts are stored in minor units. */
 export function formatMoney(amountMinor: number, currency: string): string {
@@ -67,7 +67,7 @@ export function planHighlights(plan: PlanView, previous?: PlanView): { lead: str
   // Editing never asks which model: we route each job ourselves (a fast model reads your message, our best writes the slides, an image model makes the pictures).
   // Premium is the only plan that may ALSO pick the model a whole deck is written with, in the create flow (`modelChoice` + the frontier tier,
   // services/api/src/billing/seed.ts and routes/models.ts) — so it is the only plan whose line may say "most capable".
-  items.push(f.modelTiers.includes('frontier') ? 'Best AI models: fast and most capable for each deck' : 'AI models chosen for each job: fast for edits, our best for writing slides and pictures')
+  items.push(f.modelTiers.includes('frontier') ? 'Best AI models: fast and most capable for each deck' : 'AI models chosen for each job: fast for edits, our best for writing slides')
   // the queue really has lanes (laneOfSpeed, services/api/src/generation/queue.ts): ultra is served first, then fast, then everyone else
   if (f.speed !== 'standard') items.push(f.speed === 'ultra' ? 'Top of the queue: your decks are built first, however busy we are' : 'Fast lane: your decks are built ahead of free ones')
   items.push(plan.maxPresentationsPerMonth ? `${plan.maxPresentationsPerMonth} presentations / month` : `Up to ${plan.maxSlides} slides per presentation`)
@@ -100,34 +100,48 @@ export function planHighlights(plan: PlanView, previous?: PlanView): { lead: str
 }
 
 /**
- * Where a plan card stands for the person looking at it, so every pricing surface (the website's pricing cards, the editor's upgrade window) says the same thing:
+ * Where a plan card stands for the person looking at it, so every pricing surface (the website's pricing cards, the editor's upgrade window) says the same thing.
+ * It is `planChange` (packages/validation plans.ts), the same rule the server enforces, put in card terms:
  *  · `current`: the plan they have now (a granted plan counts whatever billing period is shown: it is not billed). Shown as "Current plan", never offered again.
- *  · `other-interval`: their plan, billed the other way (monthly ↔ annual): offered as a billing switch, not as a new plan.
- *  · `upgrade` / `downgrade`: another paid plan, above or below theirs.
+ *  · `other-interval`: their plan billed yearly instead of monthly: offered as a billing switch (an upgrade: unused credits move over).
+ *  · `upgrade`: a higher plan. `extend`: more time on a plan paid once.
+ *  · `ending`: their plan, renewal cancelled, still running: offered again only after it ends (no paying twice for the same days).
+ *  · `downgrade`: a lower plan, or yearly → monthly. NOT offered (owner 2026-12-18): the card shows that their plan already includes it, with no button.
  *  · `none`: signed out or on the free plan: offered as usual.
- * `sub` is GET /billing/subscription's `subscription` (null = no running paid plan). The server still refuses buying the plan you already have.
+ * `sub` is GET /billing/subscription's `subscription` (null = no running paid plan).
  */
-export type PlanStanding = 'current' | 'other-interval' | 'extend' | 'upgrade' | 'downgrade' | 'none'
-const RANK: Record<string, number> = { starter: 0, pro: 1, gold: 2, premium: 3 }
+export type PlanStanding = 'current' | 'other-interval' | 'extend' | 'upgrade' | 'downgrade' | 'ending' | 'none'
 
-export function planStanding(planId: string, interval: BillingInterval, sub: Pick<SubscriptionSummary, 'planId' | 'interval' | 'provider'> | null | undefined): PlanStanding {
-  if (!sub) return 'none'
-  // a plan paid once (US dollars) is extended by buying the same plan again, a month or a year at a time
-  if (sub.planId === planId && sub.provider === ONCE_PROVIDER) return 'extend'
-  if (sub.planId === planId) return sub.provider === 'grant' || sub.interval === interval ? 'current' : 'other-interval'
-  return (RANK[planId] ?? 0) > (RANK[sub.planId] ?? 0) ? 'upgrade' : 'downgrade'
+export function planStanding(planId: string, interval: BillingInterval, sub: Pick<SubscriptionSummary, 'planId' | 'interval' | 'provider'> & { cancelAtPeriodEnd?: boolean } | null | undefined): PlanStanding {
+  const change = planChange(sub ? { ...sub, cancelAtPeriodEnd: sub.cancelAtPeriodEnd ?? false } : null, { planId, interval })
+  if (change === 'new') return 'none'
+  if (change === 'upgrade' && sub?.planId === planId) return 'other-interval'
+  return change
 }
 
-/** The button text for a plan card, from its standing ("Get Gold" when nobody is signed in). */
+/** Whether a card with this standing gets a buy button at all (a downgrade, the current plan and a plan that is ending get none). */
+export const standingBuys = (s: PlanStanding): boolean => s === 'none' || s === 'upgrade' || s === 'other-interval' || s === 'extend'
+
+/** The button (or, for a card without one, the short line) text for a plan card, from its standing ("Get Gold" when nobody is signed in). */
 export function planActionLabel(plan: Pick<PlanView, 'name'>, standing: PlanStanding, interval: BillingInterval): string {
   switch (standing) {
     case 'current': return 'Your current plan'
     case 'extend': return `Add ${interval === 'year' ? 'a year' : 'a month'} of ${plan.name}`
-    case 'other-interval': return `Switch to ${interval === 'year' ? 'annual' : 'monthly'} billing`
+    case 'other-interval': return 'Switch to annual billing'
     case 'upgrade': return `Upgrade to ${plan.name}`
-    case 'downgrade': return `Switch to ${plan.name}`
+    case 'downgrade': return 'Included in your plan'
+    case 'ending': return 'Ends soon: buy again after it ends'
     default: return `Get ${plan.name}`
   }
+}
+
+/** The line a card without a buy button shows under the price: why there is no button. */
+export function standingNote(standing: PlanStanding, sub: Pick<SubscriptionSummary, 'planId' | 'currentPeriodEnd'> | null | undefined, planNames: Record<string, string> = {}): string | null {
+  if (!sub) return null
+  const when = new Date(sub.currentPeriodEnd).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  if (standing === 'downgrade') return `Your ${planNames[sub.planId] ?? 'current'} plan already includes everything here.`
+  if (standing === 'ending') return `Your plan ends ${when}. You can subscribe again after that.`
+  return null
 }
 
 /** One line under the current plan: when it renews or ends ("Renews 12 Dec 2026", "Ends 12 Dec 2026", "Granted until 12 Dec 2026"; the billing period is already under the price). */
@@ -137,4 +151,22 @@ export function currentPlanNote(sub: Pick<SubscriptionSummary, 'interval' | 'pro
   if (sub.provider === ONCE_PROVIDER) return `Paid until ${when} (does not renew by itself)`
   if (sub.cancelAtPeriodEnd) return `Ends ${when} (not renewing)`
   return `Renews ${when}`
+}
+
+/**
+ * The promise the plan window makes BEFORE an upgrade is paid (owner 2026-12-18: tell people their credits are not lost). From GET /billing/change-preview.
+ * Empty when nothing moves.
+ */
+export function upgradeCarryLines(p: { moveCredits: number; monthly: { credits: number; months: number; last: string } | null }, fromPlan: string, toPlan: string): string[] {
+  const n = (x: number) => x.toLocaleString('en-US')
+  const out: string[] = []
+  if (p.moveCredits > 0) out.push(`Your ${n(p.moveCredits)} unused ${fromPlan} credits move to ${toPlan} and never expire.`)
+  if (p.monthly) {
+    const last = new Date(p.monthly.last).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+    out.push(p.monthly.months === 1
+      ? `The month of ${fromPlan} you already paid for still arrives: +${n(p.monthly.credits)} credits on ${last}.`
+      : `The ${p.monthly.months} months of ${fromPlan} you already paid for still arrive: +${n(p.monthly.credits)} credits each month, until ${last}.`)
+  }
+  if (out.length) out.push('No credits you paid for are lost.')
+  return out
 }

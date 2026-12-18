@@ -35,7 +35,9 @@ export default function Page() {
         <li><strong>Plans paid once</strong> (paid in US dollars through PayPal, for one month or one year) do not renew, so there is nothing to cancel: the plan simply ends on its date. The refund rules above apply to them in the same way.</li>
         <li>After you cancel, you keep your plan and its features until the end of the period you already paid for. Your account then moves to the Free plan and is not charged again.</li>
         <li>Cancel before your renewal date to avoid the next charge. A renewal that has already been charged is not refunded because cancelling was forgotten.</li>
-        <li>Switching to a different paid plan ends the old subscription at once and starts the new one; the unused part of the old plan is not credited.</li>
+        <li><strong>Moving up a plan</strong> (or from monthly to yearly billing) starts the new plan straight away at its full price, and the old one is not refunded. Instead, nothing you paid for is lost: the old plan&apos;s unused credits move to your account and never expire, and if the old plan still had whole months paid for (a yearly plan), each of those months&apos; credits still arrives on the day it would have. The plan window shows exactly what moves before you pay.</li>
+        <li>Plans only move up. To move to a smaller plan, cancel the renewal: you keep your plan until the end of what you paid for, then choose the smaller plan.</li>
+        <li>A cancelled plan can be bought again once it has ended, so you never pay twice for the same days.</li>
       </ul>
 
       <h2 id="request">3. How to ask for a refund</h2>

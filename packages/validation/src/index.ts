@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { aspectRatioSchema } from './presentation'
+import { aspectRatioSchema, MAX_DECK_SLIDES } from './presentation'
 
 // ---- Auth ----
 
@@ -24,7 +24,7 @@ export const submitPromptSchema = z.object({
     .string()
     .min(3, 'Prompt is too short')
     .max(5000, 'Prompt exceeds maximum length of 5000 characters'),
-  slideCount: z.number().int().min(3).max(50).optional(),
+  slideCount: z.number().int().min(3).max(MAX_DECK_SLIDES).optional(),
   audience: z.string().max(200).optional(),
   tone: z.enum(['professional', 'casual', 'academic', 'persuasive', 'creative']).optional(),
   language: z.string().default('en'),

@@ -28,7 +28,7 @@ const PAID_MODELS = ['gemini-3.6-flash', 'gemini-3.8-flash']
  *  · Pro, Gold and Premium are paid. Pro and Gold write with fixed Gemini models and are never asked which model; Premium writes with Gemini 3.6 Flash unless the person
  *    picks another Gemini model (Gemini 3.1 Pro: the "Pro AI models"). Customers get Gemini models only (owner 2026-11-24; migration 0048).
  *  · Google Slides export and Clone Slide (image → editable slide, counted per month) are decided but deferred: not in the data until they exist.
- *  · `maxSlides` for Premium is the system's per-deck ceiling (60): credits are what really limit it.
+ *  · Premium (owner 2026-12-18, migration 0074): 100 slides a deck (the system's ceiling), 150 decks and 300 AI pictures a month, 40 a deck.
  */
 export const PLAN_SEED = [
   { id: 'starter', name: 'Starter', sortOrder: 0, monthlyCredits: 150, maxSlides: 10, maxPresentationsPerMonth: 5, maxImagesPerPresentation: 0, maxImagesPerMonth: 0, features: { ...base, aiEdits: true, fixedModels: STARTER_MODELS } },
@@ -41,13 +41,13 @@ export const PLAN_SEED = [
     features: { ...base, watermark: false, exportFormats: [...ALL_EXPORTS], aiEdits: true, premiumTemplates: true, advancedSharing: true, brandKit: true, knowledgeBase: true, support: 'whatsapp', speed: 'ultra', projects: true, askDeck: true, webData: 'web', livePreview: true, fixedModels: PAID_MODELS, morph: true, morphDecksPerMonth: MORPH_DECKS.gold, templateFromFile: true },
   },
   {
-    id: 'premium', name: 'Premium', sortOrder: 3, monthlyCredits: 3700, maxSlides: 60, maxPresentationsPerMonth: 50, maxImagesPerPresentation: 20, maxImagesPerMonth: 100,
+    id: 'premium', name: 'Premium', sortOrder: 3, monthlyCredits: 3700, maxSlides: 100, maxPresentationsPerMonth: 150, maxImagesPerPresentation: 40, maxImagesPerMonth: 300,
     features: { ...base, watermark: false, exportFormats: [...ALL_EXPORTS], aiEdits: true, premiumTemplates: true, advancedSharing: true, modelTiers: ['starter', 'premium', 'frontier'], brandKit: true, knowledgeBase: true, support: 'whatsapp', speed: 'ultra', projects: true, askDeck: true, webData: 'web', livePreview: true, modelChoice: true, fixedModels: PAID_MODELS, morph: true, morphDecksPerMonth: MORPH_DECKS.premium, templateFromFile: true },
   },
 ] as const
 
 /**
- * Minor units. Monthly India as stated by the owner (₹300 / ₹650 / ₹1,200); annual = monthly × 12 × 0.80 (two months free).
+ * Minor units. Monthly India as stated by the owner (₹300 / ₹700 / ₹1,300, migration 0052); annual = monthly × 12 × 0.80 (two months free).
  * The US-dollar prices ($10 / $19 / $35) and all annual prices are PROVISIONAL (not yet decided by the owner). Create the matching Razorpay plans before going live.
  */
 export const PRICE_SEED = [

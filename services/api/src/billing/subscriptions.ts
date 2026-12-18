@@ -173,6 +173,11 @@ export async function applySubscription(entity: RzpSubscription, opts: { paidCon
     cancelAtPeriodEnd = true
   } else status = 'active'
 
+  if (existing && !sameSub && status === 'active') {
+    // an upgrade (billing/plan-change.ts): the old plan's unused credits and remaining months move over BEFORE the new period resets the balance. Idempotent.
+    const { carryOnPlanChange } = await import('./plan-change.ts')
+    await carryOnPlanChange(userId, existing, entity.id, now)
+  }
   if (existing && !sameSub && existing.provider === 'razorpay' && existing.providerRef && LIVE.includes(existing.status)) {
     // plan switch: the new subscription replaces the old one, so stop billing the old one now (best effort)
     await razorpay.cancelSubscription(existing.providerRef, false).catch((e) => console.error('could not cancel replaced subscription', existing.providerRef, e))
@@ -363,10 +368,15 @@ export async function revokeForPayment(providerPaymentId: string, kind: 'refunde
   await db.update(payment).set({ status: kind }).where(eq(payment.id, pay.id))
   const [sub] = await db.select().from(subscription).where(eq(subscription.userId, pay.userId))
   if (sub && (!pay.providerSubscriptionId || sub.providerRef === pay.providerSubscriptionId)) {
+    // the payment of the plan they have NOW: the plan ends and this period's plan credits go
     await db.update(subscription).set({ status: 'cancelled', cancelAtPeriodEnd: true, currentPeriodEnd: new Date(), updatedAt: new Date() }).where(eq(subscription.userId, pay.userId))
     if (sub.provider === 'razorpay' && sub.providerRef) await razorpay.cancelSubscription(sub.providerRef, false).catch((e) => console.error('could not cancel refunded subscription', sub.providerRef, e))
+    await clawbackPlanCredits(pay.userId, `${kind}:${pay.providerPaymentId}`)
+  } else if (pay.providerSubscriptionId) {
+    // the payment of a plan that was since UPGRADED: the current plan was paid separately and keeps its credits; only what moved over from the refunded plan goes
+    const { revokeCarryFrom } = await import('./plan-change.ts')
+    await revokeCarryFrom(pay.userId, pay.providerSubscriptionId, `${kind}:${pay.providerPaymentId}`)
   }
-  await clawbackPlanCredits(pay.userId, `${kind}:${pay.providerPaymentId}`)
   void audit(pay.userId, 'billing.access_revoked', { reason: kind, paymentId: pay.providerPaymentId }, null)
   if (kind === 'refunded' && firstTime) {
     const [u] = await db.select({ email: user.email, name: user.name }).from(user).where(eq(user.id, pay.userId))

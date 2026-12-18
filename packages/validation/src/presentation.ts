@@ -9,6 +9,16 @@ import { SHAPE_PATH_IDS } from './shapes'
 
 export const SCHEMA_VERSION = 1
 
+/**
+ * The most slides one deck can have, on any plan (the system ceiling: the document schema, generation, the assistant's whole-deck lists). Each plan's own limit
+ * (`maxSlides` in the plan row: Starter 10, Pro 15, Gold 25, Premium 100) is checked by the server against this ceiling, never above it.
+ */
+export const MAX_DECK_SLIDES = 100
+/** The longest deck the create page's ready-made lengths (Short / Standard / Detailed) and the suggested directions go to. A plan that allows longer decks also gets a "custom" length. */
+export const SUGGESTED_SLIDES_MAX = 30
+/** A Morph deck's scenes are planned in ONE model call (morphPlanSchema): this keeps that call within the output a model writes reliably. */
+export const MORPH_MAX_SLIDES = 60
+
 /** 16:9 screens, 4:3 classic, 1:1 social posts, 9:16 vertical stories and reels (phones) */
 export const ASPECT_RATIOS = ['16:9', '4:3', '1:1', '9:16'] as const
 export const aspectRatioSchema = z.enum(ASPECT_RATIOS)
@@ -650,7 +660,7 @@ export const presentationSchema = z.object({
   aspectRatio: aspectRatioSchema,
   language: z.string().min(2).max(12),
   theme: themeSchema,
-  slides: z.array(slideSchema).min(1).max(60),
+  slides: z.array(slideSchema).min(1).max(MAX_DECK_SLIDES),
   sources: z.array(sourceSchema).default([]),
   /** the figures behind charts and tables the assistant made (see datasetSchema); absent in decks made before datasets existed */
   datasets: z.array(datasetSchema).max(40).optional(),
@@ -899,7 +909,7 @@ export const morphPlanSchema = z.object({
     stat: z.object({ value: short(16), label: short(80) }).optional(),
     /** what to say aloud */
     notes: z.string().max(1200).default(''),
-  })).min(1).max(60),
+  })).min(1).max(MORPH_MAX_SLIDES),
   /** what the deck's one picture should show, in plain words, and what to type into a stock-photo search box */
   imageIntent: short(160).optional(),
   imageQuery: short(60).optional(),
@@ -918,7 +928,8 @@ export const promptAnalysisSchema = z.object({
   audience: z.string().max(200).optional(),
   tone: z.string().max(80).optional(),
   language: z.string().min(2).max(12).default('en'),
-  slideCount: z.number().int().min(3).max(30).optional(),
+  /** only when the person stated a number ("a 40-slide deck"): the plan's own limit is applied later, by the server */
+  slideCount: z.number().int().min(3).max(MAX_DECK_SLIDES).optional(),
   durationMinutes: z.number().int().min(1).max(240).optional(),
   requiredSections: z.array(short(120)).max(15).default([]),
   visualStyle: z.string().max(120).optional(),
@@ -956,7 +967,7 @@ export const directionSchema = z.object({
   id: short(40),
   title: short(60),
   description: short(200),
-  suggestedSlideCount: z.number().int().min(3).max(30),
+  suggestedSlideCount: z.number().int().min(3).max(SUGGESTED_SLIDES_MAX),
 })
 export const directionsSchema = z.object({ directions: z.array(directionSchema).min(3).max(4) })
 export type Direction = z.infer<typeof directionSchema>
@@ -978,9 +989,20 @@ export const outlineSchema = z.object({
       }),
     )
     .min(3)
-    .max(30),
+    .max(MAX_DECK_SLIDES),
 })
 export type Outline = z.infer<typeof outlineSchema>
+
+/**
+ * A long deck (more slides than one outline call writes reliably) is planned in two steps: first this — the deck's title and its parts in story order, each with a
+ * heading and what it covers — then one outline call per part, side by side. The CODE fixes how many parts there are and how many slides each has; the model only
+ * names them and shares out what the deck must cover.
+ */
+export const deckPartsSchema = z.object({
+  title: short(120),
+  parts: z.array(z.object({ heading: short(100), covers: z.array(short(200)).min(1).max(8) })).min(2).max(10),
+})
+export type DeckParts = z.infer<typeof deckPartsSchema>
 
 export const slideWriteSchema = z.object({ slide: slideContentSchema })
 

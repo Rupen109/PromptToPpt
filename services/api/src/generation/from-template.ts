@@ -1,7 +1,7 @@
 import { nanoid } from 'nanoid'
 import { applyValidation } from '@prompttoppt/theme'
-import { deckLanguage, promptAnalysisSchema, SCHEMA_VERSION, type Presentation, type PromptAnalysis } from '@prompttoppt/validation'
-import { analyzePrompt, fileTemplateFillPrompt } from '../ai/prompts.ts'
+import { deckLanguage, deckPartsSchema, MAX_DECK_SLIDES, promptAnalysisSchema, SCHEMA_VERSION, type Presentation, type PromptAnalysis } from '@prompttoppt/validation'
+import { analyzePrompt, asDeckParts, deckPartsPrompt, fileTemplateFillPrompt } from '../ai/prompts.ts'
 import { gateway } from '../ai/gateway.ts'
 import { openPictureSession, type PictureRequest, type PictureSession } from '../pictures/pick.ts'
 import { getUserTemplate } from '../template-import/user-templates.ts'
@@ -10,16 +10,21 @@ import { allowedNumbers } from './quality.ts'
 import { placeholderSlide } from './progress.ts'
 import { alignFill, assignSlides, buildDeck, describeSlides, longBoxes, uploadedFillSchema, type BuildReport, type TemplateMode, type UploadedFill } from './uploaded-template.ts'
 import type { Photo } from '@prompttoppt/theme'
+import { partSizes, sanitizeParts } from './policy.ts'
+import { runPool } from './pool.ts'
+
+/** the parts of a long deck written side by side */
+const PART_CALLS = 3
 
 /**
- * A deck in the look of the person's own uploaded file. Steps: (manual) the slides are made at once from the template with neutral stand-ins; (ai) the request is analysed, ONE call chooses a
+ * A deck in the look of the person's own uploaded file. Steps: (manual) the slides are made at once from the template with neutral stand-ins; (ai) the request is analysed, ONE call (one per part for a long deck) chooses a
  * template slide for each story slide and writes its words, the code validates the choice and fits the words, pictures are looked up for the file's replaceable photos. The deck exists from the
  * start (the caller made it with the template's theme) and is written into, like every other generation path.
  */
 export interface FileTemplateRun {
   job: { id: string; userId: string; lane: number | string; prompt: string; createdAt: Date }
   opts: { slideCount?: number | undefined; language?: string | undefined; analysis?: PromptAnalysis | undefined; model?: string | undefined; tier: 'starter' | 'premium' | 'frontier'; fromTemplateId: string; templateMode: TemplateMode }
-  cp: { analysis?: PromptAnalysis; fileFill?: UploadedFill; marks?: Record<string, number>; report?: Record<string, unknown> } & Record<string, unknown>
+  cp: { analysis?: PromptAnalysis; fileFill?: UploadedFill; /** a long deck's parts and the words of each part written so far */ fileParts?: ReturnType<typeof sanitizeParts>; filePartFills?: (UploadedFill | null)[]; marks?: Record<string, number>; report?: Record<string, unknown> } & Record<string, unknown>
   deckId: string
   slideIds: string[]
   tierRoute: 'fast' | 'quality'
@@ -45,7 +50,7 @@ export async function runFileTemplateDeck(r: FileTemplateRun): Promise<void> {
   const found = await getUserTemplate(job.userId, opts.fromTemplateId)
   if (!found) throw new Error('The design this presentation is built in was deleted before it was finished')
   const tpl: UploadedTemplate = found.template
-  const n = Math.max(1, Math.min(60, opts.slideCount ?? tpl.slides.length))
+  const n = Math.max(1, Math.min(MAX_DECK_SLIDES, opts.slideCount ?? tpl.slides.length))
   while (slideIds.length < n) slideIds.push(nanoid(12))
   const ids = slideIds.slice(0, n)
   const withId = (doc: Presentation): Presentation => ({ ...doc, id: deckId, templateId: opts.fromTemplateId })
@@ -80,8 +85,27 @@ export async function runFileTemplateDeck(r: FileTemplateRun): Promise<void> {
   await r.write(skeleton(analysis.topic, analysis.language)); r.mark('skeleton')
   const ctx = { userId: job.userId, jobId: job.id }
   const base = { analysis, templateName: tpl.name, slideCount: n, templateSlides: describeSlides(tpl), chrome: tpl.chrome.map((c) => ({ id: c.id, maxChars: c.maxChars, caps: /\p{L}/u.test(c.sample) && c.sample === c.sample.toUpperCase() })), figuresAllowed: r.allowNumeric, quotesAllowed: hasQuotation(r.userTexts), sources: r.sources, userPrompt: r.prompt }
+  /**
+   * A long deck is written in parts (the same split and plan as an ordinary long deck: generation/policy.ts partSizes): the parts' plan first, then each part's slides, side by side.
+   * Each finished step is checkpointed. The parts are joined in order, each cut or padded to its own size; the cover and closing are then fixed by assignSlides, as for every deck.
+   */
+  const fillInParts = async (sizes: number[]): Promise<UploadedFill> => {
+    if (!cp.fileParts) {
+      const plan = await gateway.run({ priority: job.lane as never, route: r.tierRoute, model: opts.model, requestType: 'outline_generation', ...deckPartsPrompt({ analysis, sizes, sources: r.sources, userPrompt: r.prompt }), schema: deckPartsSchema, ctx })
+      cp.fileParts = sanitizeParts(plan, sizes, analysis.topic)
+      await r.save()
+    }
+    const parts = asDeckParts(cp.fileParts)
+    const written = (cp.filePartFills ??= parts.map(() => null))
+    const todo = parts.filter((p) => !written[p.index])
+    await runPool(todo, PART_CALLS, (p) => gateway.run({ priority: job.lane as never, route: r.tierRoute, model: opts.model, requestType: 'outline_generation', ...fileTemplateFillPrompt({ ...base, slideCount: p.size, part: p }), schema: uploadedFillSchema, ctx }),
+      async (f, i) => { written[todo[i]!.index] = f; await r.save() })
+    const slides = parts.flatMap((p) => { const own = (written[p.index]?.slides ?? []).slice(0, p.size); while (own.length < p.size) own.push({ use: -1, fields: {} }); return own })
+    return { title: cp.fileParts.title, chrome: written[0]?.chrome ?? {}, slides }
+  }
   if (!cp.fileFill) {
-    const raw = await gateway.run({ priority: job.lane as never, route: r.tierRoute, model: opts.model, requestType: 'outline_generation', ...fileTemplateFillPrompt(base), schema: uploadedFillSchema, ctx })
+    const sizes = partSizes(n)
+    const raw = sizes.length === 1 ? await gateway.run({ priority: job.lane as never, route: r.tierRoute, model: opts.model, requestType: 'outline_generation', ...fileTemplateFillPrompt(base), schema: uploadedFillSchema, ctx }) : await fillInParts(sizes)
     // the proposal is validated before anything uses it: first which slides, then the words that are too long for their boxes (asked ONCE to be shorter; the rest is fitted by code)
     const assignment = assignSlides(tpl, n, raw.slides.map((s) => s.use))
     const aligned = alignFill(tpl, assignment, raw)

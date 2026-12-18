@@ -26,39 +26,69 @@ async function lockBalance(tx: Tx, userId: string) {
   return row!
 }
 
+/** How many months of plan credits can pile up with rollover on (owner 2026-12-18: two months' worth, like Gamma's 2× cap). Bought credits never count toward it. */
+export const ROLLOVER_MONTHS = 2
+
 /**
- * Lazily grants the plan allowance when a new period starts (monthly for Starter, billing period for paid).
+ * Lazily grants the plan allowance when a new period starts (monthly for Starter, billing period for paid; yearly plans month by month).
  * Idempotent: the grant has a unique key per (user, period), so concurrent requests grant exactly once.
- * Unused PLAN credits do not roll over: the balance is reset to the allowance. Credits the person BOUGHT (`extra`) are
- * never touched by a reset — they were paid for outside the period and stay until they are spent.
+ * Unused PLAN credits do not roll over, unless `rollover` is on (flag `credit_rollover`, owner 2026-12-18: switched on with the 2027 re-pricing): then the unused plan
+ * credits of the previous period of the SAME plan (`ref`, the subscription's provider ref) are kept, up to ROLLOVER_MONTHS × the allowance. A plan that ended or was
+ * replaced never passes its credits on through here (an upgrade moves them first, billing/plan-change.ts). Credits the person BOUGHT (`extra`) are never touched by a
+ * reset — they were paid for outside the period and stay until they are spent.
  *
  * Coming BACK to a period that was already granted (Starter's calendar month after a plan ends early in it: an owner grant revoked, a refunded
  * subscription) grants nothing again, but the plan pot is cut to this plan's allowance: the credits of the plan that just ended never stay on
  * a smaller one. (It is not raised: a refund's clawback stays a clawback.)
  */
-export async function ensureAllowance(userId: string, p: Pick<PlanRow, 'monthlyCredits'>, period: Period): Promise<number> {
+export async function ensureAllowance(userId: string, p: Pick<PlanRow, 'monthlyCredits'>, period: Period, opts: { ref?: string | null; rollover?: boolean } = {}): Promise<number> {
+  const ref = opts.ref ?? null
   return db.transaction(async (tx) => {
     const row = await lockBalance(tx, userId)
-    if (row.periodKey === period.key) return row.balance + row.extra
-    const target = p.monthlyCredits
+    if (row.periodKey === period.key) {
+      if (row.periodRef !== ref && opts.ref !== undefined) await tx.update(creditBalance).set({ periodRef: ref }).where(eq(creditBalance.userId, userId))
+      return row.balance + row.extra
+    }
+    const allowance = p.monthlyCredits
+    const kept = opts.rollover && ref !== null && row.periodRef === ref ? row.balance : 0
+    const target = Math.min(allowance + kept, allowance * ROLLOVER_MONTHS)
     const [granted] = await tx
       .insert(creditLedger)
-      .values({ id: nanoid(), userId, delta: target - row.balance, balanceAfter: target + row.extra, reason: 'plan_grant', refType: 'period', refId: period.key, idempotencyKey: `grant:${userId}:${period.key}` })
+      .values({ id: nanoid(), userId, delta: target - row.balance, balanceAfter: target + row.extra, reason: 'plan_grant', refType: kept > 0 ? 'period_rollover' : 'period', refId: period.key, idempotencyKey: `grant:${userId}:${period.key}` })
       .onConflictDoNothing()
       .returning({ id: creditLedger.id })
     if (granted) {
-      await tx.update(creditBalance).set({ balance: target, periodKey: period.key, updatedAt: new Date() }).where(eq(creditBalance.userId, userId))
+      await tx.update(creditBalance).set({ balance: target, periodKey: period.key, periodRef: ref, updatedAt: new Date() }).where(eq(creditBalance.userId, userId))
       return target + row.extra
     }
     // this period was granted before: adopt it again (so the next call is the fast path above) and keep at most this plan's allowance
-    const kept = Math.min(row.balance, target)
-    if (kept < row.balance) {
+    const back = Math.min(row.balance, allowance)
+    if (back < row.balance) {
       // the row lock makes this run once per return (afterwards periodKey = this period), so every cut is its own ledger row
       const id = nanoid()
-      await tx.insert(creditLedger).values({ id, userId, delta: kept - row.balance, balanceAfter: kept + row.extra, reason: 'adjustment', refType: 'period', refId: period.key, idempotencyKey: `return:${userId}:${period.key}:${id}` })
+      await tx.insert(creditLedger).values({ id, userId, delta: back - row.balance, balanceAfter: back + row.extra, reason: 'adjustment', refType: 'period', refId: period.key, idempotencyKey: `return:${userId}:${period.key}:${id}` })
     }
-    await tx.update(creditBalance).set({ balance: kept, periodKey: period.key, updatedAt: new Date() }).where(eq(creditBalance.userId, userId))
-    return kept + row.extra
+    await tx.update(creditBalance).set({ balance: back, periodKey: period.key, periodRef: ref, updatedAt: new Date() }).where(eq(creditBalance.userId, userId))
+    return back + row.extra
+  })
+}
+
+/**
+ * An UPGRADE: the unused credits of the plan being replaced move to the bought pot, where they never expire (owner 2026-12-18: no refund on an upgrade, the credits
+ * move instead). Idempotent per `key` (the checkout confirmation and the webhook both get here). Returns how many moved.
+ */
+export async function movePlanCreditsToExtra(userId: string, key: string, ref: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    const row = await lockBalance(tx, userId)
+    if (row.balance <= 0) return 0
+    const [done] = await tx
+      .insert(creditLedger)
+      .values({ id: nanoid(), userId, delta: 0, extraDelta: row.balance, balanceAfter: row.balance + row.extra, reason: 'carry', refType: 'upgrade', refId: ref, idempotencyKey: `carry:${userId}:${key}` })
+      .onConflictDoNothing()
+      .returning({ id: creditLedger.id })
+    if (!done) return 0
+    await tx.update(creditBalance).set({ balance: 0, extra: row.extra + row.balance, updatedAt: new Date() }).where(eq(creditBalance.userId, userId))
+    return row.balance
   })
 }
 
@@ -67,14 +97,14 @@ export async function ensureAllowance(userId: string, p: Pick<PlanRow, 'monthlyC
  * browser's confirmation of the same payment can both call it and it still grants once.
  * Returns the spendable total afterwards.
  */
-export async function grantExtraCredits(userId: string, credits: number, ref: string): Promise<number> {
+export async function grantExtraCredits(userId: string, credits: number, ref: string, how: { reason: 'topup' | 'scheduled'; refType: string } = { reason: 'topup', refType: 'payment' }): Promise<number> {
   if (credits <= 0) throw new BillingError('PAYMENT_INVALID', 'Nothing to grant.', 400)
   return db.transaction(async (tx) => {
     const row = await lockBalance(tx, userId)
     const after = row.extra + credits
     const [done] = await tx
       .insert(creditLedger)
-      .values({ id: nanoid(), userId, delta: credits, extraDelta: credits, balanceAfter: row.balance + after, reason: 'topup', refType: 'payment', refId: ref, idempotencyKey: `topup:${userId}:${ref}` })
+      .values({ id: nanoid(), userId, delta: credits, extraDelta: credits, balanceAfter: row.balance + after, reason: how.reason, refType: how.refType, refId: ref, idempotencyKey: `${how.reason === 'topup' ? 'topup' : 'scheduled'}:${userId}:${ref}` })
       .onConflictDoNothing()
       .returning({ id: creditLedger.id })
     if (!done) return row.balance + row.extra // already granted for this payment

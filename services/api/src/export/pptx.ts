@@ -36,8 +36,13 @@ const turnPpt = (el: { type: string; rotation?: number | undefined }) => { const
 /** mirroring as PowerPoint stores it (`flipH` / `flipV` on the object's frame, applied before the turn, as the screen does) */
 const flipPpt = (el: { type: string; flipH?: boolean | undefined; flipV?: boolean | undefined }) => { const f = flipOf(el); return { ...(f.h ? { flipH: true } : {}), ...(f.v ? { flipV: true } : {}) } }
 
-const MAX_EXPORT_IMAGES = 40
+/**
+ * Different pictures one export reads (a picture used on several slides, like a Morph deck's hero or a repeated logo, is read once and counts once). Sized for a 100-slide deck
+ * with a picture on most slides; MAX_EXPORT_BYTES keeps the memory one export can hold where it was when the cap was 40 pictures of up to 8 MB.
+ */
+const MAX_EXPORT_IMAGES = 120
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+const MAX_EXPORT_BYTES = 40 * MAX_IMAGE_BYTES
 const MAX_IMAGE_REDIRECTS = 3
 const isRaster = (b: Buffer) => (b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x89 && b.toString('ascii', 1, 4) === 'PNG') || b.toString('ascii', 0, 3) === 'GIF'
 
@@ -70,12 +75,30 @@ async function readCapped(res: Response, max: number): Promise<Buffer | null> {
 /** our own static art on the website that the export reads directly (docs/ICONS.md; Morph templates) */
 const OWN_ART = /^\/(icons3d|stickers|morph-templates)\/[A-Za-z0-9._-]+\.(webp|png|jpe?g)$/
 
-export const fetchImageLoader = (opts: { timeoutMs?: number; maxBytes?: number; maxImages?: number } = {}): ImageLoader => {
+export const fetchImageLoader = (opts: { timeoutMs?: number; maxBytes?: number; maxImages?: number; maxTotalBytes?: number } = {}): ImageLoader => {
   let loaded = 0
+  let bytes = 0
+  const seen = new Map<string, Promise<ImageData | null>>()
+  const read = fetchOneImage(opts)
+  return (url) => {
+    const known = seen.get(url)
+    if (known) return known
+    if (++loaded > (opts.maxImages ?? MAX_EXPORT_IMAGES)) return Promise.resolve(null)
+    const got = read(url).then((img) => {
+      if (!img) return null
+      bytes += img.bytes
+      return bytes > (opts.maxTotalBytes ?? MAX_EXPORT_BYTES) ? null : img.data
+    })
+    seen.set(url, got)
+    return got
+  }
+}
+
+/** One picture, read under the rules above; `bytes` is its size, counted against the export's total. */
+const fetchOneImage = (opts: { timeoutMs?: number; maxBytes?: number }) => {
   const max = opts.maxBytes ?? MAX_IMAGE_BYTES
-  return async (url) => {
+  return async (url: string): Promise<{ data: ImageData; bytes: number } | null> => {
     try {
-      if (++loaded > (opts.maxImages ?? MAX_EXPORT_IMAGES)) return null
       const u = new URL(url)
       let buf: Buffer | null = null
       const assetId = u.origin === new URL(env.API_URL).origin ? /^\/api\/v1\/assets\/([A-Za-z0-9_-]{32})$/.exec(u.pathname)?.[1] : undefined
@@ -111,7 +134,7 @@ export const fetchImageLoader = (opts: { timeoutMs?: number; maxBytes?: number; 
       const size = imageSize(buf)
       if (!size) return null
       const mime = buf[0] === 0xff ? 'image/jpeg' : buf.toString('ascii', 1, 4) === 'PNG' ? 'image/png' : 'image/gif'
-      return { data: `${mime};base64,${buf.toString('base64')}`, ...size }
+      return { data: { data: `${mime};base64,${buf.toString('base64')}`, ...size }, bytes: buf.length }
     } catch { return null }
   }
 }

@@ -14,7 +14,7 @@ export default async function () {
     const { p } = A
     const card = (name) => p.getByRole('region', { name: 'Pricing plans' }).locator('h3', { hasText: new RegExp(`^${name}$`) }).locator('xpath=ancestor::*[contains(@class,"flex-col")][1]')
 
-    await s.check('website pricing: Gold is marked "Current plan" with its renewal date and a Manage link; the others say upgrade or switch', p, async () => {
+    await s.check('website pricing: Gold is marked "Current plan" with its renewal date and a Manage link; Premium says upgrade and Pro is not offered', p, async () => {
       await p.goto(`${WEB}/pricing`, { waitUntil: 'networkidle' })
       await p.getByTestId('current-plan-badge').waitFor({ timeout: 20000 })
       const gold = card('Gold')
@@ -22,7 +22,8 @@ export default async function () {
       expect(/Renews \d/.test(await gold.innerText()), await gold.innerText())
       const manage = gold.getByRole('link', { name: 'Manage your plan' })
       expect((await manage.getAttribute('href')) === `${EDITOR}/billing`, `manage link: ${await manage.getAttribute('href')}`)
-      expect(await card('Pro').getByRole('link', { name: 'Switch to Pro' }).count() === 1, 'Pro is not offered as a switch')
+      // plans only go up (owner 2026-12-18): Pro is never offered to a Gold person, its card says Gold already includes it (suite 159 has the full rules)
+      expect(await card('Pro').getByRole('link').count() === 0 && /already includes/i.test(await card('Pro').innerText()), 'Pro is still offered to a Gold person')
       expect(await card('Premium').getByRole('link', { name: 'Upgrade to Premium' }).count() === 1, 'Premium is not offered as an upgrade')
       expect(await p.getByTestId('current-plan-badge').count() === 1, 'more than one card is marked current')
     })
@@ -46,7 +47,7 @@ export default async function () {
       const own = gold.getByRole('button', { name: 'Your current plan' })
       expect(await own.isDisabled(), 'the current plan can be bought again')
       expect(await dlg.locator('[data-plan="premium"]').getByRole('button', { name: 'Upgrade to Premium' }).count() === 1, 'Premium is not an upgrade')
-      expect(await dlg.locator('[data-plan="pro"]').getByRole('button', { name: 'Switch to Pro' }).count() === 1, 'Pro is not a switch')
+      expect(await dlg.locator('[data-plan="pro"]').getByRole('button').count() === 0 && await dlg.locator('[data-plan="pro"] [data-testid="plan-no-buy"]').count() === 1, 'Pro is still offered to a Gold person')
     })
 
     await s.check('signed out: no "Current plan" anywhere, the usual "Get Gold"', p, async () => {
