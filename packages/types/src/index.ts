@@ -127,6 +127,7 @@ export type AIRequestType =
   | 'assist_translate'
   | 'assist_understand'
   | 'assist_vision'
+  | 'assist_design'
   | 'assist_write'
   | 'ask_deck'
   | 'image_read'

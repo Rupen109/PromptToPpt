@@ -283,6 +283,14 @@ export function mockRespond(req: TextRequest): string {
     return JSON.stringify({ slide: { ...slide, ...(slide.title ? { title: tag(slide.title) } : {}), ...(slide.bullets ? { bullets: slide.bullets.map(tag) } : {}) } })
   }
   if (task === 'subjectbox') return JSON.stringify(/unicorn/i.test(req.prompt) ? { found: false } : { found: true, box_2d: [200, 550, 650, 850] }) // (a subject on the right of the picture; "unicorn" is never there)
+  // the layout of a slide picture (assistant/design-vision.ts): a two-column content slide with a band on top, the title, two lists and a footer line (layout only, no words, no colours)
+  if (task === 'assist_design') return JSON.stringify({ background: { kind: 'color' }, regions: [
+    { role: 'shape', box_2d: [0, 0, 30, 1000], shape: 'rect' },
+    { role: 'title', box_2d: [80, 60, 220, 940], align: 'left', size: 'l' },
+    { role: 'bullets', box_2d: [280, 60, 860, 480], align: 'left', size: 's' },
+    { role: 'bullets', box_2d: [280, 520, 860, 940], align: 'left', size: 's' },
+    { role: 'caption', box_2d: [900, 60, 950, 940], align: 'left', size: 'xs' },
+  ] })
   // the reading step restates the message as it is (the deterministic understanding below reads the message itself)
   if (task === 'assist_read') { const m = req.prompt.match(/<message>\n([\s\S]*?)\n<\/message>/)?.[1]?.trim() || 'the message'; // memory (docs/ASSISTANT_MEMORY.md): "remember that …" proposes that note ("… in all my decks" = for all decks); "forget everything" takes back every <memory> note
     const note = /remember that ([^.;]+)/i.exec(m)?.[1]?.trim(), ids = /forget everything/i.test(m) ? [...req.prompt.matchAll(/^- \[([^\]]+)\]/gm)].map((x) => x[1]) : []
