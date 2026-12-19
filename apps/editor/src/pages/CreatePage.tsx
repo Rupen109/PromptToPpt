@@ -59,9 +59,9 @@ function PickLength({ result, direction, models, modelId, choice, lengths, custo
           <span className="text-sm"><span className="flex items-center gap-1.5 font-semibold"><Sparkles aria-hidden size={15} /> Morph animation</span><span className="block text-slate-600">Slides built from the same pieces, which move and morph into each other when you present.</span></span>
         </label>
       ) : (
-        <button type="button" onClick={morph.onLocked} className="mt-6 flex items-start gap-3 bg-white border border-border rounded-xl px-4 py-3 w-fit max-w-full text-left" aria-label="Morph animation (Gold plan)">
+        <button type="button" onClick={morph.onLocked} className="mt-6 flex items-start gap-3 bg-white border border-border rounded-xl px-4 py-3 w-fit max-w-full text-left" aria-label={morph.usedUp ? `Morph animation (this month's ${morph.usedUp.cap} Morph decks are used)` : 'Morph animation (Gold and Premium plans)'}>
           <Lock aria-hidden size={16} className="mt-0.5 shrink-0 text-slate-500" />
-          <span className="text-sm"><span className="flex items-center gap-2 font-semibold">Morph animation <span className="text-xs rounded-full bg-slate-100 border border-border px-2 py-0.5 font-medium text-slate-700">Gold</span></span><span className="block text-slate-600">Slides built from the same pieces, which move and morph into each other when you present.</span></span>
+          <span className="text-sm"><span className="flex items-center gap-2 font-semibold">Morph animation <span className="text-xs rounded-full bg-slate-100 border border-border px-2 py-0.5 font-medium text-slate-700">{morph.usedUp ? `${morph.usedUp.cap} of ${morph.usedUp.cap} used this month` : 'Gold'}</span></span><span className="block text-slate-600">{morph.usedUp ? 'You have made all your Morph decks for this month. Normal decks are not affected.' : 'Slides built from the same pieces, which move and morph into each other when you present.'}</span></span>
         </button>
       ))}
       {morph?.allowed && morph.checked && <MorphTemplatePicker value={morph.template} onChange={morph.onTemplate} maxSlides={morph.maxSlides} auto={morph.auto} fromWebsite={!!morph.fromWebsite} />}
@@ -123,7 +123,7 @@ function PickLength({ result, direction, models, modelId, choice, lengths, custo
 
 /** The Morph choice on the length step: shown to every plan, switchable on Gold and Premium, an upgrade prompt on the others. */
 interface MorphOption {
-  allowed: boolean; checked: boolean; onChange: (v: boolean) => void; onLocked: () => void; template: string | null; fromWebsite?: boolean; onTemplate: (id: string | null) => void
+  allowed: boolean; /** the plan HAS Morph but this month's Morph decks are used (the option then says so, never "upgrade to Gold" to someone on Gold) */ usedUp?: { cap: number } | null; checked: boolean; onChange: (v: boolean) => void; onLocked: () => void; template: string | null; fromWebsite?: boolean; onTemplate: (id: string | null) => void
   /** slides one deck may have on this plan (a template longer than that cannot be chosen) */
   maxSlides: number
   /** scenes of the chosen template this request cannot fill (they are left out of the deck): shown under the length buttons */
@@ -316,7 +316,8 @@ export function CreatePage() {
   }, [matchKey, matchAnalysis, prompt, match?.key])
   /** the lengths a deck from the chosen template can have for THIS request (the server knows what the request can fill and the plan's limits) */
   const [tplLen, setTplLen] = useState<{ key: string; lengths: number[]; leftOut: string[] } | null>(null)
-  const tplLenKey = morph && morphTpl && matchAnalysis && prompt ? `${morphTpl}|${JSON.stringify([prompt, matchAnalysis])}` : null
+  // (only on a plan with Morph: a person on another plan who arrives from a website template link never asks for it; the server would refuse with a 403)
+  const tplLenKey = morph && ent?.features.morph && morphTpl && matchAnalysis && prompt ? `${morphTpl}|${JSON.stringify([prompt, matchAnalysis])}` : null
   const tplLenDone = tplLenKey && tplLen?.key === tplLenKey ? tplLen : null
   useEffect(() => {
     if (!tplLenKey || !morphTpl || !matchAnalysis || !prompt || tplLen?.key === tplLenKey) return
@@ -420,7 +421,7 @@ export function CreatePage() {
             customMax={morphDeck && morphTpl ? null : customLengthMax(phase.result.maxSlides, morphDeck)}
             onStart={(n, model) => { if (model) setModelId(model); void start(phase.result, n, phase.direction, model) }}
             brand={defaultKit || brandThemes.length ? { kit: defaultKit, themes: brandThemes, value: defaultKit || look !== 'kit' ? look : 'none', onChange: setLook } : undefined}
-            morph={{ allowed: !!ent?.features.morph && (ent.usage.morphDecksThisPeriod < ent.features.morphDecksPerMonth), checked: morph, onChange: setMorph, template: morphTpl, fromWebsite: !!arrivedTpl, onTemplate: (id) => { setMorphAuto(false); setMorphTpl(id) }, maxSlides: ent?.limits.maxSlides ?? 10, leftOut: tplLenDone?.leftOut ?? [], auto: { on: morphAuto, loading: !!matchKey && !matchDone, decision: matchDone?.decision ?? null, failed: !!matchDone && !matchDone.decision, onChange: (on) => { setMorphAuto(on); if (!on) setMorphTpl(null) } }, onLocked: () => upgrade.show(ent?.features.morph ? `You've used your ${ent.features.morphDecksPerMonth} Morph decks for this month.` : 'Morph animation is available on the Gold plan.') }}
+            morph={{ allowed: !!ent?.features.morph && (ent.usage.morphDecksThisPeriod < ent.features.morphDecksPerMonth), usedUp: ent?.features.morph && ent.usage.morphDecksThisPeriod >= ent.features.morphDecksPerMonth ? { cap: ent.features.morphDecksPerMonth } : null, checked: morph, onChange: setMorph, template: morphTpl, fromWebsite: !!arrivedTpl, onTemplate: (id) => { setMorphAuto(false); setMorphTpl(id) }, maxSlides: ent?.limits.maxSlides ?? 10, leftOut: tplLenDone?.leftOut ?? [], auto: { on: morphAuto, loading: !!matchKey && !matchDone, decision: matchDone?.decision ?? null, failed: !!matchDone && !matchDone.decision, onChange: (on) => { setMorphAuto(on); if (!on) setMorphTpl(null) } }, onLocked: () => upgrade.show(ent?.features.morph ? `You've used your ${ent.features.morphDecksPerMonth} Morph decks for this month.` : 'Morph animation is on the Gold and Premium plans.') }}
           />
         )}
 

@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { CANVAS, MORPH_DEFAULTS, presentedIndex, presentedSlides } from '@prompttoppt/validation'
 import type { LoadedPresentation } from '@prompttoppt/api-client'
-import { MorphLayer, SlideCanvas, easingCss, transitionStyle, useSlidePlayer, type MorphHandle } from '@prompttoppt/ui'
+import { MorphLayer, SlideCanvas, easingCss, transitionStyle, useSlidePlayer } from '@prompttoppt/ui'
 import { api } from '@/lib/api'
 import { PRESENT_LOCKED, useEntitlements } from '@/lib/entitlements'
 import { SlideLoader } from '../components/SlideLoader'
 import { PresentControls, type PresentSettings } from '@/components/present/PresentControls'
 import { DrawLayer, LaserPointer, SpeakerView, ThumbnailGrid } from '@/components/present/PresentOverlays'
+import { useMorphStep } from '@/components/present/morph-step'
 
 const NO_SLIDE = { elements: [] } // a stable value while the deck is loading (a new one every render would restart the player)
 
@@ -58,9 +59,7 @@ export function PresentPage() {
   const { rootRef, playerRef } = useSlidePlayer(current ?? NO_SLIDE, arrival)
   // next / previous: the slide's own effects go first (a click plays the next one, or finishes the one that is moving); only when it has nothing more does the slide change
   // A Morph in progress: the slide being left, where it goes, and which of its elements an exit effect had already removed
-  const [morph, setMorph] = useState<{ to: number; dir: 1 | -1; hidden: ReadonlySet<string> } | null>(null)
-  const [morphed, setMorphed] = useState(false) // the slide just arrived by a Morph, which was its entrance: it does not fade in again
-  const morphHandle = useRef<MorphHandle | null>(null)
+  const { morph, setMorph, morphed, setMorphed, handle: morphHandle, begin: beginMorph } = useMorphStep(deck?.document.slides, rootRef) // (one rule with the shared view: components/present/morph-step.ts)
   const swipe = useRef<{ x: number; y: number } | null>(null)
   const go = useCallback((dir: 1 | -1, skipEffects = false) => {
     if (morph) { morphHandle.current?.finish(); return } // a key pressed during a Morph completes it
@@ -69,17 +68,11 @@ export function PresentPage() {
     const wrap = settings.loop && n > 1 ? (i + dir + n) % n : null // Loop: past the last slide is the first again (and back from the first, the last)
     const target = wrap ?? Math.max(0, Math.min(n - 1, i + dir))
     if (target === i || !deck) return
-    const slides = deck.document.slides
     // forwards the slide being arrived at brings its transition; backwards it is the slide being left that plays its transition in reverse
-    if ((dir === 1 ? slides[target] : slides[i])?.transition?.type === 'morph') {
-      const hidden = new Set([...(rootRef.current?.querySelectorAll<HTMLElement>('[data-pt-el]') ?? [])].filter((el) => getComputedStyle(el).visibility === 'hidden').map((el) => el.dataset['ptEl']!))
-      setMorph({ to: target, dir, hidden })
-      return
-    }
-    setMorphed(false)
+    if (beginMorph(i, target, dir)) return
     setArrival(dir === 1 ? 'forward' : 'back')
     setI(target)
-  }, [n, i, deck, morph, playerRef, rootRef, settings.loop])
+  }, [n, i, deck, morph, playerRef, settings.loop, beginMorph, morphHandle])
   // "Advance after N seconds" (the slide's transition): the slide moves on by itself that long after it appeared, effects or not; the timer restarts on every slide
   const after = current?.transition?.advanceAfter
   useEffect(() => {

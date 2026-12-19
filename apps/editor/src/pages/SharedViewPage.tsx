@@ -1,13 +1,14 @@
 import { ArrowLeft, ArrowRight, Lock, Maximize } from '@prompttoppt/ui/icons'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { CANVAS, presentedSlides } from '@prompttoppt/validation'
+import { CANVAS, MORPH_DEFAULTS, presentedSlides } from '@prompttoppt/validation'
 import { ApiError, type PublicDeck } from '@prompttoppt/api-client'
-import { SlideCanvas, transitionStyle, useSlidePlayer } from '@prompttoppt/ui'
+import { MorphLayer, SlideCanvas, easingCss, transitionStyle, useSlidePlayer } from '@prompttoppt/ui'
 import { useParams } from 'react-router'
 import { api } from '@/lib/api'
 import { WEB_URL } from '@/lib/env'
 import { useShareTracking } from '@/lib/shareTracking'
 import { SlideLoader } from '../components/SlideLoader'
+import { useMorphStep } from '@/components/present/morph-step'
 
 /** Public, view-only deck (a share link). No login, no editing, no speaker notes. Keyboard, swipe-free big buttons, responsive. */
 const NO_SLIDE = { elements: [] } // a stable value while the deck is loading (a new one every render would restart the player)
@@ -52,30 +53,37 @@ export function SharedViewPage() {
   const n = deck?.document.slides.length ?? 0
   const current = deck?.document.slides[i]
   const { rootRef, playerRef } = useSlidePlayer(current ?? NO_SLIDE, arrival)
+  // a Morph between slides plays here as in Present mode (one rule: components/present/morph-step.ts)
+  const { morph, morphed, handle: morphHandle, begin: beginMorph, done: doneMorph, reset: resetMorph } = useMorphStep(deck?.document.slides, rootRef)
   // the slide's own effects go first (like Present mode); only when it has nothing more does the slide change
   const go = useCallback((dir: 1 | -1, skipEffects = false) => {
+    if (morph) { morphHandle.current?.finish(); return } // a key pressed during a Morph completes it
     const p = playerRef.current
     if (!skipEffects && (dir === 1 ? p && p.advance() !== 'none' : p?.back())) return
+    const target = Math.max(0, Math.min(n - 1, i + dir))
+    if (target === i) return
+    if (beginMorph(i, target, dir)) return
     setArrival(dir === 1 ? 'forward' : 'back')
-    setI((x) => Math.max(0, Math.min(n - 1, x + dir)))
-  }, [n, playerRef])
+    setI(target)
+  }, [n, i, morph, morphHandle, playerRef, beginMorph])
+  const onMorphDone = useCallback(() => doneMorph((to, dir) => { setArrival(dir === 1 ? 'forward' : 'back'); setI(to) }), [doneMorph])
   const after = current?.transition?.advanceAfter
   useEffect(() => {
-    if (after === undefined || i >= n - 1) return
+    if (after === undefined || morph || i >= n - 1) return
     const t = setTimeout(() => go(1, true), after)
     return () => clearTimeout(t)
-  }, [after, i, n, go])
+  }, [after, i, n, go, morph])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); go(1) }
       else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(-1) }
-      else if (e.key === 'Home') { setArrival('forward'); setI(0) }
-      else if (e.key === 'End') { setArrival('back'); setI(n - 1) }
+      else if (e.key === 'Home') { resetMorph(); setArrival('forward'); setI(0) }
+      else if (e.key === 'End') { resetMorph(); setArrival('back'); setI(n - 1) }
       else if (e.key.toLowerCase() === 'f') void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [n, go])
+  }, [n, go, resetMorph])
   useEffect(() => { if (deck) document.title = `${deck.title} — SlidesDone` }, [deck])
   // analytics for the owner (see lib/shareTracking.ts): nothing personal, off with Do Not Track, never visible and never in the way
   const access = (() => { try { return sessionStorage.getItem(proofKey) ?? undefined } catch { return undefined } })()
@@ -117,9 +125,14 @@ export function SharedViewPage() {
         <a href={WEB_URL} className="text-xs text-white/70 hover:text-white whitespace-nowrap">Made with SlidesDone</a>
       </header>
       <main className="flex-1 min-h-0 grid place-items-center p-2" aria-label="Slide">
-        <div key={slide.id} ref={rootRef} onClick={(e) => { const trig = (e.target as HTMLElement).closest?.('[data-pt-el]')?.getAttribute('data-pt-el'); if (trig) playerRef.current?.trigger(trig) }} style={Object.keys(transitionStyle(slide, doc.theme.motion?.transition)).length ? transitionStyle(slide, doc.theme.motion?.transition) : { animation: 'deckFade 300ms ease' }}>
-          <SlideCanvas slide={slide} theme={doc.theme} aspect={doc.aspectRatio} width={width} play effects watermark={deck.watermark} footer={{ index: doc.slides.indexOf(slide), total: doc.slides.length, title: doc.title }} />
-        </div>
+        {morph ? (() => {
+          const t = (morph.dir === 1 ? doc.slides[morph.to] : slide)!.transition!
+          return <MorphLayer from={slide} to={doc.slides[morph.to]!} theme={doc.theme} aspect={doc.aspectRatio} width={width} duration={t.duration ?? MORPH_DEFAULTS.duration} easing={easingCss(t.easing ?? MORPH_DEFAULTS.easing)} blend={t.blend ?? 'through'} by={t.by ?? 'object'} watermark={deck.watermark} hiddenFrom={morph.hidden} handleRef={morphHandle} onDone={onMorphDone} />
+        })() : (
+          <div key={slide.id} ref={rootRef} onClick={(e) => { const trig = (e.target as HTMLElement).closest?.('[data-pt-el]')?.getAttribute('data-pt-el'); if (trig) playerRef.current?.trigger(trig) }} style={morphed ? {} : Object.keys(transitionStyle(slide, doc.theme.motion?.transition)).length ? transitionStyle(slide, doc.theme.motion?.transition) : { animation: 'deckFade 300ms ease' }}>
+            <SlideCanvas slide={slide} theme={doc.theme} aspect={doc.aspectRatio} width={width} play effects watermark={deck.watermark} footer={{ index: doc.slides.indexOf(slide), total: doc.slides.length, title: doc.title }} />
+          </div>
+        )}
       </main>
       <footer className="h-[84px] shrink-0 flex items-center justify-center gap-4">
         <button type="button" className={btn} aria-label="Previous slide" disabled={i === 0} onClick={() => go(-1)}><ArrowLeft aria-hidden size={18} /></button>

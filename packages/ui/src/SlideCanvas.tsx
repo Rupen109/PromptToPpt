@@ -248,7 +248,7 @@ export function ElementDrawing({ el: given, theme, slide, play = false, credit =
           {outline && el.border && <svg aria-hidden data-pt-border="" viewBox={`0 0 ${el.width} ${el.height}`} preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 1 }}>{createElement(outline.tag, { ...outline.attrs, fill: 'none', stroke: resolveColor(el.border.color, theme, slide), strokeWidth: el.border.width * 2 })}</svg>}
           {el.overlay && <div aria-hidden style={{ position: 'absolute', inset: 0, background: `linear-gradient(${el.overlay.angle}deg, ${el.overlay.from}, ${el.overlay.to})`, opacity: el.overlay.opacity }} />}
           {/* the credit of a stock photo ("Photo by … on Unsplash", both linked) is stored with the picture and drawn on it (Unsplash API terms) */}
-          {credit && el.attribution && <PhotoCreditLabel credit={el.attribution} fontFamily={st.fonts.body} where={el.clip === 'circle' || el.clip === 'hex' ? 'centre' : 'corner'} />}
+          {credit && el.attribution && <PhotoCreditLabel credit={el.attribution} fontFamily={st.fonts.body} where={el.clip === 'circle' || el.clip === 'hex' ? 'centre' : 'corner'} boxWidth={el.width} />}
         </div>
       ))
     }

@@ -27,4 +27,13 @@ describe('the credit of a stock photo (Unsplash API terms, section 9)', () => {
     expect(html).toContain('Our own photo')
     expect(html).not.toContain('<a ')
   })
+  it('on a small picture the credit stays ONE line, sized to fit; too small for the sentence, it says "Name / Unsplash" with both links (a Morph cover\'s corner photo, 2026-12-19)', () => {
+    const credit = { source: 'Photo by Tim Mossholder on Unsplash', license: 'Unsplash License', provider: 'unsplash' as const, author: 'Tim Mossholder', authorUrl: 'https://unsplash.com/@timmossholder' } as never
+    const big = renderToStaticMarkup(<PhotoCreditLabel fontFamily="Inter" credit={credit} boxWidth={1200} />)
+    expect(big).toContain('white-space:nowrap'); expect(big).toContain('font-size:20px'); expect(big).toContain('Photo by')
+    const small = renderToStaticMarkup(<PhotoCreditLabel fontFamily="Inter" credit={credit} boxWidth={180} />)
+    expect(small).toContain('white-space:nowrap'); expect(small).not.toContain('Photo by')
+    expect(small).toMatch(/Tim Mossholder<\/a> \/ <a[^>]*>Unsplash/)
+    expect(Number(/font-size:(\d+)px/.exec(small)![1])).toBeGreaterThanOrEqual(11)
+  })
 })

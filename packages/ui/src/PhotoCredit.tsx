@@ -34,17 +34,25 @@ export function PhotoCreditText({ credit }: { credit: PhotoCredit }) {
   )
 }
 
-/** The small caption on a picture (or on the foot of a slide whose background is the photo). Drawn in slide units: it scales with the slide. */
-export function PhotoCreditLabel({ credit, fontFamily, where = 'corner' }: { credit: PhotoCredit; fontFamily: string; where?: 'corner' | 'centre' }) {
+/**
+ * The small caption on a picture (or on the foot of a slide whose background is the photo). Drawn in slide units: it scales with the slide. ONE line always: on a small
+ * picture the sentence wrapped into five lines over the photo (full QA 2026-12-19, a Morph cover's corner photo). Its size fits the picture's width (`boxWidth`, slide
+ * px), from 20 down to 11; when even that is too wide, the short form "Name / Unsplash" (both links kept, as Unsplash's guidelines allow) is used.
+ */
+export function PhotoCreditLabel({ credit, fontFamily, where = 'corner', boxWidth }: { credit: PhotoCredit; fontFamily: string; where?: 'corner' | 'centre'; boxWidth?: number | undefined }) {
   const parts = creditParts(credit)
   const pos: CSSProperties = where === 'centre' ? { left: '50%', transform: 'translateX(-50%)', bottom: '9%' } : { right: 12, bottom: 10 }
+  const who = parts ? (parts.author ?? `${/^[aeiou]/i.test(parts.provider) ? 'an' : 'a'} ${parts.provider} photographer`) : ''
+  const full = parts ? `Photo by ${who} on ${parts.provider}` : credit.source
+  const room = boxWidth ? boxWidth * 0.92 - 24 : Infinity // (the label's own padding)
+  const sizeFor = (text: string) => Math.min(20, Math.floor(room / (text.length * 0.56))) // an average letter is about 0.56 of the size
+  const short = !!parts && !!parts.author && sizeFor(full) < 11
+  const fontSize = Math.max(11, sizeFor(short ? `${parts!.author} / ${parts!.provider}` : full))
+  const name = parts ? (parts.authorHref ? <a href={parts.authorHref} target="_blank" rel="noopener noreferrer" style={link}>{who}</a> : who) : null
+  const home = parts ? <a href={parts.providerHref} target="_blank" rel="noopener noreferrer" style={link}>{parts.provider}</a> : null
   return (
-    <div data-pt-credit="" style={{ position: 'absolute', ...pos, maxWidth: '92%', padding: '4px 12px', borderRadius: 6, background: 'rgba(0,0,0,0.58)', color: 'rgba(255,255,255,0.96)', fontFamily, fontSize: 20, lineHeight: 1.3, textAlign: 'center', zIndex: 5, pointerEvents: 'none' }}>
-      {parts ? (
-        <>
-          Photo by {parts.author ? (parts.authorHref ? <a href={parts.authorHref} target="_blank" rel="noopener noreferrer" style={link}>{parts.author}</a> : parts.author) : `${/^[aeiou]/i.test(parts.provider) ? 'an' : 'a'} ${parts.provider} photographer`} on <a href={parts.providerHref} target="_blank" rel="noopener noreferrer" style={link}>{parts.provider}</a>
-        </>
-      ) : credit.source}
+    <div data-pt-credit="" style={{ position: 'absolute', ...pos, maxWidth: '92%', padding: '4px 12px', borderRadius: 6, background: 'rgba(0,0,0,0.58)', color: 'rgba(255,255,255,0.96)', fontFamily, fontSize, lineHeight: 1.3, textAlign: 'center', zIndex: 5, pointerEvents: 'none', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+      {parts ? (short ? <>{name} / {home}</> : <>Photo by {name} on {home}</>) : credit.source}
     </div>
   )
 }
