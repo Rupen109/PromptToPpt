@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { api } from '@/lib/api'
 import { openInEditor, toolError } from '@/lib/free-tools'
+import { useToolRuns } from './ToolRuns'
 
 const MAX_MB = 10
 const COLOURS = ['#4f46e5', '#f59e0b', '#10b981', '#e11d48', '#0ea5e9']
@@ -84,6 +85,7 @@ export function sheetPrompt(out: FreeExcelResult): string {
  * "Make slides" opens the editor with the whole workbook as the source, so the AI data visuals chart its real figures.
  */
 export function ExcelTool() {
+  const count = useToolRuns()
   const input = useRef<HTMLInputElement>(null)
   const [name, setName] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -98,11 +100,11 @@ export function ExcelTool() {
     if (!/\.(xlsx|xlsm|csv|tsv)$/i.test(f.name)) return setError('Choose an Excel workbook (.xlsx) or a CSV file.')
     if (f.size > MAX_MB * 1024 * 1024) return setError(`That file is larger than ${MAX_MB} MB. Save just the sheets you need, or sign up free to use files up to 15 MB.`)
     setName(f.name); setBusy(true)
-    try { setOut(await api.freeExcel(f)) } catch (e) { setError(toolError(e, 'Could not read that spreadsheet. Please try again.')) } finally { setBusy(false) }
+    try { setOut(await api.freeExcel(f)); count('run') } catch (e) { setError(toolError(e, 'Could not read that spreadsheet. Please try again.')) } finally { setBusy(false) }
   }
   async function toDeck() {
     if (!out) return
-    setOpening(true); setError(null)
+    setOpening(true); setError(null); count('use')
     try { await openInEditor(sheetPrompt(out), [out.attachmentId]) } catch (e) { setError(toolError(e, 'Could not open the editor. Please add the spreadsheet again.')); setOpening(false) }
   }
 

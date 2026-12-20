@@ -8,6 +8,7 @@ import { api } from '@/lib/api'
 import { openInEditor, outlineToPrompt, toolError } from '@/lib/free-tools'
 import { chosenDeckLanguage } from '@/lib/language'
 import { OutlineResult } from './OutlineResult'
+import { useToolRuns } from './ToolRuns'
 
 const MODES = [
   ['presentation', 'Professional presentation', 'A clear deck that follows your document'],
@@ -20,6 +21,7 @@ const MAX_MB = 5
 
 /** Free "PDF → presentation" tool. Reads the PDF on our server, returns a summary and slide outline, then opens the full deck in the editor. */
 export function PdfTool() {
+  const count = useToolRuns()
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [mode, setMode] = useState<string>('presentation')
@@ -41,7 +43,7 @@ export function PdfTool() {
     const fail = again ? setAgainError : setError
     if (!file) return fail('Choose a PDF first.')
     setBusy(true); setError(null); setAgainError(null)
-    try { setOut(await api.freePdf(file, mode, chosenDeckLanguage() ?? undefined)) }
+    try { setOut(await api.freePdf(file, mode, chosenDeckLanguage() ?? undefined)); count('run') }
     catch (e) { fail(toolError(e, 'Could not read that PDF. Please try again.')) }
     finally { setBusy(false) }
   }

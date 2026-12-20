@@ -8,12 +8,14 @@ import { api } from '@/lib/api'
 import { toolError } from '@/lib/free-tools'
 import { UPLOAD_MAX_BYTES, mb } from '@prompttoppt/validation/source-limits'
 import { TranscriptResult } from './TranscriptResult'
+import { useToolRuns } from './ToolRuns'
 
 const MAX_MB = 4
 const TYPES = /\.(mp3|m4a|wav|ogg|flac|aac|mp4|mov|webm)$/i
 
 /** Free "audio / video → slides" tool: the visitor's own small recording is transcribed (a few a day, no account), then it can become a deck. */
 export function MediaTool() {
+  const count = useToolRuns()
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
@@ -30,7 +32,7 @@ export function MediaTool() {
   async function run() {
     if (!file) return setError('Choose a recording first.')
     setBusy(true); setError(null); setOut(null)
-    try { setOut(await api.freeMedia(file)) }
+    try { setOut(await api.freeMedia(file)); count('run') }
     catch (e) { setError(toolError(e, 'Could not transcribe that recording. Please try again.')) }
     finally { setBusy(false) }
   }

@@ -8,6 +8,7 @@ import { api } from '@/lib/api'
 import { openInEditor, outlineToPrompt, toolError } from '@/lib/free-tools'
 import { chosenDeckLanguage } from '@/lib/language'
 import { OutlineResult } from './OutlineResult'
+import { useToolRuns } from './ToolRuns'
 
 const KINDS = [['reel', 'Reel / Short / TikTok'], ['youtube', 'YouTube video'], ['talk', 'Talk or speech'], ['podcast', 'Podcast episode']] as const
 const FIELD = 'w-full rounded-xl border-2 border-foreground bg-white px-4 py-3 text-sm font-medium text-foreground placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-primary'
@@ -15,6 +16,7 @@ const MAX = 6000
 
 /** Free "video / Reel script → slides" tool. The outline follows the script's beats; turning it into a full deck carries the script into the editor. */
 export function ScriptTool() {
+  const count = useToolRuns()
   const [script, setScript] = useState('')
   const [kind, setKind] = useState<(typeof KINDS)[number][0]>('reel')
   const [busy, setBusy] = useState(false)
@@ -28,7 +30,7 @@ export function ScriptTool() {
     const fail = again ? setAgainError : setError
     setBusy(true); setError(null); setAgainError(null); if (!again) setOut(null)
     const language = chosenDeckLanguage()
-    try { setOut(await api.freeScript({ script: script.trim(), kind, ...(language ? { language } : {}) })) }
+    try { setOut(await api.freeScript({ script: script.trim(), kind, ...(language ? { language } : {}) })); count('run') }
     catch (err) { fail(toolError(err, 'Something went wrong. Please try again.')) }
     finally { setBusy(false) }
   }

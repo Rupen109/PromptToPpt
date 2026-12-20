@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { api } from '@/lib/api'
 import { toolError } from '@/lib/free-tools'
+import { useToolRuns } from './ToolRuns'
 
 const FIELD = 'w-full rounded-xl border-2 border-foreground bg-white px-4 py-3 text-sm font-medium text-foreground placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-primary'
 const LIMITS = [25, 50, 100, 200] as const
@@ -14,6 +15,7 @@ const FREQ = [['none', 'Leave out'], ['daily', 'Daily'], ['weekly', 'Weekly'], [
 
 /** Free sitemap generator: the server visits the site like a search-engine bot and the visitor gets a sitemap.xml to copy or download. */
 export function SitemapTool() {
+  const count = useToolRuns()
   const [url, setUrl] = useState('')
   const [maxPages, setMaxPages] = useState<(typeof LIMITS)[number]>(100)
   const [lastmod, setLastmod] = useState(true)
@@ -27,19 +29,19 @@ export function SitemapTool() {
   async function run(e: FormEvent) {
     e.preventDefault()
     setBusy(true); setError(null); setOut(null); setCopied(false)
-    try { setOut(await api.freeSitemap({ url: url.trim(), maxPages, lastmod, priority, changefreq })) }
+    try { setOut(await api.freeSitemap({ url: url.trim(), maxPages, lastmod, priority, changefreq })); count('run') }
     catch (err) { setError(toolError(err, 'Something went wrong. Please try again.')) }
     finally { setBusy(false) }
   }
   function download() {
     if (!out) return
     const href = URL.createObjectURL(new Blob([out.xml], { type: 'application/xml' }))
-    const a = document.createElement('a'); a.href = href; a.download = 'sitemap.xml'; a.click()
+    const a = document.createElement('a'); a.href = href; a.download = 'sitemap.xml'; a.click(); count('use')
     setTimeout(() => URL.revokeObjectURL(href), 10_000)
   }
   async function copy() {
     if (!out) return
-    try { await navigator.clipboard.writeText(out.xml); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { setError('Your browser blocked copying. Use Download instead.') }
+    try { await navigator.clipboard.writeText(out.xml); count('use'); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { setError('Your browser blocked copying. Use Download instead.') }
   }
   const host = out ? new URL(out.site).host : ''
 

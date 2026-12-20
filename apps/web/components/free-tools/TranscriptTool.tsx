@@ -7,11 +7,13 @@ import { Card } from '@/components/ui/Card'
 import { api } from '@/lib/api'
 import { toolError } from '@/lib/free-tools'
 import { TranscriptResult } from './TranscriptResult'
+import { useToolRuns } from './ToolRuns'
 
 const MAX_FILE_MB = 2
 
 /** Free "YouTube transcript → slides" tool: paste the transcript copied from YouTube (or load a .srt/.vtt file), get it cleaned, copy/download it, or turn it into a deck. */
 export function TranscriptTool() {
+  const count = useToolRuns()
   const input = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
   const [title, setTitle] = useState('')
@@ -32,7 +34,7 @@ export function TranscriptTool() {
   }
   async function run() {
     setBusy(true); setError(null); setOut(null)
-    try { setOut(await api.freeTranscript({ text, ...(title.trim() ? { title: title.trim() } : {}) })) }
+    try { setOut(await api.freeTranscript({ text, ...(title.trim() ? { title: title.trim() } : {}) })); count('run') }
     catch (e) { setError(toolError(e, 'Could not read that transcript. Please try again.')) }
     finally { setBusy(false) }
   }

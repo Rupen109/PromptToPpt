@@ -7,12 +7,14 @@ import { Card } from '@/components/ui/Card'
 import { api } from '@/lib/api'
 import { openInEditor, outlineToPrompt, toolError } from '@/lib/free-tools'
 import { OutlineResult } from './OutlineResult'
+import { useToolRuns } from './ToolRuns'
 
 /**
  * URL / Wikipedia to PPT: a public page (or a Wikipedia article, read through Wikipedia's own API) becomes an outline from its own headings, with no AI;
  * "Make slides" opens the editor with the read page as a source.
  */
 export function UrlTool() {
+  const count = useToolRuns()
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -20,7 +22,7 @@ export function UrlTool() {
 
   async function run() {
     setBusy(true); setError(null); setOut(null)
-    try { setOut(await api.freeUrl({ url: url.trim() })) } catch (e) { setError(toolError(e, 'Could not read that page. Please try again.')) } finally { setBusy(false) }
+    try { setOut(await api.freeUrl({ url: url.trim() })); count('run') } catch (e) { setError(toolError(e, 'Could not read that page. Please try again.')) } finally { setBusy(false) }
   }
   return (
     <div className="flex flex-col gap-6 text-left">

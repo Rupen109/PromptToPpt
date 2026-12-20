@@ -4,11 +4,14 @@ import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { MAX_PAGES, PdfConvertError, QUALITIES, jpgName, type JpgPage, type JpgQuality } from '@/lib/pdf-to-jpg'
+import { useToolRuns } from './ToolRuns'
 
-const save = (url: string, name: string) => { const a = document.createElement('a'); a.href = url; a.download = name; a.click() }
+const saveFile = (url: string, name: string) => { const a = document.createElement('a'); a.href = url; a.download = name; a.click() }
 
 /** Free PDF → JPG. Everything happens in the browser; the PDF is never uploaded. */
 export function PdfToJpgTool() {
+  const track = useToolRuns() // (`count` is the number of pages here)
+  const save = (url: string, name: string) => { saveFile(url, name); track('use') } // a download is a use
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [quality, setQuality] = useState<JpgQuality>('high')
@@ -35,6 +38,7 @@ export function PdfToJpgTool() {
       const count = await m.pdfPageCount(file)
       setTotal(count)
       setPages(await m.convertPdfToJpg(file, quality, pagesText, (done, t) => setProgress({ done, total: t })))
+      track('run')
     } catch (e) {
       console.error('pdf-to-jpg failed', e)
       setError(e instanceof PdfConvertError ? e.message : `Something went wrong while converting. Try a different PDF. (${e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 160) : 'unknown error'})`)

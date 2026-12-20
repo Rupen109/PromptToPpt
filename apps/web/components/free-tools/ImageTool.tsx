@@ -11,6 +11,7 @@ import { api } from '@/lib/api'
 import { openInEditor, outlineToPrompt, toolError } from '@/lib/free-tools'
 import { OCR_DOWNLOAD_MB, OCR_LANGUAGES, defaultOcrLanguage } from '@/lib/pdf-editor/ocr-info'
 import { OutlineResult } from './OutlineResult'
+import { useToolRuns } from './ToolRuns'
 
 const MAX_PICTURES = 10
 const MAX_MB = 8
@@ -34,6 +35,7 @@ export function picturesText(pics: { file: File; text: string }[]): string {
  * that is "Read with AI", for signed-in people (credits), and a sign-up step for visitors, said plainly on the page.
  */
 export function ImageTool() {
+  const count = useToolRuns()
   const input = useRef<HTMLInputElement>(null)
   const [pics, setPics] = useState<Pic[]>([])
   const [lang, setLang] = useState(() => (typeof document === 'undefined' ? 'eng' : defaultOcrLanguage(document.documentElement.lang)))
@@ -87,7 +89,7 @@ export function ImageTool() {
   function remove(p: Pic) { URL.revokeObjectURL(p.url); setPics((xs) => xs.filter((x) => x.id !== p.id)); setOut(null) }
   async function outline() {
     setBusy(true); setError(null); setOut(null)
-    try { setOut(await api.freeTextOutline({ text: picturesText(pics), from: 'pictures' })) }
+    try { setOut(await api.freeTextOutline({ text: picturesText(pics), from: 'pictures' })); count('run') }
     catch (e) { setError(toolError(e, 'Could not make the outline. Please try again.')) }
     finally { setBusy(false) }
   }

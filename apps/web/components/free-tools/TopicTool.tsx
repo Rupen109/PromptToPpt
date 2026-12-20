@@ -11,6 +11,7 @@ import { chosenDeckLanguage } from '@/lib/language'
 import { downloadText, fileNameOf } from '@/lib/slide-text'
 import { TOPIC_TYPE_LABEL, type TopicAudience, type TopicContext, type TopicIdea } from '@/lib/topic-ideas'
 import { TopicIdeaList } from './TopicIdeaList'
+import { useToolRuns } from './ToolRuns'
 
 const FIELD = 'w-full rounded-xl border-2 border-foreground bg-white px-4 py-3 text-sm font-medium text-foreground placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-primary'
 const LINK = 'inline-flex items-center gap-1.5 font-heading font-extrabold text-sm text-primary hover:underline disabled:opacity-40 disabled:no-underline'
@@ -27,6 +28,7 @@ const asText = (ideas: TopicIdea[], subject: string) => `Presentation topics: ${
 
 /** Presentation topic generator: a subject and who it is for → 20 topic ideas, each one click from a deck. "More ideas" asks for 20 new ones. */
 export function TopicTool() {
+  const count = useToolRuns()
   const [subject, setSubject] = useState('')
   const [audience, setAudience] = useState<TopicAudience>('school')
   const [klass, setKlass] = useState('Class 8')
@@ -55,11 +57,12 @@ export function TopicTool() {
       if (more) setIdeas((x) => [...x, ...r.ideas])
       else { first.current = r.ideas.length; setIdeas(r.ideas); setAsked({ subject: s, ctx }) }
       setCredits((c) => (more ? c : 0) + r.credits)
+      count('run')
     } catch (e) { setError(toolError(e, 'Something went wrong. Please try again.')) }
     finally { setBusy(false) }
   }
   async function copy() {
-    try { await navigator.clipboard.writeText(asText(ideas, asked?.subject ?? '')); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { setError('Your browser blocked copying. Use Download instead.') }
+    try { await navigator.clipboard.writeText(asText(ideas, asked?.subject ?? '')); count('use'); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { setError('Your browser blocked copying. Use Download instead.') }
   }
 
   const tab = (a: TopicAudience) => `rounded-xl border-2 border-foreground px-3 h-11 font-heading font-extrabold text-sm ${audience === a ? 'bg-foreground text-white' : 'bg-white text-foreground hover:bg-[#f8f9fc]'}`

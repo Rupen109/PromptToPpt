@@ -4,6 +4,7 @@ import { useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { PdfConvertError } from '@/lib/pdf-limits'
+import { useToolRuns } from './ToolRuns'
 
 /** The pieces every free PDF page tool shares (merge, split, organize, compress), so they look and behave the same: one card, the download in that card. */
 
@@ -54,9 +55,11 @@ export function Choice<T extends string>({ name, value, options, onChange }: { n
 
 /** the result, in the same card: what it is, the download, and a way to start again */
 export function Ready({ title, detail, blob, name, onAgain, againLabel }: { title: string; detail: string; blob: Blob; name: string; onAgain: () => void; againLabel: string }) {
+  const count = useToolRuns()
   const download = () => {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a'); a.href = url; a.download = name; a.click()
+    count('use')
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
   }
   return (

@@ -5,12 +5,14 @@ import { ArrowLeft, ArrowRight, RotateCcw, RotateCw, Trash2 } from '@prompttoppt
 import { Button } from '@/components/ui/Button'
 import { TOOL_LIMITS, mb } from '@/lib/pdf-tools'
 import { ErrorLine, PdfDrop, Ready, ToolCard, plain, readBytes } from './pdf-kit'
+import { useToolRuns } from './ToolRuns'
 
 interface Card { key: string; src: number; turn: number }
 const THUMB_W = 150
 
 /** Free organize PDF: reorder, rotate and delete pages, seeing a thumbnail of each. In the browser; nothing is uploaded. */
 export function OrganizePdfTool() {
+  const count = useToolRuns()
   const [file, setFile] = useState<{ name: string; size: number; bytes: Uint8Array; pages: number } | null>(null)
   const [cards, setCards] = useState<Card[]>([])
   const [thumbs, setThumbs] = useState<Record<number, string>>({})
@@ -70,7 +72,7 @@ export function OrganizePdfTool() {
     setBusy(true); setError(null)
     try {
       const { organizePdf, pdfBlob } = await import('@/lib/pdf-tools')
-      setDone(pdfBlob(await organizePdf(file.bytes, cards.map((c) => ({ src: c.src, turn: c.turn })))))
+      setDone(pdfBlob(await organizePdf(file.bytes, cards.map((c) => ({ src: c.src, turn: c.turn }))))); count('run')
     } catch (e) { setError(plain(e, 'Something went wrong while saving. Try again.')) } finally { setBusy(false) }
   }
   const reset = () => { if (file) edit(Array.from({ length: file.pages }, (_, i) => ({ key: `p${i}`, src: i, turn: 0 }))) }

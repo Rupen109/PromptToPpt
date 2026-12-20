@@ -11,6 +11,7 @@ import { toolError } from '@/lib/free-tools'
 import { chosenDeckLanguage } from '@/lib/language'
 import { TranscriptResult } from './TranscriptResult'
 import { TranscriptTool } from './TranscriptTool'
+import { useToolRuns } from './ToolRuns'
 
 type Tab = 'link' | 'transcript'
 /** answers that mean "this video cannot be done from its link": the transcript tab is the way on */
@@ -21,6 +22,7 @@ const TRY_TRANSCRIPT = new Set(['VIDEO_UNREADABLE', 'TOO_LONG', 'YOUTUBE_UNAVAIL
  * times, then "Make slides" exactly as with a pasted transcript. The second tab is the paste-transcript / caption-file tool, for private videos and anyone who prefers it.
  */
 export function YoutubeTool() {
+  const count = useToolRuns()
   const [tab, setTab] = useState<Tab>('link')
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
@@ -33,6 +35,7 @@ export function YoutubeTool() {
     try {
       const language = chosenDeckLanguage()
       setOut(await api.freeYoutubeNotes({ url: url.trim(), ...(language ? { language } : {}) }))
+      count('run')
     } catch (e) {
       setError({ message: toolError(e, 'Could not read that video. Please try again, or paste its transcript instead.'), tryTranscript: e instanceof ApiError && TRY_TRANSCRIPT.has(e.code) })
     } finally { setBusy(false) }

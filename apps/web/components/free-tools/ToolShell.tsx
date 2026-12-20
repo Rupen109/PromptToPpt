@@ -5,6 +5,7 @@ import { Header } from '@/components/layout/Header'
 import { Card } from '@/components/ui/Card'
 import { ldJson, toolGraph } from '@/lib/seo'
 import { pageDate } from '@/lib/page-dates'
+import { ToolRuns } from './ToolRuns'
 
 export interface Faq { q: string; a: string }
 /** A short guide section under "How it works": real, specific help about the tool (what to choose, what happens to the file, limits), readable without JavaScript */
@@ -44,7 +45,7 @@ export function ToolShell({ path, title, intro, children, steps, guide, faqs, re
           </div>
           {/* the tool works on the visitor's own file and text (names, pages, results): translate="no" keeps all of it out of the website translator (lib/site-translate.ts)
               and browser translators, so it never leaves the browser that way. Everything around the tool (steps, guide, FAQ) is still translated. */}
-          <div translate="no" className={`${wide ? 'max-w-[1240px]' : 'max-w-[880px]'} mx-auto mt-10`}>{children}</div>
+          <div translate="no" className={`${wide ? 'max-w-[1240px]' : 'max-w-[880px]'} mx-auto mt-10`}><ToolRuns path={path}>{children}</ToolRuns></div>
           {highlights?.length ? (
             <ul aria-label="What free means here" className="max-w-[880px] mx-auto mt-6 flex flex-wrap justify-center gap-2">
               {highlights.map((h) => <li key={h} className="rounded-full border-2 border-foreground bg-white px-3 py-1 text-sm font-bold text-foreground">{h}</li>)}

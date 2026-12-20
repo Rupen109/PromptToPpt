@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { TOOL_LIMITS, mb, type CompressLevel } from '@/lib/pdf-tools'
 import { Choice, ErrorLine, PdfDrop, Ready, ToolCard, plain, readBytes } from './pdf-kit'
+import { useToolRuns } from './ToolRuns'
 
 const LEVEL_OPTIONS: { value: CompressLevel; label: string; hint: string }[] = [
   { value: 'light', label: 'Light', hint: 'Best quality, a smaller file. Photos keep their detail.' },
@@ -13,6 +14,7 @@ const LEVEL_OPTIONS: { value: CompressLevel; label: string; hint: string }[] = [
 
 /** Free compress PDF: photos re-saved at a sensible size and quality, text and drawings untouched. In the browser; nothing is uploaded. */
 export function CompressPdfTool() {
+  const count = useToolRuns()
   const [file, setFile] = useState<{ name: string; size: number; bytes: Uint8Array } | null>(null)
   const [level, setLevel] = useState<CompressLevel>('recommended')
   const [busy, setBusy] = useState(false)
@@ -38,7 +40,7 @@ export function CompressPdfTool() {
     try {
       const { compressPdf, browserCodec, pdfBlob } = await import('@/lib/pdf-tools')
       const r = await compressPdf(file.bytes, lv, browserCodec(), (done, total) => setProgress({ done, total }))
-      setDone({ blob: pdfBlob(r.bytes), before: r.before, after: r.after, changed: r.changed })
+      setDone({ blob: pdfBlob(r.bytes), before: r.before, after: r.after, changed: r.changed }); count('run')
     } catch (e) { setError(plain(e, 'Something went wrong while compressing. Try again.')) } finally { setBusy(false) }
   }
 

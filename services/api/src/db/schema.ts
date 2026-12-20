@@ -1,4 +1,4 @@
-import { boolean, check, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
+import { boolean, check, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import type { PlanFeatures, Presentation } from '@prompttoppt/validation'
 
@@ -91,6 +91,22 @@ export const promptDraft = pgTable(
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   (t) => [index('prompt_draft_expires_idx').on(t.expiresAt)],
+)
+
+/**
+ * How often each free tool is used (2026-12-21): one row per tool, day and step, with a count. Anonymous by design: no user, no IP, no cookie, no file, no text.
+ * `step` = `run` (the tool produced its result) or `use` (the visitor took it: downloaded, copied, carried into the editor). Tool names come from
+ * packages/validation/src/free-tool-runs.ts. The owner reads it in Product → Presentations → Free tools, to decide which tools deserve more work.
+ */
+export const freeToolRun = pgTable(
+  'free_tool_run',
+  {
+    tool: text('tool').notNull(),
+    day: date('day').notNull(),
+    step: text('step').notNull(),
+    n: integer('n').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.tool, t.day, t.step] }), index('free_tool_run_day_idx').on(t.day)],
 )
 
 /**

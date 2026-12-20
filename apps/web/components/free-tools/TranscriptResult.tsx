@@ -6,6 +6,7 @@ import type { FreeTranscript } from '@prompttoppt/api-client'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { openInEditor, toolError } from '@/lib/free-tools'
+import { useToolRuns } from './ToolRuns'
 
 export const asText = (t: FreeTranscript, stamps: boolean) => t.parts.map((p) => (stamps && p.locator ? `[${p.locator}] ` : '') + p.text).join('\n\n')
 
@@ -14,21 +15,22 @@ export const asText = (t: FreeTranscript, stamps: boolean) => t.parts.map((p) =>
  * `label` names the text box; `meta` replaces the words line; `notice` is a plain note above the text (e.g. "these notes cover the first 30 minutes").
  */
 export function TranscriptResult({ out, what = 'transcript', label = 'Cleaned transcript', meta, notice }: { out: FreeTranscript; what?: string; label?: string; meta?: string; notice?: string | null }) {
+  const count = useToolRuns()
   const [stamps, setStamps] = useState(true)
   const [copied, setCopied] = useState(false)
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function copy() {
-    try { await navigator.clipboard.writeText(asText(out, stamps)); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { setError('Copy was blocked by your browser. Select the text and copy it instead.') }
+    try { await navigator.clipboard.writeText(asText(out, stamps)); count('use'); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { setError('Copy was blocked by your browser. Select the text and copy it instead.') }
   }
   function download() {
     const url = URL.createObjectURL(new Blob([asText(out, stamps)], { type: 'text/plain;charset=utf-8' }))
     const a = Object.assign(document.createElement('a'), { href: url, download: `${(out.title || 'transcript').replace(/[^\p{L}\p{N}\- ]+/gu, '').trim().slice(0, 60) || 'transcript'}.txt` })
-    a.click(); URL.revokeObjectURL(url)
+    a.click(); count('use'); URL.revokeObjectURL(url)
   }
   async function toDeck() {
-    setOpening(true); setError(null)
+    setOpening(true); setError(null); count('use')
     try { await openInEditor(`Create a presentation that summarises "${out.title}" for an audience that has not seen or heard it. Use the attached ${what} as the source.`, [out.attachmentId]) }
     catch (e) { setError(toolError(e, `Could not open the editor. Please add the ${what} again.`)); setOpening(false) }
   }

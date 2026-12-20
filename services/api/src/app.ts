@@ -42,6 +42,7 @@ import { loadSession, requireAuth, type AppEnv } from './middleware/session.ts'
 import { clientIp, rateLimit } from './middleware/rate-limit.ts'
 import { freeTools } from './routes/free-tools.ts'
 import { freeMake } from './routes/free-make.ts'
+import { freeToolRuns } from './routes/free-tool-runs.ts'
 import { freeAiTools } from './routes/free-ai-tools.ts'
 import { freeTemplates } from './routes/free-templates.ts'
 import { originCheck } from './middleware/origin-check.ts'
@@ -179,6 +180,7 @@ app.put('/api/v1/me/persona', requireAuth, async (c) => {
 app.route('/api/v1/drafts', drafts)
 app.route('/api/v1/free-tools', freeTools)
 app.route('/api/v1/free-tools', freeMake) // the "make a deck from X" tools: Word, Excel, an AI chat answer, notes, pictures, a link
+app.route('/api/v1/free-tools/runs', freeToolRuns) // the free tools count their own runs (anonymous, per tool and day)
 app.route('/api/v1/free-tools', freeAiTools)
 app.route('/api/v1/free-templates', freeTemplates)
 app.route('/api/v1/generation', generation)

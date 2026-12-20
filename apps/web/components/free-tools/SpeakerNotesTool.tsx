@@ -12,6 +12,7 @@ import { openInEditor, toolError } from '@/lib/free-tools'
 import { chosenDeckLanguage } from '@/lib/language'
 import { downloadText, fileNameOf, formatSeconds, notesText, withSpeakerNotes } from '@/lib/slide-text'
 import { SlidesInput, type SlidesSource } from './SlidesInput'
+import { useToolRuns } from './ToolRuns'
 
 /** the API's limits (services/api free-tools/speaker-notes.ts): 30 slides a run, 1,500 characters a slide, 300 about the talk */
 const MAX_SLIDES = 30
@@ -25,6 +26,7 @@ const LINK = 'inline-flex items-center gap-1.5 font-heading font-extrabold text-
  * and notes, or (signed in) write the notes into one of the person's own decks (their own save route, as a new version they can undo from Version history).
  */
 export function SpeakerNotesTool() {
+  const count = useToolRuns()
   const [source, setSource] = useState<SlidesSource | null>(null)
   const [length, setLength] = useState<string>('normal')
   const [tone, setTone] = useState<string>('conversational')
@@ -42,6 +44,7 @@ export function SpeakerNotesTool() {
       const language = chosenDeckLanguage()
       const r = await api.freeSpeakerNotes({ slides, length: length as 'normal', tone, ...(source.title ? { title: source.title } : {}), ...(context.trim() ? { context: context.trim() } : {}), ...(language ? { language } : {}) })
       setOut({ ...r, used: { ...source, slides } })
+      count('run')
     } catch (e) { setError(toolError(e, 'Something went wrong. Please try again.')) }
     finally { setBusy(false) }
   }
@@ -87,6 +90,7 @@ export function SpeakerNotesTool() {
 }
 
 function NotesResult({ out, signedIn }: { out: FreeSpeakerNotes & { used: SlidesSource }; signedIn: boolean }) {
+  const count = useToolRuns()
   const [withSlides, setWithSlides] = useState(true)
   const [copied, setCopied] = useState<number | 'all' | null>(null)
   const [opening, setOpening] = useState(false)
@@ -97,10 +101,10 @@ function NotesResult({ out, signedIn }: { out: FreeSpeakerNotes & { used: Slides
   useEffect(() => { top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [out])
 
   async function copy(what: number | 'all', text: string) {
-    try { await navigator.clipboard.writeText(text); setCopied(what); setTimeout(() => setCopied(null), 2000) } catch { setError('Your browser blocked copying. Use Download instead.') }
+    try { await navigator.clipboard.writeText(text); count('use'); setCopied(what); setTimeout(() => setCopied(null), 2000) } catch { setError('Your browser blocked copying. Use Download instead.') }
   }
   async function toDeck() {
-    setOpening(true); setError(null)
+    setOpening(true); setError(null); count('use')
     try { await openInEditor(`Create a presentation with exactly ${out.notes.length} slides from the attached slides${out.used.title ? ` ("${out.used.title}")` : ''}. Keep each slide's points, and use the speaker notes given for each slide as that slide's speaker notes.`, [out.attachmentId]) }
     catch (e) { setError(toolError(e, 'Could not open the editor. Please try again.')); setOpening(false) }
   }
@@ -146,6 +150,7 @@ function NotesResult({ out, signedIn }: { out: FreeSpeakerNotes & { used: Slides
 
 /** signed in: write the notes into one of the person's own decks (note for slide n → the deck's n-th slide), saved as a new version */
 function AddToDeck({ notes }: { notes: FreeSpeakerNotes['notes'] }) {
+  const count = useToolRuns()
   const [decks, setDecks] = useState<PresentationSummary[] | null>(null)
   const [pick, setPick] = useState('')
   const [busy, setBusy] = useState(false)
@@ -165,6 +170,7 @@ function AddToDeck({ notes }: { notes: FreeSpeakerNotes['notes'] }) {
       if (!r.written) throw new Error('none')
       await api.savePresentation(p.id, p.revision, { ...p.document, slides: r.slides }, true)
       setDone({ id: p.id, title: p.title, written: r.written, skipped: r.skipped })
+      count('use')
     } catch (e) { setError(e instanceof Error && e.message === 'none' ? 'That deck has fewer slides than the first note: pick another deck.' : toolError(e, 'Could not add the notes. Please try again.')) }
     finally { setBusy(false) }
   }

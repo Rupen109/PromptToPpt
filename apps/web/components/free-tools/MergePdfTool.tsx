@@ -5,11 +5,13 @@ import { ArrowDown, ArrowUp, X } from '@prompttoppt/ui/icons'
 import { Button } from '@/components/ui/Button'
 import { TOOL_LIMITS, mb } from '@/lib/pdf-tools'
 import { ErrorLine, PdfDrop, Ready, ToolCard, plain, readBytes } from './pdf-kit'
+import { useToolRuns } from './ToolRuns'
 
 interface Item { id: string; name: string; size: number; bytes: Uint8Array; pages: number }
 
 /** Free merge PDF: several PDFs into one, in the order the visitor sets. In the browser; nothing is uploaded. */
 export function MergePdfTool() {
+  const count = useToolRuns()
   const [items, setItems] = useState<Item[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -40,7 +42,7 @@ export function MergePdfTool() {
     try {
       const { mergePdfs, pdfBlob } = await import('@/lib/pdf-tools')
       const bytes = await mergePdfs(items.map((i) => ({ name: i.name, bytes: i.bytes })))
-      setDone({ blob: pdfBlob(bytes), pages: items.reduce((s, i) => s + i.pages, 0) })
+      setDone({ blob: pdfBlob(bytes), pages: items.reduce((s, i) => s + i.pages, 0) }); count('run')
     } catch (e) { setError(plain(e, 'Something went wrong while merging. Try again, or with fewer files.')) } finally { setBusy(false) }
   }
 

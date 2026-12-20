@@ -10,6 +10,7 @@ import { api } from '@/lib/api'
 import { openInEditor, outlineToPrompt, toolError } from '@/lib/free-tools'
 import { chosenDeckLanguage } from '@/lib/language'
 import { OutlineResult } from './OutlineResult'
+import { useToolRuns } from './ToolRuns'
 
 const FIELD = 'w-full rounded-xl border-2 border-foreground bg-white px-4 py-3 text-sm font-medium text-foreground placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-primary'
 const MAX = 30_000
@@ -25,6 +26,7 @@ export function TextOutlineTool({ from, label, placeholder, example, button, bus
   /** what the attached text is called in the editor's prompt ("ChatGPT answer", "notes") */
   source: string; photo?: boolean
 }) {
+  const count = useToolRuns()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [reading, setReading] = useState(false)
@@ -38,7 +40,7 @@ export function TextOutlineTool({ from, label, placeholder, example, button, bus
     e.preventDefault()
     setBusy(true); setError(null); setOut(null)
     const language = chosenDeckLanguage()
-    try { setOut(await api.freeTextOutline({ text: text.trim(), from, ...(language ? { language } : {}) })) }
+    try { setOut(await api.freeTextOutline({ text: text.trim(), from, ...(language ? { language } : {}) })); count('run') }
     catch (err) { setError(toolError(err, 'Something went wrong. Please try again.')) }
     finally { setBusy(false) }
   }

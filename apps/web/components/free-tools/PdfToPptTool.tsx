@@ -8,6 +8,7 @@ import { openInEditor, toolError } from '@/lib/free-tools'
 import { PPT_MAX_BYTES, PPT_MAX_PAGES, PdfConvertError } from '@/lib/pdf-limits'
 import { OCR_LANGUAGES, defaultOcrLanguage } from '@/lib/pdf-editor/ocr-info'
 import { SOURCE_MAX_BYTES } from '@prompttoppt/validation/source-limits' // (the limits alone, not every schema)
+import { useToolRuns } from './ToolRuns'
 
 const MODES: { ocr: boolean; label: string; hint: string }[] = [
   { ocr: false, label: 'No OCR', hint: 'Convert PDFs with selectable text into editable PowerPoint files.' },
@@ -20,6 +21,7 @@ const MODES: { ocr: boolean; label: string; hint: string }[] = [
  * The conversion runs in the browser; the PDF is only uploaded if the visitor chooses "Redesign it with AI".
  */
 export function PdfToPptTool() {
+  const count = useToolRuns()
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [ocr, setOcr] = useState(false)
@@ -44,6 +46,7 @@ export function PdfToPptTool() {
       const { convertPdf } = await import('@/lib/pdf-to-pptx')
       const r = await convertPdf(file, { ocr: withOcr, ocrLanguage: lang }, setProgress)
       setDone({ url: URL.createObjectURL(r.blob), name: `${file.name.replace(/\.pdf$/i, '')}.pptx`, size: r.blob.size, pages: r.pages, pictures: r.pictures, read: r.read, partial: r.partial })
+      count('run')
     } catch (e) {
       setError(e instanceof PdfConvertError ? e.message : 'Something went wrong while converting. Try a different PDF.')
     } finally { setBusy(false) }
@@ -51,12 +54,14 @@ export function PdfToPptTool() {
   function download() {
     if (!done) return
     const a = document.createElement('a'); a.href = done.url; a.download = done.name; a.click()
+    count('use')
   }
   async function redesign() {
     if (!file) return
     setOpening(true); setError(null)
     try {
       const a = await api.addDraftFile(file)
+      count('use')
       await openInEditor('Create a presentation from the attached document', [a.id])
     } catch (e) { setError(toolError(e, 'Could not open the editor. Please try again.')); setOpening(false) }
   }

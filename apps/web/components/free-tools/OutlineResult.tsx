@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Check, Copy, Download, Pencil, Plus, RotateCw, Tras
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { toolError } from '@/lib/free-tools'
+import { useToolRuns } from './ToolRuns'
 
 /** the outline as plain text (copy and download use the same words) */
 export const outlineText = (o: FreeOutline) => `${o.title}\n\n${o.slides.map((s, i) => `${i + 1}. ${s.title}\n${s.points.map((p) => `   - ${p}`).join('\n')}`).join('\n\n')}`
@@ -25,6 +26,7 @@ export function OutlineResult({ out, onChange, toDeck, deckLabel, note, onAgain,
   /** the tool's own error while this result is on screen (a refused "Try again" is shown here, where the visitor clicked) */
   toolError?: string | null
 }) {
+  const count = useToolRuns()
   const [editing, setEditing] = useState(false)
   const [copied, setCopied] = useState(false)
   const [opening, setOpening] = useState(false)
@@ -37,18 +39,19 @@ export function OutlineResult({ out, onChange, toDeck, deckLabel, note, onAgain,
   const add = () => onChange({ ...out, slides: [...out.slides, { title: '', points: [''] }] })
 
   async function copy() {
-    try { await navigator.clipboard.writeText(outlineText(clean(out))); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { setError('Your browser blocked copying. Use Download instead.') }
+    try { await navigator.clipboard.writeText(outlineText(clean(out))); count('use'); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { setError('Your browser blocked copying. Use Download instead.') }
   }
   function download() {
     const o = clean(out)
     const url = URL.createObjectURL(new Blob([outlineText(o)], { type: 'text/plain;charset=utf-8' }))
     const a = Object.assign(document.createElement('a'), { href: url, download: `${o.title.replace(/[^\p{L}\p{N}\- ]+/gu, '').trim().slice(0, 60) || 'outline'}.txt` })
-    a.click(); setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    a.click(); count('use'); setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }
   async function deck() {
     const o = clean(out)
     if (o.slides.length < 1) return setError('Add at least one slide first.')
     onChange(o); setEditing(false); setOpening(true); setError(null)
+    count('use')
     try { await toDeck(o) } catch (e) { setError(toolError(e, 'Could not open the editor. Please try again.')); setOpening(false) }
   }
 

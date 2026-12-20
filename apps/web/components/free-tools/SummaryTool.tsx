@@ -11,6 +11,7 @@ import { openInEditor, toolError } from '@/lib/free-tools'
 import { chosenDeckLanguage } from '@/lib/language'
 import { downloadText, fileNameOf, firstSlides } from '@/lib/slide-text'
 import { SlidesInput, type SlidesSource } from './SlidesInput'
+import { useToolRuns } from './ToolRuns'
 
 const LINK = 'inline-flex items-center gap-1.5 font-heading font-extrabold text-sm text-primary hover:underline disabled:opacity-40 disabled:no-underline'
 const FIELD = 'rounded-xl border-2 border-foreground bg-white px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary'
@@ -24,6 +25,7 @@ const shorterSize = (read: number) => SIZES.reduce((best, n) => (Math.abs(n - re
 
 /** PPT summarizer: a .pptx or PDF of slides → key points, a one-paragraph summary and one line per slide; "Make a shorter deck" opens the editor with the summary and the file. */
 export function SummaryTool() {
+  const count = useToolRuns()
   const [source, setSource] = useState<SlidesSource | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -37,6 +39,7 @@ export function SummaryTool() {
       const language = chosenDeckLanguage()
       const r = await api.freePptSummary({ slides: firstSlides(source.slides), total: source.slides.length, title: source.title, ...(language ? { language } : {}) })
       setOut({ ...r, attachmentId: source.file.attachmentId })
+      count('run')
     } catch (e) { setError(toolError(e, 'Something went wrong. Please try again.')) }
     finally { setBusy(false) }
   }
@@ -57,6 +60,7 @@ export function SummaryTool() {
 }
 
 function SummaryResult({ out }: { out: FreePptSummary & { attachmentId: string } }) {
+  const count = useToolRuns()
   const [copied, setCopied] = useState(false)
   const [size, setSize] = useState(() => shorterSize(out.slidesRead))
   const [opening, setOpening] = useState(false)
@@ -65,10 +69,10 @@ function SummaryResult({ out }: { out: FreePptSummary & { attachmentId: string }
   useEffect(() => { top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [out])
 
   async function copy() {
-    try { await navigator.clipboard.writeText(summaryText(out)); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { setError('Your browser blocked copying. Use Download instead.') }
+    try { await navigator.clipboard.writeText(summaryText(out)); count('use'); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { setError('Your browser blocked copying. Use Download instead.') }
   }
   async function shorter() {
-    setOpening(true); setError(null)
+    setOpening(true); setError(null); count('use')
     const prompt = `Create a shorter presentation of exactly ${size} slides that summarises "${out.title}". Keep its message: ${out.summary}\nCover these key points:\n${out.keyPoints.map((k) => `- ${k}`).join('\n')}\nUse the attached presentation as the source; keep its numbers and names exactly.`
     try { await openInEditor(prompt.length <= 3900 ? prompt : `${prompt.slice(0, 3890)}…`, [out.attachmentId]) }
     catch (e) { setError(toolError(e, 'Could not open the editor. Please upload the file again.')); setOpening(false) }

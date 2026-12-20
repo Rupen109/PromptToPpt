@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { ArrowRight } from '@prompttoppt/ui/icons'
 import { openInEditor, toolError } from '@/lib/free-tools'
 import { ideaPrompt, TOPIC_TYPE_LABEL, type TopicContext, type TopicIdea } from '@/lib/topic-ideas'
+import { useToolRuns } from './ToolRuns'
 
 /**
  * A list of presentation topic ideas, each with its kind, its angle and a "Make this PPT" button that opens the editor with the topic (and who it is for) filled in.
@@ -11,11 +12,12 @@ import { ideaPrompt, TOPIC_TYPE_LABEL, type TopicContext, type TopicIdea } from 
  * too, so the topics are readable without JavaScript.
  */
 export function TopicIdeaList({ ideas, ctx, label, start = 1 }: { ideas: TopicIdea[]; ctx: TopicContext; label: string; start?: number }) {
+  const count = useToolRuns()
   const [opening, setOpening] = useState<number | null>(null)
   const [error, setError] = useState<{ at: number; message: string } | null>(null)
 
   async function make(i: number) {
-    setOpening(i); setError(null)
+    setOpening(i); setError(null); count('use')
     try { await openInEditor(ideaPrompt(ideas[i]!, ctx)) } catch (e) { setError({ at: i, message: toolError(e, 'Could not open the editor. Please try again.') }); setOpening(null) }
   }
   return (

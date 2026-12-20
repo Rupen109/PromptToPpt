@@ -42,6 +42,7 @@ export default function Page() {
         <li><strong>Support.</strong> Messages and attachments you send us, with your e-mail and, if you were signed in, your account.</li>
         <li><strong>Technical data.</strong> Your IP address and browser details are used to limit abuse (rate limits, sign-up and sign-in attempt limits, admin audit records, support messages) and appear in server logs. Your IP address is also used to work out your country for pricing (Indian rupees in India; US dollars elsewhere once we sell in dollars): the country is looked up on our own server in a copy of DB-IP&apos;s database, and the address is not sent anywhere for this.</li>
         <li><strong>Viewers of shared presentations.</strong> If you share a link, we count visits to it for you (see section 6). We do not store viewers’ IP addresses or browser text.</li>
+        <li><strong>Free tool counts.</strong> When a free tool gives a result, or you download, copy or open that result, we add one to a counter for that tool and that day. The counter holds no IP address, cookie, account, file name or text, so it works whether or not you accept analytics cookies.</li>
         <li><strong>Website analytics.</strong> Only if you accept analytics cookies (see the <Link href="/cookies">Cookie notice</Link>).</li>
       </ul>
 

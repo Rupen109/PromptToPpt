@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/Card'
 import { api } from '@/lib/api'
 import { openInEditor, outlineToPrompt, toolError } from '@/lib/free-tools'
 import { OutlineResult } from './OutlineResult'
+import { useToolRuns } from './ToolRuns'
 
 const MAX_MB = 10
 
@@ -15,6 +16,7 @@ const MAX_MB = 10
  * "Make slides" opens the editor with the outline and the whole document (text and tables) as the source.
  */
 export function WordTool() {
+  const count = useToolRuns()
   const input = useRef<HTMLInputElement>(null)
   const [name, setName] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -28,7 +30,7 @@ export function WordTool() {
     if (!/\.(docx|docm)$/i.test(f.name)) return setError('Choose a Word document (.docx).')
     if (f.size > MAX_MB * 1024 * 1024) return setError(`That file is larger than ${MAX_MB} MB. Save a copy with smaller pictures, or sign up free to use files up to 15 MB.`)
     setName(f.name); setBusy(true)
-    try { setOut(await api.freeWord(f)) } catch (e) { setError(toolError(e, 'Could not read that document. Please try again.')) } finally { setBusy(false) }
+    try { setOut(await api.freeWord(f)); count('run') } catch (e) { setError(toolError(e, 'Could not read that document. Please try again.')) } finally { setBusy(false) }
   }
 
   const meta = out && `${out.sections} section${out.sections === 1 ? '' : 's'} · ${out.words.toLocaleString('en-US')} words${out.tables ? ` · ${out.tables} table${out.tables === 1 ? '' : 's'}` : ''}`

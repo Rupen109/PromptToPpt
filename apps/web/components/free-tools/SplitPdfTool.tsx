@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { TOOL_LIMITS, mb } from '@/lib/pdf-tools'
 import { Choice, ErrorLine, PdfDrop, Ready, ToolCard, plain, readBytes } from './pdf-kit'
+import { useToolRuns } from './ToolRuns'
 
 type Mode = 'every' | 'ranges' | 'extract'
 const MODES: { value: Mode; label: string; hint: string }[] = [
@@ -14,6 +15,7 @@ const MODES: { value: Mode; label: string; hint: string }[] = [
 
 /** Free split PDF: every page, page ranges, or chosen pages. In the browser; nothing is uploaded. */
 export function SplitPdfTool() {
+  const count = useToolRuns()
   const [file, setFile] = useState<{ name: string; size: number; bytes: Uint8Array; pages: number } | null>(null)
   const [mode, setMode] = useState<Mode>('ranges')
   const [ranges, setRanges] = useState('')
@@ -48,6 +50,7 @@ export function SplitPdfTool() {
       const tag = (g: number[]) => (g.length === 1 ? `page-${g[0]}` : `pages-${g[0]}-${g.at(-1)}`)
       if (parts.length === 1) setDone({ blob: t.pdfBlob(parts[0]!), name: t.outName(file.name, mode === 'extract' ? 'extract' : tag(plan[0]!)), count: 1 })
       else setDone({ blob: await t.zipPdfs(parts.map((b, i) => ({ name: t.outName(file.name, tag(plan[i]!)), bytes: b }))), name: t.outName(file.name, 'split', 'zip'), count: parts.length })
+      count('run')
     } catch (e) { setError(plain(e, 'Something went wrong while splitting. Try again.')) } finally { setBusy(false) }
   }
 

@@ -8,12 +8,14 @@ import { api } from '@/lib/api'
 import { openInEditor, outlineToPrompt, toolError } from '@/lib/free-tools'
 import { chosenDeckLanguage } from '@/lib/language'
 import { OutlineResult } from './OutlineResult'
+import { useToolRuns } from './ToolRuns'
 
 const KINDS = [['general', 'Any topic'], ['business', 'Business'], ['sales', 'Sales'], ['marketing', 'Marketing'], ['pitch', 'Startup pitch'], ['proposal', 'Project proposal'], ['education', 'Education'], ['research', 'Research']] as const
 const FIELD = 'w-full rounded-xl border-2 border-foreground bg-white px-4 py-3 text-sm font-medium text-foreground placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-primary'
 
 /** Free AI outline generator. The outline is shown first; turning it into a full deck is the one call to action. */
 export function OutlineTool({ initialTopic = '', initialKind = 'general' }: { initialTopic?: string; initialKind?: string }) {
+  const count = useToolRuns()
   const [topic, setTopic] = useState(initialTopic)
   const [kind, setKind] = useState(initialKind)
   const [audience, setAudience] = useState('')
@@ -30,7 +32,7 @@ export function OutlineTool({ initialTopic = '', initialKind = 'general' }: { in
     if (topic.trim().length < 3) return fail('Tell us what the presentation is about.')
     setBusy(true); setError(null); setAgainError(null)
     const language = chosenDeckLanguage()
-    try { setOut(await api.freeOutline({ topic: topic.trim(), kind, slides, ...(audience.trim() ? { audience: audience.trim() } : {}), ...(language ? { language } : {}) })) }
+    try { setOut(await api.freeOutline({ topic: topic.trim(), kind, slides, ...(audience.trim() ? { audience: audience.trim() } : {}), ...(language ? { language } : {}) })); count('run') }
     catch (err) { fail(toolError(err, 'Something went wrong. Please try again.')) }
     finally { setBusy(false) }
   }

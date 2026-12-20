@@ -28,6 +28,7 @@ import { PasswordDialog } from './PasswordDialog'
 import { SaveOptions } from './SaveOptions'
 import { useThumbs } from './use-thumbs'
 import { Toolbar } from './Toolbar'
+import { useToolRuns } from '../ToolRuns'
 
 const MAX_MB = 30
 /** a scan with many pages: this many (plus the page on screen) are read by themselves, the rest when opened */
@@ -50,6 +51,7 @@ const isField = (t: EventTarget | null): boolean => t instanceof HTMLElement && 
 const TEXT_LAYOUT = ['text', 'size', 'wrap', 'spans', 'bold', 'italic', 'fam', 'pitch'] as const
 
 export function PdfEditorTool() {
+  const count = useToolRuns()
   const fileInput = useRef<HTMLInputElement>(null)
   const imageInput = useRef<HTMLInputElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -176,6 +178,7 @@ export function PdfEditorTool() {
         } catch { /* unknown: saving says so if it matters */ }
       })()
       setStatus(`Opened ${f.name}, ${pages.length} page${pages.length === 1 ? '' : 's'}${password !== undefined ? '. The saved copy will have no password' : ''}.`)
+      if (!restore) count('run') // (a session restored after a reload is not a new run)
     } catch (e) {
       if (e instanceof OpenCancelled) { setStatus('Opening cancelled.'); return }
       console.error('pdf editor open failed', e)
@@ -533,6 +536,7 @@ export function PdfEditorTool() {
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
       const a = document.createElement('a'); a.href = url; a.download = downloadName(file.name); a.click()
       setTimeout(() => URL.revokeObjectURL(url), 10000)
+      count('use')
       void import('@/lib/pdf-editor/autosave').then((m) => m.clearSession()).then(() => setKept(false)).catch(() => undefined) // saved: the stored copy of the unsaved edits is not needed any more
       setStatus(protection ? 'Your edited PDF was saved to your downloads. It has no password.' : 'Your edited PDF was saved to your downloads.')
     } catch (e) {
