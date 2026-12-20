@@ -530,7 +530,7 @@ export default async function () {
     const ids = (await sitemapUrls()).filter((u) => /^\/templates\/[a-z0-9-]+$/.test(u)).map((u) => u.split('/')[2])
     expect(ids.length >= 217, `only ${ids.length} template pages in the sitemap`)
     const titles = new Map(), h1s = new Map(), firstSlides = new Set()
-    const want = { 'tech-tech-radar': 'Technology Radar', 'product-release-notes': 'Release Notes', 'strategy-annual-review': 'Annual Review', 'reports-quarterly-results': 'Quarterly Results', 'sales-proposal-pro': 'Business Proposal', 'pitch-seed-round': 'Seed Round Pitch Deck', 'team-welcome-aboard': 'Employee Onboarding', 'strategy-okr-cycle': 'OKR', 'product-roadmap-studio': 'Product Roadmap', 'case-studies-success-story': 'Customer Success Story' }
+    const want = { 'tech-tech-radar': 'Technology Radar', 'product-release-notes': 'Release Notes', 'strategy-annual-review': 'Annual Report and Review', 'reports-quarterly-results': 'Quarterly Results', 'sales-proposal-pro': 'Business Proposal', 'pitch-seed-round': 'Seed Round Pitch Deck', 'team-welcome-aboard': 'Employee Onboarding', 'strategy-okr-cycle': 'OKR', 'product-roadmap-studio': 'Product Roadmap', 'case-studies-success-story': 'Customer Success Story' }
     const decks = { 'tech-tech-radar': 'Technology radar 2027', 'product-release-notes': 'Release notes: Lumen 4.2', 'strategy-annual-review': 'Annual review 2026', 'reports-quarterly-results': 'Q3 results', 'strategy-okr-cycle': 'Q1 objectives and key results', 'pitch-seed-round': 'Kestrel Labs' }
     let done = 0
     for (const chunk of Array.from({ length: Math.ceil(ids.length / 8) }, (_, i) => ids.slice(i * 8, i * 8 + 8))) {

@@ -1,4 +1,4 @@
-import { firstFit } from './seo'
+import { firstFit } from './text-fit'
 
 /**
  * How a template page is named for search (SEO audit #19, 2026-12-10; research in docs/seo/template-keywords-2026-12-10.md). People search for the TOPIC of a deck ("annual review
@@ -11,8 +11,8 @@ import { firstFit } from './seo'
 /** the phrase people type for each template named for a topic, in the form it is searched ("Technology Radar", not "Tech Radar"); keyed by template id */
 export const SEARCH_PHRASE: Record<string, string> = {
   // round 11 (2026-12-17): the ten free-download templates, each named for what its sample deck is
-  'pitch-seedling': 'Seed Funding Pitch Deck', 'sales-deal-flow': 'Quarterly Pipeline Review', 'marketing-campaign-burst': 'Brand Campaign Plan', 'strategy-north-star': 'Company Vision and Strategy',
-  'product-feature-drop': 'Product Feature Launch', 'tech-circuit': 'Technology Overview', 'reports-quarterly-clean': 'Quarterly Business Review Report', 'education-chalk-talk': 'School Lesson',
+  'pitch-seedling': 'Startup Pitch Deck', 'sales-deal-flow': 'Quarterly Pipeline Review', 'marketing-campaign-burst': 'Brand Campaign Plan', 'strategy-north-star': 'Company Vision and Strategy',
+  'product-feature-drop': 'Product Feature Launch', 'tech-circuit': 'Technical Presentation', 'reports-quarterly-clean': 'Quarterly Business Review Report', 'education-chalk-talk': 'School Lesson',
   'case-studies-turnaround': 'Operations Case Study', 'team-team-huddle': 'New Employee Onboarding',
   // round 12 (2026-12-18): two more free-download templates for students
   'education-thesis-ready': 'Thesis Presentation', 'education-project-day': 'Final Year Project',
@@ -25,13 +25,13 @@ export const SEARCH_PHRASE: Record<string, string> = {
   // Pitch & Investors
   'pitch-seed-round': 'Seed Round Pitch Deck', 'pitch-series-a': 'Series A Pitch Deck', 'pitch-founder-story': 'Founder Story Pitch Deck', 'pitch-term-sheet': 'Term Sheet Presentation',
   'pitch-investor-letter': 'Investor Update', 'pitch-demo-day': 'Demo Day Pitch Deck', 'pitch-series-b-noir': 'Series B Pitch Deck', 'pitch-founder-memo': 'Founder Memo',
-  'pitch-data-room': 'Investor Data Room', 'pitch-raise': 'Fundraising Pitch Deck', 'pitch-deep-tech': 'Deep Tech Pitch Deck', 'pitch-impact-fund': 'Impact Fund Pitch Deck',
+  'pitch-data-room': 'Investor Data Room', 'pitch-raise': 'Investor Pitch Deck', 'pitch-deep-tech': 'Deep Tech Pitch Deck', 'pitch-impact-fund': 'Impact Fund Pitch Deck',
   'pitch-climate-stripes': 'Climate Tech Pitch Deck', 'pitch-ivory-edge': 'Investor Business Case',
   // Sales & Proposals
   'sales-pipeline': 'Sales Pipeline Review', 'sales-proposal-pro': 'Business Proposal', 'sales-quota-crusher': 'Sales Quota Review', 'sales-discovery-call': 'Discovery Call',
   'sales-value-prop': 'Value Proposition', 'sales-win-room': 'Deal Review', 'sales-account-plan': 'Account Plan', 'sales-pricing-playbook': 'Pricing Strategy', 'sales-renewal-review': 'Renewal Review',
   'sales-sales-kickoff': 'Sales Kickoff', 'sales-proposal-letter': 'Sales Proposal Letter', 'sales-deal-desk': 'Deal Desk', 'sales-closing-room': 'Sales Negotiation', 'sales-clear-proposal': 'Client Proposal',
-  'sales-deal-memo': 'Deal Memo', 'sales-proposal-brief': 'Proposal Brief', 'sales-close-plan': 'Mutual Close Plan', 'sales-quote-pad': 'Quote and Estimate', 'sales-deal-radar': 'Deal Pipeline Radar',
+  'sales-deal-memo': 'Deal Memo', 'sales-proposal-brief': 'Project Proposal', 'sales-close-plan': 'Mutual Close Plan', 'sales-quote-pad': 'Quote and Estimate', 'sales-deal-radar': 'Deal Pipeline Radar',
   'sales-leaderboard': 'Sales Leaderboard', 'sales-business-case': 'Business Case', 'sales-quota-line': 'Quarterly Sales Review', 'sales-battlecard': 'Competitive Battlecard',
   'sales-territory-map': 'Sales Territory Plan', 'sales-monthly-pulse': 'Monthly Sales Report', 'sales-product-showcase': 'Product Sales Pitch', 'sales-revenue-engine': 'Sales Strategy Plan', 'sales-ramp-plan': 'Sales Onboarding Plan',
   // Marketing & Campaigns
@@ -42,12 +42,12 @@ export const SEARCH_PHRASE: Record<string, string> = {
   'marketing-media-kit': 'Media Kit', 'marketing-moodboard': 'Moodboard', 'marketing-flight-plan': 'Marketing Campaign Plan', 'marketing-feed-report': 'Social Media Monthly Report',
   'marketing-mixdown': 'Marketing Channel Mix', 'marketing-bluemark': 'Brand Strategy', 'marketing-sticker-sheet': 'Social Media Portfolio', 'marketing-big-swirl': 'Marketing Strategy',
   // Business & Strategy
-  'strategy-vision-2030': 'Vision 2030 Strategy', 'strategy-annual-review': 'Annual Review', 'strategy-operating-model': 'Operating Model', 'strategy-merger-plan': 'Merger Integration Plan',
+  'strategy-vision-2030': 'Vision 2030 Strategy', 'strategy-annual-review': 'Annual Report and Review', 'strategy-operating-model': 'Operating Model', 'strategy-merger-plan': 'Merger Integration Plan',
   'strategy-executive-brief': 'Executive Brief', 'strategy-strategy-map': 'Strategy Map', 'strategy-boardroom': 'Board Meeting', 'strategy-boardroom-noir': 'Board of Directors Presentation', 'strategy-market-entry': 'Market Entry Strategy',
   'strategy-playbook': 'Strategy Playbook', 'strategy-okr-cycle': 'OKR', 'strategy-risk-register': 'Risk Register', 'strategy-town-hall': 'Town Hall', 'strategy-case-method': 'Business Case Study',
-  'strategy-ledger': 'Financial Strategy', 'strategy-keystone': 'Strategic Plan', 'strategy-board-paper': 'Board Paper', 'strategy-operating-memo': 'Operating Memo',
+  'strategy-ledger': 'Financial Strategy', 'strategy-keystone': 'Business Strategy Plan', 'strategy-board-paper': 'Board Paper', 'strategy-operating-memo': 'Operating Memo',
   'strategy-swiss-grid': 'Quarterly Business Review', 'strategy-bullseye': 'Annual Strategy and OKR', 'strategy-pre-read': 'Board Pre-Read', 'strategy-transit-map': 'Transformation Roadmap',
-  'strategy-ash-case': 'Startup Business Case', 'strategy-violet-star': 'Board Business Case', 'strategy-fieldwork': 'Research Proposal', 'strategy-horizon-plan': 'Long-Range Plan',
+  'strategy-ash-case': 'Startup Business Case', 'strategy-violet-star': 'Board Business Case', 'strategy-fieldwork': 'Research Proposal', 'strategy-horizon-plan': 'Strategic Plan',
   'strategy-command-center': 'Operations Review', 'strategy-graphite-council': 'Operating Review', 'strategy-walnut-study': 'Board Proposal',
   // Product & Roadmap
   'product-product-launch': 'Product Launch', 'product-roadmap-studio': 'Product Roadmap', 'product-feature-spec': 'Feature Specification', 'product-sprint-review': 'Sprint Review',
@@ -80,6 +80,19 @@ export const SEARCH_PHRASE: Record<string, string> = {
   'team-recognition': 'Employee Recognition', 'team-policy-update': 'HR Policy Update', 'team-org-update': 'Organization Update', 'team-values': 'Company Values',
 }
 
+/**
+ * "PPT" in the title (2026-12-21): about 30% of the template searches people type contain "ppt" and 23% "powerpoint" (docs/seo/TEMPLATE_KEYWORD_PLAN_2026-12-21.md; autocomplete),
+ * and in India "ppt" is the word. "PPT template" claims nothing the page cannot do: the template is for presentations, opened and edited in the browser.
+ * A phrase that already ends in "Presentation" loses it first ("Business Plan Presentation" → "Business Plan PPT Template", not "...Presentation PPT Template").
+ */
+export const pptTopic = (phrase: string): string => phrase.replace(/\s+Presentation$/i, '')
+
+/** the phrase for a "… PPT Template" title, or null when "PPT" would cost more than it earns: "Technical Presentation" is searched as that, and "Technical PPT" is not */
+const pptForm = (phrase: string): string | null => {
+  const p = pptTopic(phrase)
+  return p.includes(' ') ? p : null
+}
+
 /** the phrase of a category, for a template that has only a style name ("Orbit" → "Orbit pitch deck template") */
 const CATEGORY_PHRASE: Record<string, string> = {
   pitch: 'Pitch Deck', sales: 'Sales Presentation', marketing: 'Marketing Presentation', strategy: 'Business Strategy', product: 'Product Presentation',
@@ -99,13 +112,13 @@ export function templateTitle(d: TemplateLike, categoryName: string): string {
   const t = topicOf(d)
   const free = d.premium ? '' : 'Free '
   if (t) {
-    const n = noun(t)
+    const n = noun(t), p = pptForm(t)
     // a free .pptx download says so in the title ("Free" still leads, suite 145 #19): "X template free download" is how these are searched (KEYWORDS.md, autocomplete 2026-12-17)
-    if (d.freeDownload) return firstFit([`Free ${t} ${n} Download`, `Free ${t} Template Download`, `${free}${t} ${n}`, `${free}${t} Template`, `${t} Template`], 47)
-    return firstFit([`${free}${t} ${n}`, `${free}${t} Template`, `${t} Template`], 47)
+    if (d.freeDownload) return firstFit([...(p ? [`Free ${p} PPT Template Download`, `Free ${p} PPT Template`] : []), `Free ${t} ${n} Download`, `Free ${t} Template Download`, `${free}${t} ${n}`, `${free}${t} Template`, `${t} Template`], 47)
+    return firstFit([...(p ? [`${free}${p} PPT Template`] : []), `${free}${t} ${n}`, `${free}${t} Template`, `${t} Template`], 47)
   }
   const head = CATEGORY_PHRASE[d.category] ?? `${categoryName} Presentation`
-  return firstFit([`${free}${d.name}: ${head} Template`, `${free}${d.name} ${head} Template`, `${free}${d.name} Template`, `${d.name} Template`], 47)
+  return firstFit([`${free}${d.name}: ${head} PPT Template`, `${free}${d.name}: ${head} Template`, `${free}${d.name} ${head} Template`, `${free}${d.name} Template`, `${d.name} Template`], 47)
 }
 
 /** the page's H1 */
@@ -134,7 +147,8 @@ export function templateDescription(d: TemplateLike, layouts: readonly string[])
   if (!t) return null // a style-named template keeps the tagline-led description of the page
   const n = layouts.length
   const kinds = slideKinds(layouts)
-  const lead = `${d.premium ? '' : 'Free '}${t} ${noun(t).toLowerCase()}`
+  const p = pptForm(t)
+  const lead = `${d.premium ? '' : 'Free '}${p ? `${p} PPT template` : `${t} ${noun(t).toLowerCase()}`}`
   if (d.freeDownload) return firstFit([
     `${lead} to download as a PowerPoint file, without sign-up or login: ${n} slides with ${kinds}. Or edit it in your browser with AI.`,
     `${lead} to download as a PowerPoint file, without sign-up or login: ${n} slides with ${kinds}.`,

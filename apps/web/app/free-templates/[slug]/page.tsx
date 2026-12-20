@@ -33,7 +33,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const lead = free > 0 ? `Free ${l.keyword}` : l.keyword
   return withShare({
     // the page's own search phrase in the title, the H1 and the first words of the description
-    title: firstFit([lead, l.keyword], 47),
+    // "(PPT)" is added to the title of the collections whose phrase does not already say it: "ppt" is in about 30% of what people type for templates (docs/seo/TEMPLATE_KEYWORD_PLAN_2026-12-21.md)
+    title: firstFit(/\bPPT\b/i.test(l.keyword) ? [lead, l.keyword] : [`${lead} (PPT)`, lead, l.keyword], 47),
     // whole sentences only, longest wording that fits (no cut-off "…"); "HR" keeps its capitals, and a noun that already ends in "deck" is not given a second one
     description: (() => {
       const kw = sentenceCase(l.keyword)
