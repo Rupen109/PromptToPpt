@@ -270,6 +270,10 @@ describe('which parts of a brand the words ask for (BR02, 2026-12-15: "only our 
     expect(v(brandParts(t, 'apply my brand but keep the logo off, do not change the fonts'))).toMatchObject({ fonts: false })
     // (nothing said = ALL of the brand, never parts the plan turned off on its own: BR19, 2026-12-16)
     expect(v(brandParts(t, 'apply my brand'))).toMatchObject({ colors: true, fonts: true, logo: true })
+    // a website's brand, matched, is all of it too (154 B4, 2026-12-20: the plan said logo false); a part named still keeps its own scope
+    const site = { tasks: [{ family: 'brand', targets: [], values: { colors: true, fonts: true, logo: false, site: 'stripe.com' } }] } as never
+    expect(v(brandParts(site, 'match the brand of stripe.com'))).toMatchObject({ colors: true, fonts: true, logo: true, site: 'stripe.com' })
+    expect(v(brandParts(site, 'match the brand colours of stripe.com'))).toMatchObject({ logo: false })
   })
 })
 

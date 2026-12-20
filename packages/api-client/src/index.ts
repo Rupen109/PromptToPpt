@@ -87,6 +87,17 @@ export interface JobView {
   /** what the generation quality gate found (present once the deck is composed) */
   quality?: { pictureSlots: number; picturesPlaced: number; openIssues: number; /** a pictures-only refresh: the slides (numbers) that kept their own picture because no DIFFERENT match was found */ picturesKept?: number[]; /** what the deck did with the attachments and the look asked for, in plain words (generation/attachments.ts) */ notes?: string[] } | null
 }
+/** What was found for the charts a request asks for (server generation/figures.ts): figures checked against their sources, what is missing, and the web search on offer. */
+export interface FiguresReport {
+  needed: boolean
+  found: { about: string; figures: { label: string; value: string; period?: string; sourceId: string; quote: string }[] }[]
+  missing: string[]
+  sources: { id: string; title: string; url: string | null }[]
+  /** the plan's web search for the rest, and its price (Gold and Premium); null = not on this plan */
+  web: { price: number } | null
+  /** false when the figures could not be checked just now (the person is told; the deck is built without the charts it has no figures for) */
+  checked: boolean
+}
 export interface AnalyzeResult {
   /** an attached PowerPoint or PDF whose design the words ask for (the create screen sends it to "Use a file's design") */
   designSourceId?: string
@@ -131,6 +142,10 @@ export interface CreateJobInput {
   brandKitId?: string
   /** build a new deck in one of your brand themes (its design, light or dark, and kit together) */
   brandThemeId?: string
+  /** the figure sets the person asked to chart that were not found (findFigures): the deck then says which charts were left out and why */
+  figuresMissing?: string[]
+  /** the figures found for those charts (findFigures): the server checks them again against the sources and puts them on slides as charts */
+  figures?: FiguresReport['found']
   /** build a Morph deck: slides made from the same elements, which move and morph into each other (Gold and Premium; a new presentation only) */
   morph?: boolean
   /** build the deck from one of the Morph templates (its layout, pictures and movement; the AI writes the words). Counts as a Morph deck: Gold and Premium. */
@@ -794,6 +809,9 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     /** Which designed Morph template fits this request, or none (then the deck is designed from the topic). Gold and Premium. */
     matchMorph: (prompt: string, analysis: PromptAnalysis) =>
       request<MorphDecision>('/api/v1/generation/morph-match', { method: 'POST', body: JSON.stringify({ prompt, analysis }) }),
+    /** the figures for the charts a request asks for: what was given, then a free Wikipedia lookup (lookup), checked; Gold and Premium are then offered a web search */
+    findFigures: (prompt: string, analysis: PromptAnalysis, sourceIds: string[] = [], lookup = true) =>
+      request<FiguresReport>('/api/v1/generation/figures', { method: 'POST', body: JSON.stringify({ prompt, analysis, sourceIds, lookup }) }, { kind: 'ai' }),
     analyze: (prompt: string, sourceIds: string[] = [], language?: string) =>
       request<AnalyzeResult>('/api/v1/generation/analyze', { method: 'POST', body: JSON.stringify({ prompt, sourceIds, ...(language ? { language } : {}) }) }),
     createJob: (input: CreateJobInput) => request<JobView>('/api/v1/generation/jobs', { method: 'POST', body: JSON.stringify(input) }),

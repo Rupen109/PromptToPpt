@@ -187,6 +187,12 @@ export interface RunCtx {
   earlierData?: (() => Promise<{ tables: DataTable[]; texts: Passage[] }>) | undefined
   /** the most slides the person's plan allows in one deck: work that adds slides in parts stops before it (the editor would otherwise show slides the server refuses to save) */
   maxSlides?: number | undefined
+  /**
+   * PUBLISHED FIGURES for a chart the person asked for when their slides, sources and message have none (owner decisions 2026-12-19, docs/CHARTS_NEED_REAL_FIGURES.md):
+   * Wikipedia, free on every plan, looked up by itself; a deep web search only after the person said yes to its price (`webPrice` null = not on their plan). The texts come back
+   * as pages; the figures are copied out of them by the same checked reader as any page. Absent when the deployment cannot look anything up.
+   */
+  figureLookup?: { webPrice: number | null; find(q: { about: string; web: boolean }): Promise<{ texts: Passage[]; charged: number; failed?: boolean | undefined }> } | undefined
   /** the kept text of a page, a slide or a matching section of the person's sources, exactly as stored (capabilities/source-text.ts) */
   sourcePieces?: ((q: { page?: number | undefined; about?: string | undefined; sourceId?: string | undefined }) => Promise<SourcePiece[]>) | undefined
 }

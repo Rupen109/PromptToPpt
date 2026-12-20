@@ -8,6 +8,7 @@ import { BriefCard } from '@/components/BriefCard'
 import { BuildProgress, ThoughtRow } from '@/components/BuildProgress'
 import { ModelPicker } from '@/components/ModelPicker'
 import { MorphTemplatePicker } from '@/components/MorphTemplatePicker'
+import { FiguresPanel, type FiguresState } from '@/components/FiguresPanel'
 import { MORPH_TEMPLATES } from '@prompttoppt/theme/morph-templates'
 import { api } from '@/lib/api'
 import { useEntitlements } from '@/lib/entitlements'
@@ -189,6 +190,15 @@ async function createJob(body: Omit<Parameters<typeof api.createJob>[0], 'idempo
 export function CreatePage() {
   const navigate = useNavigate()
   const { ent, upgrade, refresh } = useEntitlements()
+  /**
+   * The figures for the charts the request asks for (owner decisions 2026-12-19): looked for in what was given, then on Wikipedia (free, every plan), before the deck is built;
+   * Gold and Premium may add a web search on their click. The deck is built from the sources the figures came from, and what stayed missing is said when it opens.
+   */
+  const [figures, setFiguresState] = useState<{ key: string; state: FiguresState } | null>(null)
+  const figuresWait = useRef<Promise<unknown> | null>(null)
+  // start() reads the figures through this ref the moment their lookup ends (it may be waiting for it: the state it closed over, and even the next render, come later)
+  const figuresRef = useRef<{ key: string; state: FiguresState } | null>(null)
+  const setFigures = useCallback((v: { key: string; state: FiguresState }) => { figuresRef.current = v; setFiguresState(v) }, [])
   const [models, setModels] = useState<ModelOption[]>([])
   const [modelId, setModelId] = useState<string | null>(null)
   const [choice, setChoice] = useState(false)
@@ -276,12 +286,54 @@ export function CreatePage() {
     }
   }, [prompt, fileTpl, modelId, upgrade])
 
+  const figuresKey = phase.kind === 'pick-length' && phase.result.analysis.figures?.charts && prompt ? JSON.stringify([prompt, phase.result.analysis.figures]) : null
+  // the lookup starts once per request; until it ends the panel shows "Finding real figures…" (derived below, not stored)
+  const figuresStarted = useRef<string | null>(null)
+  useEffect(() => {
+    if (!figuresKey || figuresStarted.current === figuresKey || phase.kind !== 'pick-length' || !prompt) return
+    figuresStarted.current = figuresKey
+    const analysis = phase.result.analysis
+    const p = api.findFigures(prompt, analysis, getPendingSources(), true)
+      .then((report) => setFigures({ key: figuresKey, state: { kind: 'done', report } }))
+      .catch(() => setFigures({ key: figuresKey, state: { kind: 'done', report: { needed: true, found: [], missing: analysis.figures?.about ?? [], sources: [], web: null, checked: false } } }))
+    figuresWait.current = p
+  }, [figuresKey, phase, prompt, setFigures])
+  /** Gold and Premium: the web search for the figures still missing, only on the person's click, at its price; then the figures are checked again with what it found */
+  const searchWebForFigures = useCallback(async () => {
+    if (!figures || figures.state.kind !== 'done' || phase.kind !== 'pick-length' || !prompt) return
+    const { key } = figures
+    const report = figures.state.report
+    const analysis = phase.result.analysis
+    setFigures({ key, state: { kind: 'searching', report } })
+    const p = (async () => {
+      try {
+        const subjects = analysis.figures?.subjects?.length ? analysis.figures.subjects.join(', ') : analysis.topic
+        const found = await api.research({ query: `${subjects}: ${report.missing.join('; ')} (latest published figures)`.slice(0, 300), mode: 'web', requestId: crypto.randomUUID() })
+        const ids = [...new Set([...getPendingSources(), ...report.sources.map((x) => x.id), ...found.sources.map((x) => x.id)])].slice(0, 10)
+        const again = await api.findFigures(prompt, analysis, ids, false)
+        // the free lookup's pages stay the deck's sources even when the second check only names the web brief
+        setFigures({ key, state: { kind: 'done', report: { ...again, sources: [...report.sources, ...again.sources.filter((x) => !report.sources.some((y) => y.id === x.id))], web: null } } })
+      } catch (e) {
+        if (isGateError(e)) upgrade.show(e.message)
+        setFigures({ key, state: { kind: 'failed', report, message: e instanceof ApiError ? e.message : 'The web search could not finish. You were not charged.' } })
+      }
+    })()
+    figuresWait.current = p
+    await p
+  }, [figures, phase, prompt, upgrade, setFigures])
+
   const start = useCallback(
     async (result: AnalyzeResult, slideCount: number, direction?: Direction, modelOverride?: string) => {
       if (!prompt) return
+      // a length picked while the figures are still being looked up waits for them (the deck is built from what was found)
+      if (figuresWait.current) await figuresWait.current.catch(() => {})
+      // only the figures found for THIS request (a request changed after its lookup never takes the old one's figures)
+      const mine = figuresRef.current && result.analysis.figures?.charts && figuresRef.current.key === JSON.stringify([prompt, result.analysis.figures]) ? figuresRef.current.state : null
+      const figs = mine && 'report' in mine ? mine.report : null
+      const figureSources = figs ? figs.sources.map((x) => x.id) : []
       setPhase({ kind: 'generating', job: null })
       try {
-        const job = await createJob({ prompt, analysis: result.analysis, slideCount, sourceIds: getPendingSources(), ...(getPendingLanguage() ? { language: getPendingLanguage()! } : {}), ...((modelOverride ?? modelId) ? { model: (modelOverride ?? modelId)! } : {}), ...(direction ? { direction } : {}), ...(defaultKit && look === 'kit' ? { brandKitId: defaultKit.id } : brandThemes.some((t) => t.id === look) ? { brandThemeId: look } : {}), ...(morph && ent?.features.morph ? { morph: true, ...(morphTpl ? { morphTemplate: morphTpl } : {}) } : {}) })
+        const job = await createJob({ prompt, analysis: result.analysis, slideCount, sourceIds: [...new Set([...getPendingSources(), ...figureSources])].slice(0, 10), ...(figs?.missing.length ? { figuresMissing: figs.missing } : {}), ...(figs?.found.length ? { figures: figs.found } : {}), ...(getPendingLanguage() ? { language: getPendingLanguage()! } : {}), ...((modelOverride ?? modelId) ? { model: (modelOverride ?? modelId)! } : {}), ...(direction ? { direction } : {}), ...(defaultKit && look === 'kit' ? { brandKitId: defaultKit.id } : brandThemes.some((t) => t.id === look) ? { brandThemeId: look } : {}), ...(morph && ent?.features.morph ? { morph: true, ...(morphTpl ? { morphTemplate: morphTpl } : {}) } : {}) })
         setPendingJob(job.id)
         // a new deck exists from the first second, but the person watches the progress screen while it is written (its slides tick off in a list) and the editor
         // opens by itself when the deck is complete, or earlier if they choose ("Open the editor now")
@@ -409,6 +461,7 @@ export function CreatePage() {
           </>
         )}
 
+        {phase.kind === 'pick-length' && figuresKey && <FiguresPanel state={figures?.key === figuresKey ? figures.state : { kind: 'looking' }} onSearchWeb={() => void searchWebForFigures()} />}
         {phase.kind === 'pick-length' && (
           <PickLength
             key={morph && morphTpl ? morphTpl : 'ai'}

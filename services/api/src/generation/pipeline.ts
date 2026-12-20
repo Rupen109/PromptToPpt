@@ -26,6 +26,7 @@ import { env } from '../env.ts'
 import { publishRevision } from '../live/bus.ts'
 import { condense, hasNumbers, joinOutlineParts, partSizes, resolveSlideCount, sanitizeContent, sanitizeOutline, sanitizeParts } from './policy.ts'
 import { loadSources, productPictures } from './sources.ts'
+import { missingFiguresNote, placeFigures, recheckFigures } from './figures.ts'
 import { analysisWithLook, ownPictureNotes, preferredMode, prepareAttachments, themeWithRequest, themeWithSite, type DeckAttachments } from './attachments.ts'
 import { describeItem, loadAttachmentItems } from '../attachments/roles.ts'
 import { chooseDesign } from './design-pick.ts'
@@ -46,6 +47,8 @@ export class JobCancelled extends Error {}
 
 const optionsSchema = z.object({
   analysis: promptAnalysisSchema.optional(),
+  /** the figures found for the charts the request asks for (generation/figures.ts): re-checked against the sources, then put on slides by code */
+  figures: z.array(z.object({ about: z.string().trim().min(1).max(120), figures: z.array(z.object({ label: z.string().max(120), value: z.string().max(60), period: z.string().max(40).optional(), sourceId: z.string().max(64), quote: z.string().max(400) })).min(1).max(12) })).max(6).optional().catch(undefined),
   /** language the person chose for the deck (code from DECK_LANGUAGES); beats whatever the analysis detected */
   language: z.string().max(12).optional(),
   direction: directionSchema.optional(),
@@ -461,9 +464,31 @@ async function generate(jobId: string, hold: { pictures?: PictureSession }): Pro
         issues = checkContents(contents, { userTexts, analysis })
       }
       const allowed = allowedNumbers([...userTexts, ...analysis.facts])
-      for (const i of issues) if (i.kind === 'invented_number' && i.slide > 0) contents[i.slide - 1] = stripInventedNumbers(contents[i.slide - 1]!, allowed)
+      const corpus = [...userTexts, ...analysis.facts].join('\n')
+      for (const i of issues) if (i.kind === 'invented_number' && i.slide > 0) contents[i.slide - 1] = stripInventedNumbers(contents[i.slide - 1]!, allowed, corpus)
       cp.report = { instructions: INSTRUCTIONS_VERSION, remaining: checkContents(contents, { userTexts, analysis }).map((i) => ({ slide: i.slide, kind: i.kind })) }
     }
+  }
+
+  // 3b ─ the CHARTS the request asked for, from the figures found for them (generation/figures.ts; owner bug report 2026-12-19): put on slides by code, never left to the
+  // model's choice of layouts (it chose text layouts with the figures in hand). A figure must still be in its source, word for word; one that is not is not shown.
+  // The notes live in report.figureNotes (their own field: the attachments step rewrites report.attachments).
+  if (opts.figures?.length && (opts.morph || opts.morphTemplate || contents.length <= 2)) {
+    const all = opts.figures.map((f) => f.about)
+    cp.report = { ...(cp.report as object), figureNotes: [`No chart for ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}: ${opts.morph || opts.morphTemplate ? 'a Morph deck has no chart slides' : 'the deck is too short for a chart slide'}. Edit with AI can add a chart slide.`] }
+    await saveCheckpoint(jobId, cp)
+  } else if (opts.figures?.length) {
+    const texts = [{ id: 'request', text: prompt }, ...sources.map((s) => ({ id: s.id, text: s.text }))]
+    const sure = recheckFigures(opts.figures, texts)
+    const titleOf = (id: string) => (id === 'request' ? 'your request' : (() => { const s = sources.find((x) => x.id === id); return s ? `${s.title}${s.url && /wikipedia\.org/.test(s.url) ? ' (Wikipedia)' : ''}` : 'your source' })())
+    const r = placeFigures(contents, sure, titleOf)
+    contents = r.contents
+    cp.contents = contents
+    const placedNotes = r.placed.map((x) => `The figures for ${x.about} are on slide ${x.slide}, with their source.`)
+    const lost = opts.figures.map((f) => f.about).filter((a) => !r.placed.some((x) => x.about === a))
+    const lostNote = missingFiguresNote(lost)
+    cp.report = { ...(cp.report as object), figureNotes: [...placedNotes, ...(lostNote ? [lostNote] : [])] }
+    await saveCheckpoint(jobId, cp)
   }
 
   // 4 ─ pictures that MATCH each slide (stock search / tagged library, verified by a vision check). A missing picture beats a wrong one.

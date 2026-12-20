@@ -45,6 +45,8 @@ export interface AssistantInput {
   dataTables?: (() => Promise<import('./capabilities/types.ts').DataTable[]>) | undefined
   dataTexts?: (() => Promise<import('./capabilities/types.ts').Passage[]>) | undefined
   earlierData?: (() => Promise<{ tables: import('./capabilities/types.ts').DataTable[]; texts: import('./capabilities/types.ts').Passage[] }>) | undefined
+  /** published figures for a chart (Wikipedia free; the web search after a yes): capabilities/types.ts RunCtx.figureLookup */
+  figureLookup?: import('./capabilities/types.ts').RunCtx['figureLookup']
   sourcePieces?: import('./capabilities/types.ts').RunCtx['sourcePieces']
   /** the plan's slide limit per deck */
   maxSlides?: number | undefined
@@ -410,7 +412,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     return rest as T
   }
   const ctxFor = (found?: Conflict[]): RunCtx => ({
-    memory: input.memory, makeQr: input.makeQr, state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, earlierData: input.earlierData, sourcePieces: input.sourcePieces, maxSlides: input.maxSlides, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], attached: input.attached ?? [], pictureColors: input.pictureColors, brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, readDesign: input.readDesign, designPictures: input.designPictures, confirm: input.confirm,
+    memory: input.memory, makeQr: input.makeQr, state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, earlierData: input.earlierData, figureLookup: input.figureLookup, sourcePieces: input.sourcePieces, maxSlides: input.maxSlides, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], attached: input.attached ?? [], pictureColors: input.pictureColors, brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, readDesign: input.readDesign, designPictures: input.designPictures, confirm: input.confirm,
     resolveAnchor: (refs) => resolveTargets(state, refs, { instruction: input.instruction, addedByTask, anchor: true }),
     write: writeWith(found),
     ...(deps.progress ? { progress: deps.progress } : {}),
@@ -1054,7 +1056,8 @@ export function brandParts<I extends { tasks: Task[] }>(intent: I, instruction: 
     // "apply my brand" with no part named is ALL of the brand (BR19, 2026-12-16: the plan turned the brand's fonts and logo off on its own). A separate request about the
     // logo ("and make the logo spin") is not a part named; "add our company logo" or "our brand colours" is, and keeps its own scope.
     const bare = instruction.replace(/\b(?:and\s+)?(?:make|have|let|get)\s+(?:the\s+|our\s+|my\s+)?logo\s+[^,.;]*/gi, ' ')
-    if (!/\b(apply|use|put)\b[^.]*\bbrand\b/i.test(bare) || /\b(logo|colou?rs?|fonts?|typefaces?)\b/i.test(bare)) return intent
+    // ("match / follow / copy the brand of stripe.com" is the whole brand too: suite 154 B4, 2026-12-20, the plan turned the site's logo off on its own)
+    if (!/\b(apply|use|put|match|follow|copy)\b[^.]*\bbrand\b/i.test(bare) || /\b(logo|colou?rs?|fonts?|typefaces?)\b/i.test(bare)) return intent
     return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'brand' && !(x.values as { remove?: boolean }).remove ? { ...x, values: { ...(x.values as Record<string, unknown>), colors: true, fonts: true, logo: true } } as Task : x)) }
   }
   return { ...intent, tasks: intent.tasks.map((x) => {

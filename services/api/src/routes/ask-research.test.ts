@@ -206,3 +206,59 @@ describe('Ask sees the figures of tables and charts (P6)', () => {
     expect(d.text).toContain('[data: table: Region | Q1 / North | 120 / South | 95 || bar chart in USD: items Jan, Feb; Sales = 10, 14]')
   })
 })
+
+describe('Edit with AI: a chart of figures nobody gave (charts need real figures, 2026-12-19)', () => {
+  // ("profit": the mock's choosing step says the deck's own sample tables do not hold it, as the real model does for figures that are not there)
+  const DRAWS = ['title', 'title-body', 'chart', 'table', 'metrics', 'data']
+  const edit = (cookie: string, id: string, instruction: string, extra: object = {}) => api(cookie, 'POST', `/presentations/${id}/ai-assist`, { instruction, requestId: `fa-${rid()}-${rid()}`, canDraw: DRAWS, ...extra })
+  const setup = async (plan: 'pro' | 'gold') => { const u = await signUp('fig'); await setPlan(u.id, plan); const { id, doc } = await makeDeck(u.id, 3); await api(u.cookie, 'GET', '/me/entitlements'); return { u, id, doc } }
+  it('found on Wikipedia: the chart is made from it, free (no web search charge), and the reply says so', async () => {
+    wiki.pages = [{ title: 'Aroma Group', url: 'https://en.wikipedia.org/wiki/Aroma_Group', text: 'Aroma Group profit by year: 2021 210, 2022 245, 2023 290.' }]
+    const { u, id, doc } = await setup('gold')
+    const before = await balance(u.id)
+    const r = await json(await edit(u.cookie, id, 'add a chart of aroma group profit', { activeSlideId: doc.slides[0]!.id }))
+    expect(r.data.additions.length, JSON.stringify([r.data.reply, r.data.notes, r.data.elementChanges?.length])).toBeGreaterThan(0)
+    expect(JSON.stringify(r.data.additions)).toMatch(/210.*245.*290/)
+    expect(r.data.notes.join(' ')).toMatch(/come from Wikipedia \(Aroma Group \(Wikipedia\)\), free/)
+    expect(before - (await balance(u.id))).toBeLessThan(60)
+  })
+  it('Gold, not on Wikipedia: asked at the price; nothing charged. Yes: the search runs once and costs 60; it finds nothing: said, no chart', async () => {
+    wiki.pages = []
+    const { u, id, doc } = await setup('gold')
+    const before = await balance(u.id)
+    const q = await json(await edit(u.cookie, id, 'add a chart of tiny cafe profit', { activeSlideId: doc.slides[0]!.id }))
+    expect(q.data.ask).toBe(true)
+    expect(q.data.reply).toMatch(/not in your slides, your sources or on Wikipedia.*costs 60 credits/)
+    const yes = q.data.options.find((o: any) => /Search the web/.test(o.label))
+    expect(yes.confirm).toMatchObject({ kind: 'proceed', tasks: [{ family: 'visual', values: { web: true } }] })
+    expect(await balance(u.id)).toBe(before)
+    const a = await json(await edit(u.cookie, id, yes.reply, { activeSlideId: doc.slides[0]!.id, confirm: yes.confirm }))
+    expect([a.data.reply, ...a.data.notes].join(' ')).toMatch(/web search found no published figures for tiny cafe profit \(the search used 60 credits\)/)
+    expect(a.data.additions ?? []).toEqual([])
+    expect(a.data.creditsCharged).toBe(60)
+    expect(before - (await balance(u.id))).toBe(60)
+    const searches = (await db.select().from(aiUsageEvent).where(eq(aiUsageEvent.userId, u.id))).filter((e) => e.requestType === 'web_research')
+    expect(searches.filter((e) => e.status === 'success')).toHaveLength(1)
+  })
+  it('Gold, the web search fails: given back, said plainly', async () => {
+    wiki.pages = []
+    const { u, id, doc } = await setup('gold')
+    const before = await balance(u.id)
+    const confirm = { kind: 'proceed', tasks: [{ family: 'visual', targets: [], values: { make: ['chart'], about: 'FAIL_PLEASE profit', where: 'new_slide', from: 'any', web: true } }] }
+    const a = await json(await edit(u.cookie, id, 'Yes, search the web', { activeSlideId: doc.slides[0]!.id, confirm }))
+    expect([a.data.reply, ...a.data.notes].join(' ')).toMatch(/could not finish just now.*not charged/)
+    expect(await balance(u.id)).toBe(before)
+  })
+  it('a web flag sent without the plan (Pro) never searches; Pro is told plainly, with no question', async () => {
+    wiki.pages = []
+    const { u, id, doc } = await setup('pro')
+    const before = await balance(u.id)
+    const r = await json(await edit(u.cookie, id, 'add a chart of tiny cafe profit', { activeSlideId: doc.slides[0]!.id }))
+    expect(r.data.ask).toBeFalsy()
+    expect([r.data.reply, ...r.data.notes].join(' ')).toMatch(/never make up figures/)
+    const confirm = { kind: 'proceed', tasks: [{ family: 'visual', targets: [], values: { make: ['chart'], about: 'tiny cafe profit', where: 'new_slide', from: 'any', web: true } }] }
+    await edit(u.cookie, id, 'Yes, search the web', { activeSlideId: doc.slides[0]!.id, confirm })
+    expect((await db.select().from(aiUsageEvent).where(eq(aiUsageEvent.userId, u.id))).filter((e) => e.requestType === 'web_research')).toHaveLength(0)
+    expect(before - (await balance(u.id))).toBeLessThan(60)
+  })
+})

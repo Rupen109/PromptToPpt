@@ -32,6 +32,9 @@ export function mockUnderstand(prompt: string): string {
   // objects, the saved brand and the person's own pictures (the same understanding a real model gives for these phrases)
   if (/^make (this|it) bigger/.test(t)) return JSON.stringify({ kind: 'edit', clarity: 'act', tasks: [{ family: 'element', targets: [{ by: 'current' }], values: { elements: [{ by: 'selected' }], ops: [{ op: 'resize', scale: 1.3 }] } }] })
   if (/^use my brand/.test(t)) return JSON.stringify({ kind: 'edit', clarity: 'act', tasks: [{ family: 'brand', targets: [], values: {} }] })
+  // a chart of figures nobody gave (charts need real figures, 2026-12-19): the figures are looked up (Wikipedia, then the web search after a yes)
+  const chartOf = /^add a (?:bar )?chart (?:of|comparing) (.+?)[.!]?$/.exec(t)
+  if (chartOf) return JSON.stringify({ kind: 'edit', clarity: 'act', tasks: [{ family: 'visual', targets: [], values: { make: ['chart'], about: chartOf[1], where: 'new_slide', from: 'any' } }] })
   const own = /^use my (.+?) (photo|picture|image)/.exec(t)
   if (own) return JSON.stringify({ kind: 'edit', clarity: 'act', tasks: [{ family: 'picture', targets: [{ by: 'current' }], values: { replace: own[1] } }] })
   const tasks: unknown[] = []
@@ -100,7 +103,7 @@ export function mockWrite(system: string, prompt: string): string {
     for (const p of (input['passages'] ?? []) as { id: string; text: string }[]) {
       if (/profit/.test(req) && !/profit/i.test(p.text)) continue
       const rows = [...p.text.matchAll(/\b((?:19|20)\d{2}|[A-Z][a-z]+)\s*[:=]?\s+(\d[\d,]*(?:\.\d+)?)\b/g)].map((m) => [m[1]!, m[2]!])
-      if (rows.length >= 2) return JSON.stringify({ tables: [{ passage: p.id, title: 'Figures', header: ['Item', 'Value'], rows }] })
+      if (rows.length >= 2) return JSON.stringify({ tables: [{ passage: p.id, title: 'Figures', header: ['Item', /profit/.test(req) ? 'Profit' : 'Value'], rows }] })
     }
     return JSON.stringify({ tables: [], missing: /profit/.test(req) ? 'profit figures' : 'the figures asked for' })
   }

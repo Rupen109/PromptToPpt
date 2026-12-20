@@ -38,3 +38,23 @@ describe('quality gate', () => {
     expect((b as { bullets: string[] }).bullets[0]).toBe('Found bugs')
   })
 })
+
+describe('a chart of made-up figures never passes (suite 164 F3, 2026-12-19)', () => {
+  const chart = { layout: 'chart', title: '2025 Sales Performance', chartType: 'bar', labels: ['Jan', 'Feb', 'Mar'], series: [{ name: 'Sales (bags)', values: [120, 135, 150] }], unit: 'bags', takeaway: 'Consistent monthly sales growth through the year', speakerNotes: 'Sales rose from 120 bags. The roastery grew steadily.', sources: [] } as never
+  it('the gate reads a chart\'s VALUES (numbers, not words) and flags the ones nobody gave', () => {
+    const issues = checkContents([{ layout: 'title', title: 'Aroma Coffee', subtitle: 'x' } as never, chart], { userTexts: ['A presentation on Aroma Coffee Roasters with charts of its monthly coffee sales in 2025'], analysis: { facts: [], requiredSections: [] } as never })
+    expect(issues.find((i) => i.kind === 'invented_number')?.slide).toBe(2)
+  })
+  it('a chart of figures the person gave passes', () => {
+    const issues = checkContents([{ layout: 'title', title: 'Aroma Coffee', subtitle: 'x' } as never, chart], { userTexts: ['Sales in 2025: Jan 120, Feb 135, Mar 150 bags'], analysis: { facts: [], requiredSections: [] } as never })
+    expect(issues.filter((i) => i.kind === 'invented_number')).toEqual([])
+  })
+  it('stripped: it becomes a plain slide in words, keeping its title, with no figure and no made-up sentence in the notes', () => {
+    const out = stripInventedNumbers(chart, allowedNumbers(['monthly sales in 2025']), 'monthly sales in 2025') as any
+    expect(out.layout).toBe('title-body')
+    expect(out.title).toBe('2025 Sales Performance')
+    expect(out.bullets).toContain('Consistent monthly sales growth through the year')
+    expect(JSON.stringify(out.bullets)).not.toMatch(/120|135|150/)
+    expect(out.speakerNotes).toBe('The roastery grew steadily.')
+  })
+})

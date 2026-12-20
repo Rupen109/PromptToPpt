@@ -20,6 +20,7 @@ import { db } from '../db/index.ts'
 import { GateError } from '../billing/errors.ts'
 import { creditPrice, estimateGeneration, refundCredits, reserveCredits } from '../billing/credits.ts'
 import { matchMorph } from '../generation/morph-match.ts'
+import { findFigures } from '../generation/figures.ts'
 import { logDecision } from '../generation/morph-log.ts'
 import { planScenes, requestFacts } from '../generation/morph-scenes.ts'
 import { getMorphTemplate } from '@prompttoppt/theme/morph-templates'
@@ -97,6 +98,27 @@ const MORPH_MATCH_DAILY_LIMIT = 200
 /** The last answers, so choosing "best match", switching away and back, or a page reload does not ask the model again. Per person and request; ten minutes. */
 const matchCache = new Map<string, { at: number; data: Awaited<ReturnType<typeof matchMorph>> }>()
 const MATCH_TTL_MS = 10 * 60_000
+
+/**
+ * The figures for the charts a request asks for (generation/figures.ts; owner decisions 2026-12-19): what the person gave, then a FREE Wikipedia lookup on every plan, checked
+ * against the texts. The create screen shows what was found and what was not; it offers Gold and Premium a web search for the rest (at its price, only on their click: then it
+ * calls this again with that search's source and `lookup` off). Free: one small check call, capped per account per day like the Morph match.
+ */
+generation.post('/figures', rateLimit({ windowMs: 60_000, max: 12, key: byUser('figures') }), zValidator('json', z.object({ prompt: promptField, analysis: promptAnalysisSchema, sourceIds: sourceIds.optional(), lookup: z.boolean().default(true) })), async (c) => {
+  const userId = c.get('session')!.user.id
+  const maint = await refuseIfOn('maintenance_mode', c, userId)
+  if (maint) return maint
+  const { prompt, analysis, sourceIds: ids = [], lookup } = c.req.valid('json')
+  const [ent, [{ n: today } = { n: 0 }]] = await Promise.all([
+    getEntitlements(userId),
+    db.select({ n: count() }).from(aiUsageEvent).where(and(eq(aiUsageEvent.userId, userId), eq(aiUsageEvent.requestType, 'figures_check'), gte(aiUsageEvent.createdAt, new Date(Date.now() - 24 * 3600_000)))),
+  ])
+  const web = ent.features.webData === 'web' ? { price: await creditPrice('web_research', 'starter') } : null
+  if (!aiConfigured || today >= FIGURES_DAILY_LIMIT) return c.json({ success: true, data: { needed: !!analysis.figures?.charts, found: [], missing: analysis.figures?.about ?? [], sources: [], web, checked: false } })
+  const report = await findFigures({ userId, prompt, analysis, sourceIds: ids, lookup, run: (i) => gateway.run({ ...i, ctx: { userId } }) })
+  return c.json({ success: true, data: { ...report, web, checked: true } })
+})
+const FIGURES_DAILY_LIMIT = 100
 
 /**
  * Step 2 of the new-presentation flow, for a Morph deck: which designed template fits this request, or none (then the deck is designed from the topic). Answered BEFORE the deck

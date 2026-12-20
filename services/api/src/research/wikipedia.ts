@@ -1,6 +1,7 @@
 /**
  * Wikipedia as a free source of facts. The host is built from a validated language code (letters only) and is always *.wikipedia.org, so there is
- * no user-controlled URL here (unlike pasted links, which go through safeFetch). Text comes back as plain extracts, never HTML.
+ * no user-controlled URL here (unlike pasted links, which go through safeFetch). Text comes back as plain extracts, never HTML; the infobox (an article's key figures)
+ * is read from the rendered first section and turned into plain "Label: value" lines.
  */
 export interface WikiPage { title: string; url: string; text: string }
 type FetchLike = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<Response>
@@ -21,6 +22,54 @@ async function getJson(url: string, f: FetchLike): Promise<any> {
   if (text.length > 2_000_000) throw new Error('wikipedia answer too large')
   return JSON.parse(text)
 }
+
+/** An HTML fragment as plain text: styles and scripts out, references ("[1]") out, entities decoded, one line per list item or line break, spaces tidied. */
+export function htmlText(html: string): string {
+  const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', minus: '−', thinsp: ' ', hairsp: '' }
+  return html
+    .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<sup[^>]*class="[^"]*reference[^"]*"[^>]*>[\s\S]*?<\/sup>/gi, '')
+    .replace(/<(br|li)\b[^>]*>/gi, '\n').replace(/<\/(li|p|div)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&#(\d+);/g, (_m, d: string) => String.fromCodePoint(Number(d))).replace(/&#x([0-9a-f]+);/gi, (_m, h: string) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&([a-z]+);/gi, (m, n: string) => named[n.toLowerCase()] ?? m)
+    .replace(/\[\s*(\d+|[a-z]|citation needed|note \d+)\s*\]/gi, '')
+    .split('\n').map((l) => l.replace(/[ \t\u00a0]+/g, ' ').trim()).filter(Boolean).join('; ')
+}
+
+/**
+ * The INFOBOX of an article as "Label: value" lines (Revenue: ₹20,243 crore (2025); Net income; Population; GDP…). Read from the RENDERED first section, so templates such as
+ * {{INRConvert|20243|c}} come out as the reader sees them. The plain-text extract leaves the infobox out, and it is where an article keeps its key figures: a deck asked for
+ * "charts of Zomato's latest revenue" found no figures without it (owner bug report 2026-12-19). Nested tables inside the infobox are read with it; empty or image rows are dropped.
+ */
+export function infoboxLines(html: string): string[] {
+  const at = html.search(/<table[^>]*class="[^"]*\binfobox\b/i)
+  if (at < 0) return []
+  let depth = 0, end = -1
+  const re = /<\/?table\b/gi
+  re.lastIndex = at
+  for (let m = re.exec(html); m; m = re.exec(html)) { depth += m[0][1] === '/' ? -1 : 1; if (depth === 0) { end = m.index; break } }
+  const box = html.slice(at, end > at ? end : undefined)
+  const out: string[] = []
+  for (const row of box.match(/<tr\b[\s\S]*?<\/tr>/gi) ?? []) {
+    // a label cell and the value cell right after it (a row that only holds a picture or a heading has no such pair)
+    const pair = /<th\b[^>]*>([\s\S]*?)<\/th>\s*<td\b[^>]*>([\s\S]*?)<\/td>/i.exec(row)
+    if (!pair) continue
+    const label = htmlText(pair[1]!), value = htmlText(pair[2]!)
+    if (label && value && label.length <= 60 && value.length <= 400) out.push(`${label}: ${value}`)
+  }
+  return [...new Set(out)].slice(0, 40)
+}
+
+/** An article's infobox lines (empty when it has none or cannot be read: the article text still counts). */
+async function readInfobox(host: string, title: string, f: FetchLike): Promise<string[]> {
+  try {
+    const j = await getJson(`${host}?action=parse&page=${encodeURIComponent(title)}&prop=text&section=0&redirects=1&format=json&formatversion=2`, f)
+    return infoboxLines(String(j?.parse?.text ?? ''))
+  } catch { return [] }
+}
+/** the infobox lines put at the head of an article's text (where a reader, and the figure check, find them first) */
+export const withKeyFacts = (lines: string[], text: string) => (lines.length ? `Key facts (Wikipedia infobox):\n${lines.join('\n')}\n\n${text}` : text)
 
 /** Titles that match one search phrase, plus Wikipedia's own "did you mean" spelling when it has one. */
 async function findTitles(host: string, query: string, take: number, f: FetchLike): Promise<{ titles: string[]; suggestion?: string }> {
@@ -58,8 +107,9 @@ async function searchIn(lang: string, query: string, take: number, f: FetchLike)
     try {
       const j = await getJson(`${host}?action=query&prop=extracts|info&inprop=url&explaintext=1&exsectionformat=plain&exchars=${MAX_CHARS_PER_PAGE}&redirects=1&titles=${encodeURIComponent(title)}&format=json&formatversion=2`, f)
       const p = j?.query?.pages?.[0]
-      const text = String(p?.extract ?? '').replace(/\n{3,}/g, '\n\n').trim()
-      if (!p || p.missing || text.length < 200) return null // stubs and disambiguation pages are not worth a source
+      const plain = String(p?.extract ?? '').replace(/\n{3,}/g, '\n\n').trim()
+      if (!p || p.missing || plain.length < 200) return null // stubs and disambiguation pages are not worth a source
+      const text = withKeyFacts(await readInfobox(host, String(p.title), f), plain)
       const url = typeof p.fullurl === 'string' && p.fullurl.startsWith(`https://${lang}.wikipedia.org/`) ? p.fullurl : `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(String(p.title).replace(/ /g, '_'))}`
       return { title: String(p.title).slice(0, 200), url, text }
     } catch {

@@ -48,3 +48,25 @@ describe('plain words when a website refuses', () => {
     expect(pageStatusMessage(503)).toMatch(/their side|on its side/)
   })
 })
+
+describe('the infobox: an article\'s key figures as plain lines', () => {
+  it('reads label and value rows (templates already rendered), drops references, styles and image rows; nested tables stay inside', async () => {
+    const { infoboxLines, htmlText } = await import('./wikipedia.ts')
+    const html = `<p>intro</p><table class="infobox vcard"><tbody>
+      <tr><th colspan="2">Eternal Limited</th></tr>
+      <tr><td colspan="2"><img src="x.png"></td></tr>
+      <tr><th scope="row" class="infobox-label">Revenue</th><td class="infobox-data"><style>.x{color:red}</style>₹20,243&#160;crore (US$2.2&#160;billion) (2025)<sup class="reference">&#91;1&#93;</sup></td></tr>
+      <tr><th scope="row">Net income</th><td>₹527 crore (2025)</td></tr>
+      <tr><th scope="row">Key people</th><td><ul><li>Deepinder Goyal (CEO &amp; MD)</li><li>Albinder Dhindsa</li></ul></td></tr>
+      <tr><td><table><tr><th>Inner</th><td>kept</td></tr></table></td></tr>
+    </tbody></table><table class="other"><tr><th>Outside</th><td>not read</td></tr></table>`
+    const lines = infoboxLines(html)
+    expect(lines).toContain('Revenue: ₹20,243 crore (US$2.2 billion) (2025)')
+    expect(lines).toContain('Net income: ₹527 crore (2025)')
+    expect(lines).toContain('Key people: Deepinder Goyal (CEO & MD); Albinder Dhindsa')
+    expect(lines).toContain('Inner: kept')
+    expect(lines.join(' ')).not.toMatch(/Outside|color:red|\[1\]/)
+    expect(infoboxLines('<p>no infobox here</p>')).toEqual([])
+    expect(htmlText('a&nbsp;b &#8377;5 <b>c</b>')).toBe('a b ₹5 c')
+  })
+})

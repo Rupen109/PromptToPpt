@@ -868,19 +868,39 @@ export const visual: Capability<V> = {
     // read at most ONCE per request (it is a model call, and charged)
     let textTried = false
     const fromText = async () => { if (textTried) return []; textTried = true; ctx.progress?.('Reading the text of your documents for figures'); const r = await readFromText(ctx, v, texts); readText ||= r.read; textMissing = r.missing; return r.tables }
+    // PUBLISHED FIGURES (owner decisions 2026-12-19): nothing in the person's own message, slides or sources has them, and they pointed at none of their own: Wikipedia is looked up
+    // (free, every plan); a deep web search runs only on the button of the question that named its price (v.web on that confirmation, never from the model's reading)
+    const lookup = await lookupState(ctx, v, tables, texts)
+    const lookUp = async (): Promise<DataTable[]> => {
+      if (!lookup.allowed || lookup.tried) return []
+      lookup.tried = true
+      ctx.progress?.(lookup.web ? 'Searching the web for the figures' : 'Looking for published figures on Wikipedia')
+      const r = await ctx.figureLookup!.find({ about: lookup.about, web: lookup.web }).catch(() => ({ texts: [], charged: 0, failed: true }))
+      lookup.charged = r.charged; lookup.failed = !!r.failed; lookup.where = [...new Set(r.texts.map((p) => p.title))].slice(0, 3)
+      if (!r.texts.length) return []
+      const got = await readFromText(ctx, { ...v, from: 'page' }, r.texts.map((p) => ({ ...p, attached: true })))
+      readText ||= got.read
+      if (got.tables.length) lookup.used = true
+      return got.tables
+    }
     // WHAT THE PERSON POINTS AT COMES FIRST: a file attached to this message (or the documents they say the figures are in) with figures only in its text is read BEFORE choosing
     // among the deck's own tables ("use the attached PDF" must never chart the template's sample chart)
     const docTables = tables.filter((t) => t.attached || (t.origin === 'page'))
     const pointedText = v.from !== 'slides' && texts.some((p) => p.attached && /\d/.test(p.text))
     // "from the sources / the page" while no source or page has a table: the figures can only be in their text
     const aboutText = (v.from === 'sources' || v.from === 'page') && !tables.some((t) => t.origin === 'source' || t.origin === 'page')
-    if (!docTables.length && (pointedText || aboutText)) {
+    // figures TYPED in the message that code could not lay out as a table ("our revenue was 120 in 2023 and 150 in 2024") are what the person points at too: they are read
+    // before choosing, or the deck's own chart of the same years was charted instead (suite 124 G4, 2026-12-20: 245, 290 from the sample chart)
+    const messageText = v.from === 'message' && !tables.some((t) => t.origin === 'message') && typedFigures(ctx.instruction) >= 2
+    if (!docTables.length && (pointedText || aboutText || messageText)) {
       const read = await fromText()
       if (read.length) tables = v.from === 'any' ? [...read, ...tables] : read // what the person points at is what is charted: the deck's own sample tables are not offered next to it
       // they pointed at a page or a file and the figures are not written in it: no table of the deck is charted in its place (the refusal below says what was missing)
       else if (pointedText || aboutText) tables = []
     }
     if (!tables.length) tables = await fromText()
+    if (!tables.length) tables = await lookUp()
+    if (!tables.length && lookup.tried) return notFound(ctx, v, lookup, readText)
     if (!tables.length) {
       if (textMissing) return { ops: [], refused: [`I could not make that: ${textMissing}. Send those figures, or attach the file that has them.`], written: readText ? 1 : 0 }
       if (readText) return { ops: [], refused: ['I read the text of your documents, pages and slides but could not find those figures written there (each figure I take must be written in the text, exactly). Type the figures, or tell me where they are.'], written: 1 }
@@ -910,6 +930,12 @@ export const visual: Capability<V> = {
         // not in any table: the figures may be written in the text (a PDF's sentences, a slide's words)
         const more = await fromText()
         if (more.length) { tables = [...more, ...tables]; problems = []; attempt = -1; continue }
+      }
+      if ((pick.table === 'none' || pick.missing) && !lookup.tried && lookup.allowed) {
+        // not in anything of theirs: published figures (Wikipedia, or the web search they said yes to) are the only tables offered then
+        const more = await lookUp()
+        if (more.length) { tables = more; problems = []; attempt = -1; continue }
+        return notFound(ctx, v, lookup, readText)
       }
       const several = (pick.combine?.length ?? 0) >= 2
       if (!several && (pick.table === 'none' || pick.missing)) {
@@ -967,7 +993,7 @@ export const visual: Capability<V> = {
       let prev = afterId
       for (const content of b.content) { const id = ctx.newId(); ops.push({ op: 'add_slide', id, afterSlideId: prev, content }); added.push(id); prev = id }
       const what = [v.make.includes('chart') ? 'a chart' : '', v.make.includes('table') ? 'a table' : '', v.make.includes('kpis') ? 'figure cards' : ''].filter(Boolean).join(' and ').replace(/ and (?=.* and )/, ', ')
-      return { ops, added, written: b.content.length + (readText ? 1 : 0), traced: b.traced, slideOps: { datasets: [b.dataset] }, notes: [...(fellBack ? ['There was no chart on this slide to change, so this is a new one.'] : []), `Made ${what} from ${fromWhere}, using ${srcs.length > 1 ? 'their' : 'its'} own figures.`, ...(readWhere.length ? [`The figures were read from the text of ${readWhere.join('; ')}, and each one was checked against it.`] : []), ...(readWhere.length && textMissing ? [`Not included: ${textMissing}.`] : []), ...b.notes] }
+      return { ops, added, written: b.content.length + (readText ? 1 : 0), traced: b.traced, slideOps: { datasets: [b.dataset] }, notes: [...(lookup.used ? [lookup.web ? `Your slides and sources do not have these figures, so they come from the web search you asked for (${lookup.charged} credits), each one copied from the page that says it; the pages are named on the slide.` : `Your slides and sources do not have these figures, so they come from Wikipedia (${lookup.where.join(', ')}), free; each figure was copied from it and checked.`] : []), ...(fellBack ? ['There was no chart on this slide to change, so this is a new one.'] : []), `Made ${what} from ${fromWhere}, using ${srcs.length > 1 ? 'their' : 'its'} own figures.`, ...(readWhere.length ? [`The figures were read from the text of ${readWhere.join('; ')}, and each one was checked against it.`] : []), ...(readWhere.length && textMissing ? [`Not included: ${textMissing}.`] : []), ...b.notes] }
     }
     // a table of WORDS ("a table comparing Newton's three laws"): no figure was asked for and none fits, so it is a new table slide written from the deck's own words (C39, 2026-12-15)
     if (v.make.length === 1 && v.make[0] === 'table' && !/\d/.test(ctx.instruction)) {
@@ -977,4 +1003,39 @@ export const visual: Capability<V> = {
     }
     return { ops: [], refused: [`I could not match your request to the data I found (${problems[0] ?? 'no matching columns'}). Tell me which figures to show.`] }
   },
+}
+
+// ─── PUBLISHED FIGURES for a chart the person asked for (owner decisions 2026-12-19, docs/CHARTS_NEED_REAL_FIGURES.md) ─────────────────────────────
+/** how many FIGURES a message holds: a year or a period ("in 2025", "FY25", "Q3") says when, it is not a figure */
+const typedFigures = (text: string) => (text.replace(/\bFY\s?\d{2,4}\b|\b[QH][1-4]\b/gi, ' ').match(/\d[\d,.]*/g) ?? []).filter((x) => !/^(19|20|21)\d{2}$/.test(x)).length
+interface LookupState { allowed: boolean; web: boolean; about: string; tried: boolean; used: boolean; failed: boolean; charged: number; where: string[] }
+/**
+ * Whether published figures may be looked up for this request: a chart of figures the person did not give and did not point at in their own data (their message, their slides,
+ * a file or link they attached or named). The web search only on the confirmation of the question that named its price (`v.web` is never trusted from the model's reading).
+ */
+async function lookupState(ctx: RunCtx, v: V, tables: DataTable[], texts: Passage[]): Promise<LookupState> {
+  const confirmed = (ctx.confirm as { kind?: string } | undefined)?.kind === 'proceed'
+  // "from the message" counts only when the message really holds figures: a year or a period ("for 2025", "FY25") says when, not what (suite 164 F5, 2026-12-19: the reading
+  // said "from the message" for "…net income for 2025" and Wikipedia was never looked at)
+  const theirs = (v.from === 'message' && typedFigures(ctx.instruction) > 0) || v.from === 'slides' || tables.some((t) => t.attached || t.origin === 'message') || texts.some((p) => p.attached) || (ctx.attached ?? []).length > 0
+  const web = v.web === true && confirmed && ctx.figureLookup?.webPrice != null
+  return { allowed: !!ctx.figureLookup && !theirs && !!(v.about || ctx.instruction).trim(), web, about: (v.about || ctx.instruction).slice(0, 200), tried: false, used: false, failed: false, charged: 0, where: [] }
+}
+/** nothing found anywhere: never a chart of made-up figures. Gold and Premium are ASKED about the web search, at its price; the others are told how to add the figures */
+function notFound(ctx: RunCtx, v: V, lookup: LookupState, readText: boolean): Step {
+  const written = readText ? 1 : 0
+  const what = (v.about || 'those figures').replace(/[.\s]+$/, '')
+  if (lookup.web) {
+    return { ops: [], written, refused: [lookup.failed ? 'The web search could not finish just now, so no chart was made and you were not charged for it. Please try again in a moment.' : `The web search found no published figures for ${what} (the search used ${lookup.charged} credits), so no chart was made: I never make up figures. If you have them, type them or attach the file that has them.`] }
+  }
+  const wiki = lookup.failed ? 'Wikipedia could not be reached just now' : `they are not in your slides, your sources or on Wikipedia${lookup.where.length ? ` (I read ${lookup.where.join(', ')})` : ''}`
+  const price = ctx.figureLookup?.webPrice
+  if (price != null && !lookup.failed) {
+    return { ops: [], written, ask: { text: `I could not find published figures for ${what}: ${wiki}. A deep web search can look for them; it costs ${price} credits and runs only if you say yes. Search the web?`,
+      options: [
+        { label: `Search the web (${price} credits)`, reply: `Yes, search the web for ${what} (${price} credits)`, confirm: { kind: 'proceed', tasks: [{ family: 'visual', targets: [], values: { ...v, web: true }, phrase: `search the web for ${what}`.slice(0, 160) }] } },
+        { label: 'No, leave it', reply: 'No, do not search the web. Leave the chart out.' },
+      ] } }
+  }
+  return { ops: [], written, refused: [`I could not make that chart: ${wiki}, and I never make up figures. Type the figures, or attach the file or link that has them, and I will build it from those.`] }
 }

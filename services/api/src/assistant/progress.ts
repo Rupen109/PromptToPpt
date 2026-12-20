@@ -48,7 +48,7 @@ export const stagesOf = (userId: string, requestId: string): Stage[] => [...(cha
  * The first word of every stage text, in the past: a stage is said while it runs ("Rewriting 3 slides") and kept on the finished answer as what was done ("Rewrote 3
  * slides"). Every stage text starts with one of these (progress.test.ts checks the texts the code reports); one that does not is kept as it is.
  */
-const PAST: Record<string, string> = { Reading: 'Read', Rewriting: 'Rewrote', Writing: 'Wrote', Choosing: 'Chose', Finding: 'Found', Listing: 'Listed', Adding: 'Added', Building: 'Built', Working: 'Worked', Checking: 'Checked', Planning: 'Planned', Making: 'Made', Changing: 'Changed', Saving: 'Saved', Retrying: 'Retried' }
+const PAST: Record<string, string> = { Reading: 'Read', Rewriting: 'Rewrote', Writing: 'Wrote', Choosing: 'Chose', Finding: 'Found', Listing: 'Listed', Adding: 'Added', Building: 'Built', Working: 'Worked', Checking: 'Checked', Planning: 'Planned', Making: 'Made', Changing: 'Changed', Saving: 'Saved', Retrying: 'Retried', Searching: 'Searched', Looking: 'Looked' }
 export const pastOf = (text: string): string => { const [w, ...rest] = text.split(' '); const p = PAST[w ?? '']; return p ? [p, ...rest].join(' ') : text }
 export const KNOWN_STAGE_WORDS = Object.keys(PAST)
 

@@ -1,5 +1,6 @@
 import { ALL_SAMPLE_DECKS } from '@prompttoppt/theme'
 import type { PromptAnalysis, SlideContent } from '@prompttoppt/validation'
+import { figuresNotInSources } from './policy.ts'
 
 /**
  * Stage 6 of docs/AI_GENERATION_PLAN.md — the deterministic quality gate. Everything that must NEVER ship is checked here in code
@@ -26,6 +27,7 @@ const norm = (t: string) => t.replace(/[,\s]/g, '').toLowerCase()
 export const numberTokens = (t: string) => (t.match(NUM) ?? []).map(norm).filter((x) => /\d/.test(x))
 
 /** Numbers the user actually supplied (request, facts, sources). */
+const DATA_KINDS = new Set(['chart', 'table', 'metrics', 'big-number', 'funnel', 'data'])
 export function allowedNumbers(userTexts: string[]): Set<string> {
   return new Set(userTexts.flatMap(numberTokens))
 }
@@ -51,6 +53,7 @@ export function checkContents(contents: SlideContent[], input: GateInput): Quali
   const issues: QualityIssue[] = []
   const allowed = allowedNumbers([...input.userTexts, ...(input.analysis.facts ?? [])])
   const userBlob = [...input.userTexts, ...(input.analysis.facts ?? [])].join(' ').toLowerCase()
+  const corpus = [...input.userTexts, ...(input.analysis.facts ?? [])].join('\n')
   const seenTitles = new Map<string, number>()
 
   contents.forEach((c, idx) => {
@@ -60,7 +63,9 @@ export function checkContents(contents: SlideContent[], input: GateInput): Quali
     const visible = texts.join(' ').trim()
     if (visible.length < 8) issues.push({ slide, kind: 'empty', problem: 'the slide has no readable content' })
 
-    const bad = [...new Set(numberTokens(blob))].filter((t) => !allowed.has(t) && !isStructural(t))
+    // a DATA slide (chart, table, figure cards, big number…) is checked strictly, its NUMBER fields included: a chart's values are numbers, not words, and were never read here
+    // (suite 164 F3, 2026-12-19: a chart of made-up monthly sales passed this gate)
+    const bad = [...new Set([...numberTokens(blob).filter((t) => !allowed.has(t) && !isStructural(t)), ...figuresNotInSources(c, corpus)])]
     if (bad.length) issues.push({ slide, kind: 'invented_number', problem: `contains figures the user never gave (${bad.slice(0, 4).join(', ')}); remove them or say it without numbers` })
 
     const low = blob.toLowerCase()
@@ -84,8 +89,17 @@ export function checkContents(contents: SlideContent[], input: GateInput): Quali
 }
 
 /** Last-resort deterministic fix for invented numbers the model would not remove: drop the offending bullets (keeps ≥ 1). */
-export function stripInventedNumbers(c: SlideContent, allowed: Set<string>): SlideContent {
+export function stripInventedNumbers(c: SlideContent, allowed: Set<string>, corpus = ''): SlideContent {
   const bad = (t: string) => numberTokens(t).some((x) => !allowed.has(x) && !isStructural(x))
+  // a data slide whose figures nobody gave (a chart of made-up values) is never kept with other numbers: it becomes a plain slide with what it says in words, no figures
+  if (DATA_KINDS.has(c.layout) && figuresNotInSources(c, corpus).length) {
+    const clean = (t: string) => t.replace(NUM, '').replace(/\s+([,.;:)])/g, '$1').replace(/\(\s*\)/g, '').replace(/\s{2,}/g, ' ').trim()
+    const words = textOf({ ...c, speakerNotes: '', sources: [] } as SlideContent).filter((t) => t !== ('title' in c ? c.title : undefined) && !/^(bar|line|pie|area|scatter|doughnut)$/.test(t))
+    const said = [...new Set(words.filter((t) => !bad(t)).concat(words.filter(bad).map(clean)).filter((t) => t.split(/\s+/).length >= 3).map((t) => t.slice(0, 180)))].slice(0, 4)
+    const title = 'title' in c && typeof c.title === 'string' && c.title ? c.title : 'Overview'
+    const notes = ('speakerNotes' in c && c.speakerNotes ? c.speakerNotes : '').split(/(?<=[.!?])\s+/).filter((x) => !bad(x)).join(' ')
+    return { layout: 'title-body', title: title.slice(0, 90), bullets: said.length ? said : [`${title}: no published figures were given for this`], speakerNotes: notes, sources: 'sources' in c ? c.sources : [] } as SlideContent
+  }
   if (c.layout === 'title-body' || c.layout === 'split-image-text') {
     const keep = c.bullets.filter((b) => !bad(b))
     return { ...c, bullets: keep.length ? keep : c.bullets.map((b) => b.replace(NUM, '').replace(/\s{2,}/g, ' ').trim()).filter(Boolean).slice(0, 1) }

@@ -972,6 +972,11 @@ export const promptAnalysisSchema = z.object({
   ownFonts: z.array(z.string().min(1).max(60)).max(2).optional().catch(undefined),
   /** the person wants icons on the points (docs/ICONS.md): line icons, 3D icons or stickers (emoji); code picks them, no extra call */
   icons: z.enum(['line', '3d', 'sticker']).optional().catch(undefined),
+  /**
+   * the person asked for CHARTS of figures ("with clear charts", "show the growth in a graph"): what they want charted and whose figures they are. The figures themselves are
+   * found by code before the deck is built (services/api generation/figures.ts: what they gave, then a free Wikipedia lookup); a chart never shows a figure that was not found.
+   */
+  figures: z.object({ charts: z.literal(true), about: z.array(short(120)).min(1).max(6), subjects: z.array(short(80)).max(3).default([]) }).optional().catch(undefined),
 })
 export type PromptAnalysis = z.infer<typeof promptAnalysisSchema>
 

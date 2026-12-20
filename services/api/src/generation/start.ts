@@ -62,6 +62,10 @@ export const createJob = z.object({
   /** a theme made from a brand kit (brand/themes.ts): its design, mode and kit together */
   brandThemeId: z.string().max(32).optional(),
   sourceIds,
+  /** the figure sets the person asked to chart that were not found (generation/figures.ts, shown on the create screen): the deck then says which charts were left out and why */
+  figuresMissing: z.array(z.string().trim().min(1).max(120)).max(6).optional(),
+  /** the figures found for the charts the request asks for (generation/figures.ts, with the source words that hold each): RE-CHECKED against the sources when the deck is built */
+  figures: z.array(z.object({ about: z.string().trim().min(1).max(120), figures: z.array(z.object({ label: z.string().max(120), value: z.string().max(60), period: z.string().max(40).optional(), sourceId: z.string().max(64), quote: z.string().max(400) })).min(1).max(12) })).max(6).optional(),
   /** build a Morph deck: slides made from the same elements, which move and regroup from slide to slide (Gold/Premium; a new presentation only) */
   morph: z.boolean().optional(),
   /** build the deck from one of the Morph templates (its layout, pictures and movement; only the words are written). Counts as a Morph deck. */

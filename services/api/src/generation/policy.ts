@@ -80,7 +80,10 @@ export function resolveSlideCount(a: PromptAnalysis, direction?: Direction, requ
 /** Numeric layouts (metrics / chart / big-number / case-study headline / pricing) are only allowed when real numbers exist in the request or sources. */
 const NUMERIC_LAYOUTS = new Set(['chart', 'metrics', 'big-number', 'case-study', 'pricing'])
 /** Mentions of the deck's own size/length ("8 slides", "10 minutes") are instructions, not data — they must not unlock numeric layouts. */
+// A YEAR or a period ("in 2025", "FY25", "Q3") names WHEN, it is not a figure: "a chart of its monthly sales in 2025" gives no sales figure (suite 164 F3, 2026-12-19: the year
+// unlocked chart slides and the model drew made-up monthly sales)
 const stripInstructionNumbers = (t: string) => t.replace(/\b\d+\s*(?:-|–)?\s*(?:slides?|pages?|minutes?|mins?|hours?|words?|bullets?|points?)\b/gi, ' ').replace(/\b(?:slide|page)s?\s*\d+\b/gi, ' ')
+  .replace(/\b(?:FY\s?)?(?:19|20|21)\d{2}(?:\s?[-–/]\s?(?:19|20|21)?\d{2})?\b/gi, ' ').replace(/\bFY\s?\d{2}\b/gi, ' ').replace(/\b[QH][1-4]\b/gi, ' ')
 export const hasNumbers = (userPrompt: string, sourceTexts: string[]) => /\d/.test(stripInstructionNumbers(userPrompt)) || sourceTexts.some((t) => /\d/.test(t))
 
 /**

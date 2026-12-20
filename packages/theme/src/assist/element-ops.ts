@@ -735,14 +735,24 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       const deck = chartLookOn(doc.theme.colors, slide).palette // (the colours the chart shows on this slide)
       if (o.seriesColor) {
         const names = circular ? el.labels : el.series.map((x) => x.name)
-        const i = columnIndex(names, o.seriesColor.series) ?? -1
-        if (i < 0) return { ok: false, why: `${desc} has no ${circular ? 'slice' : 'series'} "${o.seriesColor.series}" (it has ${headersText(names)})` }
+        // by name first; a bare number that names none is a position ("series 1": the model writes the count as text)
+        const ref = o.seriesColor.series
+        const i = columnIndex(names, ref) ?? (/^\s*\d+\s*$/.test(String(ref)) ? columnIndex(names, Number(ref)) : null) ?? -1
+        // a ONE-series bar chart's second colour is its highlight colour (chart-style.ts canHighlight): "blue and purple" there is the bars and the highlight (suite 124 J3, 2026-12-20)
+        const second = i < 0 && !circular && String(o.seriesColor.series).trim() === '2' && canHighlight({ chartType: el.chartType, series: el.series, stack: 'stack' in patch ? (patch.stack ?? undefined) : el.stack, threeD: el.threeD })
+        if (i < 0 && !second) return { ok: false, why: `${desc} has no ${circular ? 'slice' : 'series'} "${o.seriesColor.series}" (it has ${headersText(names)})` }
         const c = o.seriesColor.color
         const hex = hexOf(c)
         if (!/^#[0-9A-F]{6}$/.test(hex)) return { ok: false, why: `"${c}" is not a colour I can use` }
-        const colors = names.map((_, k) => chartColor(el.colors, k, deck).toUpperCase())
-        colors[i] = hex
-        patch.colors = colors; said.push(`coloured "${names[i]}" in {}`)
+        const colors = (patch.colors ?? names.map((_, k) => chartColor(el.colors, k, deck))).map((x) => x.toUpperCase())
+        if (second) {
+          while (colors.length < 2) colors.push(chartColor(el.colors, colors.length, deck).toUpperCase())
+          colors[1] = hex
+          patch.colors = colors; said.push(el.highlight?.length ? 'coloured the highlight of {}' : 'set the highlight colour of {} (no bar is highlighted yet: say which one, the highest, the lowest or its name)')
+        } else {
+          colors[i] = hex
+          patch.colors = colors; said.push(`coloured "${names[i]}" in {}`)
+        }
       }
       // 3D (chart-style.ts canThreeD): upright columns or a pie; a trend line and a highlight come off with it
       if (o.threeD !== undefined) {
@@ -770,14 +780,16 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
               if (k < 0) return { ok: false, why: `${desc} has no item "${o.highlight}" (its items are ${headersText(el.labels)})` }
               patch.highlight = [el.labels[k]!]; said.push(`highlighted "${el.labels[k]}" in {}`)
             }
-          } else if (!el.highlight?.length) return { ok: false, why: `${desc} has no highlighted bar yet: say which one (the highest, the lowest, or its name)` }
+          }
+          // the highlight's colour is the chart's second colour: it is set even when no bar is highlighted YET, so "blue and purple, and highlight the highest bar" read as two
+          // edits works in either order (suite 124 J3, 2026-12-20: the colour came first, was refused, and took the blue with it)
           if (o.highlightColor !== undefined) {
             const hex = hexOf(o.highlightColor)
             if (!/^#[0-9A-F]{6}$/.test(hex)) return { ok: false, why: `"${o.highlightColor}" is not a colour I can use` }
             const colors = (patch.colors ?? [0, 1].map((k) => chartColor(el.colors, k, deck))).map((c) => c.toUpperCase())
             while (colors.length < 2) colors.push(chartColor(el.colors, colors.length, deck).toUpperCase())
             colors[1] = hex
-            patch.colors = colors; said.push('coloured the highlight of {}')
+            patch.colors = colors; said.push(patch.highlight?.length || el.highlight?.length ? 'coloured the highlight of {}' : 'set the highlight colour of {} (no bar is highlighted yet: say which one, the highest, the lowest or its name)')
           }
         }
       }

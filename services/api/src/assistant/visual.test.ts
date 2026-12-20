@@ -597,6 +597,26 @@ describe('figures written in the MESSAGE are read from the message (G4: a slide 
   })
 })
 
+describe('figures typed in the message win over the deck\'s own chart of the same years (suite 124 G4, 2026-12-20)', () => {
+  it('a deck already charting 2022 210, 2023 245, 2024 290: "our revenue was 120 in 2023 and 150 in 2024" is read from the message and charted as 120, 150', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const chart = { type: 'chart', id: 'c', x: 0, y: 0, width: 800, height: 400, rotation: 0, locked: false, zIndex: 1, opacity: 1, chartType: 'bar', labels: ['2022', '2023', '2024'], series: [{ name: 'Revenue', values: [210, 245, 290] }] }
+    const doc = { aspectRatio: '16:9', theme: { colors: {} }, sources: [], slides: [{ id: 'a', locked: false, elements: [] }, { id: 'b', locked: false, elements: [chart] }] }
+    const calls: string[] = []
+    const ctx = { virtual: doc, instruction: 'our revenue was 120 in 2023 and 150 in 2024, show it as a bar chart', dataTables: async () => [], dataTexts: async () => [], newId: id, state: { focus: { current: 'a' }, selection: { slideIds: [], elementIds: [] } }, resolveAnchor: () => ({ ok: true, ids: ['a'] }),
+      write: async (c: any) => {
+        calls.push(c.card)
+        if (c.card === 'visual_extract') return { tables: [{ passage: 'message', title: 'Revenue', header: ['Year', 'Revenue'], rows: [['2023', '120'], ['2024', '150']] }] }
+        // the choosing call is offered ONLY the message's figures (the deck's chart is not next to them)
+        expect(c.input.tables.map((t: any) => t.id)).toEqual(['text1'])
+        return { table: 'text1', items: 'rows', label: 'Year', series: ['Revenue'], title: 'Revenue' }
+      } } as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], chartType: 'bar', from: 'message' }))
+    expect(calls).toEqual(['visual_extract', 'visual_pick'])
+    expect((step.ops[0] as any).content.chart.series[0].values).toEqual([120, 150])
+  })
+})
+
 describe('one name joins series only when they ARE one measure (G2: "Key statistics" for revenue and employees)', () => {
   it('the choice\'s shared name is checked against the columns: different figures stay apart under their own names, said; the same measure still joins', () => {
     const p1 = table(['Year', 'Revenue (USD m)'], [['2021', '210'], ['2022', '245']], { id: 'p1', where: 'annual-report — p. 1', origin: 'source', locator: 'p. 1' })
@@ -619,5 +639,83 @@ describe('the person waiting is told each step of a data request (P8)', () => {
       write: async () => ({ table: 'message', items: 'rows', label: 'Item', series: ['Value'], tableView: 'same', title: 'Figures' }) } as never
     await visual.run(ctx, [], v({ make: ['chart'], from: 'message' }))
     expect(lines).toEqual(['Reading the figures in your sources', 'Choosing the figures', 'Building the chart and table from the figures'])
+  })
+})
+
+// ─── PUBLISHED FIGURES for a chart (owner bug report 2026-12-19: "add charts" must never be ignored; Wikipedia free, the web search only after a yes) ─────────
+describe('a chart of figures nobody gave: Wikipedia first, then ask before a paid web search', () => {
+  const wikiText = 'Key facts (Wikipedia infobox):\nRevenue: ₹20,243 crore (2025)\nOperating income: ₹697 crore (2025)\nNet income: ₹527 crore (2025)'
+  const deck = { aspectRatio: '16:9', slides: [{ id: 'a', layoutId: 'blank', locked: false, elements: [] }], sources: [] }
+  const base = (over: Record<string, unknown> = {}) => ({ virtual: deck, instruction: 'add a chart of Zomato profit', dataTables: async () => [], dataTexts: async () => [], newId: id, state: { focus: { current: 'a' } }, resolveAnchor: () => ({ ok: true, ids: ['a'] }), attached: [], ...over })
+  const wikiPage = { id: 'wiki1:0', title: 'Eternal Limited (Wikipedia)', where: 'Eternal Limited (Wikipedia)', locator: 'part 1', text: wikiText, origin: 'page', url: 'https://en.wikipedia.org/wiki/Eternal_Limited' }
+  const reader = (calls: string[]) => async (req: { card: string; input: any }) => {
+    calls.push(req.card)
+    if (req.card === 'visual_extract') return req.input.passages.some((p: any) => p.id === 'wiki1:0') ? { tables: [{ passage: 'wiki1:0', title: 'Profit 2025', header: ['Measure', 'Value (₹ crore)'], rows: [['Operating income', '697'], ['Net income', '527']] }] } : { tables: [], missing: 'the profit figures' }
+    return { table: req.input.tables[0].id, items: 'rows', label: 'Measure', series: ['Value (₹ crore)'], tableView: 'same', title: 'Zomato profit 2025' }
+  }
+  it('found on Wikipedia (free, every plan): the chart is made from those figures and the reply says where they came from', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const calls: string[] = [], asked: unknown[] = []
+    const ctx = base({ write: reader(calls), figureLookup: { webPrice: null, find: async (q: unknown) => { asked.push(q); return { texts: [wikiPage], charged: 0 } } } }) as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], about: 'Zomato profit' }))
+    expect(asked).toEqual([{ about: 'Zomato profit', web: false }])
+    expect((step.ops[0] as any).content.chart.series[0].values).toEqual([697, 527])
+    expect(step.notes!.join(' ')).toMatch(/come from Wikipedia \(Eternal Limited \(Wikipedia\)\), free/)
+  })
+  it('not on Wikipedia, Gold/Premium: ASKED, at the price; the yes button carries the task with web (nothing is searched or charged yet)', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const asked: any[] = []
+    const ctx = base({ write: reader([]), figureLookup: { webPrice: 60, find: async (q: any) => { asked.push(q); return { texts: [], charged: 0 } } } }) as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], about: 'Zomato profit' }))
+    expect(asked).toEqual([{ about: 'Zomato profit', web: false }])
+    expect(step.ops).toEqual([])
+    expect(step.ask!.text).toMatch(/not in your slides, your sources or on Wikipedia.*costs 60 credits and runs only if you say yes/)
+    expect(step.ask!.options[0]).toMatchObject({ label: 'Search the web (60 credits)', confirm: { kind: 'proceed', tasks: [{ family: 'visual', values: { web: true, about: 'Zomato profit' } }] } })
+    expect(step.ask!.options[1]!.label).toBe('No, leave it')
+  })
+  it('not on Wikipedia, Starter/Pro: told plainly, never a made-up chart', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const ctx = base({ write: reader([]), figureLookup: { webPrice: null, find: async () => ({ texts: [], charged: 0 }) } }) as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], about: 'Zomato profit' }))
+    expect(step.ops).toEqual([])
+    expect(step.refused!.join(' ')).toMatch(/not in your slides, your sources or on Wikipedia, and I never make up figures\. Type the figures, or attach/)
+  })
+  it('the web search runs ONLY on the confirmation; a web flag from the model alone searches Wikipedia', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const asked: any[] = []
+    const find = async (q: any) => { asked.push(q); return q.web ? { texts: [{ ...wikiPage, id: 'wiki1:0' }], charged: 60 } : { texts: [], charged: 0 } }
+    await visual.run(base({ write: reader([]), figureLookup: { webPrice: 60, find } }) as never, [], v({ make: ['chart'], about: 'Zomato profit', web: true }))
+    expect(asked.map((q) => q.web)).toEqual([false])
+    asked.length = 0
+    const step = await visual.run(base({ write: reader([]), figureLookup: { webPrice: 60, find }, confirm: { kind: 'proceed', tasks: [] } }) as never, [], v({ make: ['chart'], about: 'Zomato profit', web: true }))
+    expect(asked.map((q) => q.web)).toEqual([true])
+    expect((step.ops[0] as any).content.chart.series[0].values).toEqual([697, 527])
+    expect(step.notes!.join(' ')).toMatch(/web search you asked for \(60 credits\)/)
+  })
+  it('the web search finds nothing: said with what it cost, no chart', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const ctx = base({ write: reader([]), confirm: { kind: 'proceed', tasks: [] }, figureLookup: { webPrice: 60, find: async () => ({ texts: [], charged: 60 }) } }) as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], about: 'Zomato profit', web: true }))
+    expect(step.refused!.join(' ')).toMatch(/web search found no published figures for Zomato profit \(the search used 60 credits\)/)
+  })
+  it('the person pointed at their OWN data (figures typed, a file attached): nothing is looked up', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const asked: unknown[] = []
+    const figureLookup = { webPrice: 60, find: async (q: unknown) => { asked.push(q); return { texts: [], charged: 0 } } }
+    await visual.run(base({ write: reader([]), figureLookup, attached: [{ ref: 'A1' }] }) as never, [], v({ make: ['chart'], about: 'profit' }))
+    await visual.run(base({ write: reader([]), figureLookup }) as never, [], v({ make: ['chart'], about: 'profit', from: 'slides' }))
+    expect(asked).toEqual([])
+  })
+})
+describe('a year in the message is not the person\'s figures (suite 164 F5)', () => {
+  it('"…net income for 2025" read as from the message still looks on Wikipedia; real figures typed do not', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const asked: unknown[] = []
+    const figureLookup = { webPrice: null, find: async (q: unknown) => { asked.push(q); return { texts: [], charged: 0 } } }
+    const ctx = (instruction: string) => ({ virtual: { aspectRatio: '16:9', slides: [{ id: 'a', layoutId: 'blank', locked: false, elements: [] }], sources: [] }, instruction, dataTables: async () => [], dataTexts: async () => [], newId: id, state: { focus: { current: 'a' } }, resolveAnchor: () => ({ ok: true, ids: ['a'] }), attached: [], figureLookup, write: async () => ({ tables: [], missing: 'the figures' }) }) as never
+    await visual.run(ctx('Add a bar chart of Eternal Limited\'s revenue and net income for FY2025'), [], v({ make: ['chart'], about: 'Eternal revenue', from: 'message' }))
+    expect(asked).toHaveLength(1)
+    await visual.run(ctx('Add a bar chart: revenue 120, net income 45'), [], v({ make: ['chart'], about: 'revenue', from: 'message' }))
+    expect(asked).toHaveLength(1)
   })
 })

@@ -28,7 +28,10 @@ describe('slide count', () => {
 describe('anti-fabrication guards', () => {
   it('numbers allowed only when present in prompt or sources', () => {
     expect(hasNumbers('market overview', [])).toBe(false)
-    expect(hasNumbers('market overview 2025', [])).toBe(true)
+    // a year or a period says WHEN, it is no figure to chart (suite 164 F3, 2026-12-19: "monthly sales in 2025" unlocked a chart of made-up sales)
+    expect(hasNumbers('market overview 2025', [])).toBe(false)
+    expect(hasNumbers('sales in FY25 and Q3 of 2024-25', [])).toBe(false)
+    expect(hasNumbers('sales grew to 1,200 units in 2025', [])).toBe(true)
     expect(hasNumbers('overview', ['revenue grew 12%'])).toBe(true)
   })
   const outline = (layouts: string[]): Outline => ({ title: 'T', slides: layouts.map((layout, i) => ({ title: `s${i}`, purpose: 'p', layout, keyPoints: [], needsVisual: false })) })

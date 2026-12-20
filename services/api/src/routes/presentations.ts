@@ -31,6 +31,8 @@ import { resolveAccess } from '../collab/access.ts'
 import { publishRevision } from '../live/bus.ts'
 import { isPremiumTheme, lookOf } from '../billing/premium-look.ts'
 import { creditPrice, refundCredits, reserveCredits } from '../billing/credits.ts'
+import { searchWikipedia, wikiLang } from '../research/wikipedia.ts'
+import { briefWithSources, webResearchPrompt } from '../research/web.ts'
 import { operationState, recordsOperation } from '../assistant/operations.ts'
 import { morphAdded } from '../billing/animation-gate.ts'
 import { assertAiEdits, assertMorph, assertAskDeck, assertModelTier, assertPresentationQuota, getEntitlements, livePlanFor } from '../billing/entitlements.ts'
@@ -776,6 +778,8 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
   const dropPages = async () => { if (pagesKept) { await refundCredits(userId, 'ai_assist', `${input.requestId}:pages`); pagesKept = 0 } }
   let materialSeen = false
   let extra = 0
+  /** a deep web search for a chart's figures the person said yes to (its own reference, 'web_research') */
+  let webCharged = 0
   let moreRef = `${input.requestId}:more` // (re-priced under a new reference when a task failed: see below)
   /** gives the credits back for a reply that changed nothing; returns what to tell the person when it could not (the daily allowance of free checks is used up), so a charge is never silent */
   /** what the request did, in the past, kept on its answer ("Read your request · Rewrote 3 slides"): the stages it really went through */
@@ -787,7 +791,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
    */
   const stoppedReply = async (why: StopReason) => {
     let paid: { creditsCharged?: number; charged?: string } = {}
-    if (why === 'deadline') { await refundCredits(userId, 'ai_assist', input.requestId); if (extra) await refundCredits(userId, 'ai_assist', moreRef); await dropPages() } else paid = await refundAll()
+    if (why === 'deadline') { await refundCredits(userId, 'ai_assist', input.requestId); if (extra) await refundCredits(userId, 'ai_assist', moreRef); await dropPages(); if (webCharged) { await refundCredits(userId, 'web_research', `${input.requestId}:web`); webCharged = 0 } } else paid = await refundAll()
     await refundCredits(userId, 'ai_assist', `${input.requestId}:enrich`).catch(() => {})
     return c.json({ success: true, data: { ...empty, model: picked.id, reply: stoppedText(why, !!paid.charged), stopped: why, steps: steps(), ...(paid.charged ? { creditsCharged: paid.creditsCharged, notes: [paid.charged] } : {}) } })
   }
@@ -853,6 +857,32 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
       if (q.about) return (await searchChunks(userId, ids, q.about, 3)).map((h) => ({ sourceId: h.sourceId, title: titles.get(h.sourceId) ?? 'Source', locator: h.locator, text: h.text }))
       return []
     }
+    // PUBLISHED FIGURES for a chart the person asked for (assistant/capabilities/visual.ts; owner decisions 2026-12-19): Wikipedia free on every plan; the web search only after the
+    // person said yes to its price, charged on its own reference (given back if this request then fails or runs out of time)
+    const paras = (text: string) => text.split(/\n{2,}/).reduce<string[]>((acc, para) => { const last = acc.at(-1); if (last !== undefined && last.length + para.length < 1500) acc[acc.length - 1] = `${last}\n\n${para}`; else acc.push(para); return acc }, [])
+    const webPrice = ent.features.webData === 'web' ? await creditPrice('web_research', 'starter') : null
+    const figureLookup = {
+      webPrice,
+      async find(q: { about: string; web: boolean }): Promise<{ texts: Passage[]; charged: number; failed?: boolean }> {
+        const lang = wikiLang(doc.language)
+        if (!q.web) {
+          let pages: Awaited<ReturnType<typeof searchWikipedia>>
+          try { pages = await searchWikipedia(q.about, lang, 2) } catch { return { texts: [], charged: 0, failed: true } }
+          return { charged: 0, texts: pages.flatMap((p, i) => paras(p.text).map((t, k): Passage => ({ id: `wiki${i + 1}:${k}`, title: `${p.title} (Wikipedia)`, where: `${p.title} (Wikipedia)`, locator: `part ${k + 1}`, text: t, origin: 'page', url: p.url }))) }
+        }
+        if (webPrice == null || !aiConfigured) return { texts: [], charged: 0, failed: true }
+        await reserveCredits(userId, webPrice, 'web_research', `${input.requestId}:web`, { strict: true })
+        try {
+          const out = await gateway.search({ route: 'fast', requestType: 'web_research', ...webResearchPrompt(`${q.about} (latest published figures)`, lang), ctx: { userId, presentationId: id } })
+          const brief = briefWithSources(q.about, out.text, out.citations)
+          webCharged = webPrice
+          return { charged: webPrice, texts: paras(brief.text).map((t, k): Passage => ({ id: `web:${k}`, title: 'Web search', where: `web search (${out.citations.slice(0, 2).map((x) => { try { return new URL(x.url).hostname.replace(/^www\./, '') } catch { return x.title } }).join(', ') || 'pages it found'})`, locator: `part ${k + 1}`, text: t, origin: 'page', ...(out.citations[0] ? { url: out.citations[0].url } : {}) })) }
+        } catch {
+          await refundCredits(userId, 'web_research', `${input.requestId}:web`)
+          return { texts: [], charged: 0, failed: true }
+        }
+      },
+    }
     // what the assistant may need to know about this person, looked up at once (not one after another)
     const branded = brandAllowed(ent)
     const me = c.get('session')!.user.id // memory is the CHATTING person's own, also on a shared deck (docs/ASSISTANT_MEMORY.md)
@@ -865,7 +895,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     let reading: Reading | null = null
     let lateRead: Promise<Reading> | null = null
     const outcome = await runAssistant(
-      { memory, makeQr: async (address, dark) => assetUrl(await storeAsset(userId, 'qr', await qrPng(address, dark), 'image/png', `QR code for ${address}`)), dataTables, dataTexts, earlierData, sourcePieces, maxSlides: ent.limits.maxSlides, sourceBrief: buildSourceBrief(doc, sources, deckIds, input.sourceIds, versions), doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, materialLater: linked.length ? pagesMaterial : undefined, hasSources: sources.length > 0, selection: input.selection, uploads, confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand, brandKits, brandThemeList, comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, attached, pictureColors: async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? picturePalette(bytes) : null }, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), readDesign: ent.features.referenceDesign ? (pic) => readDesignFor(userId, pic, (i) => gateway.run({ ...i, ctx }), run.signal) : undefined, designPictures: ent.features.referenceDesign ? await designPicturesOf(userId, deckIds).catch(() => []) : [], logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: bgRemoval, image_generation: imageGen } },
+      { figureLookup, memory, makeQr: async (address, dark) => assetUrl(await storeAsset(userId, 'qr', await qrPng(address, dark), 'image/png', `QR code for ${address}`)), dataTables, dataTexts, earlierData, sourcePieces, maxSlides: ent.limits.maxSlides, sourceBrief: buildSourceBrief(doc, sources, deckIds, input.sourceIds, versions), doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, materialLater: linked.length ? pagesMaterial : undefined, hasSources: sources.length > 0, selection: input.selection, uploads, confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand, brandKits, brandThemeList, comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, attached, pictureColors: async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? picturePalette(bytes) : null }, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), readDesign: ent.features.referenceDesign ? (pic) => readDesignFor(userId, pic, (i) => gateway.run({ ...i, ctx }), run.signal) : undefined, designPictures: ent.features.referenceDesign ? await designPicturesOf(userId, deckIds).catch(() => []) : [], logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: bgRemoval, image_generation: imageGen } },
       {
         onRead: (r) => { reading = r },
         // the reading only helps the PLAN: past its cap the message is understood on its own. The same call keeps going a little longer for its MEMORY notes, collected once
@@ -893,7 +923,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     const remembered = await rememberFromMessage(me, id, memory, memReading, input.instruction)
     // the language to answer in (docs/EDIT_WITH_AI_NEXT_FEATURES.md §1): the editor translates the answer it builds from the checks into it
     const answerIn = replyLanguage(readFinal?.language, input.instruction)
-    const reply = (data: Record<string, unknown>) => c.json({ success: true, data: { ...empty, model: picked.id, sources: added, steps: steps(), ...data, ...(remembered.length ? { notes: [...((data['notes'] as string[] | undefined) ?? []), ...remembered], remembered } : {}), ...(answerIn ? { replyLanguage: answerIn } : {}) } })
+    const reply = (data: Record<string, unknown>) => c.json({ success: true, data: { ...empty, model: picked.id, sources: added, steps: steps(), ...data, ...(webCharged ? { creditsCharged: ((data['creditsCharged'] as number | undefined) ?? 0) + webCharged } : {}), ...(remembered.length ? { notes: [...((data['notes'] as string[] | undefined) ?? []), ...remembered], remembered } : {}), ...(answerIn ? { replyLanguage: answerIn } : {}) } })
     if (pagesKept && !materialSeen) { await dropPages(); if (outcome.kind === 'done') outcome.notes.push('I did not need the page you linked for this, so reading it was not charged.') }
     if (outcome.kind !== 'done') {
       const paid = await refundAll()
@@ -957,6 +987,7 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
     if (run.stopped) return await stoppedReply(run.stopped) // (a model call ended by the Stop or the deadline)
     await refundAll().catch(() => {})
     await dropPages().catch(() => {})
+    if (webCharged) await refundCredits(userId, 'web_research', `${input.requestId}:web`).catch(() => {}) // (the search ran, but the person got nothing from it)
     await refundCredits(userId, 'ai_assist', `${input.requestId}:enrich`).catch(() => {}) // a no-op unless the enrichment had already reserved its credits
     if (e instanceof BillingError || e instanceof GateError) throw e
     if (e instanceof AIUnavailableError) {
