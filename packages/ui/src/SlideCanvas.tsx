@@ -183,12 +183,14 @@ export function ElementDrawing({ el: given, theme, slide, play = false, credit =
         const gid = `g-${slide.id}-${el.id}` // per slide: two slides can be on screen together (a Morph, the slide rail) and may reuse an element id
         const sw = el.stroke ? (el.strokeWidth ?? 3) : 0
         return wrap(shade(
-          <svg {...(el.animation && play ? { 'data-pt-anim': '' } : {})} viewBox="0 0 100 100" preserveAspectRatio="none" style={{ ...sbase, overflow: 'visible', ...a() }}>
+          <svg {...(el.animation && play ? { 'data-pt-anim': '' } : {})} data-pt-reshape="" viewBox="0 0 100 100" preserveAspectRatio="none" style={{ ...sbase, overflow: 'visible', ...a() }}>
             {el.gradient && <defs><GradientDef id={gid} g={el.gradient} /></defs>}
             <path d={def.path} fillRule="evenodd" fill={el.gradient ? `url(#${gid})` : fill} stroke={sw ? resolve(el.stroke) : 'none'} strokeWidth={sw} strokeLinejoin="round" vectorEffect="non-scaling-stroke" strokeDasharray={dashArray(el.strokeDash, sw)} />
           </svg>,
         ))
       }
+      // `data-pt-reshape` (here, below and on pictures) marks a drawing that is right at ANY size (its corners are in pixels, its outline does not scale): a Morph changes its width
+      // and height instead of stretching it (MorphLayer), so a rounded bar stays rounded while it becomes a column. Pointed outlined shapes are in their own pixels and stretch.
       // an outline is drawn along the shape itself (a border on a clipped box lost most of a triangle's or a chevron's outline), centred on it as PowerPoint draws it, and dashed or
       // dotted with PowerPoint's proportions; a dashed line is a real line. Shapes with no outline keep their plain drawing.
       const outline = el.shape === 'line' ? !!el.strokeDash : el.shape === 'ring' ? !!el.strokeDash : !!el.stroke && (el.strokeWidth ?? 3) > 0
@@ -198,21 +200,24 @@ export function ElementDrawing({ el: given, theme, slide, play = false, credit =
         const color = el.shape === 'line' ? fill : el.shape === 'ring' ? (resolve(el.stroke) ?? fill) : resolve(el.stroke)
         const paint = { fill: el.shape === 'line' || el.shape === 'ring' ? 'none' : el.gradient ? `url(#${gid})` : fill, stroke: color, strokeWidth: lw, strokeDasharray: dashArray(el.strokeDash, lw), strokeLinejoin: 'miter' as const }
         const r = Math.min(el.radius, W / 2, H / 2), n = Math.min(26, W / 2)
-        const geo = el.shape === 'line' ? <line x1={0} y1={H / 2} x2={W} y2={H / 2} {...paint} />
-          : el.shape === 'ellipse' || el.shape === 'ring' ? <ellipse cx={W / 2} cy={H / 2} rx={W / 2} ry={H / 2} {...paint} />
+        // a line, an oval and a rectangle are drawn in percentages of the box (no viewBox: one unit is one pixel), so they stay right while a Morph changes the box's size;
+        // the corner radius is in pixels, as at rest. The pointed shapes are drawn in the box's own pixels.
+        const fluid = el.shape === 'line' || el.shape === 'ellipse' || el.shape === 'ring' || !(el.shape === 'triangle' || el.shape === 'chevron' || el.shape === 'polygon')
+        const geo = el.shape === 'line' ? <line x1={0} y1="50%" x2="100%" y2="50%" {...paint} />
+          : el.shape === 'ellipse' || el.shape === 'ring' ? <ellipse cx="50%" cy="50%" rx="50%" ry="50%" {...paint} />
           : el.shape === 'triangle' ? <polygon points={`${W / 2},0 ${W},${H} 0,${H}`} {...paint} />
           : el.shape === 'chevron' ? <polygon points={`0,0 ${W - n},0 ${W},${H / 2} ${W - n},${H} 0,${H} ${n},${H / 2}`} {...paint} />
           : el.shape === 'polygon' && el.points ? <polygon points={el.points.map(([x, y]) => `${x * W},${y * H}`).join(' ')} {...paint} />
-          : <rect x={0} y={0} width={W} height={H} rx={r} ry={r} {...paint} />
+          : <rect x={0} y={0} width="100%" height="100%" rx={r} ry={r} {...paint} />
         return wrap(shade(
-          <svg {...(el.animation && play ? { 'data-pt-anim': '' } : {})} viewBox={`0 0 ${W} ${H}`} style={{ ...sbase, overflow: 'visible', ...a() }}>
+          <svg {...(el.animation && play ? { 'data-pt-anim': '' } : {})} {...(fluid ? { 'data-pt-reshape': '' } : { viewBox: `0 0 ${W} ${H}` })} style={{ ...sbase, overflow: 'visible', ...a() }}>
             {el.gradient && <defs><GradientDef id={gid} g={el.gradient} /></defs>}
             {geo}
           </svg>,
         ))
       }
       return wrap(shade(
-        <div {...(el.animation && play ? { 'data-pt-anim': '' } : {})} style={{ ...sbase, background: el.shape === 'ring' ? 'transparent' : bg, border: el.shape === 'ring' ? `${el.strokeWidth ?? 3}px solid ${resolve(el.stroke) ?? fill}` : stroke, borderRadius: el.shape === 'ellipse' || el.shape === 'ring' ? '50%' : el.radius, clipPath: clip, boxSizing: 'border-box', ...a() }} />,
+        <div {...(el.animation && play ? { 'data-pt-anim': '' } : {})} data-pt-reshape="" style={{ ...sbase, background: el.shape === 'ring' ? 'transparent' : bg, border: el.shape === 'ring' ? `${el.strokeWidth ?? 3}px solid ${resolve(el.stroke) ?? fill}` : stroke, borderRadius: el.shape === 'ellipse' || el.shape === 'ring' ? '50%' : el.radius, clipPath: clip, boxSizing: 'border-box', ...a() }} />,
       ))
     }
     case 'image': {
@@ -242,7 +247,7 @@ export function ElementDrawing({ el: given, theme, slide, play = false, credit =
       const outline = el.border ? pictureOutline(el.clip, el.width, el.height, el.radius ?? theme.radius) : null
       const frame = (node: ReactNode) => shadowCss ? <div style={{ position: 'absolute', left: rotAnim ? 0 : el.x, top: rotAnim ? 0 : el.y, width: el.width, height: el.height, filter: shadowCss, ...(rotAnim ? {} : { zIndex: el.zIndex }), ...(turned && !rotAnim ? { transform: turned } : {}) }}>{node}</div> : node
       return wrap(frame(
-        <div {...(el.animation && play ? { 'data-pt-anim': '' } : {})} style={{ ...base, ...(shadowCss ? { left: 0, top: 0, zIndex: 0, transform: undefined } : {}), overflow: 'hidden', borderRadius: el.clip === 'circle' ? '50%' : (el.radius ?? theme.radius), clipPath, ...wrapAnim }}>
+        <div {...(el.animation && play ? { 'data-pt-anim': '' } : {})} {...(el.clip !== 'arch' && !el.border && !isCropped(el.crop) ? { 'data-pt-reshape': '' } : {})} style={{ ...base, ...(shadowCss ? { left: 0, top: 0, zIndex: 0, transform: undefined } : {}), overflow: 'hidden', borderRadius: el.clip === 'circle' ? '50%' : (el.radius ?? theme.radius), clipPath, ...wrapAnim }}>
           {(colour || blur > 0) && <svg aria-hidden width="0" height="0" style={{ position: 'absolute' }}><filter id={colourId} colorInterpolationFilters="sRGB">{blur > 0 && <feGaussianBlur stdDeviation={blur} edgeMode="duplicate" />}{colour && <feColorMatrix type="matrix" values={colorMatrixValues(colour)} />}</filter></svg>}
           <Picture {...(isCropped(el.crop) ? { crop: el.crop } : {})} look={{ ...(isCropped(el.crop) ? {} : pictureZoomCss(el.zoom, el.focus)), ...(filterCss ? { filter: filterCss } : {}) }} src={el.src} alt={el.alt} eager={!!fx} fit={el.fit} tile={`linear-gradient(135deg, ${colors['surface']}, ${colors['secondary']}22)`} {...(ambient && play ? { animated: true } : {})} {...(ambient ? { extra: a() } : {})} />
           {outline && el.border && <svg aria-hidden data-pt-border="" viewBox={`0 0 ${el.width} ${el.height}`} preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 1 }}>{createElement(outline.tag, { ...outline.attrs, fill: 'none', stroke: resolveColor(el.border.color, theme, slide), strokeWidth: el.border.width * 2 })}</svg>}

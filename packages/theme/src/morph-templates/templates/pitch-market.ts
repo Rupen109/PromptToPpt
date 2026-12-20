@@ -26,6 +26,9 @@ const funnel = (i: number): Place => rect(FCX - FW[i]! / 2, FY(i), FW[i]!, FH)
 const connPoly = (i: number): number[][] => { const wt = FW[i]! - 100, wb = FW[i + 1]! - 100, d = (1 - wb / wt) / 2; return [[0, 0], [1, 0], [1 - d, 1], [d, 1]] }
 const conn = (i: number): Place => { const wt = FW[i]! - 100; return rect(FCX - wt / 2, FY(i) + FH - 4, wt, 32) }
 const FILL = ['#4B3FE0', '#5C4EE8', '#6F60EE', '#C9288A', '#14122B'] as [string, string, string, string, string]
+// the words inside the funnel's pills (sample figures)
+const fLab = (i: number): Place => ({ ...rect(FCX - FW[i]! / 2, FY(i) + 14, FW[i]!, 28), text: ['VISITORS', 'TRIALS', 'ACTIVATED', 'PAYING', 'EXPANDING'][i]! })
+const fVal = (i: number): Place => ({ ...rect(FCX - FW[i]! / 2, FY(i) + 44, FW[i]!, 54), text: ['48,000', '4,800', '2,100', '640', '310'][i]!, px: 44 })
 // columns: ARR by quarter (sample figures)
 const COLW = 170
 const colX = (i: number) => 800 + i * 206
@@ -206,6 +209,9 @@ export const PITCH_MARKET = authored(
           axX: { ...rect(1380, 950, 440, 30), text: 'Easier to adopt  →' }, axY: { ...rect(1062, 315, 420, 30, { rot: -90 }), text: 'Deeper analytics  →' },
           usLab: { ...rect(1410, 566, 300, 30), text: 'FLOWBASE' }, callout: { ...rect(1330, 606, 460, 100), text: 'Easy to adopt and deep enough to trust' },
           ...Object.fromEntries(FW.map((_, i) => [`f${i + 1}`, pop(funnel(i))])),
+          // the funnel's joins grow in with its pills and its words fade in inside them (an object missing from a scene would slide in from the edge of the slide)
+          ...Object.fromEntries([0, 1, 2, 3].map((i) => [`tz${i + 1}`, pop(conn(i))])),
+          ...Object.fromEntries(FW.flatMap((_, i) => [[`lab${i + 1}`, ghost(fLab(i))], [`val${i + 1}`, ghost(fVal(i))]])),
         },
       },
       {
@@ -214,9 +220,7 @@ export const PITCH_MARKET = authored(
           ...HEAD, orb: box(1790, 180, 140, { rot: 20 }), ax: ghost(rect(780, 944, 1050, 4)), ay: ghost(rect(776, 230, 4, 714)), m3: at(scale(ZONE, 0.3), { x: 1650, y: 100, a: 0 }),
           k: sw(K('ACQUISITION TO REVENUE  ·  SAMPLE'), 'ACQUISITION TO REVENUE  ·  SAMPLE'), title: { ...rect(96, 190, 700, 215), text: 'Every step narrows,\nevery step is\nmeasured', px: 58 },
           body: { ...rect(96, 440, 620, 200), text: 'From first visit to expansion revenue, each stage converts steadily. Sample figures for a typical B2B trial.', px: 30 },
-          ...Object.fromEntries(FW.flatMap((_, i) => [[`f${i + 1}`, funnel(i)],
-            [`lab${i + 1}`, { ...rect(FCX - FW[i]! / 2, FY(i) + 14, FW[i]!, 28), text: ['VISITORS', 'TRIALS', 'ACTIVATED', 'PAYING', 'EXPANDING'][i]! }],
-            [`val${i + 1}`, { ...rect(FCX - FW[i]! / 2, FY(i) + 44, FW[i]!, 54), text: ['48,000', '4,800', '2,100', '640', '310'][i]!, px: 44 }]])),
+          ...Object.fromEntries(FW.flatMap((_, i) => [[`f${i + 1}`, funnel(i)], [`lab${i + 1}`, fLab(i)], [`val${i + 1}`, fVal(i)]])),
           ...Object.fromEntries([0, 1, 2, 3].map((i) => [`tz${i + 1}`, conn(i)])),
           usLab: ghost({ ...rect(1410, 566, 300, 30), text: 'FLOWBASE' }), callout: ghost({ ...rect(1330, 606, 460, 100), text: 'Easy to adopt and deep enough to trust' }),
           axX: ghost({ ...rect(1380, 950, 440, 30), text: 'Easier to adopt  →' }), axY: ghost({ ...rect(1062, 135, 420, 30, { rot: -90 }), text: 'Deeper analytics  →' }),
@@ -232,6 +236,8 @@ export const PITCH_MARKET = authored(
             [`lab${i + 1}`, { ...rect(colX(i), 898, COLW, 28), text: `Q${i + 1}` }],
             [`val${i + 1}`, { ...rect(colX(i), 940 - colH[i]! + 42, COLW, 50), text: ['$0.4M', '$0.9M', '$1.7M', '$2.8M', '$4.1M'][i]!, px: 40 }]])),
           ...Object.fromEntries([0, 1, 2, 3].map((i) => [`ln${i + 1}`, ghost(scale(seg(i), 0.3))])),
+          // the joins shrink away where they stand as the pills stand up (and grow back on the way back to the funnel)
+          ...Object.fromEntries([0, 1, 2, 3].map((i) => [`tz${i + 1}`, pop(conn(i))])),
         },
       },
       {

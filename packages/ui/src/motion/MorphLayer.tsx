@@ -41,13 +41,16 @@ const MIN_SCALE = 'scale(0.92)'
  * How an object that is new on the slide arrives in a template's Morph (the way the original decks play): it comes in from the edge of the slide nearest to where it ends up, the
  * way a planet rises from the bottom and an astronaut slides in from the side, and grows to its size as it fades in. An object that already waits outside the slide just fades in.
  */
-function enterFromEdge(e: { x: number; y: number; width: number; height: number }, W: number, H: number): Keyframe[] {
+function enterFromEdge(e: { x: number; y: number; width: number; height: number }, W: number, H: number, text = false): Keyframe[] {
   const cx = e.x + e.width / 2
   let dx = 0, dy = 0, s = 1
   if (cx < W * 0.36 && e.x + e.width > 0) dx = -(e.x + e.width)
   else if (cx > W * 0.64 && e.x < W) dx = W - e.x
   else if (e.y < H) { dy = H - e.y; s = 0.4 }
   const from = `translate(${Math.round(dx)}px, ${Math.round(dy)}px) scale(${s})`
+  // Words never fly across the slide: several of them coming in from one edge cross and pile up on the way, and one half outside the slide is cut in two.
+  // They fade in where they will stay, rising a little, and wait until the words that leave are gone (the same 35% to 80% as words that change), so two different words are never both half-visible in one place.
+  if (text) return [{ opacity: 0, transform: 'translate(0px, 18px)', offset: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1, offset: 0.8 }, { transform: 'translate(0px, 0px)', opacity: 1, offset: 1 }]
   return [{ opacity: 0, transform: from, offset: 0 }, { opacity: 1, offset: 0.55 }, { transform: 'translate(0px, 0px) scale(1)', opacity: 1, offset: 1 }]
 }
 
@@ -114,14 +117,31 @@ export function MorphLayer({ from, to, theme, aspect, width, duration, easing, b
         m.dst.forEach((n, j) => { if (!matchedTo.has(j)) play(n, [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1, offset: 1 }], b.id) })
         continue
       }
-      const toB = carry(a, b), toA = carry(b, a)
-      src.style.transformOrigin = toB.origin
-      dst.style.transformOrigin = toA.origin
       layer(src, b.zIndex); layer(dst, b.zIndex); if (dst) dst.style.zIndex = String(Math.round(b.zIndex * 2) + 1)
-      // both copies travel together over the whole duration; only their visibility is timed separately
-      play(src, [{ transform: 'translate(0px, 0px) scale(1)' }, { transform: toB.transform }], a.id)
-      play(dst, [{ transform: toA.transform }, { transform: 'translate(0px, 0px) scale(1)' }], b.id)
-      if (crossfade && blend === 'cross') {
+      // a shape or picture whose drawing is right at any size (SlideCanvas marks it) changes its SIZE as it moves, as PowerPoint's Morph does: a rounded bar becomes a column with
+      // round corners all the way, a photo is re-cropped to its new frame instead of squashed, and the last frame is exactly the next slide (a stretched copy kept its stretch until
+      // the real slide replaced it, which read as a jump)
+      const reA = (a.type === 'shape' && b.type === 'shape') || (a.type === 'image' && b.type === 'image') ? src.querySelector<HTMLElement>('[data-pt-reshape]') : null
+      const reB = reA ? dst.querySelector<HTMLElement>('[data-pt-reshape]') : null
+      if (reA && reB) {
+        const dx = b.x - a.x, dy = b.y - a.y
+        play(src, [{ transform: 'translate(0px, 0px)' }, { transform: `translate(${dx}px, ${dy}px)` }], a.id)
+        play(dst, [{ transform: `translate(${-dx}px, ${-dy}px)` }, { transform: 'translate(0px, 0px)' }], b.id)
+        const size: Keyframe[] = [{ width: `${a.width}px`, height: `${a.height}px` }, { width: `${b.width}px`, height: `${b.height}px` }]
+        play(reA, size, a.id); play(reB, size, b.id)
+      } else {
+        // both copies travel together over the whole duration; only their visibility is timed separately
+        const toB = carry(a, b), toA = carry(b, a)
+        src.style.transformOrigin = toB.origin
+        dst.style.transformOrigin = toA.origin
+        play(src, [{ transform: 'translate(0px, 0px) scale(1)' }, { transform: toB.transform }], a.id)
+        play(dst, [{ transform: toA.transform }, { transform: 'translate(0px, 0px) scale(1)' }], b.id)
+      }
+      if (crossfade && blend === 'cross' && a.type === 'text') {
+        // PowerPoint's Morph, for words that change: the old words are nearly gone before the new ones show, so two texts are never read on top of each other
+        play(src, [{ opacity: 1, offset: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 0, offset: 1 }], a.id)
+        play(dst, [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1, offset: 0.8 }, { opacity: 1, offset: 1 }], b.id)
+      } else if (crossfade && blend === 'cross') {
         // PowerPoint's Morph: the old copy fades out as the new one fades in, both visible together while they travel
         play(src, [{ opacity: 1 }, { opacity: 0 }], a.id)
         play(dst, [{ opacity: 0 }, { opacity: 1 }], b.id)
@@ -133,19 +153,27 @@ export function MorphLayer({ from, to, theme, aspect, width, duration, easing, b
       // the element itself carries the rotation (and its own opacity): both copies change it from the old value to the new one
       // (with its mirroring: a picture flipped between the two slides turns over through its edge, never jumps)
       if (transformOf(a) !== transformOf(b)) for (const n of [src, dst]) play(n.firstElementChild, [{ transform: transformOf(a, true)! }, { transform: transformOf(b, true)! }], a.id)
-      if (a.opacity !== b.opacity) for (const n of [src, dst]) play(n.firstElementChild, [{ opacity: a.opacity }, { opacity: b.opacity }], a.id)
+      if (a.opacity !== b.opacity) {
+        // in a template's Morph an object that fades away where it stands is gone by the middle, and one that fades in where it will stand starts a little later, the way objects
+        // that leave and arrive do: an old title is never still half there under the new one
+        const fade: Keyframe[] = blend === 'cross' && b.opacity === 0 ? [{ opacity: a.opacity, offset: 0 }, { opacity: 0, offset: 0.55 }, { opacity: 0, offset: 1 }]
+          : blend === 'cross' && a.opacity === 0 ? [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.3 }, { opacity: b.opacity, offset: 1 }]
+          : [{ opacity: a.opacity }, { opacity: b.opacity }]
+        for (const n of [src, dst]) play(n.firstElementChild, fade, a.id)
+      }
     }
     // the words of a card never travel on their own: when a card leaves its big form its body is gone before the card has moved, and when a card becomes big its body appears only once it has arrived
     const isBody = (id: string) => /^m-c\d-t$/.test(id)
     for (const e of plan.entering) {
       const n = find('to', e.id); if (!n) continue
       n.style.transformOrigin = 'center'; layer(n, e.zIndex)
-      play(n, blend === 'cross' ? enterFromEdge(e, W, H) : isBody(e.id) ? [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1, offset: 1 }] : [{ opacity: 0, transform: MIN_SCALE }, { opacity: 1, transform: 'scale(1)' }], e.id)
+      play(n, blend === 'cross' ? enterFromEdge(e, W, H, e.type === 'text') : isBody(e.id) ? [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1, offset: 1 }] : [{ opacity: 0, transform: MIN_SCALE }, { opacity: 1, transform: 'scale(1)' }], e.id)
     }
     for (const e of plan.exiting) {
       const n = find('from', e.id); if (!n) continue
       n.style.transformOrigin = 'center'; layer(n, e.zIndex)
-      play(n, blend === 'cross' ? [{ opacity: 1 }, { opacity: 0 }] : isBody(e.id) ? [{ opacity: 1, offset: 0 }, { opacity: 0, offset: 0.22 }, { opacity: 0, offset: 1 }] : [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: MIN_SCALE }], e.id)
+      // (a template's Morph: an object that leaves is gone by the middle, so no part of it lingers over the objects that move in, such as a funnel's joins over the bars it becomes)
+      play(n, blend === 'cross' ? [{ opacity: 1, offset: 0 }, { opacity: 0, offset: e.type === 'text' ? 0.45 : 0.55 }, { opacity: 0, offset: 1 }] : isBody(e.id) ? [{ opacity: 1, offset: 0 }, { opacity: 0, offset: 0.22 }, { opacity: 0, offset: 1 }] : [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: MIN_SCALE }], e.id)
     }
 
     if (handleRef) handleRef.current = {

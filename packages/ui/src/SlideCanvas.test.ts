@@ -91,7 +91,16 @@ describe('outlines are drawn along the shape (PowerPoint\'s way), solid, dashed 
     const dash = svgKids(render({ ...flat, type: 'shape', shape: 'rect', fill: '#fff', radius: 0, stroke: '#000', strokeWidth: 4, strokeDash: 'dash' }, false)).find((k) => k.type === 'rect')!
     expect(dash.props['strokeDasharray']).toBe('16 12')
     const line = svgKids(render({ ...flat, height: 6, type: 'shape', shape: 'line', fill: '#f00', radius: 0, strokeDash: 'dot' }, false)).find((k) => k.type === 'line')!
-    expect(line.props).toMatchObject({ y1: 3, y2: 3, strokeWidth: 6, strokeDasharray: '6 6' })
+    expect(line.props).toMatchObject({ y1: '50%', y2: '50%', strokeWidth: 6, strokeDasharray: '6 6' }) // halfway down its box at any size (a Morph changes the box's size)
+  })
+  it('an outlined rectangle, oval or line is drawn in its box\'s own size, so a Morph can resize it; pointed shapes keep their pixel drawing', () => {
+    const rect = render({ ...flat, type: 'shape', shape: 'rect', fill: '#fff', radius: 20, stroke: '#000', strokeWidth: 4 }, false) as unknown as { props: Record<string, unknown> }
+    expect(rect.props['data-pt-reshape']).toBe('')
+    expect(rect.props['viewBox']).toBeUndefined()
+    expect(svgKids(rect as never).find((k) => k.type === 'rect')!.props).toMatchObject({ width: '100%', height: '100%', rx: 20, ry: 20 })
+    const tri = render({ ...flat, type: 'shape', shape: 'triangle', fill: '#fff', radius: 0, stroke: '#000', strokeWidth: 4 }, false) as unknown as { props: Record<string, unknown> }
+    expect(tri.props['data-pt-reshape']).toBeUndefined()
+    expect(tri.props['viewBox']).toBeDefined()
   })
   it('a shape with no outline keeps its plain drawing', () => {
     expect((render({ ...flat, type: 'shape', shape: 'rect', fill: '#fff', radius: 0 }, false) as unknown as { type: string }).type).toBe('div')
