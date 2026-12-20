@@ -38,6 +38,15 @@ describe('verifyFigures: only figures the sources really say', () => {
     const r = verifyFigures(answer, ['latest year revenue'], [wiki])
     expect(r.found).toHaveLength(1)
   })
+  it('a web search brief written in markdown: the quote without the bold marks still matches; changed words or numbers still do not (live check 2026-12-20)', () => {
+    const brief = { id: 'web1', text: '### Revenue Growth (FY2022–FY2026)\n\n*   **FY2022:** The company reported revenue of **₹75 crore**.\n*   **FY2024:** Revenue grew to **₹216 crore** (a 70% year-on-year increase).[1]' }
+    const fig = (value: string, quote: string) => ({ label: 'Revenue', value, source: 'web1', quote })
+    const answer: FiguresCheck = { wanted: [{ about: 'revenue growth from FY2022 to FY2025', figures: [fig('₹75 crore', 'FY2022: The company reported revenue of ₹75 crore'), fig('₹216 crore', 'Revenue grew to ₹216 crore (a 70% year-on-year increase).'), fig('₹127 crore', 'Revenue grew to ₹127 crore'), fig('₹75 crore', 'The company reported sales of ₹75 crore')] }] }
+    const r = verifyFigures(answer, ['revenue growth from FY2022 to FY2025'], [brief])
+    expect(r.found[0]!.figures.map((f) => f.value)).toEqual(['₹75 crore', '₹216 crore'])
+    // the server's own re-check of what the browser sends agrees
+    expect(recheckFigures(r.found, [brief])[0]!.figures).toHaveLength(2)
+  })
 })
 
 describe('what the person is told', () => {

@@ -880,7 +880,12 @@ export const visual: Capability<V> = {
       if (!r.texts.length) return []
       const got = await readFromText(ctx, { ...v, from: 'page' }, r.texts.map((p) => ({ ...p, attached: true })))
       readText ||= got.read
-      if (got.tables.length) lookup.used = true
+      if (got.tables.length) {
+        // the reply names only the pages the figures came from, and what the person's own documents lacked is no longer "not included" (live check 2026-12-20: the reply
+        // named an unrelated second article and said the figures were not included while the chart had them)
+        lookup.used = true; textMissing = undefined
+        lookup.where = [...new Set(got.tables.map((t) => t.where))].slice(0, 3)
+      }
       return got.tables
     }
     // WHAT THE PERSON POINTS AT COMES FIRST: a file attached to this message (or the documents they say the figures are in) with figures only in its text is read BEFORE choosing

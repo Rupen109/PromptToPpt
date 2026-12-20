@@ -50,7 +50,9 @@ Return JSON: {"wanted": [{"about": "<the wanted set, as given>", "figures": [...
   }
 }
 
-const squash = (s: string) => s.toLowerCase().replace(/[\s ]+/g, ' ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').trim()
+// formatting is not wording: a web brief is markdown ("revenue of **₹75 crore**", "### Revenue", "[1]") and the check call quotes the words without the marks (live check
+// 2026-12-20: every figure of a found web search was dropped and the person was told "not found"). Both sides lose the marks; the words must still match exactly.
+const squash = (s: string) => s.toLowerCase().replace(/\[\d{1,3}\]/g, '').replace(/[*`#]+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '').replace(/[\s ]+/g, ' ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').trim()
 const digitsOf = (s: string) => (s.match(/\d+(?:[.,]\d+)*/g) ?? []).map((d) => d.replace(/,/g, ''))
 
 /**

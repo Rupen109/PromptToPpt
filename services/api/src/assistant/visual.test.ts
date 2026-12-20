@@ -662,6 +662,19 @@ describe('a chart of figures nobody gave: Wikipedia first, then ask before a pai
     expect((step.ops[0] as any).content.chart.series[0].values).toEqual([697, 527])
     expect(step.notes!.join(' ')).toMatch(/come from Wikipedia \(Eternal Limited \(Wikipedia\)\), free/)
   })
+  it('the deck\'s own source lacked the figures, Wikipedia had them: the reply names only the page used and no stale "not included" (live check 2026-12-20)', async () => {
+    const { visual } = await import('./capabilities/visual.ts')
+    const own = { id: 'src1:0', title: 'Web research: Blue Tokai', where: 'Web research: Blue Tokai', locator: 'part 1', text: 'Blue Tokai revenue grew to ₹216 crore in FY2024.', origin: 'source' }
+    const other = { ...wikiPage, id: 'wiki2:0', title: 'GameStop (Wikipedia)', where: 'GameStop (Wikipedia)', text: 'GameStop is a video game retailer. Revenue: US$3.8 billion (2025)' }
+    const calls: string[] = []
+    const ctx = base({ dataTexts: async () => [own], write: reader(calls), figureLookup: { webPrice: null, find: async () => ({ texts: [wikiPage, other], charged: 0 }) } }) as never
+    const step = await visual.run(ctx, [], v({ make: ['chart'], about: 'Zomato profit' }))
+    expect((step.ops[0] as any).content.chart.series[0].values).toEqual([697, 527])
+    const said = step.notes!.join(' ')
+    expect(said).toMatch(/come from Wikipedia \(Eternal Limited \(Wikipedia\)\), free/)
+    expect(said).not.toMatch(/GameStop/)
+    expect(said).not.toMatch(/Not included/)
+  })
   it('not on Wikipedia, Gold/Premium: ASKED, at the price; the yes button carries the task with web (nothing is searched or charged yet)', async () => {
     const { visual } = await import('./capabilities/visual.ts')
     const asked: any[] = []
