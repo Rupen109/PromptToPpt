@@ -992,6 +992,31 @@ describe('the deck lane (transform): a whole-deck goal is planned, checked, show
     expect(stale.refused.join(' ')).toMatch(/The deck has changed since I suggested this plan \(there is no slide with id gone\), so nothing was changed/)
     expect(stale.compiled.edits).toEqual([])
   })
+  it('a plan made under a talk length is confirmed under the SAME limits: "Yes, go ahead" never says the deck changed when it did not (2026-12-21, the owner\'s "board-ready, max 12 slides")', async () => {
+    // 12 slides, a 10-minute talk: up to 8 may go (6/10 of the deck); without a talk length only 5 may. The plan was fine when it was made, so it is fine when it is confirmed.
+    const planF = fake({ tasks: [{ family: 'transform', targets: [], values: { goal: 'board-ready, max 10 minutes', minutes: 10 } }] }, (_c, input) => ({ goal: input.goal, brief: 'A brief long enough to pass.', actions: input.deck.slides.map((x: any, i: number) => ({ slideId: x.id, action: i >= 1 && i <= 6 ? 'delete' : 'keep', reason: 'x' })), add: [] }))
+    const asked = await runAssistant({ doc: deck(), ent: pro, instruction: 'board-ready, max 10 minutes' }, planF.deps)
+    expect(asked.kind).toBe('ask')
+    const plan = (asked as { question: { options: { confirm?: { plan: unknown } }[] } }).question.options[0]!.confirm!.plan
+    const out = done(await runAssistant({ doc: deck(), ent: pro, instruction: 'Yes, go ahead with that plan', confirm: { kind: 'transform', plan } as never }, fake({}).deps))
+    expect(out.refused.join(' ')).not.toMatch(/deck has changed/)
+    expect(out.slideOps.removals.length).toBe(6)
+  })
+  it('when one part of a message asks a question first, the parts after it are NAMED in the question, never dropped in silence ("board-ready, max 12 slides": the tidy asks, the rewrite waits)', async () => {
+    const f = fake({ tasks: [{ family: 'restructure', targets: [], values: { action: 'empty' }, phrase: 'bring it down to 12 slides' }, { family: 'transform', targets: [], values: { goal: 'board-ready' }, phrase: 'make it board-ready' }] })
+    const d = deck(); d.slides[2]!.elements = []
+    const out = await runAssistant({ doc: d, ent: pro, instruction: 'make it board-ready, max 12 slides' }, f.deps)
+    expect(out.kind).toBe('ask')
+    if (out.kind !== 'ask') return
+    expect(out.question.text).toMatch(/Your message also said "make it board-ready"\. I am not doing that part in this step: if this does not already cover it, ask for it after this one\./)
+  })
+  it('the figures a rewrite may keep include the chart and table objects on a slide, not only its layout content (a translation of a slide with its own chart was refused: "120 and 150 are not in your deck")', async () => {
+    const { figureCorpus } = await import('../ai/ai-assist.ts')
+    const d = deck()
+    d.slides[4]!.elements.push({ type: 'chart', id: 'c1', chartType: 'bar', labels: ['Jan', 'Feb'], series: [{ name: 'Leads', values: [120, 150] }] } as never, { type: 'table', id: 't1', header: ['Month', 'Leads'], rows: [['Mar', '210']] } as never)
+    const corpus = figureCorpus(d, 'translate it')
+    for (const n of ['120', '150', '210']) expect(corpus).toContain(n)
+  })
   it('code refuses a plan that deletes too much, adds the wrong number of slides, or lists a wrong order (the planner is told and tries once more)', async () => {
     const seen: any[] = []
     const mk = (first: (ids: string[]) => object) => fake({ tasks: [{ family: 'transform', targets: [], values: { goal: 'add 2 slides that fit', addSlides: 2 } }] }, (_c, input) => { seen.push(input); const ids = input.deck.slides.map((x: any) => x.id); return input.problems ? { goal: input.goal, brief: 'A brief long enough to pass.', actions: ids.map((id: string) => ({ slideId: id, action: 'keep' })), add: [{ afterSlideId: 's3', title: 'A', about: 'a' }, { afterSlideId: 's5', title: 'B', about: 'b' }] } : { goal: input.goal, brief: 'A brief long enough to pass.', actions: ids.map((id: string) => ({ slideId: id, action: 'keep' })), add: [], ...first(ids) } })

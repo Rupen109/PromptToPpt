@@ -94,7 +94,8 @@ function checkPlan(ctx: RunCtx, raw: unknown, v: Pick<Values, 'addSlides' | 'min
   const actions = [...plan.actions, ...ids.filter((id) => !seen.has(id)).map((slideId) => ({ slideId, action: 'keep' as const }))].sort((a, b) => ids.indexOf(a.slideId) - ids.indexOf(b.slideId))
   const deleted = new Set(actions.filter((a) => a.action === 'delete').map((a) => a.slideId))
   const survivors = ids.filter((id) => !deleted.has(id))
-  const maxDelete = Math.max(0, Math.min(ids.length - 3, Math.ceil(ids.length * (v.minutes ? 0.6 : 0.4))))
+  // (a CONFIRMED plan was already held to the limits of the request it answered, which are not known again here (a talk length allows more deletes): it is held to the widest limit, so the only reason left to refuse it is that the deck no longer fits it)
+  const maxDelete = Math.max(0, Math.min(ids.length - 3, Math.ceil(ids.length * (v.minutes || o.confirmed ? 0.6 : 0.4))))
   if (deleted.size > maxDelete) return { ok: false, why: `it deletes ${deleted.size} slides; at most ${maxDelete} may go` }
   if (v.addSlides !== undefined && plan.add.length !== v.addSlides) return { ok: false, why: `"add" must have exactly ${v.addSlides} new slides (it has ${plan.add.length})` }
   for (const a of plan.add) if (a.afterSlideId !== null && !survivors.includes(a.afterSlideId)) return { ok: false, why: `a new slide follows ${ids.includes(a.afterSlideId) ? 'a slide the plan deletes' : 'a slide id that does not exist'} (${a.afterSlideId})` }

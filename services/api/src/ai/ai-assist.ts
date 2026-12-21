@@ -379,7 +379,10 @@ export const MAX_ADDED_SLIDES = 5
 
 /** everything a figure may be traced to: the person's words, the deck's words and the attached sources (one corpus for the final check and a writer's early re-ask) */
 export function figureCorpus(doc: Presentation, words: string, pageTexts: string[] = []): string {
-  return [words, JSON.stringify(doc.slides.map((x) => withoutIcons(x.content) ?? (Array.isArray(x.elements) ? x.elements : []).map((e) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ') : '')))), ...pageTexts].join('\n')
+  // (the slide's content AND the objects on it: a chart or table placed on a slide, or a text box added to it, holds figures the person has even when the slide also has layout content;
+  // the content alone once made "translate the deck" refuse a slide whose chart figures were the person's own)
+  const objects = (x: Presentation['slides'][number]) => (Array.isArray(x.elements) ? x.elements : []).map((e) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ') : e.type === 'table' ? [e.header, e.rows] : e.type === 'chart' ? [e.labels, e.series] : ''))
+  return [words, JSON.stringify(doc.slides.map((x) => { const c = withoutIcons(x.content); return c ? [c, objects(x)] : objects(x) })), ...pageTexts].join('\n')
 }
 
 export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<Entitlements, 'features'>, scope: 'deck' | 'slide', focusSlideId?: string, pageTexts: string[] = [], recent: RecentChange[] = [], instruction?: string, trace: { doc?: Presentation; words?: string } = {}): CompiledAssist {

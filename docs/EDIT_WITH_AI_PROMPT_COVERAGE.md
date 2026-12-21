@@ -233,3 +233,25 @@ What these rounds found and fixed:
 | P05 "Partly done: no room for 4 shapes", though the diagram was made | the model also planned shapes to draw the diagram by hand | shapes planned with a new layout are dropped unless the message asks for shapes |
 
 
+
+## 5. Found by the owner's own demo, 2026-12-21: "Add a chart of monthly leads: Jan 120, Feb 150, Mar 210, and highlight March"
+
+Run through Claude in Chrome on the live site, for a promo video. The chart had only Jan and Feb, and the reply said "the highest figure is highlighted (Feb)". Reproduced 3 of 3 on the local real model before the fix.
+
+| Fault | Cause | Fix |
+|---|---|---|
+| March (the last figure) dropped, the chart looked fine and the reply gave no hint | the typed-figures reader (`PAIR` in `assistant/capabilities/visual.ts`) took the comma after "210" as part of the number ("210,"), found it was not a figure and skipped the item. Only when ", and…" or "(…" followed the last figure | a comma belongs to a number only when digits follow it |
+| months became a line chart, so "highlight March" could not show ("a highlight colours the bars of a bar chart") | the chart type came from the labels alone (months = trend line); a highlight only exists on bars | a highlight asked with no chart type named makes a bar chart, and says so |
+| "highlight Feb" (a named item, not the highest) silently did nothing, "highlight April" (not in the data) highlighted the highest | the model could only say "highest" or "lowest" | `highlightItems`: the names are matched to the chart's own items by code; a name that is not there is said ("There is no \"April\" in the chart, so nothing is highlighted") |
+
+Tests: `visual.test.ts` (six phrasings of the sentence, thousand separators kept, bars when a highlight is asked, named highlights); real model, suite 124 cases A7 (March), A8 (named Feb), A9 (April does not exist), 3 of 3 runs of A9, A7 and A8 pass; neighbours A1-A6, F2, F4, J3, J4 pass. C5 flips between building and asking "I'll make these 3 changes" (the planning step, also on the code before this fix: 1 failure in 3 runs).
+Not fixed here (separate, by design today): the shared number reader refuses Indian digit grouping ("1,50,000") as ambiguous; typed figures written that way are not read as figures.
+
+## 6. The other three problems from the same recording, 2026-12-21
+
+| Problem the owner saw | Cause | Fix |
+|---|---|---|
+| "Board-ready, max 12 slides": after "Yes, go ahead" the answer said the deck had changed | a plan made with a talk length may delete up to 60% of the slides, but the confirmed plan was re-checked without that length (40%), so "it deletes 6 slides; at most 5 may go" was shown as "the deck has changed" | `checkPlan` holds a confirmed plan to the widest limit; the only reason left to refuse it is that the deck no longer fits it (`assistant.test.ts`, suite 166) |
+| Same message: only the first part was asked, the second ("board-ready") vanished | a question from one part returned at once; the parts after it were never mentioned | the question names the parts it is not asking about and says to ask for them after (`pipeline.ts`) |
+| Translate to German refused a slide: "figures are not in your message, your deck or your sources" | German writes 5,000 as "5.000", which the figure check read as "5"; and the check's corpus ignored chart/table objects on a slide that also had layout content | `figuresNotInSources` / `figuresInTextNotIn` also read a three-digit-grouped number as the whole number (`.`, narrow no-break space, apostrophe); `figureCorpus` includes the slide's chart and table objects (`policy.test.ts`, `assistant.test.ts`, suite 166). Earlier chat turns are only the last 8 (600 characters each): the deck is the real record |
+| Ask tab: "Which slide is weakest?" gave "The deck does not specify which slide is the weakest." | the Ask prompt says to answer only from the deck, so a question that needs a verdict got a refusal | a judgement rule in `ai/ask-deck.ts`: name the slide, the reason from its own words, one or two changes, starting "In my view" (suite 166) |

@@ -95,6 +95,21 @@ export const hasNumbers = (userPrompt: string, sourceTexts: string[]) => /\d/.te
 const DIGITS: Record<string, string> = Object.fromEntries([...'०१२३४५६७८९'].map((d, i) => [d, String(i)]).concat([...'٠١٢٣٤٥٦٧٨٩'].map((d, i) => [d, String(i)])))
 const asciiDigits = (t: string) => t.replace(/[०-९٠-٩]/g, (d) => DIGITS[d] ?? d)
 const tokensOf = (t: string): string[] => (asciiDigits(t).replace(/(\d),(\d{3})/g, '$1$2').match(/\d+(?:\.\d+)?%?/g) ?? []).map((x) => x.replace(/%$/, '')).map((x) => (x.includes('.') ? x.replace(/0+$/, '').replace(/\.$/, '') : x.replace(/^0+(?=\d)/, '')))
+/**
+ * The figures a text writes, each with the ways it may be read. A translation re-writes the SEPARATORS of a number: German, Spanish, Italian, Dutch and others write 5,000 as "5.000" and
+ * French as "5 000" (narrow no-break space), which read plainly are "5" (a decimal) and "5" and "000": the same figure, refused as "not in your deck" (2026-12-21, "translate to German"
+ * on a deck holding "reach 5,000 traders"). A number written with groups of exactly three digits is therefore also read as the whole number; it is traceable when EITHER reading is.
+ */
+const tokenAlts = (t: string): string[][] => {
+  const plain = asciiDigits(t).replace(/(\d{1,3})(?:[\u00a0\u202f'’](\d{3}))+(?!\d)/g, (m) => m.replace(/[\u00a0\u202f'’]/g, ''))
+  return (plain.replace(/(\d),(\d{3})/g, '$1$2').match(/\d+(?:\.\d+)?%?/g) ?? []).map((raw) => {
+    const x = raw.replace(/%$/, '')
+    const norm = (s: string) => (s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s.replace(/^0+(?=\d)/, ''))
+    const alts = [norm(x)]
+    if (/^\d{1,3}(?:\.\d{3})+$/.test(x)) alts.push(norm(x.replace(/\./g, '')))
+    return alts
+  })
+}
 const DATA_LAYOUTS = new Set(['chart', 'table', 'metrics', 'big-number', 'case-study', 'pricing', 'funnel', 'data'])
 /** fields that are not figures: the slide's kind and title, notes, picture details, a chart's unit and type, and what code writes for a data slide (its dataset's id and the source line) */
 const SKIP_KEYS = new Set(['layout', 'title', 'speakerNotes', 'sources', 'icons', 'imageUrl', 'imageAlt', 'imagePrompt', 'imageAttribution', 'unit', 'chartType', 'datasetId', 'note', 'colors'])
@@ -109,20 +124,22 @@ export const figuresOf = (text: string): string[] => {
 /** Every number in a short text (a table cell, a chart figure) that is not in the corpus: the person's words, the deck, the sources. Strict: a value typed into data must be traceable. */
 export function figuresInTextNotIn(text: string, corpus: string): string[] {
   const known = new Set(tokensOf(corpus))
-  return [...new Set(tokensOf(text).filter((t) => !known.has(t)))]
+  return [...new Set(tokenAlts(text).filter((a) => !a.some((t) => known.has(t))).map((a) => a[0]!))]
 }
 export function figuresNotInSources(c: SlideContent, corpus: string): string[] {
   const known = new Set(tokensOf(corpus))
   const strict = DATA_LAYOUTS.has(c.layout)
   const wanted = leaves(c).flatMap((t) => {
     const raw = asciiDigits(t)
-    return tokensOf(t).filter((tok) => {
+    return tokenAlts(t).filter((alts) => {
+      const tok = alts[0]!
       if (strict) return true
+      // (a figure written the other way round is judged as its WHOLE reading: "5.000" is five thousand, so it is not a decimal of two or more digits to check as one)
       const year = /^(19|20|21)\d{2}$/.test(tok)
-      return !year && (tok.includes('.') || tok.length >= 3 || new RegExp(`${tok}\\s*%`).test(raw))
+      return !year && (tok.includes('.') || tok.length >= 3 || alts.some((a) => a.length >= 3) || new RegExp(`${tok}\\s*%`).test(raw))
     })
   })
-  return [...new Set(wanted.filter((t) => !known.has(t)))]
+  return [...new Set(wanted.filter((alts) => !alts.some((a) => known.has(a))).map((alts) => alts[0]!))]
 }
 
 /** Make the model's outline obey product rules regardless of what it returned. */

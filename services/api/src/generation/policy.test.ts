@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { directionSchema, MAX_DECK_SLIDES, morphPlanSchema, MORPH_MAX_SLIDES, outlineSchema, presentationSchema, promptAnalysisSchema, SUGGESTED_SLIDES_MAX, type Outline, type PromptAnalysis } from '@prompttoppt/validation'
 import { getTheme } from '@prompttoppt/theme'
-import { condense, decideMode, hasNumbers, joinOutlineParts, PART_SLIDES, partSizes, resolveSlideCount, sanitizeContent, sanitizeOutline, sanitizeParts } from './policy.ts'
+import { condense, decideMode, figuresInTextNotIn, figuresNotInSources, hasNumbers, joinOutlineParts, PART_SLIDES, partSizes, resolveSlideCount, sanitizeContent, sanitizeOutline, sanitizeParts } from './policy.ts'
 
 const analysis = (o: Partial<PromptAnalysis> = {}): PromptAnalysis => ({ topic: 't', language: 'en', requiredSections: [], facts: [], specificity: 'broad_topic', missing: [], ...o })
 
@@ -124,5 +124,21 @@ describe('the 100-slide ceiling in the shared schemas', () => {
     const plan = (n: number) => ({ title: 'T', concepts: [{ heading: 'a', text: 'a' }, { heading: 'b', text: 'b' }], scenes: Array(n).fill(scene) })
     expect(morphPlanSchema.safeParse(plan(MORPH_MAX_SLIDES)).success).toBe(true)
     expect(morphPlanSchema.safeParse(plan(MORPH_MAX_SLIDES + 1)).success).toBe(false)
+  })
+})
+
+describe('figures written the way another language writes them are the same figures (2026-12-21: "translate to German" refused "5.000 traders")', () => {
+  const corpus = 'reach 5,000 traders and earn $500K; revenue grew 1,250,000 in 2025; 120 150 210'
+  const big = (value: string, label = 'x') => ({ layout: 'big-number', title: 'T', value, label, speakerNotes: '', sources: [] }) as never
+  it('German 5.000 and French 5 000 (no-break space) are 5,000; a different number is still refused', () => {
+    expect(figuresNotInSources(big('$500K', 'um 5.000 Händler zu erreichen'), corpus)).toEqual([])
+    expect(figuresNotInSources(big('$500K', 'atteindre 5\u202f000 commerçants'), corpus)).toEqual([])
+    expect(figuresNotInSources(big('1.250.000'), corpus)).toEqual([])
+    expect(figuresNotInSources(big('$500K', 'um 6.000 Händler zu erreichen'), corpus)).toEqual(['6'])
+  })
+  it('data cells are traced the same way, and an English decimal is not read as thousands', () => {
+    expect(figuresInTextNotIn('5.000', corpus)).toEqual([])
+    expect(figuresInTextNotIn('7.000', corpus)).toEqual(['7'])
+    expect(figuresInTextNotIn('2.5', 'grew 2.5 times')).toEqual([])
   })
 })

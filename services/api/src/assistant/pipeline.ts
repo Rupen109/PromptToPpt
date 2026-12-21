@@ -582,7 +582,11 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
       const r = results[k]!
       if (r.status === 'rejected') { if (!(r.reason instanceof AIUnavailableError)) throw r.reason; failedTask(x, r.reason); continue }
       const ask = merge(x, r.value)
-      if (ask) return { kind: 'ask', question: ask }
+      if (ask) {
+        // the question is about ONE part; the parts after it are not asked, so they are named (never dropped in silence): the person asks for them once this one is settled
+        const rest = [...wave.slice(k + 1).map((w) => w.p), ...planned.slice(i + wave.length)].map((q) => `"${clipWords((q.task.phrase ?? '').trim() || describeTask(q.task), 80)}"`)
+        return { kind: 'ask', question: rest.length ? { ...ask, text: `${ask.text}\nYour message also said ${rest.join('; ')}. I am not doing ${rest.length === 1 ? 'that part' : 'those parts'} in this step: if this does not already cover ${rest.length === 1 ? 'it' : 'them'}, ask for ${rest.length === 1 ? 'it' : 'them'} after this one.` } : ask }
+      }
     }
     i += wave.length
   }
