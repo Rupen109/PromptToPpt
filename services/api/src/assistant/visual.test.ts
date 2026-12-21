@@ -73,6 +73,19 @@ describe('figures typed in a message', () => {
     expect(two.header).toEqual(['Item', 'Shop A', 'Shop B'])
     expect(two.rows).toEqual([['Jan', '10', '8'], ['Feb', '14', '9'], ['Mar', '18', '15']])
   })
+  it('the last figure is kept when more words follow it ("…Mar 210, and highlight March", 2026-12-21: the comma after 210 made it a broken number and March vanished)', () => {
+    const jan = [['Jan', '120'], ['Feb', '150'], ['Mar', '210']]
+    for (const say of [
+      'Add a chart of monthly leads: Jan 120, Feb 150, Mar 210, and highlight March.',
+      'Jan 120, Feb 150, Mar 210, and highlight March',
+      'Add a chart of monthly leads: Jan 120, Feb 150, Mar 210 and highlight March',
+      'chart of leads: Jan 120, Feb 150, Mar 210, then make it blue',
+      'monthly leads: Jan 120, Feb 150, Mar 210.',
+      'monthly leads: Jan 120, Feb 150, Mar 210 (highlight March)',
+    ]) expect(pairsFromMessage(say)!.rows, say).toEqual(jan)
+    // a comma inside a number is still part of it
+    expect(pairsFromMessage('revenue: Jan 1,250, Feb 1,400, Mar 2,100, and highlight March')!.rows).toEqual([['Jan', '1,250'], ['Feb', '1,400'], ['Mar', '2,100']])
+  })
   it('when the choosing call fails, code chooses the table the person pointed at and its own columns (never a figure)', async () => {
     const { defaultChoice } = await import('./capabilities/visual.ts')
     const deckTable = { ...SALES, id: 'deck', origin: 'slide' as const }
@@ -499,6 +512,23 @@ describe('several sources joined into one dataset (P4: buildCombined)', () => {
 })
 
 // ─── design wishes on a chart made from data (P5, C5: "blue and purple, highlight the highest") ─────────────────────────────────────────────
+describe('a highlight asked for months makes bars, so it can show', () => {
+  const MSG = table(['Item', 'Value'], [['Jan', '120'], ['Feb', '150'], ['Mar', '210']], { origin: 'message', where: 'your message', title: 'Figures in your message' })
+  const pick = (o: Record<string, unknown> = {}) => ({ table: 't1', items: 'rows' as const, label: 'Item', series: ['Value'], tableView: 'same' as const, title: 'Monthly leads', ...o })
+  const chartOf = (p: ReturnType<typeof pick>, vv = v({ make: ['chart'] })) => { const b = build(MSG, p, vv, id, []); if ('problems' in b) throw new Error(b.problems.join(' ')); return { chart: (b.content[0] as any).chart, notes: b.notes } }
+  it('months alone are a line; with a highlight (named, highest or lowest) and no type named they are bars', () => {
+    expect(chartOf(pick()).chart.chartType).toBe('line')
+    for (const o of [{ highlight: 'highest' }, { highlightItems: ['Mar'] }]) {
+      const r = chartOf(pick(o as never))
+      expect(r.chart.chartType, JSON.stringify(o)).toBe('bar')
+      expect(r.notes.join(' ')).toMatch(/A highlight shows on bars, so this is a bar chart/)
+    }
+  })
+  it('a type the person named is kept (a line chart with a highlight says that nothing can be highlighted)', () => {
+    expect(chartOf(pick({ highlight: 'highest' }), v({ make: ['chart'], chartType: 'line' })).chart.chartType).toBe('line')
+  })
+})
+
 describe('the person\'s colours and highlight (chartLook)', () => {
   const theme = { primary: '#112233', secondary: '#445566', accent: '#778899', textPrimary: '#000000' } as never
   const bar = () => ({ chartType: 'bar', labels: ['North', 'South', 'East'], series: [{ name: 'Sales', values: [120, 95, 150] }] }) as any
@@ -522,6 +552,23 @@ describe('the person\'s colours and highlight (chartLook)', () => {
     const line = { ...bar(), chartType: 'line' }, n2: string[] = []
     chartLook(line, { highlight: 'lowest' }, theme, n2)
     expect(line.highlight).toBeUndefined(); expect(n2[0]).toMatch(/this is a line chart/)
+  })
+  it('items the person NAMED are highlighted (not the highest), matched to the chart\'s own names; a name that is not there is said (2026-12-21: "highlight Feb" was dropped without a word)', () => {
+    const c = bar(), notes: string[] = []
+    chartLook(c, { items: ['south'] }, theme, notes)
+    expect(c.highlight).toEqual(['South'])
+    expect(notes).toEqual(['South is highlighted.'])
+    const d = bar(), n2: string[] = []
+    chartLook(d, { items: ['East', 'West'], highlight: 'lowest' }, theme, n2) // (named wins over "lowest")
+    expect(d.highlight).toEqual(['East'])
+    expect(n2.join(' ')).toMatch(/There is no "West" in the chart, so only the others are highlighted/)
+    const e = bar(), n3: string[] = []
+    chartLook(e, { items: ['March'] }, theme, n3)
+    expect(e.highlight).toBeUndefined()
+    expect(n3).toEqual(['There is no "March" in the chart, so nothing is highlighted.'])
+    const line = { ...bar(), chartType: 'line' }, n4: string[] = []
+    chartLook(line, { items: ['East'] }, theme, n4)
+    expect(line.highlight).toBeUndefined(); expect(n4[0]).toMatch(/this is a line chart/)
   })
   it('ties: every item with the highest figure is highlighted', () => {
     const c = { ...bar(), series: [{ name: 'S', values: [150, 95, 150] }] }, notes: string[] = []

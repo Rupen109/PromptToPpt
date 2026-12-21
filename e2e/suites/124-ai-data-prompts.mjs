@@ -28,6 +28,10 @@ const CASES = (S) => [
   { id: 'A4', say: 'ek chart banao sales ka: Jan 10, Feb 12, Mar 15, Apr 18', want: 'made' },
   { id: 'A5', say: 'creat a grph for revnue 2022 100, 2023 150, 2024 220', want: 'made', check: (j) => (j.charts[0]?.series?.[0]?.values?.join() === '100,150,220' ? null : `values ${JSON.stringify(j.charts[0]?.series)}`) },
   { id: 'A6', say: 'Create a line graph comparing monthly sales of two shops: Shop A Jan 10, Feb 14, Mar 18; Shop B Jan 8, Feb 9, Mar 15', want: 'made' },
+  // (2026-12-21, the owner's own demo: "…Mar 210, and highlight March" lost March and said the highest, Feb, was highlighted)
+  { id: 'A7', say: 'Add a chart of monthly leads: Jan 120, Feb 150, Mar 210, and highlight March.', want: 'made', check: (j) => { const c = j.charts[0]; return c?.labels?.join() === 'Jan,Feb,Mar' && c.series?.[0]?.values?.join() === '120,150,210' && c.chartType === 'bar' && c.highlight?.join() === 'Mar' ? null : `chart ${JSON.stringify(c)}` } },
+  { id: 'A8', say: 'Add a chart of monthly leads: Jan 120, Feb 150, Mar 210, and highlight Feb.', want: 'made', check: (j) => { const c = j.charts[0]; return c?.labels?.length === 3 && c.highlight?.join() === 'Feb' ? null : `chart ${JSON.stringify(c)}` } },
+  { id: 'A9', say: 'Add a chart of monthly leads: Jan 120, Feb 150, Mar 210 and highlight April.', want: 'made', check: (j) => { const c = j.charts[0]; return c?.labels?.length === 3 && !c.highlight?.length && /April/.test(j.text) ? null : `chart ${JSON.stringify(c)} | ${j.text.slice(0, 160)}` } },
   // B. the deck's own data (slide 4: a table; slide 5: a chart)
   { id: 'B1', say: 'use the data from slide 4 and create a chart on a new slide', want: 'made' },
   { id: 'B2', say: 'convert the table on slide 4 into a bar chart', want: 'made' },

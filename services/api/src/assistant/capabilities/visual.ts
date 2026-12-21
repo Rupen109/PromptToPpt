@@ -59,6 +59,8 @@ export const pickOutput = z.preprocess(asChoice, z.object({
   /** the person's DESIGN WISHES for the chart, read from their words: the colours they named, as hex, in order; a bar to highlight (the highest or lowest, worked out by code) */
   colors: z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).max(6).optional().catch(undefined),
   highlight: z.enum(['highest', 'lowest']).optional().catch(undefined),
+  /** the items the person NAMED to highlight ("highlight March"): matched to the chart's own items by code; a name that is not there is said */
+  highlightItems: z.array(z.string().max(80)).max(6).optional().catch(undefined),
 }))
 type Choice = z.infer<typeof pickOutput>
 
@@ -80,11 +82,14 @@ their kind and unit, the names of their rows, a few sample rows). Choose names O
   names for different things (one per company: ["Acme"], ["Beta"]). Never combine when one table already holds everything.
 - prefer: when the person said which source to use where the sources disagree, that table's id.
 - colors: ONLY when the person names colours for the chart, as hex in their order ("blue and purple" → ["#2563EB","#7C3AED"]). highlight: "highest" or "lowest" when they ask to
-  highlight or emphasise the top or bottom figure. Leave both out otherwise.
+  highlight or emphasise the top or bottom figure. highlightItems: the NAMES of the items when they name which to highlight ("highlight March" → ["March"]), exactly as
+  the person or the table writes them (then leave highlight out). A name is ALWAYS a highlightItems entry, even when no such item is in the table ("highlight April" → ["April"]): code
+  then says it is not there. highlight is ONLY for the top or bottom figure by value ("the highest", "the best", "the smallest"), never for a name. Leave all three out otherwise.
 - input.problems, when present, lists what was wrong with your previous answer: fix exactly that.
 Answer with ONE JSON object, for example {"table":"t2","items":"rows","label":"Region","series":["Q4"],"only":["North","South"],"tableView":"same","title":"Q4 sales by region"} or {"items":"columns","table":"t1","label":"Model Name","series":["Tata Nexon","Tata Punch"],"tableView":"same","title":"Nexon and Punch by month"} or {"table":"none","missing":"profit figures: the tables have revenue only","title":"Profit"} or {"table":"combine","combine":[{"table":"t1","items":"rows","label":"Year","series":["Revenue"],"as":["Acme"]},{"table":"t2","items":"rows","label":"Year","series":["Revenue (USD m)"],"as":["Beta"]}],"title":"Revenue: Acme and Beta"}.`
 
-const PAIR = /((?:19|20)\d{2}|[A-Za-z\u00C0-\u024F][\w\u00C0-\u024F &'./-]{0,40}?)\s*(?:[:=–-]\s*)?(\(?[$€£₹]?\s?-?\d[\d,]*(?:\.\d+)?\s?%?\)?)(?=\s*(?:[,;.\n)]|and\b|$))/g
+// (a comma belongs to a number only when digits follow it, "1,250": "…Mar 210, and highlight March" once read "210," as a broken number and dropped March, 2026-12-21)
+const PAIR = /((?:19|20)\d{2}|[A-Za-z\u00C0-\u024F][\w\u00C0-\u024F &'./-]{0,40}?)\s*(?:[:=–-]\s*)?(\(?[$€£₹]?\s?-?\d+(?:,\d+)*(?:\.\d+)?\s?%?\)?)(?=\s*(?:[,;.\n)(]|and\b|$))/g
 /** "label value" pairs in a piece of text (a label is words, or a year: "2022 100") */
 function pairsIn(text: string): [string, string][] {
   const pairs: [string, string][] = []
@@ -274,6 +279,8 @@ function render(pk: Picked, srcs: DataTable[], p: Choice, v: V, newId: () => str
   // the chart type: the person's, when the figures allow it
   const auto = cLabels.length ? chooseChart(cLabels, cSeries, unit) : { type: 'bar' as const, horizontal: false }
   let chartType = v.chartType ?? auto.type
+  // a highlight colours BARS (chart-style.ts canHighlight): months would be a line, but when a highlight is asked and no type was named, the chart is bars so the highlight can show (2026-12-21: "…Mar 210, and highlight March" gave a line and no highlight)
+  if (v.chartType === undefined && chartType === 'line' && cSeries.length === 1 && (v.highlight || p.highlight || p.highlightItems?.length)) { chartType = 'bar'; notes.push('A highlight shows on bars, so this is a bar chart.') }
   const why = cLabels.length ? chartTypeProblem({ labels: cLabels, series: cSeries }, chartType) : null
   if (why) { notes.push(`A ${chartType} chart does not fit these figures (${why}), so it is a ${auto.type} chart.`); chartType = auto.type }
   // a TRUE 3D chart where the type allows it (chart-style.ts canThreeD: upright columns, a pie); else flat, and said why. Long names made the bars sideways by themselves: 3D columns stand upright.
@@ -642,11 +649,19 @@ function resolveColors(asked: string[] | undefined, theme: Theme['colors'], note
   return out.length ? out : undefined
 }
 /** puts the colours and the highlight on the chart (worked out from its own figures); what cannot be done is said */
-export function chartLook(chart: ChartLike, v: Pick<V, 'colors' | 'highlight'>, theme: Theme['colors'], notes: string[]): void {
+export function chartLook(chart: ChartLike, v: Pick<V, 'colors' | 'highlight'> & { items?: string[] | undefined }, theme: Theme['colors'], notes: string[]): void {
   const colors = resolveColors(v.colors, theme, notes)
-  const lit = v.highlight && canHighlight(chart)
-  if (v.highlight && !lit) notes.push(chart.chartType !== 'bar' ? `A highlight colours the bars of a bar chart; this is a ${chart.chartType} chart, so nothing is highlighted.` : chart.series.length !== 1 ? `A highlight colours single bars of a chart with one series; this one has ${chart.series.length}, so nothing is highlighted (each series has its own colour).` : 'A highlight needs the bars side by side, not stacked, so nothing is highlighted.')
-  if (lit) {
+  const named = v.items?.length ? v.items : undefined // (items the person named win over "highest" / "lowest")
+  const wants = !!(named || v.highlight)
+  const lit = wants && canHighlight(chart)
+  if (wants && !lit) notes.push(chart.chartType !== 'bar' ? `A highlight colours the bars of a bar chart; this is a ${chart.chartType} chart, so nothing is highlighted.` : chart.series.length !== 1 ? `A highlight colours single bars of a chart with one series; this one has ${chart.series.length}, so nothing is highlighted (each series has its own colour).` : 'A highlight needs the bars side by side, not stacked, so nothing is highlighted.')
+  if (lit && named) {
+    const key = (x: string) => x.trim().toLowerCase()
+    const found = [...new Set(named.map((n) => chart.labels.find((l) => key(l) === key(n))).filter((l): l is string => !!l))]
+    const missing = named.filter((n) => !chart.labels.some((l) => key(l) === key(n)))
+    if (found.length) { chart.highlight = found; notes.push(`${found.join(', ')} ${found.length > 1 ? 'are' : 'is'} highlighted.`) }
+    if (missing.length) notes.push(`There is no ${missing.map((m) => `"${m}"`).join(' or ')} in the chart, so ${found.length ? 'only the others are' : 'nothing is'} highlighted.`)
+  } else if (lit) {
     const vals = chart.series[0]!.values
     const t = v.highlight === 'highest' ? Math.max(...vals) : Math.min(...vals)
     chart.highlight = chart.labels.filter((_, k) => vals[k] === t)
@@ -798,8 +813,8 @@ async function updateFromData(ctx: RunCtx, v: V): Promise<Step | 'no_chart'> {
     if (!next) { problems = ['That choice leaves no chart to show.']; continue }
     const notes = b.notes.filter((x) => !/own slide right after/.test(x))
     // the look: what the person asked now, else what the chart had (its colours; its highlighted items that are still there)
-    const look = { colors: v.colors ?? pick.colors, highlight: v.highlight ?? pick.highlight }
-    if (look.colors || look.highlight) chartLook(next, look, ctx.virtual.theme.colors, notes)
+    const look = { colors: v.colors ?? pick.colors, highlight: v.highlight ?? pick.highlight, items: pick.highlightItems }
+    if (look.colors || look.highlight || look.items?.length) chartLook(next, look, ctx.virtual.theme.colors, notes)
     else {
       if (chart.colors) next.colors = chart.colors
       const kept = (chart.highlight ?? []).filter((h) => next.labels.some((l) => norm(l) === norm(h)))
@@ -971,8 +986,8 @@ export const visual: Capability<V> = {
         return { ops: [], ask: { text: `${t.where} holds only single figures (${t.rows.slice(0, 3).map((r) => r.join(' ')).join('; ')}): too few for a chart. I can show them as figure cards instead.`, options: [{ label: 'Show them as figure cards', reply: `Make figure cards from the figures of ${t.title}` }] }, written: readText ? 1 : 0 }
       }
       // the person's colours and highlight ("blue and purple, highlight the highest"): on the chart, worked out by code
-      const look = { colors: v.colors ?? pick.colors, highlight: v.highlight ?? pick.highlight }
-      if (look.colors || look.highlight) for (const c of b.content as { chart?: ChartLike }[]) if (c.chart) chartLook(c.chart, look, ctx.virtual.theme.colors, b.notes)
+      const look = { colors: v.colors ?? pick.colors, highlight: v.highlight ?? pick.highlight, items: pick.highlightItems }
+      if (look.colors || look.highlight || look.items?.length) for (const c of b.content as { chart?: ChartLike }[]) if (c.chart) chartLook(c.chart, look, ctx.virtual.theme.colors, b.notes)
       const fromWhere = srcs.length > 1 ? `${srcs.length} sources (${[...new Set(srcs.map((x) => x.where))].join('; ')})` : t.where
       const readWhere = srcs.filter((x) => x.id.startsWith('text')).map((x) => x.where)
       // 4. WHERE: after the slide they named, else after the slide on screen
