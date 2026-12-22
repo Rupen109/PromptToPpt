@@ -332,6 +332,9 @@ describe('the website may show the publishers\' pictures', () => {
     for (const h of [...NEWS_SOURCES.flatMap((x) => x.imageHosts), 'i.ytimg.com']) expect(csp, h).toContain(`https://${h}`)
     expect(csp).toMatch(/newsPictures = app === 'web'/)
     expect(csp).toContain('https://www.youtube-nocookie.com') // the on-page video player
+    // the Twelve Tools badge in the website footer is a picture from their host: the website's policy lets it load (2026-12-22), the editor's does not
+    expect(csp).toMatch(/directoryBadges = app === 'web' \? \['https:\/\/twelve\.tools'\]/)
+    expect(readFileSync(new URL('../../../../apps/web/components/layout/Footer.tsx', import.meta.url), 'utf8')).toContain('https://twelve.tools/badge2-dark.svg')
   })
 })
 

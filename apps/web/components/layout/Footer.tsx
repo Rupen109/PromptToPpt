@@ -80,6 +80,11 @@ export function Footer() {
         </nav>
         <div className="py-8 flex flex-col sm:flex-row items-center justify-between gap-3 font-heading font-bold text-xs text-[#475569]">
           <span>© {new Date().getFullYear()} SlidesDone. All rights reserved.</span>
+          {/* the Twelve Tools directory badge (the owner listed SlidesDone there 2026-12-22); the listing goes live once this link is on the page */}
+          <a href="https://twelve.tools" target="_blank" rel="noopener" className="inline-block pointer-coarse:py-1">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a third-party badge, served as is */}
+            <img src="https://twelve.tools/badge2-dark.svg" alt="Featured on Twelve Tools" width="148" height="40" loading="lazy" />
+          </a>
           <span className="flex gap-6"><Link href="/pricing" className="text-[#475569] hover:text-primary inline-block pointer-coarse:py-3.5">Pricing</Link><Link href="/templates" className="text-[#475569] hover:text-primary inline-block pointer-coarse:py-3.5">Templates</Link><Link href="/login" className="text-[#475569] hover:text-primary inline-block pointer-coarse:py-3.5">Log in</Link></span>
         </div>
       </div>
