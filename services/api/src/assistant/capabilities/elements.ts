@@ -311,7 +311,8 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
         const animatedHere = !(slide.effects ?? []).some((x) => x.elementId === el.id) && v.ops.some((x) => x.op === 'animate')
         if (animatedHere && (op.op === 'animate_order' || op.op === 'animate_start')) { quietSkips++; continue }
         // "make the title appear before everything else": an object with no animation yet GETS an entrance (a fade in) and its place in the play order; never "has no animation to move" (suite 176 A10, 2026-12-22)
-        if (op.op === 'animate_order' && (op.to === 'first' || op.to === 'last') && !(slide.effects ?? []).some((x) => x.elementId === el.id)) {
+        // (only when NONE of the objects the words name has an animation: "the body first" with one body box animated already is about that one, never an entrance on the others)
+        if (op.op === 'animate_order' && (op.to === 'first' || op.to === 'last') && !r.items.some((i) => i.slideId === slideId && (slide.effects ?? []).some((x) => x.elementId === i.element.id))) {
           const entrance = planEffect(slide, el, { op: 'animate', effect: 'fade-in', start: 'click' } as Extract<ElementOp, { op: 'animate' }>, undefined)
           if (!entrance.ok) { refused.push(`Slide ${n}: ${entrance.why}, so I left it.`); continue }
           elementChanges.push(entrance.change)

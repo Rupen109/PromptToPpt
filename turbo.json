@@ -29,6 +29,7 @@
       "dependsOn": []
     },
     "test": {
+      "cache": false,
       "dependsOn": [],
       "env": [
         "DATABASE_URL",

@@ -30,6 +30,8 @@ step "typecheck, lint"
 pnpm typecheck >/dev/null 2>&1 || fail "typecheck"
 pnpm lint >/dev/null 2>&1 || fail "lint"
 
+# (test results are never cached, turbo.json "test": "cache": false: the editor's scenario test and the API's CSP / footer test read files from OTHER packages, which turbo does not hash,
+#  so a cached pass once hid a failing editor scenario and the push went out red, 2026-12-22)
 step "ALL tests (every package, the whole API suite)"
 pnpm test || fail "tests"
 
