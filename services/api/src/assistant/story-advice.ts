@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Presentation } from '@prompttoppt/validation'
+import { titleBoxOf } from './state.ts'
 
 /**
  * "Improve the story" and "what is missing?": ADVICE, never an edit. The model reads only the slide titles and the first line of each slide and gives its opinion; the reply is built by code,
@@ -19,7 +20,8 @@ export const STORY_RULES = `You are giving an OPINION on the story of a presenta
 export function storyOutline(doc: Presentation): { n: number; title: string; first: string }[] {
   return doc.slides.map((s, i) => {
     const texts = s.elements.filter((e): e is Extract<typeof e, { type: 'text' }> => e.type === 'text').map((e) => ({ role: e.role, text: e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ').trim() })).filter((t) => t.text)
-    const title = texts.find((t) => t.role === 'title')?.text ?? texts[0]?.text ?? ''
+    const box = titleBoxOf(s)
+    const title = (box ? box.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ').trim() : '') || texts[0]?.text || ''
     const first = texts.find((t) => t.role !== 'title' && t.text !== title)?.text ?? ''
     return { n: i + 1, title: title.slice(0, 120), first: first.slice(0, 140) }
   })

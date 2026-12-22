@@ -114,10 +114,27 @@ export function buildState(doc: Presentation, o: { activeSlideId?: string | unde
 export const slideIndexText = (s: DeckState) =>
   s.slides.map((r) => [r.n, r.layout, r.title || '(no title)', `bg ${r.background}${r.backgroundDetail ? ` (${r.backgroundDetail})` : ''}`, ...(r.pictures ? [`${r.pictures} picture${r.pictures > 1 ? 's' : ''}`] : []), ...(r.lowContrast ? ['text hard to read'] : []), ...(r.locked ? ['locked'] : []), ...(r.wordsOnly ? ['words only (from a file: no layout)'] : r.handEdited ? ['hand-edited'] : [])].join(' | ')).join('\n')
 
+/**
+ * THE one definition of "the title" of a slide (the object resolver, animations, styles, story advice and the deck planner all use it): the text box with role "title"; else, on a slide
+ * that has layout content, the text box that holds that content's title (a big-number slide calls its title box a "heading": "slide 2 has no title" was said of a slide that had one);
+ * else, on a slide with no layout content (imported, built by hand), its first text box.
+ */
+type SlideOf = Presentation['slides'][number]
+export function titleBoxOf(s: SlideOf): Extract<SlideOf['elements'][number], { type: 'text' }> | undefined {
+  const texts = (s.elements ?? []).filter((e) => e.type === 'text' && !e.decorative) as Extract<SlideOf['elements'][number], { type: 'text' }>[]
+  const byRole = texts.find((e) => e.role === 'title')
+  if (byRole) return byRole
+  const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const words = (e: (typeof texts)[number]) => flat(e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' '))
+  const title = s.content ? flat(slideTitle(s.content) ?? '') : ''
+  if (title) return texts.find((e) => words(e) === title)
+  return s.content ? undefined : texts[0]
+}
+
 /** the title of a slide that has only text boxes (imported, built by hand): its title box, else the first line of its first text box */
 function boxTitle(s: Presentation['slides'][number]): string {
   const texts = (s.elements ?? []).filter((e) => e.type === 'text' && !e.decorative) as Extract<Presentation['slides'][number]['elements'][number], { type: 'text' }>[]
-  const box = texts.find((e) => e.role === 'title') ?? texts[0]
+  const box = titleBoxOf(s) ?? texts[0]
   return (box?.paragraphs[0]?.runs.map((r) => r.text).join('') ?? '').trim().slice(0, 80)
 }
 

@@ -126,7 +126,14 @@ export function figuresInTextNotIn(text: string, corpus: string): string[] {
   const known = new Set(tokensOf(corpus))
   return [...new Set(tokenAlts(text).filter((a) => !a.some((t) => known.has(t))).map((a) => a[0]!))]
 }
+/** a multiplier ("3x", "10×") is a claim of its own: "3" appearing somewhere in the deck does not make "3x" the person's (E33, 2026-12-21: "revenue grew 300%" got an invented "3x" card) */
+const multipliersOf = (t: string): string[] => (asciiDigits(t).match(/\d+(?:\.\d+)?\s?[x×](?![a-z])/gi) ?? []).map((m) => m.replace(/\s/g, '').toLowerCase().replace('×', 'x'))
 export function figuresNotInSources(c: SlideContent, corpus: string): string[] {
+  const knownMult = new Set(multipliersOf(corpus))
+  const madeUpMult = DATA_LAYOUTS.has(c.layout) ? leaves(c).flatMap(multipliersOf).filter((m) => !knownMult.has(m)) : []
+  return [...new Set([...madeUpMult, ...figuresNotInSourcesPlain(c, corpus)])]
+}
+function figuresNotInSourcesPlain(c: SlideContent, corpus: string): string[] {
   const known = new Set(tokensOf(corpus))
   const strict = DATA_LAYOUTS.has(c.layout)
   const wanted = leaves(c).flatMap((t) => {

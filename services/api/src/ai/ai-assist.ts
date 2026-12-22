@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { cleanMessage } from '../assistant/message/clean.ts'
 import { env } from '../env.ts'
 import { iconFields } from '@prompttoppt/icons'
 import { DESIGNS, FONT_PAIRS, MAX_WEIGHT, MOTIONS, PREMIUM_THEME_IDS, THEMES, designById, isDark, makeColors, slideTitle, validateSlide, type FontKey, type MotionKey } from '@prompttoppt/theme'
@@ -12,7 +13,8 @@ import { transformPlanSchema } from '../assistant/transform-plan.ts'
 import { LAYOUT_SHAPES, neutralise, sourceBlock } from './prompts.ts'
 
 export const aiAssistInput = z.object({
-  instruction: z.string().trim().min(2, 'Type a little more: what should change?').max(ASSIST_LIMITS.instruction, `That message is longer than ${ASSIST_LIMITS.instruction.toLocaleString('en')} characters. Attach long text as a source and say what to do with it.`),
+  // the message is made readable at the door (invisible characters, odd spaces, shouting punctuation: assistant/message/clean.ts); the words are repaired in runAssistant
+  instruction: z.string().transform(cleanMessage).pipe(z.string().min(2, 'Type a little more: what should change?').max(ASSIST_LIMITS.instruction, `That message is longer than ${ASSIST_LIMITS.instruction.toLocaleString('en')} characters. Attach long text as a source and say what to do with it.`)),
   /** 'deck' = may restyle and edit any slide; 'slide' = edit only `slideId` */
   scope: z.enum(['deck', 'slide']).default('deck'),
   slideId: z.string().max(64).optional(),

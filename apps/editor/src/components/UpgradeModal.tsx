@@ -10,7 +10,7 @@ import { soldOnce } from '@prompttoppt/validation'
 
 /** Shown whenever the server answers UPGRADE_REQUIRED / INSUFFICIENT_CREDITS / LIMIT_REACHED. */
 export function UpgradeModal() {
-  const { ent, refresh, upgrade } = useEntitlements()
+  const { ent, refresh, upgrade, apply, setPayment } = useEntitlements()
   const [plans, setPlans] = useState<PlansResponse | null>(null)
   const [busy, setBusy] = useState<PlanId | null>(null)
   const [interval, setInterval] = useState<BillingInterval>('month')
@@ -67,12 +67,16 @@ export function UpgradeModal() {
     setBusy(id)
     setError(null)
     try {
-      const e = await subscribe(id, interval, (c) => setTestHint(c.testMode))
+      const what = `${id.charAt(0).toUpperCase()}${id.slice(1)}, ${interval === 'month' ? 'monthly' : 'yearly'}`
+      setPayment({ stage: 'opening', what, lines: [] })
+      const e = await subscribe(id, interval, (c) => setTestHint(c.testMode), (st) => setPayment(st === 'paying' ? null : { stage: 'confirming', what, lines: [] }))
+      apply(e) // the new plan and credits are on screen now; the loader goes once everything has been re-read
       await refresh()
       setPaid({ plan: e.plan.name, credits: e.credits.balance, slides: e.limits.maxSlides, renews: new Date(e.credits.resetsAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) })
     } catch (e) {
       setError(checkoutErrorMessage(e))
     } finally {
+      setPayment(null)
       setBusy(null)
     }
   }
@@ -81,12 +85,15 @@ export function UpgradeModal() {
     setToppingUp(true)
     setError(null)
     try {
-      const e = await buyCredits((sessionInfo) => setTestHint(sessionInfo.testMode))
+      setPayment({ stage: 'opening', what: 'Your credits', lines: [] })
+      const e = await buyCredits((sessionInfo) => setTestHint(sessionInfo.testMode), (st) => setPayment(st === 'paying' ? null : { stage: 'confirming', what: 'Your credits', lines: [] }))
+      apply(e)
       await refresh()
       setToppedUp({ credits: topUp?.credits ?? 0, balance: e.credits.balance })
     } catch (e) {
       setError(checkoutErrorMessage(e))
     } finally {
+      setPayment(null)
       setToppingUp(false)
     }
   }

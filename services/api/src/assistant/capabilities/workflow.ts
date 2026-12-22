@@ -39,6 +39,6 @@ export const workflow: Capability<z.infer<typeof VALUES.workflow>> = {
     // share / invite: the email must be the person's own words (never guessed); the Share dialog opens with it filled in, and nothing is sent until they press Invite there
     const email = v.email?.trim().toLowerCase()
     if (email && !ctx.instruction.toLowerCase().includes(email)) return { ops: [], refused: ['I did not fill in that email: it must be written in your message. Tell me the address and I will put it in the Share dialog.'] }
-    return { ops: [], ui: { kind: 'share', ...(email ? { email } : {}), ...(v.viewOnly ? { role: 'viewer' as const } : {}) }, notes: [email ? `Press the button to open Share with ${email} filled in${v.viewOnly ? ' to view and comment only' : ''}; nothing is sent until you press Invite there.` : 'Press the button to open Share: you choose there who gets access, or create a view-only link.'] }
+    return { ops: [], ui: { kind: 'share', ...(email ? { email } : {}), ...(v.viewOnly ? { role: 'viewer' as const } : {}) }, notes: [email ? `Press the button to open Share with ${email} filled in${v.viewOnly ? ' to view and comment only' : ''}; nothing is sent until you press Invite there.` : /\b(?:e-?mail|mail|send)\b/i.test(ctx.instruction) ? 'I cannot send an email myself. Press the button to open Share: there you can invite people by their email address, or create a view-only link to send yourself.' : 'Press the button to open Share: you choose there who gets access, or create a view-only link.'] }
   },
 }

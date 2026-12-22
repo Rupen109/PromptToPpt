@@ -12,6 +12,12 @@ export const NEVER: Unsupported[] = [
   // (HN10, 2026-12-16: "add an animated GIF of a dancing cat" added a still picture and said Done) found by code (pipeline.ts gifIsStill), never listed to the model
   { id: 'gif', label: 'animated GIFs', instead: 'moving pictures are not supported in SlidesDone presentations; I can add a still picture instead (say "add a photo of …")', byCode: true },
   // (owner QA 2026-12-15, HN cases: each of these was "done" as something nearby, a speaker-notes plan, a new slide, a shadow, or "already like that")
+  // ("make my deck ready for printing" was planned as eleven object changes and answered "Done", E34 2026-12-21) found by code (pipeline.ts printIsNotAnEdit), never listed to the model
+  // (a glow on a PICTURE: suite 170 G14, 2026-12-21) found by code (pipeline.ts pictureGlowIsNotYet), never listed to the model
+  { id: 'picture_glow', label: 'a glow on a picture', instead: 'a glow is only available on words; a picture can have a soft or strong shadow, a border or rounded corners, so say which you would like', byCode: true },
+  // (3D: suite 171 H3, 2026-12-21: the deck was animated with a zoom while the cubes were said to be unavailable) found by code (pipeline.ts threeDIsNotYet)
+  { id: 'three_d', label: '3D decks, cubes and rotating 3D effects', instead: 'a slide can arrive with fade, slide, zoom, push, wipe or morph, and objects can fly, spin, grow or follow a path', byCode: true },
+  { id: 'print', label: 'a print-ready version', instead: 'printing is done from the downloaded PDF, so download the deck as a PDF and print that; if you want to save ink I can switch the deck to a light background', byCode: true },
   { id: 'audio', label: 'music, voice-over, sound', instead: 'SlidesDone decks are silent; I can write what to say in the speaker notes' },
   { id: 'live', label: 'live polls, voting, captions', instead: 'nothing on a slide changes while you present; I can add a slide with a question and its answers' },
   // (icons and stickers are supported now: family icons, docs/ICONS.md; this line once refused every icon request)

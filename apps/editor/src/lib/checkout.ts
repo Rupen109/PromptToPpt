@@ -30,20 +30,49 @@ function loadCheckoutScript(): Promise<void> {
   return loading
 }
 
+/** `paying`: the payment window is open (nothing of ours covers it); `confirming`: the person paid and the plan or credits are being switched on */
+export type PaymentStage = 'paying' | 'confirming'
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+/** a failure that only means "not yet": the provider has not finished, the server could not reach it, or the network blinked. A bad signature or another person's payment is NOT one. */
+const notYet = (e: unknown) => !(e instanceof ApiError) || e.status >= 500 || e.code === 'PROVIDER_ERROR' || /not complete yet/i.test(e.message)
+/**
+ * Paid is not done until the new plan is on screen. The server verifies the signed payment and answers with the new entitlements; when the provider has not finished yet (the bank is still
+ * confirming) or the answer is lost, we ask for the entitlements again every 1.5 s for up to 45 s, while the page shows its calm "Confirming your payment" loader. Returns the entitlements
+ * that satisfy `done`; a payment the server REFUSES (a bad signature) is thrown at once. If the plan still has not switched on, the person is told they have paid and need not pay again.
+ */
+export async function settle(verify: () => Promise<Entitlements>, done: (e: Entitlements) => boolean, waitMs = 45_000): Promise<Entitlements> {
+  try {
+    const e = await verify()
+    if (done(e)) return e
+  } catch (err) {
+    if (!notYet(err)) throw err
+  }
+  const until = Date.now() + waitMs
+  while (Date.now() < until) {
+    await sleep(1500)
+    try {
+      const e = await api.entitlements()
+      if (done(e)) return e
+    } catch { /* keep trying until the time is up */ }
+  }
+  throw new Error('Your payment went through, but switching on your plan is taking longer than usual. It will appear here within a few minutes: you do not need to pay again.')
+}
+
 export class CheckoutDismissed extends Error {
   constructor() {
     super('Checkout closed')
   }
 }
 
-function openCheckout(s: CheckoutSession): Promise<RazorpayResult> {
+function openCheckout(s: CheckoutSession, note?: string): Promise<RazorpayResult> {
   return new Promise((resolve, reject) => {
     const rzp = new window.Razorpay!({
       key: s.keyId,
       subscription_id: s.subscriptionId,
       name: 'SlidesDone',
       // test mode: the left panel of Razorpay's own window is the only place the user is guaranteed to look
-      description: `${s.planName} · ${s.interval === 'month' ? 'monthly' : 'yearly'} subscription${s.testMode ? ' — TEST: use card 4100 2800 0000 1007' : ''}`,
+      description: `${s.planName} · ${s.interval === 'month' ? 'monthly' : 'yearly'} subscription${note ? ` — ${note}` : ''}${s.testMode ? ' — TEST: use card 4100 2800 0000 1007' : ''}`,
       prefill: s.prefill,
       theme: { color: '#4f46e5' },
       handler: (r: RazorpayResult) => resolve(r),
@@ -61,19 +90,22 @@ function openCheckout(s: CheckoutSession): Promise<RazorpayResult> {
  * the signed result and activates the plan. Resolves with the new entitlements; rejects with CheckoutDismissed if the
  * user closed the window.
  */
-export async function subscribe(planId: PaidPlanId, interval: 'month' | 'year', onSession?: (s: CheckoutSession | PurchaseSession) => void): Promise<Entitlements> {
+export async function subscribe(planId: PaidPlanId, interval: 'month' | 'year', onSession?: (s: CheckoutSession | PurchaseSession) => void, onStage?: (stage: PaymentStage) => void, note?: string): Promise<Entitlements> {
   const session = await api.startCheckout(planId, interval)
   simulatorMode = !!session.simulated
   onSession?.(session)
   // test payments: our own window (no Razorpay account, card or internet); its result goes through the same verify route as a real one
   if (!session.simulated) await loadCheckoutScript()
+  onStage?.('paying')
   // US dollars: a month or a year paid ONCE (an order, which PayPal can pay); rupees: a subscription that renews by itself
   if (session.mode === 'once') {
     const once = session.simulated ? await openTestPurchase(session) : await openOrderCheckout({ keyId: session.keyId, orderId: session.orderId, amountMinor: session.amountMinor, currency: session.currency, description: `${session.planName} · 1 ${session.interval}, paid once (no auto-renewal)`, testMode: session.testMode, prefill: session.prefill })
-    return api.verifyPurchase(once)
+    onStage?.('confirming')
+    return settle(() => api.verifyPurchase(once), (e) => e.plan.id === planId)
   }
-  const result = session.simulated ? await openTestPayment(session) : await openCheckout(session)
-  return api.verifyPayment(result)
+  const result = session.simulated ? await openTestPayment(session) : await openCheckout(session, note)
+  onStage?.('confirming')
+  return settle(() => api.verifyPayment(result), (e) => e.plan.id === planId)
 }
 
 /** The test payment window for a plan paid once (PAYMENTS_SIMULATOR). */
@@ -93,13 +125,16 @@ function openTestPurchase(s: PurchaseSession): Promise<RazorpayOrderResult> {
  * Buying credits: the plan's own credits again, at the plan's own price, paid once (a Razorpay ORDER, not a subscription).
  * Same shape as `subscribe`: server decides what is sold → payment window → server verifies the signed result and adds the credits.
  */
-export async function buyCredits(onSession?: (s: TopUpSession) => void): Promise<Entitlements> {
+export async function buyCredits(onSession?: (s: TopUpSession) => void, onStage?: (stage: PaymentStage) => void): Promise<Entitlements> {
+  const before = await api.entitlements().then((e) => e.credits.bought).catch(() => null)
   const session = await api.startTopUp()
   simulatorMode = !!session.simulated
   onSession?.(session)
   if (!session.simulated) await loadCheckoutScript()
+  onStage?.('paying')
   const result = session.simulated ? await openTestOrderPayment(session) : await openOrderCheckout({ keyId: session.keyId, orderId: session.orderId, amountMinor: session.amountMinor, currency: session.currency, description: `${session.credits.toLocaleString()} credits (${session.planName})`, testMode: session.testMode, prefill: session.prefill })
-  return api.verifyTopUp(result)
+  onStage?.('confirming')
+  return settle(() => api.verifyTopUp(result), (e) => before === null || e.credits.bought > before)
 }
 
 /** Razorpay's window for a one-off ORDER (a credit top-up, or a plan paid once). For a currency other than rupees Razorpay also offers PayPal here. */

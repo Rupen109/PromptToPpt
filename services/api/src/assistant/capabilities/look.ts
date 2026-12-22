@@ -10,6 +10,7 @@ import { colourWord } from './colour-words.ts'
 import { awayFrom, familyOf, rememberedUnwanted, unwantedFamily } from './unwanted-colour.ts'
 import { kitByName } from './brand-kit.ts'
 import { mapFont } from '../../brand/fonts.ts'
+import { pairForStyle, styleFromWords } from '../font-styles.ts'
 import { allowedPlacements } from '../../ai/ai-assist.ts'
 import type { Capability, RunCtx, Step } from './types.ts'
 
@@ -104,7 +105,16 @@ export const fonts: Capability<z.infer<typeof VALUES.fonts>> = {
   family: 'fonts', values: VALUES.fonts, scope: 'deck', cost: 'action', deckWide: true,
   async run(ctx, _ids, v) {
     const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-    if (v.pair && !v.font) {
+    // a KIND of font ("a serif font") is code's pick from font-styles.ts: the model's style, else the kind the message's own words say. A font name the model gave that is NOT in the message is then
+    // not an answer to "which font" but to "which kind", and the kind is used (never a refusal for a request that can be done, E21)
+    const named0 = (f: string | undefined) => !!f && norm(ctx.instruction).includes(norm(f))
+    const unnamedFont = [v.font, v.bodyFont].some((f) => f !== undefined && !named0(f))
+    const kind = !v.pair ? (v.style ?? (unnamedFont || (!v.font && !v.bodyFont) ? styleFromWords(ctx.instruction) : null)) : null
+    if (kind && (!(v.font || v.bodyFont) || unnamedFont)) {
+      const key = pairForStyle(kind, ctx.virtual.theme.fonts.heading), [h, b] = FONT_PAIRS[key]
+      return { ops: [{ op: 'set_fonts', pair: key }], notes: [`You asked for a ${kind === 'sans' ? 'sans-serif' : kind} look, so the headings are now ${h}${b !== h ? ` with ${b} for the body text` : ''}.`] }
+    }
+    if (v.pair && !v.font && !v.bodyFont) {
       // "change the fonts" with no font named, and the pair picked is the one the deck already has: another pair, said, never "Done" for nothing and never "already like
       // that" for a request to change (R06, 2026-12-15). A pair whose font they named ("use Playfair") stays as asked; the check then says it is already so.
       const [h, b] = FONT_PAIRS[v.pair as keyof typeof FONT_PAIRS], cur = ctx.virtual.theme.fonts
@@ -115,16 +125,23 @@ export const fonts: Capability<z.infer<typeof VALUES.fonts>> = {
       }
       return { ops: [{ op: 'set_fonts', pair: v.pair }] }
     }
-    // a font they NAMED: the same matcher as a website's or a new deck's fonts (brand/fonts.ts); a font we do not have is said with the one used, never swapped silently
-    // the font must be one the person NAMED in their message (as footer words and a website's address must be): never a name the model made up ("uploaded", "brand font")
-    if (!norm(ctx.instruction).includes(norm(v.font!))) return { ops: [], refused: ['I did not change the fonts: tell me the name of the font you want (like Montserrat), and I will use it or the closest one I have.'] }
-    const m = mapFont(v.font!, 'heading')
-    const pair = Object.entries(FONT_PAIRS).find(([, [h]]) => h === m.family)
-    const fonts = { heading: m.family, body: pair ? pair[1][1] : m.family }
+    // fonts they NAMED (headings, body, or one for both): the same matcher as a website's or a new deck's fonts (brand/fonts.ts); a font we do not have is said with the one used, never swapped silently.
+    // Each font must be one the person NAMED in their message (as footer words and a website's address must be): never a name the model made up ("uploaded", "brand font")
+    const named = (f: string | undefined) => !!f && norm(ctx.instruction).includes(norm(f))
+    const heading = v.font !== undefined ? v.font : undefined, body = v.bodyFont
+    const unnamed = [heading, body].filter((f): f is string => f !== undefined && !named(f))
+    if (unnamed.length) return { ops: [], refused: [`I did not change the fonts: I could not find ${unnamed.map((f) => `"${f}"`).join(' and ')} in your message, so tell me the name of the font you want (like Montserrat), and I will use it or the closest one I have.`] }
     const cur = ctx.virtual.theme.fonts
-    const notes = m.exact ? [] : [`I don't have the font "${m.original}", so I used the closest one I have, ${m.family}.`]
-    if (cur.heading === fonts.heading && cur.body === fonts.body) return { ops: [], notes, already: [`The deck already uses ${m.family}.`] }
-    return { ops: [], notes, applied: [`Changed the fonts to ${m.family}${fonts.body !== m.family ? ` (with ${fonts.body} for the body text)` : ''}`], slideOps: { brandThemes: [{ ...ctx.virtual.theme, fonts }] } }
+    const notes: string[] = []
+    const pick = (name: string, role: 'heading' | 'body') => { const m = mapFont(name, role); if (!m.exact) notes.push(`I don't have the font "${m.original}", so I used the closest one I have, ${m.family}.`); return m.family }
+    const h = heading ? pick(heading, 'heading') : cur.heading
+    // one font named: the body text follows the pair it belongs to (or the same font); two named: each is its own
+    const pair = heading ? Object.entries(FONT_PAIRS).find(([, [ph]]) => ph === h) : undefined
+    const b = body ? pick(body, 'body') : heading ? (pair ? pair[1][1] : h) : cur.body
+    const fonts = { heading: h, body: b }
+    const label = h === b ? h : `${h} for headings, ${b} for body text`
+    if (cur.heading === fonts.heading && cur.body === fonts.body) return { ops: [], notes, already: [`The deck already uses ${label}.`] }
+    return { ops: [], notes, applied: [`Changed the fonts to ${label}`], slideOps: { brandThemes: [{ ...ctx.virtual.theme, fonts }] } }
   },
 }
 
@@ -187,7 +204,7 @@ export const background: Capability<z.infer<typeof VALUES.background>> = {
       }
       if (v.blur) {
         // the background PICTURE softened (the editor's Blur picture slider: soft 4, strong 10); a slide without one is said, never skipped quietly
-        if (row && row.background !== 'picture') { refused.push(`Slide ${n} has no background picture to ${v.blur === 'none' ? 'sharpen' : 'blur'}.`); continue }
+        if (row && row.background !== 'picture') { const own = (slide?.elements ?? []).some((e) => e.type === 'image'); refused.push(`Slide ${n} has no background picture to ${v.blur === 'none' ? 'sharpen' : 'blur'}.${own ? ` It has a picture on the slide itself: say "${v.blur === 'none' ? 'sharpen' : 'blur'} the picture on slide ${n}" if you mean that one.` : ''}`); continue }
         blurs.push({ slideId: id, blur: v.blur === 'none' ? 0 : v.blur === 'soft' ? 4 : 10 })
         applied.push(v.blur === 'none' ? `Made the background picture of slide ${n} sharp again` : `Softened the background picture of slide ${n}`)
       }

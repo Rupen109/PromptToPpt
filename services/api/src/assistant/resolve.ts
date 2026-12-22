@@ -1,6 +1,6 @@
 import { isSectionStart, sectionsOf, type Restructure } from '@prompttoppt/validation'
 import type { Ref } from './understand.ts'
-import type { DeckState, SlideRow } from './state.ts'
+import { titleBoxOf, type DeckState, type SlideRow } from './state.ts'
 
 /**
  * STAGE 3 (code, no model): references → real slide ids. Numbers, ranges, "last 2", "current", "what you just changed" are exact.
@@ -159,7 +159,7 @@ export type ResolvedElements = { ok: true; items: { slideId: string; element: Sl
 const SINGLE_OBJECT_OPS = new Set(['table_highlight', 'table_format', 'trigger_object', 'move', 'resize', 'align', 'delete', 'chart_type', 'chart_order', 'table_order', 'table_rows', 'table_columns', 'copy_object'])
 
 /** Whether a list of operations works on objects that must be found first. Adding a shape does not (it goes on the slide) unless it is added AROUND named objects. One rule, used by the pipeline and the capability. */
-export const needsObjects = (ops: { op: string; around?: boolean | undefined }[]): boolean => ops.some((o) => (o.op !== 'add_shape' && o.op !== 'copy_object' && o.op !== 'add_chart' && o.op !== 'animate_remove_at' && o.op !== 'animate_sequence') || o.around === true)
+export const needsObjects = (ops: { op: string; around?: boolean | undefined }[]): boolean => ops.some((o) => (o.op !== 'add_shape' && o.op !== 'add_text' && o.op !== 'copy_object' && o.op !== 'add_chart' && o.op !== 'animate_remove_at' && o.op !== 'animate_sequence') || o.around === true)
 /** the most objects one request changes; more is refused BEFORE anything changes, with the count (it used to keep the first 60 silently: "text red" left slides 9-10 and said Done) */
 export const MAX_ELEMENTS = 400
 
@@ -189,7 +189,7 @@ export function resolveElements(s: DeckState, slideIds: string[], refs: ElementR
       const pool = slide.elements.filter((e) => !e.decorative && !e.brand)
       const want = ref.by === 'color' ? (/^#[0-9a-f]{6}$/i.test(ref.color) ? ref.color : (s.doc.theme.colors as Record<string, string>)[ref.color === 'text' ? 'textPrimary' : ref.color] ?? COLOUR_NAMES[ref.color.trim().toLowerCase()] ?? '') : ''
       const area = (e: SlideElement) => e.width * e.height
-      const match = ref.by === 'role' ? pool.filter((e) => e.type === 'text' && e.role === ref.role)
+      const match = ref.by === 'role' ? (ref.role === 'title' ? pool.filter((e) => e.id === titleBoxOf(slide)?.id) : pool.filter((e) => e.type === 'text' && e.role === ref.role))
         : ref.by === 'type' ? pool.filter((e) => e.type === ref.type)
         : ref.by === 'text' ? pool.filter((e) => wordsOf(e).toLowerCase().includes(ref.text.toLowerCase().trim()))
         : ref.by === 'color' ? (want ? [...pool.filter((e) => (!ref.type || e.type === ref.type) && coloursOf(e, s.doc, slide).some((c) => sameColourFamily(c, want)))].sort((p, q) => (ref.which === 'smallest' ? area(p) - area(q) : area(q) - area(p))).slice(0, ref.which ? 1 : undefined) : [])
@@ -202,6 +202,8 @@ export function resolveElements(s: DeckState, slideIds: string[], refs: ElementR
       if (match.length === 0) { notes.push(`Slide ${row.n} has no ${what} to change.`); continue }
       const chosen = match.filter((e) => s.selection.elementIds.includes(e.id))
       const use = chosen.length ? chosen : match
+      // several pictures on a Morph slide and nothing selected: they are objects of the template's own animation, so a question "which one" would lead nowhere (suite 170 P8, 2026-12-21): said
+      if (oneObject && use.length > 1 && ref.by === 'type' && ref.type === 'image' && (slide.layoutId === 'morph-template' || slide.layoutId === 'morph')) return { ok: false, refuse: `The pictures of slide ${row.n} belong to its Morph design, so I left them. To change one, use Media > Template pictures; to delete one, select it and press Delete.` }
       if (oneObject && use.length > 1 && !SET_REFS.has(ref.by)) return askWhich(`${ref.by === 'type' && ref.type === 'image' ? 'pictures' : describeElement(use[0]!).replace(/^(the|a) /, '') + 's'}`, use.length, row.n)
       use.forEach((e) => add(id, e))
     }

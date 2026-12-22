@@ -4,6 +4,7 @@ import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { UpgradeModal } from '@/components/UpgradeModal'
+import { PaymentOverlay } from '@/components/PaymentOverlay'
 import { EntitlementsProvider } from '@/lib/entitlements'
 import { FlagsProvider } from '@/lib/flags'
 import { DevGallery } from '@/pages/DevGallery'
@@ -84,6 +85,7 @@ createRoot(document.getElementById('root')!).render(
         </Routes>
         </Suspense>
         <UpgradeModal />
+        <PaymentOverlay />
         </FlagsProvider>
         </EntitlementsProvider>
         </WelcomeGate>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CANVAS, type ElementChange, type Presentation, type SlideElement, type TextElement } from '@prompttoppt/validation'
 import { DESIGNS, SAMPLES, composeDeck } from '../index'
 import { estimateTextHeight, metricOptsFor } from '../text-metrics'
-import { alreadyAsked, layerAlready, planLayer, planCrop, planCopyLook, planShapeRow, isShapeKind, shapeWord, columnIndex, effectAlready, numericColumn, planChartFromTable, planCopy, newOverlaps, newContacts, planShapeAdd, compose, describeElement, isBold, edgeMargin, evaluate, evaluateAll, expectationsFromChanges, planElementChange, standIn, standOf, type ElementOp } from './index'
+import { alreadyAsked, layerAlready, planLayer, planCrop, planCopyLook, planShapeRow, planTextBox, isShapeKind, shapeWord, columnIndex, effectAlready, numericColumn, planChartFromTable, planCopy, newOverlaps, newContacts, planShapeAdd, compose, describeElement, isBold, edgeMargin, evaluate, evaluateAll, expectationsFromChanges, planElementChange, standIn, standOf, type ElementOp } from './index'
 
 let n = 0
 const id = () => `i${++n}`
@@ -158,6 +158,34 @@ describe('planShapeAdd / shape_style', () => {
     const pic = { id: 'p', type: 'image', x: 0, y: 0, width: 100, height: 100, opacity: 1, locked: false } as never
     expect(planElementChange(doc, slide(), pic, { op: 'shape_style', fill: '#fff' })).toMatchObject({ ok: false, why: expect.stringMatching(/not a shape/) })
     expect(planElementChange(doc, slide(), pic, { op: 'shape_style', opacity: 0.5 })).toMatchObject({ ok: true, change: { patch: { opacity: 0.5 } } })
+  })
+  const tdoc = { ...(doc as object), theme: { fonts: { heading: 'Inter', body: 'Inter' } } } as unknown as typeof doc
+  it('a text box: the person\'s own words, a size from a word, a place from the free room (or an edge), nothing on top of what is there; locked and Morph slides are refused', () => {
+    const r = planTextBox(tdoc, slide(), { op: 'add_text', text: 'Limited seats' }, 'tb1')
+    if (!r.ok) throw new Error(r.why)
+    expect(r.change).toMatchObject({ elementId: 'tb1', addText: { text: 'Limited seats', role: 'body', fontSize: 32, color: 'textPrimary' }, verb: expect.stringMatching(/Limited seats/) })
+    expect(r.change.addText!.width).toBeGreaterThan(300)
+    expect(r.change.addText!.empty).toBeUndefined()
+    const edge = planTextBox(tdoc, slide(), { op: 'add_text', text: 'Hi', at: 'bottom', size: 'large', bold: true, align: 'center', color: 'accent' }, 'tb2')
+    if (!edge.ok) throw new Error(edge.why)
+    expect(edge.change.addText).toMatchObject({ fontSize: 48, bold: true, align: 'center', color: 'accent' })
+    expect(edge.change.addText!.y + edge.change.addText!.height).toBeLessThanOrEqual(1080)
+    const empty = planTextBox(tdoc, slide(), { op: 'add_text' }, 'tb3')
+    expect(empty).toMatchObject({ ok: true, change: { addText: { text: '', empty: true }, verb: expect.stringMatching(/empty text box/) } })
+    expect(planTextBox(tdoc, slide({ locked: true }), { op: 'add_text', text: 'x' }, 'n')).toMatchObject({ ok: false, why: expect.stringMatching(/locked/) })
+    expect(planTextBox(tdoc, slide({ layoutId: 'morph-template' }), { op: 'add_text', text: 'x' }, 'n')).toMatchObject({ ok: false, why: expect.stringMatching(/template animation/) })
+  })
+  it('a text box that is not on the slide is a failed check; one with the planned words at the planned place passes', () => {
+    const plan = planTextBox(tdoc, slide(), { op: 'add_text', text: 'Limited seats' }, 'ghost')
+    if (!plan.ok) throw new Error('plan')
+    const a = plan.change.addText!
+    const none = { aspectRatio: '16:9', slides: [{ id: 's', locked: false, elements: [] }] } as never
+    expect(evaluate({ key: 'k', kind: 'element', change: { ...plan.change, slideId: 's' }, already: false }, none)).toMatchObject({ status: 'failed' })
+    const el = { id: 'ghost', type: 'text', role: 'body', x: a.x, y: a.y, width: a.width, height: a.height, fontSize: a.fontSize, paragraphs: [{ runs: [{ text: 'Limited seats' }] }] }
+    const there = { aspectRatio: '16:9', slides: [{ id: 's', locked: false, elements: [el] }] } as never
+    expect(evaluate({ key: 'k', kind: 'element', change: { ...plan.change, slideId: 's' }, already: false }, there)).toMatchObject({ status: 'done' })
+    const wrong = { aspectRatio: '16:9', slides: [{ id: 's', locked: false, elements: [{ ...el, paragraphs: [{ runs: [{ text: 'Something else' }] }] }] }] } as never
+    expect(evaluate({ key: 'k', kind: 'element', change: { ...plan.change, slideId: 's' }, already: false }, wrong)).toMatchObject({ status: 'failed' })
   })
   it('a shape that is not on the slide is a failed check, never a "done"', () => {
     const plan = planShapeAdd(doc, slide(), { op: 'add_shape', shape: 'rect', at: 'center' }, 'ghost')

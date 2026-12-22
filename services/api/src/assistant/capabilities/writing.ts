@@ -11,6 +11,8 @@ import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
 import { addSlideNote } from './template-notes.ts'
 import { memoryWords } from '../memory/blocks.ts'
+import { groundNotes, groundSlides } from '../grounding.ts'
+import { agendaFromDeck } from '../deck-derived.ts'
 import { inPlaceBoxes, linesOf, rewriteInPlace } from './in-place.ts'
 import { emptySlideOps, type Capability, type Preflight, type RunCtx, type Step, type Unmet } from './types.ts'
 
@@ -181,6 +183,22 @@ export const notesProblem = (a: SlideContent, b: SlideContent): string | null =>
  * Asks for the slides of `ids`, keeps every slide that fits the rules, and asks ONCE more for only the ones that do not, naming each reason.
  * `accept` adds a capability's own rule for a slide (for example "must keep its layout"). Returns what fit and why the rest did not.
  */
+/**
+ * The exact JSON shape of one layout, from the writer's own guide (LAYOUT_SHAPES): sent back WITH a rejection for a wrong shape, so the writer sees which fields exist. "Turn the bullets into one
+ * short paragraph" was answered with a "body" the layout does not have, twice in a row, because the rejection said only "bullets: expected array" (E3, 2026-12-21).
+ */
+export function shapeOf(layout: string): string | null {
+  const m = new RegExp(`(?:[\\w-]+ / )*${layout.replace(/[^\w-]/g, '')}(?: / [\\w-]+)*: \\{`).exec(LAYOUT_SHAPES)
+  if (!m) return null
+  const start = m.index + m[0].length - 1
+  let depth = 0
+  for (let i = start; i < LAYOUT_SHAPES.length; i++) {
+    if (LAYOUT_SHAPES[i] === '{') depth++
+    else if (LAYOUT_SHAPES[i] === '}' && --depth === 0) return LAYOUT_SHAPES.slice(start, i + 1)
+  }
+  return null
+}
+
 export async function writeValid(
   ctx: RunCtx, ids: string[], earlier: string[] | undefined,
   ask: (ids: string[], problems: string[]) => Promise<z.infer<typeof slidesOut>>,
@@ -192,18 +210,24 @@ export async function writeValid(
   let failed = new Map<string, string>()
   let todo = ids
   let problems = earlier ?? []
-  for (let attempt = 0; attempt < 2 && todo.length; attempt++) {
+  // up to THREE tries: a rejection names the exact number it missed (words, letters, the layout's fields), and a second miss by a few words is common (E3, 2026-12-21)
+  for (let attempt = 0; attempt < 3 && todo.length; attempt++) {
     const out = await ask(todo, problems)
     const byId = new Map(out.slides.map((s) => [s.slideId, s.content]))
     failed = new Map()
     for (const id of todo) {
       if (!byId.has(id)) { failed.set(id, 'it was not returned'); continue }
       const parsed = parseContent(prepare ? prepare(id, byId.get(id)) : byId.get(id))
-      if (!parsed.ok) { failed.set(id, parsed.why); continue }
+      if (!parsed.ok) {
+        const shape = shapeOf(String(slideOf(ctx, id)?.layoutId ?? ''))
+        failed.set(id, shape ? `${parsed.why}. This layout has ONLY these fields: ${shape}; write the new words inside those fields (a paragraph is ONE item of a list, a short list is a few items), and add no other field` : parsed.why)
+        continue
+      }
       const refused = accept(id, parsed.content)
       if (refused) failed.set(id, refused); else good.set(id, parsed.content)
     }
     todo = [...failed.keys()]
+    if (process.env['ASSIST_TRACE'] === '1' && failed.size) console.error('[assist-trace] writer rejected', JSON.stringify({ attempt, why: [...failed.values()].map((w) => w.slice(0, 300)) }))
     problems = [...(earlier ?? []), ...todo.map((id) => `Slide ${numberFor(ctx, id)} was rejected: ${failed.get(id)}. Return that slide again so it follows the rules.`)]
   }
   return { good, failed }
@@ -448,6 +472,7 @@ const ADD_RULES = `Return {"slides":[{"content":{...}}]} with exactly input.coun
 - Each new slide continues the deck's story at its place (input.places[i] gives the titles of the slides before and after it) in the same voice and density as the deck.
 - About: input.about. If input.layout is set, use it; a closing or thank-you slide uses "thank-you"; otherwise choose the layout that suits the content and differs from the neighbours.
 - Use only facts already in the deck (input.deck) or in <source> blocks.
+- When the message gives the items of a list, table or pricing (names, prices, figures), the slide holds exactly those: no column, row, tier or item the person did not give, and no feature or description for them. Where the slide needs more, leave it out.
 - input.problems, when present, lists what was wrong with your previous answer: fix exactly that.
 Layout JSON shapes:
 ${LAYOUT_SHAPES}`
@@ -515,14 +540,22 @@ export const addSlide: Capability<z.infer<typeof VALUES.add_slide>> = {
         // the items the person LISTED for ONE new slide ("a timeline: Q1 beta, Q2 launch, Q3 scale") are all on it: sent back once with the missing ones (P06, 2026-12-15)
         const left = parsed.ok && attempt === 0 && v.count === 1 ? listedItems(ctx.instruction).filter((it) => !isShown(parsed.content, it)) : []
         if (left.length) { reasons.push(`New slide ${i + 1} was rejected: it leaves out what the person listed: ${left.map((x) => `"${x}"`).join(', ')}. Put every listed item on the slide, in their words.`); continue }
-        if (madeUp.length) { reasons.push(`New slide ${i + 1} was rejected: it has figures (${madeUp.slice(0, 5).join(', ')}) that are not in input.deck or the sources; write it again without any figure, year or number that is not there.`); continue }
+        if (madeUp.length) { reasons.push(`New slide ${i + 1} was rejected: it has figures (${madeUp.slice(0, 5).join(', ')}) that are not in input.deck or the sources; write it again without any figure, year or number that is not there. A field that needs one (a price, a count) gets a bracketed blank such as [price]: never leave a required field out.`); continue }
         if (parsed.ok && parsed.content.layout === 'thank-you' && hasClosing && !closingAsked) reasons.push(`New slide ${i + 1} was rejected: the deck already ends with a closing slide, and a new slide must carry content about input.about, not a second thank-you.`)
-        else if (parsed.ok) made.push(parsed.content); else reasons.push(`New slide ${i + 1} was rejected: ${parsed.why}.`)
+        else if (parsed.ok) made.push(parsed.content); else reasons.push(`New slide ${i + 1} was rejected: ${parsed.why}. Every field of the layout is required: a field with no fact from the person gets a bracketed blank such as [price]. ${(() => { const sh = shapeOf(String((s.content as { layout?: unknown } | undefined)?.layout ?? '')); return sh ? `Its fields: ${sh}` : '' })()}`)
       }
       if (out.slides.length < missing) reasons.push(`You returned ${out.slides.length} slide${out.slides.length === 1 ? '' : 's'}; ${missing} are needed.`)
+      if (process.env['ASSIST_TRACE'] && reasons.length) console.log('[assist-trace] new slide rejected', JSON.stringify({ attempt, reasons: reasons.map((x) => x.slice(0, 300)) }))
       missing = v.count - made.length
       why = [...(problems ?? []), ...reasons]
     }
+    // an agenda lists the deck's own slides: its items come from the slide titles by code (deck-derived.ts), never from the model's wording
+    const agendaNotes: string[] = []
+    const personListed = listedItems(ctx.instruction).length > 0
+    made.forEach((c, i) => { const r = agendaFromDeck(c, ctx.state.slides, personListed); made[i] = r.content; if (r.note) agendaNotes.push(r.note) })
+    // what nothing supports is a visible blank, never a guess (grounding.ts): the new slide may only say what the person, their deck or their sources say
+    const grounded = await groundSlides(ctx, made)
+    grounded.slides.forEach((g, i) => { made[i] = g.content })
     // new slides get their ids here, so a later task of the same message ("…and make them blue") can target them; slides added at the same place keep their order
     const ops: Step['ops'] = []
     const added: string[] = []
@@ -537,7 +570,8 @@ export const addSlide: Capability<z.infer<typeof VALUES.add_slide>> = {
     const tplNote = ops.length ? addSlideNote(ctx.virtual) : null
     const stillLeft = v.count === 1 && made[0] ? listedItems(ctx.instruction).filter((it) => !isShown(made[0]!, it)) : []
     const refused = [...(missing > 0 ? [`I could only make ${made.length} of the ${v.count} slides you asked for.`] : []), ...(stillLeft.length ? [`The new slide leaves out ${stillLeft.map((x) => `"${x}"`).join(', ')} from your list: add ${stillLeft.length === 1 ? 'it' : 'them'} by asking, or type ${stillLeft.length === 1 ? 'it' : 'them'} in.`] : [])]
-    return { ops, added, written: ops.length, refused, ...(tplNote ? { notes: [tplNote] } : {}) }
+    const notes = [...(tplNote ? [tplNote] : []), ...agendaNotes, ...groundNotes(grounded)]
+    return { ops, added, written: ops.length, refused, ...(notes.length ? { notes } : {}) }
   },
 }
 
@@ -600,6 +634,9 @@ export const combine: Capability<z.infer<typeof VALUES.combine>> = {
         const r = parse(out.content, ids[0]!)
         const had = wordCount(ids.map((id) => slideOf(ctx, id)!.content as SlideContent))
         if (r.ok && wordCount([r.content]) > had + 4) { bad = `it has ${wordCount([r.content])} words but the slides only have ${had}: use only their own words, add none`; why = [...(problems ?? []), `Your answer was rejected: ${bad}.`]; continue }
+        // a figure found nowhere is sent back ONCE to be written without it (as a new slide is, R27), not refused on the first try: the same slides merged fine on the next answer (E12, 2026-12-21)
+        const madeUp = r.ok ? invented([r.content]) : []
+        if (madeUp.length && attempt === 0) { bad = `it has figures (${madeUp.slice(0, 5).join(', ')}) that are not in input.slides`; why = [...(problems ?? []), `Your answer was rejected: ${bad}. Use only the figures that are written in input.slides; leave out any other number, year or percentage.`]; continue }
         if (r.ok) made = r.content; else { bad = r.why; why = [...(problems ?? []), `Your answer was rejected: ${bad}. Return the merged slide again so it follows the rules.`] }
       }
       if (!made) return { ops: [], refused: [`I could not fit those slides into one (${bad}), so nothing was changed.`] }
@@ -621,6 +658,8 @@ export const combine: Capability<z.infer<typeof VALUES.combine>> = {
       const cs = rs.map((r) => (r as { ok: true; content: SlideContent }).content)
       const had = wordCount([slideOf(ctx, id)!.content as SlideContent]), now = wordCount(cs)
       if (now > had + 4 * (parts - 1) + 2) { bad = `the parts have ${now} words but the slide only has ${had}: share its own words, add none (a title for each part is fine)`; why = [...(problems ?? []), `Your answer was rejected: ${bad}.`]; continue }
+      const madeUp = invented(cs)
+      if (madeUp.length && attempt === 0) { bad = `the parts have figures (${madeUp.slice(0, 5).join(', ')}) that are not in input.slide`; why = [...(problems ?? []), `Your answer was rejected: ${bad}. Use only the figures written in input.slide; leave out any other number, year or percentage.`]; continue }
       made = cs
     }
     if (!made) return { ops: [], refused: [`I could not split that slide cleanly (${bad}), so nothing was changed.`] }

@@ -57,8 +57,8 @@ export interface ElementChange {
   /** a copy of an object of another slide (its `elementId` is the id the copy gets) */
   copy?: { fromSlideId: string; fromElementId: string }
   /** a NEW icon or sticker (docs/ICONS.md; its `elementId` is the id it gets): the icon chosen by code from the catalogue, its place worked out by code */
-  /** a new small text box planned by code (a source line under a chart or table): its words are the person's own */
-  addText?: { x: number; y: number; width: number; height: number; text: string; fontSize: number; color: string; role: 'caption' } | undefined
+  /** a new text box planned by code (a source line under a chart or table, or a text box the person asked for): its words are the person's own */
+  addText?: { x: number; y: number; width: number; height: number; text: string; fontSize: number; color: string; role: 'caption' | 'body'; bold?: boolean | undefined; italic?: boolean | undefined; align?: 'left' | 'center' | 'right' | undefined; /** a box with no words yet (the person gave none): it shows the editor-only prompt, never words in Present or an export */ empty?: boolean | undefined } | undefined
   addIcon?: { kind: 'line' | '3d' | 'sticker'; name: string; draw?: import('./presentation').IconPart[] | undefined; look?: 'color' | 'clay' | 'gradient' | 'premium' | undefined; src?: string | undefined; alt: string; color: string; strokeWidth?: number | undefined; x: number; y: number; width: number; height: number }
   /** an icon shown differently: another icon in its place (name, drawing or picture), its kind, its 3D look, a line icon's colour or line weight */
   icon?: { kind?: 'line' | '3d' | 'sticker' | undefined; name?: string | undefined; draw?: import('./presentation').IconPart[] | undefined; look?: 'color' | 'clay' | 'gradient' | 'premium' | undefined; src?: string | undefined; alt?: string | undefined; color?: string | undefined; strokeWidth?: number | undefined }

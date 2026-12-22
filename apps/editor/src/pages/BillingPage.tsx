@@ -1,11 +1,11 @@
 import { ArrowLeft } from '@prompttoppt/ui/icons'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { formatMoney, type BillingOverview, type TopUpOffer } from '@prompttoppt/api-client'
+import { formatMoney, upgradeCarryLines, type BillingOverview, type Entitlements, type TopUpOffer } from '@prompttoppt/api-client'
 import { paidPlanIdSchema } from '@prompttoppt/validation'
 import { Sidebar } from '@/components/Sidebar'
 import { api } from '@/lib/api'
-import { buyCredits, checkoutErrorMessage, setSimulatorMode, subscribe, testModeHint } from '@/lib/checkout'
+import { buyCredits, checkoutErrorMessage, setSimulatorMode, subscribe, testModeHint, type PaymentStage } from '@/lib/checkout'
 import { useEntitlements } from '@/lib/entitlements'
 import { WEB_URL } from '@/lib/env'
 import { SlideLoader } from '../components/SlideLoader'
@@ -33,7 +33,7 @@ function Limit({ label, used, max }: { label: string; used?: number; max: number
  * (`/billing?plan=pro&interval=year`): after login it opens checkout straight away.
  */
 export function BillingPage() {
-  const { ent, refresh, upgrade } = useEntitlements()
+  const { ent, refresh, upgrade, apply, setPayment } = useEntitlements()
   const [params, setParams] = useSearchParams()
   const [data, setData] = useState<BillingOverview | null>(null)
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
@@ -66,13 +66,36 @@ export function BillingPage() {
     }
   }, [refresh, load])
 
+  /**
+   * ONE way to pay, for a plan and for credits: the calm loader while the secure window opens, nothing of ours over Razorpay's window, the loader again once the person has paid
+   * (until the NEW plan and credits are on screen: the verified entitlements go on screen at once, then the plan card is reloaded), then the confirmation.
+   */
+  const pay = useCallback(async (what: string, lines: string[], go: (onStage: (s: PaymentStage) => void) => Promise<Entitlements>, ok: string) => {
+    setBusy(true)
+    setMsg(null)
+    setPayment({ stage: 'opening', what, lines })
+    try {
+      const e = await go((st) => setPayment(st === 'paying' ? null : { stage: 'confirming', what, lines: [] }))
+      apply(e)
+      await Promise.all([refresh(), load()])
+      setMsg({ kind: 'ok', text: ok })
+    } catch (e) {
+      const text = checkoutErrorMessage(e)
+      if (text) setMsg({ kind: 'err', text })
+    } finally {
+      setPayment(null)
+      setBusy(false)
+    }
+  }, [apply, refresh, load, setPayment])
+
   /** Buy this plan's credits again, now. The plan, the price and the credits are all the server's; this only opens the window. */
   const addCredits = useCallback(
-    () => run(() => buyCredits((c) => setTestHint(c.testMode)), 'Payment successful — your credits have been added.'),
-    [run],
+    () => pay('Your credits', [], (onStage) => buyCredits((c) => setTestHint(c.testMode), onStage), 'Payment successful — your credits have been added.'),
+    [pay],
   )
 
-  // Deep link from the pricing page: open checkout once.
+  // Deep link from the pricing page ("Get Gold" there): straight to the payment window, whoever is clicking. Someone who already has a paid plan is told what an upgrade carries over WHILE
+  // the window opens (a line on the loader and in the window itself), never asked to pick the plan a second time. The server refuses a lower plan or the same plan again, and that is said.
   const started = useRef(false)
   useEffect(() => {
     const plan = paidPlanIdSchema.safeParse(params.get('plan'))
@@ -80,12 +103,23 @@ export function BillingPage() {
     if (started.current || !plan.success || (interval !== 'month' && interval !== 'year')) return
     started.current = true
     setParams({}, { replace: true })
-    // someone who already has a paid plan gets the plan window: it shows what an upgrade carries over before they pay, and never sells a lower plan
-    void api.billing().then((b) => {
-      if (b.subscription) upgrade.show()
-      else void run(() => subscribe(plan.data, interval, (c) => setTestHint(c.testMode)), 'Payment successful — your plan is active.')
-    }).catch(() => void run(() => subscribe(plan.data, interval, (c) => setTestHint(c.testMode)), 'Payment successful — your plan is active.'))
-  }, [params, setParams, run, upgrade])
+    const name = plan.data.charAt(0).toUpperCase() + plan.data.slice(1)
+    const what = `${name}, ${interval === 'month' ? 'monthly' : 'yearly'}`
+    setPayment({ stage: 'opening', what, lines: [] })
+    void (async () => {
+      let lines: string[] = []
+      try {
+        const b = await api.billing()
+        if (b.subscription) {
+          const prev = await api.changePreview(plan.data, interval)
+          const from = b.subscription.planId.charAt(0).toUpperCase() + b.subscription.planId.slice(1)
+          lines = upgradeCarryLines(prev, from, name)
+        }
+      } catch { /* no preview: the window still opens, and the server decides what is allowed */ }
+      const note = lines.length ? 'your unused credits carry over' : undefined
+      await pay(what, lines, (onStage) => subscribe(plan.data, interval, (c) => setTestHint(c.testMode), onStage, note), 'Payment successful — your plan is active.')
+    })()
+  }, [params, setParams, pay, setPayment])
 
   const sub = data?.subscription
   const credits = ent?.credits

@@ -77,6 +77,7 @@ export type ElementOp =
   | { op: 'distribute'; axis: 'horizontal' | 'vertical' }
   | { op: 'chart_from_table'; chartType?: ChartType | undefined }
   | { op: 'shape_style'; fill?: string | undefined; /** two colours (theme words or hex) and an angle: the fill becomes a gradient */ gradient?: { from: string; to: string; angle?: number | undefined; radial?: boolean | undefined } | undefined; stroke?: string | undefined; strokeWidth?: number | undefined; dash?: 'solid' | 'dashed' | 'dotted' | undefined; /** a shadow under the shape (the pictures' presets) */ shadow?: 'none' | 'soft' | 'strong' | undefined; radius?: number | undefined; opacity?: number | undefined }
+  | { op: 'add_text'; /** the person's own words, letter for letter (none = an empty box, as the editor's Text button makes) */ text?: string | undefined; at?: Edge | undefined; size?: 'small' | 'medium' | 'large' | undefined; bold?: boolean | undefined; italic?: boolean | undefined; align?: 'left' | 'center' | 'right' | undefined; color?: string | undefined }
   | { op: 'add_shape'; shape: ShapeKind; /** several equal shapes in a row ("three equal cards"): placed by code in free room */ count?: number | undefined; around?: boolean | undefined; at?: Edge | undefined; size?: 'small' | 'medium' | 'large' | undefined; fill?: string | undefined; stroke?: string | undefined; strokeWidth?: number | undefined; radius?: number | undefined; opacity?: number | undefined }
 
 export type Planned = { ok: true; change: ElementChange; /** a change to do FIRST (the table made narrower to leave room for its chart) */ also?: ElementChange; /** objects moved to make room (a picture moved left: the text it would cover takes the picture's old place) */ others?: ElementChange[]; /** what the person should know (made as big as fits, not as big as asked) */ note?: string } | { ok: false; why: string }
@@ -570,6 +571,8 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
     }
     case 'add_shape':
       return { ok: false, why: 'adding a shape is planned with planShapeAdd' }
+    case 'add_text':
+      return { ok: false, why: 'adding a text box is planned with planTextBox' }
     case 'copy_object':
       return { ok: false, why: 'a copy is planned with planCopy' }
     case 'distribute':
@@ -1165,6 +1168,36 @@ export function planShapeAdd(doc: Presentation, slide: Slide, o: Extract<Element
   x = Math.round(clamp(x, 0, Math.max(0, W - w))); y = Math.round(clamp(y, 0, Math.max(0, H - h))); w = Math.round(Math.min(w, W)); h = Math.round(Math.min(h, H))
   const add: NonNullable<ElementChange['add']> = { shape: o.shape, x, y, width: w, height: h, fill: line ? (o.fill ?? 'none') : (o.fill ?? 'primary'), ...(line ? { stroke: o.stroke ?? o.fill ?? 'primary', strokeWidth: o.strokeWidth ?? 6 } : o.stroke ? { stroke: o.stroke, strokeWidth: o.strokeWidth ?? 4 } : {}), ...(o.radius !== undefined ? { radius: Math.max(0, Math.round(o.radius)) } : {}), ...(o.opacity !== undefined ? { opacity: clamp(o.opacity, 0, 1) } : {}), ...(zIndex !== undefined ? { zIndex } : {}) }
   return { ok: true, change: { slideId: slide.id, elementId: newId, add, verb: 'Added {}', desc: shapeWord(o.shape) } }
+}
+
+/** the font size of a new text box by the word the person used (the editor's own Text button makes 48) */
+const TEXT_BOX_SIZE = { small: 24, medium: 32, large: 48 } as const
+const TEXT_BOX_COLOUR: Record<string, string> = { text: 'textPrimary', primary: 'primary', secondary: 'secondary', accent: 'accent' }
+
+/**
+ * Plans ONE new text box (docs: "add a text box that says …"), every value worked out here: its words are the person's own (the capability checks they are in the message), its size from a named
+ * size, its height from the words (the same estimate as the editor), its place an edge or the centre when named and otherwise the free spot nearest the middle (never on top of what is there). No
+ * words given = an empty box with the editor's prompt, said as such. `newId` is the id the editor will give it; the check later looks for exactly that id.
+ */
+export function planTextBox(doc: Presentation, slide: Slide, o: Extract<ElementOp, { op: 'add_text' }>, newId: string): Planned {
+  const { width: W, height: H } = CANVAS[doc.aspectRatio]
+  if (slide.locked) return { ok: false, why: 'its slide is locked' }
+  if (slide.layoutId === 'morph' || slide.layoutId === 'morph-template') return { ok: false, why: 'it is part of the template animation: I can change its words and text style, not add to it' }
+  const text = (o.text ?? '').replace(/\r/g, '').trim().slice(0, 400)
+  const fontSize = TEXT_BOX_SIZE[o.size ?? (text.length > 120 ? 'small' : 'medium')]
+  const w = Math.round(W * (text.length > 160 ? 0.6 : 0.4))
+  const paragraphs = text.split(/\n/).map((t) => ({ runs: [{ text: t }] }))
+  const h = Math.min(H - 2 * edgeMargin(doc), Math.max(Math.round(fontSize * 1.6), Math.round(estimateTextHeight(paragraphs, fontSize, w, metricOptsFor({ role: 'body' }, doc.theme)) + fontSize * 0.5)))
+  const m = edgeMargin(doc)
+  let box: { x: number; y: number }
+  if (o.at) {
+    const to = o.at
+    box = { x: to === 'left' ? m : to === 'right' ? W - m - w : (W - w) / 2, y: to === 'top' ? m : to === 'bottom' ? H - m - h : (H - h) / 2 }
+  } else box = bestSpot(doc, slide, w, h)
+  const x = Math.round(clamp(box.x, 0, Math.max(0, W - w))), y = Math.round(clamp(box.y, 0, Math.max(0, H - h)))
+  const color = o.color ? (TEXT_BOX_COLOUR[o.color] ?? o.color) : 'textPrimary'
+  const addText: NonNullable<ElementChange['addText']> = { x, y, width: w, height: h, text, fontSize, color, role: 'body', ...(o.bold ? { bold: true } : {}), ...(o.italic ? { italic: true } : {}), ...(o.align ? { align: o.align } : {}), ...(text ? {} : { empty: true }) }
+  return { ok: true, change: { slideId: slide.id, elementId: newId, desc: 'a text box', addText, verb: text ? `Added a text box saying "${text.slice(0, 80)}${text.length > 80 ? '…' : ''}"` : 'Added an empty text box (type your words in it)' } }
 }
 
 /**

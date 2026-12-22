@@ -1,10 +1,11 @@
 import { z } from 'zod'
+import { cleanMessage } from '../assistant/message/clean.ts'
 import type { Presentation } from '@prompttoppt/validation'
 import { textOf } from '../generation/quality.ts'
 import { neutralise, sourceBlock } from './prompts.ts'
 
 export const askDeckInput = z.object({
-  question: z.string().trim().min(2).max(1000),
+  question: z.string().transform(cleanMessage).pipe(z.string().min(2).max(1000)),
   /** the last few turns of this conversation (kept by the browser): lets "and the second one?" make sense */
   history: z.array(z.object({ role: z.enum(['user', 'ai']), text: z.string().max(2000) })).max(8).default([]),
   model: z.string().max(120).optional(),

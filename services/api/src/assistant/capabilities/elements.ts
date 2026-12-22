@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { alreadyAsked, effectAlready, groupAlready, layerAlready, planDistribute, planGroup, newOverlaps, describeElement, planChartFromTable, planCopy, planElementChange, planLayer, planShapeAdd, planShapeRow, planNewChart, planCrop, planCopyLook, type ElementOp, planSourceLine } from '@prompttoppt/theme'
+import { alreadyAsked, effectAlready, groupAlready, layerAlready, planDistribute, planGroup, newOverlaps, describeElement, planChartFromTable, planCopy, planElementChange, planLayer, planShapeAdd, planTextBox, planShapeRow, planNewChart, planCrop, planCopyLook, type ElementOp, planSourceLine } from '@prompttoppt/theme'
 import { planEffect } from '../effects-plan.ts'
 import { figuresInTextNotIn, figuresOf } from '../../generation/policy.ts'
 import type { ElementChange, PaintedEffect, SlideElement, TextElement } from '@prompttoppt/validation'
@@ -53,13 +53,14 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
   async run(ctx, ids, v): Promise<Step> {
     // a NEW shape is not an operation on an object: it is planned per slide (or around the objects named, behind them); everything else works on the objects named
     const adds = v.ops.filter((o): o is Extract<ElementOp, { op: 'add_shape' }> => o.op === 'add_shape')
+    const newTexts = v.ops.filter((o): o is Extract<ElementOp, { op: 'add_text' }> => o.op === 'add_text')
     const copies = v.ops.filter((o): o is Extract<ElementOp, { op: 'copy_object' }> => o.op === 'copy_object')
     const newCharts = v.ops.filter((o): o is Extract<ElementOp, { op: 'add_chart' }> => o.op === 'add_chart')
     // the WORDS of the objects named: one writing call, before the planning loop (everything else here is worked out by code)
     const rewrites = v.ops.filter((o): o is { op: 'rewrite_text'; request: string; text?: string | null } => o.op === 'rewrite_text') // (its own op: it never reaches the geometry planner)
     const replaces = v.ops.filter((o): o is { op: 'replace_words'; find: string; with: string } => o.op === 'replace_words') // (done by code, below: never the geometry planner, never a model)
     // (the play order and "remove the Nth animation" are about the SLIDE's list of animations: done below, never planned on each object named)
-    let rest = v.ops.filter((o) => o.op !== 'add_shape' && o.op !== 'copy_object' && o.op !== 'add_chart' && o.op !== 'rewrite_text' && o.op !== 'replace_words' && o.op !== 'animate_sequence' && o.op !== 'animate_remove_at')
+    let rest = v.ops.filter((o) => o.op !== 'add_shape' && o.op !== 'add_text' && o.op !== 'copy_object' && o.op !== 'add_chart' && o.op !== 'rewrite_text' && o.op !== 'replace_words' && o.op !== 'animate_sequence' && o.op !== 'animate_remove_at')
     // everything a typed value (a cell, a figure) may be traced to: the person's own words, the deck as it is, the sources and pages
     const deckText = JSON.stringify(ctx.state.doc.slides.map((s) => s.elements.map((e) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((x) => x.text).join('')) : e.type === 'table' ? [e.header, e.rows] : e.type === 'chart' ? [e.labels, e.series] : ''))))
     const corpus = [ctx.instruction, ...ctx.material.map((m) => m.text), deckText].join('\n')
@@ -223,6 +224,19 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
         if (a.count && a.count >= 2 && !t.around) { const row = planShapeRow(ctx.virtual, slide, a, ctx.newId); if (!row.ok) refused.push(`Slide ${n}: ${row.why}, so I added nothing there.`); else elementChanges.push(...row.changes); continue }
         const planned = planShapeAdd(ctx.virtual, slide, a, ctx.newId(), t.around)
         if (!planned.ok) refused.push(`Slide ${n}: ${planned.why}, so I added nothing there.`)
+        else elementChanges.push(planned.change)
+      }
+    }
+    // a NEW text box: its words are the person's own (never the model's), found in the message; none given = an empty box, as the editor's Text button makes
+    for (const tx of newTexts) {
+      const norm = (t: string) => t.toLowerCase().replace(/[\s"'“”‘’]+/g, ' ').trim()
+      if (tx.text && !norm(ctx.instruction).includes(norm(tx.text))) { refused.push(`I did not add the text box: the words "${tx.text.slice(0, 60)}" are not in your message, and I never put words in your mouth. Tell me the words and I will add the box.`); continue }
+      for (const sid of ids) {
+        const slide = ctx.virtual.slides.find((x) => x.id === sid)
+        if (!slide) continue
+        const n = numberOf(ctx.state, sid) || ctx.virtual.slides.indexOf(slide) + 1
+        const planned = planTextBox(ctx.virtual, slide, tx, ctx.newId())
+        if (!planned.ok) refused.push(`Slide ${n}: ${planned.why}, so I added no text box there.`)
         else elementChanges.push(planned.change)
       }
     }

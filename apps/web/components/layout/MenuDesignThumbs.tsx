@@ -11,7 +11,7 @@ export interface MenuDesign { id: string; name: string; tagline: string }
  */
 export default function MenuDesignThumbs({ designs, onNavigate }: { designs: MenuDesign[]; onNavigate: () => void }) {
   return (
-    <ul className="mt-3 grid grid-cols-3 gap-x-2 gap-y-3">
+    <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3">
       {designs.map((d) => (
         <li key={d.id} className="list-none">
           <HoverLink href={`/templates/${d.id}`} onClick={onNavigate} className="block overflow-hidden rounded-lg border-2 border-foreground bg-white" aria-label={`${d.name}: ${d.tagline}`}>

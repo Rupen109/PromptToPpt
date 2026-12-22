@@ -89,7 +89,7 @@ their kind and unit, the names of their rows, a few sample rows). Choose names O
 Answer with ONE JSON object, for example {"table":"t2","items":"rows","label":"Region","series":["Q4"],"only":["North","South"],"tableView":"same","title":"Q4 sales by region"} or {"items":"columns","table":"t1","label":"Model Name","series":["Tata Nexon","Tata Punch"],"tableView":"same","title":"Nexon and Punch by month"} or {"table":"none","missing":"profit figures: the tables have revenue only","title":"Profit"} or {"table":"combine","combine":[{"table":"t1","items":"rows","label":"Year","series":["Revenue"],"as":["Acme"]},{"table":"t2","items":"rows","label":"Year","series":["Revenue (USD m)"],"as":["Beta"]}],"title":"Revenue: Acme and Beta"}.`
 
 // (a comma belongs to a number only when digits follow it, "1,250": "…Mar 210, and highlight March" once read "210," as a broken number and dropped March, 2026-12-21)
-const PAIR = /((?:19|20)\d{2}|[A-Za-z\u00C0-\u024F][\w\u00C0-\u024F &'./-]{0,40}?)\s*(?:[:=–-]\s*)?(\(?[$€£₹]?\s?-?\d+(?:,\d+)*(?:\.\d+)?\s?%?\)?)(?=\s*(?:[,;.\n)(]|and\b|$))/g
+const PAIR = /((?:19|20)\d{2}|[A-Za-z\u00C0-\u024F][\w\u00C0-\u024F &'./-]{0,40}?)\s*(?:[:=–-]\s*)?(\(?[$€£₹]?\s?-?\d+(?:,\d+)*(?:\.\d+)?\s?%?\)?)(?=\s*(?:[,;.!?\n)(]|and\b|$))/g
 /** "label value" pairs in a piece of text (a label is words, or a year: "2022 100") */
 function pairsIn(text: string): [string, string][] {
   const pairs: [string, string][] = []
@@ -125,6 +125,30 @@ export function pairsFromMessage(text: string): DataTable | null {
   return { id: 'message', title: 'Figures in your message', where: 'your message', header, rows: pairs, columns: profileColumns(header, pairs), origin: 'message', locator: 'your message' }
 }
 
+/**
+ * A table typed WITH its column names: "a table with Region, Q1 and Q2: North 10 20, South 15 25" (the names before the colon, one row per label with a figure for every other column).
+ * Read by code so the columns are the ones the person wrote; the pairs reader below made "Item / Value" with "Q" and "North 10" as rows when the model chose the typed words (E30, 2026-12-21).
+ * Every row must have exactly one figure per figure column, or this is not a grid and null is returned (the other readers then try).
+ */
+const NUM = /^[-+]?[$€£₹]?\d[\d,]*(?:\.\d+)?%?$/
+export function gridFromMessage(text: string): DataTable | null {
+  const at = text.indexOf(':')
+  if (at < 0) return null
+  const left = text.slice(0, at).replace(/^.*?\b(?:with|of|columns?|headers?|headings?|titled|called)\s+(?:the\s+)?(?:columns?\s+|headers?\s+)?/i, '')
+  const header = left.split(/\s*(?:,|&|\band\b)\s*/i).map((h) => h.trim()).filter(Boolean)
+  if (header.length < 2 || header.length > 6 || header.some((h) => h.length > 24 || NUM.test(h) || h.split(/\s+/).length > 3)) return null
+  const rows: string[][] = []
+  for (const raw of text.slice(at + 1).replace(/[.\s]+$/, '').split(/\s*[;\n]\s*|,\s+|\s+and\s+(?=[\p{L}])/u)) {
+    const tokens = raw.trim().split(/\s+/).filter(Boolean)
+    const nums: string[] = []
+    while (tokens.length > 1 && NUM.test(tokens.at(-1)!)) nums.unshift(tokens.pop()!)
+    if (!tokens.length || nums.length !== header.length - 1) return null
+    rows.push([tokens.join(' '), ...nums])
+  }
+  if (rows.length < 2) return null
+  return { id: 'message', title: 'Table in your message', where: 'your message', header, rows, columns: profileColumns(header, rows), origin: 'message', locator: 'your message' }
+}
+
 /** the deck's own tables and charts (as tables), and tables typed in the message */
 export function deckTables(ctx: Pick<RunCtx, 'virtual' | 'instruction'>): DataTable[] {
   const out: DataTable[] = []
@@ -142,8 +166,9 @@ export function deckTables(ctx: Pick<RunCtx, 'virtual' | 'instruction'>): DataTa
     }
   })
   const typed = tablesFromPipes(ctx.instruction, 'your message').map((t, k) => ({ id: `typed${k + 1}`, title: 'Table in your message', where: 'your message', header: t.header, rows: t.rows, columns: profileColumns(t.header, t.rows), origin: 'message' as const, locator: 'your message' }))
-  const pairs = typed.length ? null : pairsFromMessage(ctx.instruction)
-  return [...typed, ...(pairs ? [pairs] : []), ...out]
+  const grid = typed.length ? null : gridFromMessage(ctx.instruction)
+  const pairs = typed.length || grid ? null : pairsFromMessage(ctx.instruction)
+  return [...typed, ...(grid ? [grid] : []), ...(pairs ? [pairs] : []), ...out]
 }
 
 /** a table described for the choosing call: names only, plus a few sample rows (never the whole sheet) */
@@ -648,8 +673,25 @@ function resolveColors(asked: string[] | undefined, theme: Theme['colors'], note
   }
   return out.length ? out : undefined
 }
-/** puts the colours and the highlight on the chart (worked out from its own figures); what cannot be done is said */
-export function chartLook(chart: ChartLike, v: Pick<V, 'colors' | 'highlight'> & { items?: string[] | undefined }, theme: Theme['colors'], notes: string[]): void {
+/** the order the person asked the items in, from their words ("sorted from highest to lowest", "biggest first", "ascending"): worked out by code, never left to the model's ordering (E29, 2026-12-21) */
+export function sortFromWords(message: string): 'high-to-low' | 'low-to-high' | undefined {
+  const t = message.toLowerCase()
+  if (/\b(?:highest|largest|biggest|greatest|most|top|high)\s*(?:to|->|→|-|down to)\s*(?:the\s*)?(?:lowest|smallest|least|bottom|low)\b|\bdescending\b|\b(?:highest|biggest|largest|best)\s+first\b|\b(?:sort(?:ed)?|rank(?:ed)?|order(?:ed)?)\s+(?:by\s+)?(?:size|value|amount)\b|\bhigh to low\b/.test(t)) return 'high-to-low'
+  if (/\b(?:lowest|smallest|least|bottom|low)\s*(?:to|->|→|-|up to)\s*(?:the\s*)?(?:highest|largest|biggest|greatest|most|top|high)\b|\bascending\b|\b(?:lowest|smallest)\s+first\b|\blow to high\b/.test(t)) return 'low-to-high'
+  return undefined
+}
+/** the items in the asked order, by the first series' figures (every series and label moves together); ties keep their place */
+export function chartOrder(chart: ChartLike, sort: 'high-to-low' | 'low-to-high', notes: string[]): void {
+  const first = chart.series[0]?.values
+  if (!first || chart.labels.length < 2) return
+  const idx = chart.labels.map((_, i) => i).sort((a, b) => (sort === 'high-to-low' ? first[b]! - first[a]! : first[a]! - first[b]!) || a - b)
+  chart.labels = idx.map((i) => chart.labels[i]!)
+  chart.series = chart.series.map((s) => ({ ...s, values: idx.map((i) => s.values[i]!) }))
+  notes.push(`The items are sorted from ${sort === 'high-to-low' ? 'highest to lowest' : 'lowest to highest'}.`)
+}
+/** puts the order, the colours and the highlight on the chart (worked out from its own figures); what cannot be done is said */
+export function chartLook(chart: ChartLike, v: Pick<V, 'colors' | 'highlight'> & { items?: string[] | undefined; sort?: 'high-to-low' | 'low-to-high' | undefined }, theme: Theme['colors'], notes: string[]): void {
+  if (v.sort) chartOrder(chart, v.sort, notes)
   const colors = resolveColors(v.colors, theme, notes)
   const named = v.items?.length ? v.items : undefined // (items the person named win over "highest" / "lowest")
   const wants = !!(named || v.highlight)
@@ -813,8 +855,8 @@ async function updateFromData(ctx: RunCtx, v: V): Promise<Step | 'no_chart'> {
     if (!next) { problems = ['That choice leaves no chart to show.']; continue }
     const notes = b.notes.filter((x) => !/own slide right after/.test(x))
     // the look: what the person asked now, else what the chart had (its colours; its highlighted items that are still there)
-    const look = { colors: v.colors ?? pick.colors, highlight: v.highlight ?? pick.highlight, items: pick.highlightItems }
-    if (look.colors || look.highlight || look.items?.length) chartLook(next, look, ctx.virtual.theme.colors, notes)
+    const look = { colors: v.colors ?? pick.colors, highlight: v.highlight ?? pick.highlight, items: pick.highlightItems, sort: sortFromWords(ctx.instruction) }
+    if (look.colors || look.highlight || look.items?.length || look.sort) chartLook(next, look, ctx.virtual.theme.colors, notes)
     else {
       if (chart.colors) next.colors = chart.colors
       const kept = (chart.highlight ?? []).filter((h) => next.labels.some((l) => norm(l) === norm(h)))
@@ -986,8 +1028,8 @@ export const visual: Capability<V> = {
         return { ops: [], ask: { text: `${t.where} holds only single figures (${t.rows.slice(0, 3).map((r) => r.join(' ')).join('; ')}): too few for a chart. I can show them as figure cards instead.`, options: [{ label: 'Show them as figure cards', reply: `Make figure cards from the figures of ${t.title}` }] }, written: readText ? 1 : 0 }
       }
       // the person's colours and highlight ("blue and purple, highlight the highest"): on the chart, worked out by code
-      const look = { colors: v.colors ?? pick.colors, highlight: v.highlight ?? pick.highlight, items: pick.highlightItems }
-      if (look.colors || look.highlight || look.items?.length) for (const c of b.content as { chart?: ChartLike }[]) if (c.chart) chartLook(c.chart, look, ctx.virtual.theme.colors, b.notes)
+      const look = { colors: v.colors ?? pick.colors, highlight: v.highlight ?? pick.highlight, items: pick.highlightItems, sort: sortFromWords(ctx.instruction) }
+      if (look.colors || look.highlight || look.items?.length || look.sort) for (const c of b.content as { chart?: ChartLike }[]) if (c.chart) chartLook(c.chart, look, ctx.virtual.theme.colors, b.notes)
       const fromWhere = srcs.length > 1 ? `${srcs.length} sources (${[...new Set(srcs.map((x) => x.where))].join('; ')})` : t.where
       const readWhere = srcs.filter((x) => x.id.startsWith('text')).map((x) => x.where)
       // 4. WHERE: after the slide they named, else after the slide on screen

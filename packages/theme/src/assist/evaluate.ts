@@ -283,8 +283,8 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
         const a = c.addText
         if (!el) return no(e, s.locked ? 'locked' : 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: [s.locked ? 'the slide is locked' : 'the text is not on the slide'] })
         const shows = el.type === 'text' ? el.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ') : ''
-        const right = el.type === 'text' && shows === a.text && Math.abs(el.x - a.x) <= 1 && Math.abs(el.y - a.y) <= 1
-        return right ? ok(e, [`"${a.text}" is under the object`], { slideId: c.slideId, elementId: c.elementId }) : no(e, 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: ['the text is not as planned'] })
+        const right = el.type === 'text' && shows === a.text && Math.abs(el.x - a.x) <= 1 && Math.abs(el.y - a.y) <= 1 && (a.role !== 'body' || (Math.abs(el.width - a.width) <= 1 && el.fontSize === a.fontSize))
+        return right ? ok(e, [a.role === 'body' ? (a.text ? `the text box saying "${a.text}" is on the slide` : 'the empty text box is on the slide') : `"${a.text}" is under the object`], { slideId: c.slideId, elementId: c.elementId }) : no(e, 'not_applied', { slideId: c.slideId, elementId: c.elementId, evidence: ['the text is not as planned'] })
       }
       if (c.addIcon) {
         // a new icon: an object with its id, an icon showing what was planned, where it was planned

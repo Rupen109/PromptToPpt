@@ -255,3 +255,79 @@ Not fixed here (separate, by design today): the shared number reader refuses Ind
 | Same message: only the first part was asked, the second ("board-ready") vanished | a question from one part returned at once; the parts after it were never mentioned | the question names the parts it is not asking about and says to ask for them after (`pipeline.ts`) |
 | Translate to German refused a slide: "figures are not in your message, your deck or your sources" | German writes 5,000 as "5.000", which the figure check read as "5"; and the check's corpus ignored chart/table objects on a slide that also had layout content | `figuresNotInSources` / `figuresInTextNotIn` also read a three-digit-grouped number as the whole number (`.`, narrow no-break space, apostrophe); `figureCorpus` includes the slide's chart and table objects (`policy.test.ts`, `assistant.test.ts`, suite 166). Earlier chat turns are only the last 8 (600 characters each): the deck is the real record |
 | Ask tab: "Which slide is weakest?" gave "The deck does not specify which slide is the weakest." | the Ask prompt says to answer only from the deck, so a question that needs a verdict got a refusal | a judgement rule in `ai/ask-deck.ts`: name the slide, the reason from its own words, one or two changes, starting "In my view" (suite 166) |
+
+## 7. The structural fixes after the 28-prompt run, 2026-12-21
+
+The owner's demo prompts (suite 167, a scoreboard of 28 real-model cases) found 11 faults. They came from six gaps in the engine, fixed once each:
+
+| Gap | What was wrong | The structure now |
+|---|---|---|
+| Rules lived in two places | the plan's shape said a delete's `reason` was optional while the check refused the whole plan without one (and a weaker fallback model kept leaving it out) | shape rules (a layout name) are asked of the model in the plan's schema, so the gateway repairs them; a delete's reason is stated by code when missing ("repeats slide 3" when it is an exact copy, else "the plan leaves it out") — a plan problem never costs the whole plan |
+| A limit was planned as a task | "board-ready, max 12 slides" became a rewrite task AND a tidy task that answered against each other | `limitIsPartOfGoal` (pipeline.ts) folds the limit into the plan as `maxSlides`; checkPlan holds the plan to it and the delete budget grows enough to reach it |
+| Only numbers were checked | new slides invented features, customer claims and facts about a named competitor | `assistant/grounding.ts`: after every writer that makes NEW content (a new slide, the slides a deck plan adds), a second small call reads the new text against the ledger (the person's words, the deck, the sources) and code puts a visible blank in place of what nothing supports; the answer names the blanks; if the check cannot run, the answer says so. The add writer is also told to add no column/row/tier the person did not give |
+| No single "title" | "slide 2 has no title" on a layout whose title box has role `heading` | `titleBoxOf` (state.ts) is the one definition; resolver, planner and story advice use it |
+| One font per message | two named fonts were refused or half applied | `fonts` takes `font` (headings) and `bodyFont`; each must be named in the message; both are applied and said |
+| One change, two tasks | "bigger and centre it" was planned as two tasks, and "slide 1" in the message stopped "centre" being read as text alignment | `oneObjectOneTask` merges same-object tasks; `centreIsText` ignores a slide number |
+
+Proof: unit tests for each (assistant.test.ts, policy.test.ts, scenarios), and the real-model scoreboard `e2e/suites/167-edit-with-ai-demo-prompts.mjs`. Last full run on the final code before the last two changes: 25 of 28; the three misses were a check that read "slides 10 and 11" as no slide (D23, fixed), "max 12 slides" (D1, now passes) and the 8-minute talk (D21: plan works; slide writing failed while the free Gemini keys were out of quota, so it could not be re-proved that day).
+
+## 8. Second list of 38 prompts (suite 168, 2026-12-21) and the structural fixes
+
+Suite 168 runs 38 everyday prompts on the real model, judged by code; `REPEAT=3` makes a case pass only when every run passes (flaky = failed). Rule used for every fix: the model chooses the intent and writes words; code owns facts, selection and order.
+
+| Problem | Structure now |
+|---|---|
+| "a serif font" refused | `fonts` has a typed `style` (font-styles.ts); code maps style to a pair |
+| agenda reworded / padded | agenda items = the deck's own slide titles, by code (deck-derived.ts) |
+| bars not sorted | `sortFromWords` + `chartOrder`, by code |
+| merge/split refused on a made-up figure | the figure is sent back once to the writer (as new slides already do) |
+| "more persuasive" = "nothing needed changing" | `voiceIsText` rule: a tone word is a text rewrite |
+| "ready for printing" = eleven made-up changes | `printIsNotAnEdit`: said, with the PDF way |
+| "make the whole deck playful" read three ways | `moodIsDesign`: one template task |
+| typed table with column names read as Item/Value | `gridFromMessage` |
+| invented quote author / team member / competitor profile | grounding decides WHO by code (`isWho`, `outsiderSides`); two independent audits, a statement stays only when both agree |
+| "3x" invented next to "300%" | multipliers are figures of their own (policy.ts) |
+| "bullets to one paragraph" rejected twice | a rejected slide is sent back with its layout's exact fields; up to 3 tries |
+| fonts and colours split into 4 steps to confirm | `oneSettingOneTask` |
+
+Result on the paid key, run one suite at a time: 168 at 3 runs per case = 36-38 of 38 (varies by run); 167 = 25-28 of 28 (varies). Left over, still intermittent (about 1 run in 4-10, not reproducible alone): E33 (300% slide sometimes returns no slide), E3, D1/D8/D20/D21 in 167. Running two suites at once overloads the model and adds false failures.
+
+## 9. Messy typing (2026-12-21)
+
+The message is cleaned and repaired ONCE, before the planner reads it (`runAssistant` → `repairMessage`, services/api/src/assistant/message/).
+- `cleanMessage` (also in the request schemas of Edit with AI and Ask): Unicode form, zero-width and control characters, extra spaces, markdown marks, space before punctuation, `!!!` / `......`.
+- `repairWords`: ONLY words of the assistant's own vocabulary (`vocabulary.ts`) are repaired: typos (unique nearest word, `distance.ts`), stretched letters ("sliiide"), stray characters ("sl*ide"), leetspeak ("sl1de"), glued numbers ("slide3", "3to5"), split words ("back ground"). Quoted text, topics, names, numbers, colours, addresses and real English words are never touched (`real-words.generated.ts`, made by `scripts/gen-real-words.mjs` from the system dictionary: re-run it when the vocabulary changes).
+- Proof: `message/clean.test.ts`; suite 168 with `MESSY=1` (typo, split, stray-character and extra-space variants of every prompt) on the paid key: 37/38 then 5/5 after the E28 fix.
+
+## 10. Pay straight from the pricing page (2026-12-21)
+
+"Get Pro/Gold" opens `/billing?plan=&interval=`, which now goes straight to payment (loader, then the Razorpay or test window) for everyone, including a subscriber upgrading (carry-over lines on the loader). After Pay, `settle()` (lib/checkout.ts) waits for the provider (polls entitlements, never asks to pay twice), `apply(e)` puts the new plan and credits on screen at once, and `PaymentOverlay` keeps a calm loader until then. Proof: suite 169, suites 07, 48, 120, 150, 159, `settle.test.ts`.
+
+## 11. Animation, transitions, Morph and editor features: suite 170 (2026-12-21)
+
+50 real-model prompts (`e2e/suites/170-edit-with-ai-animation-morph-prompts.mjs`): 14 object animations (entrance, emphasis, exit, path, sequence, start, typos, Hindi), 9 slide transitions and Morph sequences, 12 on a REAL Morph template deck (made by the generation job), 15 everyday editor features and honesty traps. The suite sends the same `canDraw` as the editor (every layout id).
+
+First run 40/50. Real gaps fixed structurally (rules in `pipeline.ts` wordsDecide, not model prompts):
+| Gap | Fix |
+|---|---|
+| "animate every slide" became a plain fade, or fifty object animations | `animateIsMotion`: the deck's motion, unless a transition word or an object is named |
+| glow on a picture answered "the picture is not text" / "already like that" | `pictureGlowIsNotYet`: said as not available (not-supported `picture_glow`), with what a picture can have |
+| "remove the pictures" on a Morph slide asked "which of 6 pictures" | resolver says they belong to the Morph design and how to change one |
+| "add a slide about pricing": dropped 3 of 6 runs (the model left out `price` when told no made-up figures) | the send-back tells it to write bracketed blanks and sends the layout's exact fields |
+| "email this deck to my boss" opened Share without saying email cannot be sent | the answer says so |
+The rest of the first run's misses were wrong expectations in the suite (a slide that already had the transition, titles already bold, wording of an honest undo).
+
+Result on the paid key, run one suite at a time: 170 = 49/50 (one model timeout, passes 4/4 alone), 168 = 38/38, 167 = 26/28 before the share fix (D21 known flaky; D22 fixed, 8/8).
+
+## 12. Fourth list: suite 171 (2026-12-21)
+
+50 more real-model prompts (`e2e/suites/171-edit-with-ai-fourth-list.mjs`): words, structure, design, objects, data, animation timing (delay, repeat, loop), honesty traps, other languages, several asks in one message. First run 45/50; real gaps fixed as rules in `pipeline.ts`:
+| Gap | Fix |
+|---|---|
+| "change every mention of Larkspur to Fieldnote" searched for "mention of Larkspur" | `replaceFromWords`: the words to find are the message's own |
+| "add a text box that says …" added an empty rectangle and said Done | `textBoxIsNotYet`: said (not-supported `text_box`); a NEW text box cannot be added from the chat yet |
+| "make this a 3D deck with rotating cubes" said it cannot AND animated the deck | `threeDIsNotYet`: the guessed animation is dropped |
+| "blur the background picture" on a slide whose picture is an ordinary picture | the answer says so and gives the words that blur that picture |
+Result on the paid key, one suite at a time: 171 = 50/50, 170 = 50/50, 168 = 38/38, 167 = 28/28 (after the fixes).
+
+**Text box from the chat (built 2026-12-21).** "Add a text box on slide 2 that says 'Limited seats'" now adds a real text box: element operation `add_text` (planned by `planTextBox` in `packages/theme/src/assist/element-ops.ts`, applied through the `addText` element change with role `body`, checked after the edit by `evaluate.ts`). Rules in code, not in the prompt: the words are the person's own (`wordsOfTextBox`: quoted, or after "says / saying / reading"), the place is read from the message (`edgeOfTextBox`: "at the bottom", "on the right"), and the rule `textBoxIsAdd` turns the model's guesses (an empty rectangle, words put on the selection, a description such as "a catchy slogan" typed as if it were the words) into the one operation. No words typed = an empty box that waits for the person's own words. A Morph slide and a locked slide are refused with the reason. Proof: suite 172 (browser, real Edit with AI panel: words, undo, empty box at the bottom, no made-up wording), suite 171 O6-O10 (words, typo, empty at the bottom, every slide, on the right), suite 170 P13 (Morph slide refused), four scenarios in `scenarios.ts`, unit tests in `assistant.test.ts` and `element-ops.test.ts`. Also in this round: a "neon pink glow" on a picture no longer leaves a leftover picture style that was refused for "no shape named" (G14 was 1/5, now 5/5).
