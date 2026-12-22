@@ -25,7 +25,7 @@ export const isRunItalic = (run: RunFlags, el: Pick<TextElement, 'role'>) => run
 type Paragraphs = TextElement['paragraphs']
 type Run = Paragraphs[number]['runs'][number]
 /** a style for some words: only what is given changes (color null = back to the box's colour) */
-export interface WordStyle { bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; color?: Run['color'] | null | undefined; /** a marker colour behind the words (hex); null takes it off */ highlight?: string | null | undefined }
+export interface WordStyle { /** a web link on the words (null takes it off) */ link?: string | null | undefined; bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; color?: Run['color'] | null | undefined; /** a marker colour behind the words (hex); null takes it off */ highlight?: string | null | undefined }
 
 const LETTER = /[\p{L}\p{N}]/u
 /** where the words are in a text, ignoring case: whole-word matches ("art" is not inside "start"), else any match */
@@ -51,6 +51,7 @@ export function styleWords(el: Pick<TextElement, 'role' | 'weight' | 'color' | '
     if (style.italic !== undefined) { if (style.italic === baseItalic) delete o.italic; else o.italic = style.italic }
     if (style.underline !== undefined) { if (style.underline) o.underline = true; else delete o.underline }
     if (style.color !== undefined) { if (style.color === null || style.color.toLowerCase() === el.color.toLowerCase()) delete o.color; else o.color = style.color }
+    if (style.link !== undefined) { if (style.link === null) delete o.link; else o.link = style.link }
     if (style.highlight !== undefined) { if (style.highlight === null) delete o.highlight; else o.highlight = style.highlight.toUpperCase() as Run['highlight'] }
     return o
   }

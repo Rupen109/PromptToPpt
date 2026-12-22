@@ -60,11 +60,11 @@ describe('what the free tool pages say matches the tools', () => {
     const faces = new Set([...(/const FACE[^=]*= \{([^}]*)\}/.exec(conv)![1]!.matchAll(/'([^']+)'/g))].map((m) => m[1]))
     expect([...faces].sort()).toEqual(['Arial', 'Courier New', 'Georgia', 'Times New Roman'])
     expect(p).toContain('Arial, Times New Roman, Georgia or Courier New')
-    // the slide has the page's size, and one text box per line
+    // the slide has the page's size, and one text box per paragraph (a heading keeps its lines)
     expect(conv).toMatch(/defineLayout\(\{ name: 'PDF', width: W \/ 72, height: H \/ 72 \}\)/)
     expect(p).toContain('The slide has the same size and shape as the page')
-    expect(conv).toMatch(/One text box per line/)
-    expect(p).toContain('one per line')
+    expect(conv).toMatch(/paragraphs, one text box each/)
+    expect(p).toContain('one per paragraph (a heading keeps its lines)')
     // links are not written, so the page says they are not kept
     expect(conv).not.toMatch(/hyperlink/i)
     expect(p).toContain("['Links', 'Not kept")

@@ -86,14 +86,26 @@ export function lengthBounds(before: TextLength, length: 'longer' | 'shorter'): 
     ? { words: { atLeast: Math.ceil(before.words * LONGER_BY) }, chars: { atLeast: Math.ceil(before.chars * LONGER_BY) } }
     : { words: { atMost: Math.floor(before.words * SHORTER_BY) }, chars: { atMost: Math.floor(before.chars * SHORTER_BY) } }
 }
+/**
+ * What the WRITER is told to reach: past the line the check draws. A writer that is given the line itself lands on it or a few letters beyond (suite 175 M2, 174-ish E3 / D21: "10 words and 64 letters" came back as 12 and 69
+ * after three tries). The check keeps its line (a clear 10% change); the writer aims for 15% shorter / 25% longer, so landing near the target still passes.
+ */
+export const SHORTER_TARGET = 0.85
+export const LONGER_TARGET = 1.25
+export function lengthTarget(before: TextLength, length: 'longer' | 'shorter'): { words: { atLeast?: number; atMost?: number }; chars: { atLeast?: number; atMost?: number } } {
+  return length === 'longer'
+    ? { words: { atLeast: Math.ceil(before.words * LONGER_TARGET) }, chars: { atLeast: Math.ceil(before.chars * LONGER_TARGET) } }
+    : { words: { atMost: Math.max(1, Math.floor(before.words * SHORTER_TARGET)) }, chars: { atMost: Math.max(1, Math.floor(before.chars * SHORTER_TARGET)) } }
+}
 /** what the text after does not do of a length goal, in words for the writer's retry and for the person; null when it is met */
 export function lengthProblem(before: TextLength, after: TextLength, length: 'longer' | 'shorter'): string | null {
   const b = lengthBounds(before, length)
-  if (length === 'longer' && (after.words < b.words.atLeast! || after.chars < b.chars.atLeast!)) return `it has ${after.words} words (${after.chars} letters); it needs at least ${b.words.atLeast} words and ${b.chars.atLeast} letters (more detail, not just other words)`
+  const t = lengthTarget(before, length)
+  if (length === 'longer' && (after.words < b.words.atLeast! || after.chars < b.chars.atLeast!)) return `it has ${after.words} words (${after.chars} letters); it needs at least ${t.words.atLeast} words and ${t.chars.atLeast} letters (more detail, not just other words)`
   // shorter = clearly shorter: one measure meets its cut and the other is within 5% of its own (L01, 2026-12-15: 25 of 29 words but 191 of 186 letters was refused)
   const near = (v: number, cap: number) => v <= Math.floor(cap * 1.05)
   const shortEnough = (after.words <= b.words.atMost! && near(after.chars, b.chars.atMost!)) || (after.chars <= b.chars.atMost! && near(after.words, b.words.atMost!))
-  if (length === 'shorter' && !shortEnough) return `it has ${after.words} words (${after.chars} letters); it needs at most ${b.words.atMost} words and ${b.chars.atMost} letters (fewer and shorter words)`
+  if (length === 'shorter' && !shortEnough) return `it has ${after.words} words (${after.chars} letters); it needs at most ${t.words.atMost} words and ${t.chars.atMost} letters (fewer and shorter words)`
   return null
 }
 /** the length of a slide content's visible text */

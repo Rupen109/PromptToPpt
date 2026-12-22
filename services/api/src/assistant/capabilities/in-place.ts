@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { describeElement } from '@prompttoppt/theme'
-import { lengthBounds, lengthProblem, textLength, type TextGoal } from '@prompttoppt/validation'
+import { lengthTarget, lengthProblem, textLength, type TextGoal } from '@prompttoppt/validation'
 import type { ElementChange, Slide, SlideElement, TextElement } from '@prompttoppt/validation'
 import { figuresOf } from '../../generation/policy.ts'
 import { numberOf } from '../state.ts'
@@ -91,7 +91,7 @@ export async function rewriteInPlace(ctx: RunCtx, items: InPlaceItem[], request:
   // its points are separate boxes the person placed (or there is no list): more or fewer points means placing boxes, which is a new layout, not a words change
   if ((goal.addPoints || goal.totalPoints) && !box) { const where = n ? `slide ${n}` : 'that slide'; out.refused.push(`${cap(where)} was arranged by hand and its points are not one list, so I can't ${goal.addPoints ? 'add points' : 'change how many points it has'} without re-arranging it. Nothing was changed. Say "give ${where} a new layout" and I will (that replaces your placement; Undo brings it back).`); return out }
   const wantLines = box ? (goal.totalPoints ?? linesOf(box.element).length + (goal.addPoints ?? 0)) : undefined
-  const bounds = goal.length ? lengthBounds(lengthBefore, goal.length) : undefined
+  const bounds = goal.length ? lengthTarget(lengthBefore, goal.length) : undefined
   const ask = (problems: string[]) => ctx.write({
     card: 'element_text', route: 'quality', schema: rewriteOut, material: ctx.material.length && (opts.useSources ?? true) ? ctx.material : undefined,
     rules: REWRITE_RULES,

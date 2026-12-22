@@ -75,11 +75,10 @@ export default async function () {
       writeFileSync(scanned, await doc.save())
     }
 
-    async function convert(file, { ocr = false } = {}) {
+    async function convert(file) {
       const ctx = await b.newContext({ acceptDownloads: true, viewport: { width: 1300, height: 900 } }); const p = await ctx.newPage()
       await p.goto(`${WEB}/free-tools/pdf-to-ppt`, { waitUntil: 'networkidle' })
       await p.getByLabel('Choose a PDF').setInputFiles(file)
-      if (ocr) await p.getByRole('radio', { name: /^OCR/ }).check()
       const before = rendererMB(); let peak = before, stop = false
       const poll = (async () => { while (!stop) { peak = Math.max(peak, rendererMB()); await new Promise((r) => setTimeout(r, 300)) } })()
       await p.getByRole('button', { name: 'Convert to PowerPoint' }).click()
@@ -115,17 +114,10 @@ export default async function () {
       await r.ctx.close()
     })
 
-    await s.check('a PDF of pictures: "No OCR" keeps each page as its picture (never blank) and says so; "OCR" makes the words editable text in their colours', null, async () => {
-      const plain = await convert(scanned)
-      expect(plain.outcome === 'ok', `conversion failed: ${plain.outcome}`)
-      expect(await plain.p.getByText('2 pages have no selectable text, so they were kept as pictures').isVisible(), 'no note about the pages kept as pictures')
-      expect(!(await plain.p.getByRole('status').innerText()).includes('the text is editable'), 'says the text is editable when no page had any')
-      // each slide shows one picture of its page (counted from the slides' own links, not the media folder, which also holds the library's own files)
-      const perSlide = [1, 2].map((i) => (strFromU8(plain.zip[`ppt/slides/_rels/slide${i}.xml.rels`]).match(/relationships\/image"/g) ?? []).length)
-      expect(perSlide.every((c) => c === 1), `pictures per slide: ${perSlide}`)
-      await plain.ctx.close()
-      const read = await convert(scanned, { ocr: true })
+    await s.check('a PDF of pictures (no text in the file): every page is read with OCR by itself (no choice to make) and the words come out as editable text in their colours, with a note to check them', null, async () => {
+      const read = await convert(scanned)
       expect(read.outcome === 'ok', `OCR conversion failed: ${read.outcome}`)
+      expect(await read.p.getByText('2 pages were scans and were read with OCR').isVisible(), 'no note about the pages read with OCR')
       const s1 = strFromU8(read.zip['ppt/slides/slide1.xml']), s2 = strFromU8(read.zip['ppt/slides/slide2.xml'])
       expect(/Quarterly revenue grew/.test(s1) && /Hiring plan/.test(s2), 'the words were not read into text')
       // the white words on the dark slide come back white (the colour of the pixels the cover replaced), the dark words on the light slide dark

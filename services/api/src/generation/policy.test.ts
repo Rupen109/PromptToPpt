@@ -127,6 +127,14 @@ describe('the 100-slide ceiling in the shared schemas', () => {
   })
 })
 
+describe('"Free" says its price (suite 176 E5)', () => {
+  const big = (value: string) => ({ layout: 'big-number', title: 'T', value, label: 'x', speakerNotes: '', sources: [] }) as never
+  it('a free plan shown as $0 is not an invented figure, but only when the words say free', () => {
+    expect(figuresNotInSources(big('$0'), 'a pricing slide with two plans: Free and Pro $12 $12')).toEqual([])
+    expect(figuresNotInSources(big('$0'), 'a pricing slide with Pro $12')).toEqual(['0'])
+  })
+})
+
 describe('figures written the way another language writes them are the same figures (2026-12-21: "translate to German" refused "5.000 traders")', () => {
   const corpus = 'reach 5,000 traders and earn $500K; revenue grew 1,250,000 in 2025; 120 150 210'
   const big = (value: string, label = 'x') => ({ layout: 'big-number', title: 'T', value, label, speakerNotes: '', sources: [] }) as never

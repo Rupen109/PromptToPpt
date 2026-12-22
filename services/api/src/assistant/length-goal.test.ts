@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lengthProblem, textGoalProblem, textLength, type SlideContent } from '@prompttoppt/validation'
+import { lengthBounds, lengthProblem, lengthTarget, textGoalProblem, textLength, type SlideContent } from '@prompttoppt/validation'
 
 describe('a "shorter" / "longer" request is measured as the person sees it: words AND letters', () => {
   const before = textLength(['Small carriers rely on manual routing', 'Customers get vague delivery windows'])
@@ -23,5 +23,17 @@ describe('a "shorter" / "longer" request is measured as the person sees it: word
     const c = (title: string, notes: string) => ({ layout: 'title-body', title, body: ['Short'], speakerNotes: notes }) as unknown as SlideContent
     expect(textGoalProblem(c('Our delivery network today', 'x'), c('Our network', 'a very long note '.repeat(30)), { length: 'shorter' })).toBeNull()
     expect(textGoalProblem(c('Our delivery network today', 'x'), c('Transcontinental logistics', 'x'), { length: 'shorter' })).toMatch(/letters/)
+  })
+
+  it('the writer aims past the line the check draws, so landing near the target still passes (M2 / E3 / D21: aiming AT the line missed it by a few letters)', () => {
+    const t = lengthTarget(before, 'shorter'), b = lengthBounds(before, 'shorter')
+    expect(t.words.atMost!).toBeLessThanOrEqual(b.words.atMost!)
+    expect(t.chars.atMost!).toBeLessThanOrEqual(b.chars.atMost!)
+    expect(lengthProblem(before, { words: t.words.atMost!, chars: t.chars.atMost! + 2 }, 'shorter')).toBeNull()
+    const longer = lengthTarget(before, 'longer'), lb = lengthBounds(before, 'longer')
+    expect(longer.words.atLeast!).toBeGreaterThanOrEqual(lb.words.atLeast!)
+    expect(lengthProblem(before, { words: longer.words.atLeast!, chars: longer.chars.atLeast! - 2 }, 'longer')).toBeNull()
+    // the message the writer gets on a miss names the target
+    expect(lengthProblem(before, before, 'shorter')).toContain(`at most ${t.words.atMost} words and ${t.chars.atMost} letters`)
   })
 })

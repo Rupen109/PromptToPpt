@@ -97,7 +97,7 @@ describe('"shorter" means clearly shorter (L01, 2026-12-15)', async () => {
   const { lengthProblem } = await import('@prompttoppt/validation')
   it('one measure under its cut and the other within 5% of its own is shorter; neither is not', () => {
     expect(lengthProblem({ words: 33, chars: 207 }, { words: 25, chars: 191 }, 'shorter')).toBeNull() // (29 words / 186 letters allowed: 25 words, 191 letters)
-    expect(lengthProblem({ words: 33, chars: 207 }, { words: 32, chars: 200 }, 'shorter')).toMatch(/it needs at most 29 words and 186 letters/)
+    expect(lengthProblem({ words: 33, chars: 207 }, { words: 32, chars: 200 }, 'shorter')).toMatch(/it needs at most 28 words and 175 letters/) // (the writer is told the TARGET, 15% under; the check keeps its 10% line)
   })
 })
 

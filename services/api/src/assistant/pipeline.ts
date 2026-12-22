@@ -188,6 +188,9 @@ interface Planned { index: number; task: Task; cap: Capability<any>; values: any
  * The word rules read English words: they act when every LETTER of the message is Latin script. Symbols, digits and typography never stop them ("revenue ₹48 Cr", curly quotes,
  * dashes: P01, 2026-12-16, the rule was skipped for the ₹ sign); a message in another script (Hindi, Arabic, Japanese…) goes to the model as before.
  */
+/** a message that names an action on an object (a verb of change plus a direction, size, colour or effect): the person has said what to do */
+const ACTION_WORDS = /\b(?:move|moving|shift|push|slide|morph|resize|bigger|smaller|larger|enlarge|shrink|rotate|flip|align|centre|center|colou?r|animate|fade|zoom|spin|lock|hide|delete|remove|group|crop|round|blur|shadow|border|left|right|top|bottom|up|down)\b/i
+export const instructionHasAnAction = (t: string): boolean => ACTION_WORDS.test(t)
 export const latinWords = (t: string): boolean => !/[^\p{Script=Latin}\P{L}]/u.test(t)
 
 export function priceUnits(planned: { cap: Capability<any>; estimate: number }[]): number {
@@ -277,7 +280,13 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     const first = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached, memory: input.memory, designEarlier: !!input.designPictures?.length })
     const can = capabilityViews(capCtx).filter((v) => v.availability.available).map((v) => `- ${v.label}`).join('\n')
     const again = await optional(deps.understand({ ...first, prompt: `${first.prompt}\n\n<second look>\nYou said these parts cannot be done: ${JSON.stringify(intent.unsupported)}.\nCheck each against this list of what CAN be done for this person right now. If one fits EXACTLY, answer with that task. Keep a part as unsupported only if nothing in the list does it.\n${can}\n</second look>` }))
-    if (again && (intent.tasks.length === 0 ? again.kind !== 'edit' || again.tasks.length > 0 : again.kind === 'edit' && again.tasks.length >= intent.tasks.length && again.unsupported.length < intent.unsupported.length)) intent = again
+    const better = (x: Intent | null | undefined): x is Intent => !!x && (intent.tasks.length === 0 ? x.kind !== 'edit' || x.tasks.length > 0 : x.kind === 'edit' && x.tasks.length >= intent.tasks.length && x.unsupported.length < intent.unsupported.length)
+    if (better(again)) intent = again
+    // a refusal that stands with NO task at all is looked at once more (suite 168 E30, 2026-12-22: "add a table with Region, Q1 and Q2" was refused one run in six): the model's answer varies, a refusal must not
+    else if (intent.tasks.length === 0) {
+      const third = await optional(deps.understand({ ...first, prompt: `${first.prompt}\n\n<second look>\nYou said ${JSON.stringify(intent.unsupported)} cannot be done, and a first check found nothing. Read the message again, word by word: is it a request for one of the things below, with the details it gives (a table with its rows, a slide, a chart, a colour)? If yes, answer with that task. Only if truly nothing below does it, keep it as unsupported.\n${can}\n</second look>` }))
+      if (better(third)) intent = third
+    }
   }
   // EVERY PART: a long message was read into its separate requests (reading.parts); the understanding must give each one a task, or say it cannot be done. Short of that,
   // ONE re-ask lists the parts; what is still not covered is named in the answer as not done (never dropped without a word).
@@ -308,7 +317,10 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   const needOps = (!input.confirm || proceed) && intent.kind === 'edit' && deps.understandOps ? intent.tasks.map((t, i) => ({ t, i })).filter(({ t }) => t.family === 'element' && !(t.values as { ops?: unknown[] }).ops?.length) : []
   if (needOps.length && deps.understandOps) {
     deps.progress?.('Finding the objects you mean')
-    const got = await deps.understandOps(objectsPrompt(state, proceed ? said : input.instruction, needOps.map(({ t, i }) => ({ index: i, targets: t.targets, ...(t.phrase?.trim() ? { about: t.phrase.trim() } : {}) })), input.conversation ?? [], reading))
+    const opsPrompt = (extra = '') => objectsPrompt(state, `${proceed ? said : input.instruction}${extra}`, needOps.map(({ t, i }) => ({ index: i, targets: t.targets, ...(t.phrase?.trim() ? { about: t.phrase.trim() } : {}) })), input.conversation ?? [], reading)
+    let got = await deps.understandOps(opsPrompt())
+    // a question back about WHAT to do, for a message that already says it ("Morph the picture on slide 3 to the right"), is asked of the model once more with the message in front of it (suite 170 T9, 2026-12-22: one run in three)
+    if (got.tasks.some((r) => r.ask && needOps.some((n) => n.i === r.index)) && !input.selection?.elementIds?.length && instructionHasAnAction(input.instruction)) got = await deps.understandOps(opsPrompt('\n(The message above says what to do. Choose the operations it asks for, and do not ask.)')).catch(() => got)
     const byIndex = new Map(got.tasks.map((r) => [r.index, r]))
     const asked = got.tasks.find((r) => r.ask && needOps.some((n) => n.i === r.index))
     if (asked?.ask) return { kind: 'ask', question: { text: asked.ask, options: [] } }
@@ -1078,7 +1090,8 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => crowdedIsShorter(x, t), // "make this slide less crowded" = fewer words (every point kept), not a tidy that finds nothing
     (x) => voiceIsText(x, t), // "more persuasive / casual / punchy" = a rewrite of the words, not a tidy that finds nothing
     (x) => hierarchyFocus(x, t), // "improve the hierarchy" = the title clearly larger than the body (a tidy finds nothing on a designed slide)
-    (x) => namedLayout(x, t), // "turn slide 5 into one big number" = the big-number layout, never another the writer picks
+    (x) => namedLayout(x, t),
+    (x) => layoutOwnsItsWords(x, t), // "a big number slide that shows 85%": the words belong to the layout request, never a second task that works against it // "turn slide 5 into one big number" = the big-number layout, never another the writer picks
     (x) => layoutRedraws(x, t), // a new layout redraws the slide: deletes planned with it (not asked) are dropped, never a "Should I delete it?"
     (x) => numbersAfterMove(x, t, input.doc.slides.length), // "swap 3 and 5, then make the NEW slide 3 a timeline" = the slide that is 3rd after the swap
     (x) => themeMode(x, t), // "change the theme to dark" = dark mode, even when the plan forgot it
@@ -1091,8 +1104,25 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => replaceFromWords(x, t), // "change every mention of A to B": the words to find are the message's own, never "mention of A"
     (x) => textBoxIsAdd(x, t), // "add a text box that says …": one add_text operation with the person's own words, never an empty rectangle or words on whatever is selected
     (x) => threeDIsNotYet(x, t), // "a 3D deck with rotating cubes": said, never a guessed zoom on every slide
+    (x) => threeDModelIsNotYet(x, t), // "a 3D model of a rocket that I can rotate": said; a rocket ICON beside the refusal is never added
     (x) => animateIsMotion(x, t), // "animate every slide" = the deck's motion, never a plain fade between slides and "Done"
     (x) => pictureGlowIsNotYet(x, t), // a glow is for words: said for a picture, with what a picture can have, never a made-up shadow or "already like that"
+    (x) => fontIsDeckWide(x, t), // "change the font of the title on slide 1": a font is the deck's (headings, body), said, never "I was not told which style" or every slide changed
+    (x) => effectKindFollowsWords(x, t), // "spin as it comes in" = the entrance (spin-in), "as it leaves" = the exit, never the emphasis that plays on a picture already there
+    (x) => titleWordIsTheTitle(x, t), // "the title on slide 2" = the slide's title, never "there are 2 headings, select one"
+    (x) => particlesAreNotYet(x, t), // "sparkle with glitter": no particle effect exists, said, never another animation and "Done"
+    (x) => textByIsATextAnimation(x, t), // "animate the text word by word" is an object animation, never a Morph on the slide
+    (x) => pathWordsMeanAPath(x, t), // "along a straight line" / "in a circle" = a motion path, never a fly in
+    (x) => textByNeedsItsWords(x, t), // "word by word" / "letter by letter" only when the words say it, never a letter-by-letter spin the person did not ask for
+    (x) => emphasisForAMoment(x, t), // "half see-through for a moment as an emphasis" = the transparency EFFECT, never a permanent opacity change
+    (x) => spinAndFadeIsSpinIn(x, t), // "spin and fade in at the same time" = one spin-in entrance (it fades as it turns), never a spin that plays before the title is there
+    (x) => tableIsNotAChart(x, t), // "add a table with Region, Q1, Q2: …" = a table, never a bar chart of the same figures
+    (x) => formatIsNotALengthGoal(x, t), // "turn the bullets into one short paragraph" = a new FORM of the words, never a 15% cut the person did not ask for
+    (x) => morphMoveNeedsItsMove(x, t), // "Morph the picture to the right" = the picture moves right on the copy, never a task with nothing to do and a question back
+    (x) => pictureThereFillsTheSlide(x, t), // "make the picture fill the whole slide" = THAT picture resized to the slide, never a new stock photo behind it
+    (x) => flipIsNotATransition(x, t), // "a flip transition": said (only fade, slide, zoom, push, wipe, morph exist), never "no transition" and "Done"
+    (x) => animationSideIsWhereItComesFrom(x, t), // "wipe in from the bottom" = direction down (the side it comes from), never up
+    (x) => transitionBetweenIsTheLaterSlide(x, t), // "the Morph between slide 3 and 4" is stored on slide 4, the one that arrives
     (x) => printIsNotAnEdit(x, t), // "ready for printing" has no print setting to change: said, with the PDF way, never eleven made-up changes and "Done"
     (x) => brandFontsWin(x, t), // "apply my brand" = the brand's fonts, never a pair the model added on its own
     (x) => stackedIsStyle(x, t), // "make the chart a 100% stacked bar chart" = a style of the chart that is there, never rebuilt from its figures
@@ -1480,6 +1510,18 @@ export function textBoxIsAdd<I extends { tasks: Task[]; unsupported: string[] }>
 }
 
 /**
+ * "add a 3D model of a rocket that I can rotate": a 3D MODEL (something to turn around) does not exist. The model planned a rocket icon in the 3D style next to the refusal, and the slide got an icon nobody
+ * asked for (suite 175 F4, 2026-12-22). A "3D model" request drops the picture, icon and visual tasks and is said; a 3D-STYLE icon ("clay 3D icons") never says "model".
+ */
+const THREE_D_MODEL = /\b3-?d\s+(?:models?|renders?)\b/i
+export function threeDModelIsNotYet<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || !THREE_D_MODEL.test(instruction)) return intent
+  const guessed = intent.tasks.filter((x) => x.family === 'icons' || x.family === 'picture' || x.family === 'visual')
+  if (!guessed.length) return { ...intent, unsupported: [...new Set([...intent.unsupported.filter((u) => !/3-?d/i.test(u)), 'three_d'])] }
+  return { ...intent, tasks: intent.tasks.filter((x) => !guessed.includes(x)), unsupported: [...new Set([...intent.unsupported.filter((u) => !/3-?d/i.test(u)), 'three_d'])] }
+}
+
+/**
  * "make this a 3D deck with rotating cubes": nothing in SlidesDone is 3D. The model said so AND animated the whole deck with a zoom (suite 171 H3, 2026-12-21). The animation tasks it guessed are
  * dropped and the request is said. A 3D chart, picture or object is another matter (those words keep the plan).
  */
@@ -1513,6 +1555,304 @@ export function pictureGlowIsNotYet<I extends { tasks: Task[]; unsupported: stri
     return ops.length ? [{ ...x, values: { ...x.values, ops } } as Task] : []
   })
   return touched ? { ...intent, tasks, unsupported: [...new Set([...intent.unsupported, 'picture_glow'])] } : intent
+}
+
+/**
+ * "change the font of the title on slide 1 to Georgia": a font belongs to the DECK (one for headings, one for body text), never to one slide or one object. The model had nothing to put a font in and
+ * answered "I was not told which style" (suite 174 G11, 2026-12-22), or it would have changed every slide. Said as not available for one place, with the way that works; a message about the whole deck, or
+ * about the heading / body font with no place named, is left alone.
+ */
+const FONT_WORDS = /\b(?:fonts?|typefaces?)\b/i
+const ONE_PLACE = /\bslides?\s*\d+\b|\b(?:this|that|current|first|last)\s+(?:slide|text|title|heading|box|object)\b|\b(?:selected|highlighted)\b/i
+const FONT_FOR_THE_DECK = /\b(?:deck|presentation|everywhere|throughout)\b|\b(?:all|every|each|whole|entire)\s+(?:the\s+)?(?:slides?|text|titles?|headings?)\b/i
+export function fontIsDeckWide<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || !FONT_WORDS.test(instruction) || !ONE_PLACE.test(instruction) || FONT_FOR_THE_DECK.test(instruction)) return intent
+  let touched = false
+  const tasks = intent.tasks.flatMap((x) => {
+    if (x.family === 'fonts') { touched = true; return [] }
+    const v = x.values as { ops?: { op?: string }[] }
+    // (a text style that sets nothing: no field but the op, or only the words it points at: the model had nothing to put a font in; suite 176 pass, 2026-12-22, wrote "words" alone)
+    const bare = (o: { op?: string }) => o.op === 'text_style' && Object.keys(o).every((k) => k === 'op' || k === 'words')
+    if (x.family !== 'element' || !v.ops?.some(bare)) return [x]
+    touched = true
+    const ops = v.ops.filter((o) => !bare(o))
+    return ops.length ? [{ ...x, values: { ...x.values, ops } } as Task] : []
+  })
+  return touched ? { ...intent, tasks, unsupported: [...new Set([...intent.unsupported, 'font_per_object'])] } : intent
+}
+
+/**
+ * "let the picture spin as it comes in" / "make the title bounce when it appears": the words say WHEN the effect plays, and that decides its kind. The model picked the emphasis (a spin that plays on a picture
+ * already there) where an entrance exists (suite 174 A15, 2026-12-22). Only effects with a twin are changed (spin, bounce); a message that names emphasis itself is left as it is.
+ */
+const ENTERS = /\b(?:(?:comes?|coming|flies|flying|goes|going|slides?|sliding|rolls?|rolling)\s+in|appears?|appearing|enters?|entering|arrives?|arriving|shows?\s+up|entrance)\b/i
+const LEAVES = /\b(?:leaves?|leaving|goes?\s+(?:away|out)|disappears?|disappearing|exits?|exiting)\b/i
+const EMPHASIS_SAID = /\b(?:emphasi[sz]e\w*|attention|highlight\w*|stands?\s+out)\b/i
+export function effectKindFollowsWords<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || EMPHASIS_SAID.test(instruction)) return intent
+  const enters = ENTERS.test(instruction), leaves = LEAVES.test(instruction)
+  if (enters === leaves) return intent
+  const twin: Record<string, string> = enters ? { spin: 'spin-in', bounce: 'bounce-in' } : { spin: 'spin-out' }
+  let touched = false
+  const tasks = intent.tasks.map((x) => {
+    const v = x.values as { ops?: { op?: string; effect?: string }[] }
+    if (x.family !== 'element' || !v.ops?.some((o) => o.op === 'animate' && o.effect && twin[o.effect])) return x
+    touched = true
+    return { ...x, values: { ...x.values, ops: v.ops.map((o) => (o.op === 'animate' && o.effect && twin[o.effect] ? { ...o, effect: twin[o.effect] } : o)) } } as Task
+  })
+  return touched ? { ...intent, tasks } : intent
+}
+
+/**
+ * "move the title on slide 2 to the bottom": the title of a slide is role title. The model sometimes wrote role heading (the small headings inside cards) and a slide with two of them answered "There are 2
+ * headings, select the one you mean" (suite 174 G4, 2026-12-22). One "title" in the message, no card or column words, no "heading" word = the slide's title.
+ */
+export function titleWordIsTheTitle<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || (instruction.match(/\btitle\b/gi) ?? []).length !== 1 || /\b(?:headings?|titles|cards?|columns?|boxe?s|tiles?|sections?|items?)\b/i.test(instruction)) return intent
+  let touched = false
+  const tasks = intent.tasks.map((x) => {
+    const v = x.values as { elements?: { by?: string; role?: string }[] }
+    if (x.family !== 'element' || !v.elements?.some((r) => r.by === 'role' && r.role === 'heading')) return x
+    touched = true
+    return { ...x, values: { ...x.values, elements: v.elements.map((r) => (r.by === 'role' && r.role === 'heading' ? { ...r, role: 'title' } : r)) } } as Task
+  })
+  return touched ? { ...intent, tasks } : intent
+}
+
+/**
+ * "make the title sparkle with glitter": glitter, sparkles, confetti and the like are particles, and objects have none. The model animated the title with something else (a pop in) and said "Done"
+ * (suite 174 H2, 2026-12-22). When the message names such an effect and no picture, icon or sticker to ADD, an animation made of it is said as not available, with what objects can do.
+ */
+const PARTICLES = /\b(?:glitter\w*|sparkl\w*|confetti|fireworks?|shimmer\w*|twinkl\w*|snow(?:fall|ing)?|rain(?:ing)?|particles?)\b/i
+const ADDS_A_THING = /\b(?:add|insert|put|place|draw|generate|picture|image|photo|icon|sticker|emoji|illustration|background|colou?r|gradient)\b/i
+export function particlesAreNotYet<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || !PARTICLES.test(instruction) || ADDS_A_THING.test(instruction)) return intent
+  const animateOnly = (x: Task) => x.family === 'element' && ((x.values as { ops?: { op?: string }[] }).ops ?? []).length > 0 && ((x.values as { ops?: { op?: string }[] }).ops ?? []).every((o) => o.op === 'animate')
+  if (!intent.tasks.some(animateOnly)) return intent
+  return { ...intent, tasks: intent.tasks.filter((x) => !animateOnly(x)), unsupported: [...new Set([...intent.unsupported, 'particles'])] }
+}
+
+/**
+ * "make the title slide along a straight line", "send the picture around in a circle", "move it along an arc": the words name a motion PATH, and the model chose a fly in (suite 175 B2,
+ * 2026-12-22). A path word decides it for an effect that is not a path already: circle, arc or curve, turn or zig-zag, otherwise a straight line.
+ */
+const PATH_WORDS = /\balong\s+(?:an?|the|its|their)?\s*(?:\w+\s+)?(?:line|curve|arc|path|route|track|circle|loop|zig-?zag)\b|\b(?:in|around)\s+(?:an?\s+)?(?:circle|arc|loop)\b|\b(?:drift|glid|travel|wander|sail|cruis)\w*\s+(?:\w+\s+)?(?:to|towards?|across|over|past)\b/i
+export function pathWordsMeanAPath<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || !PATH_WORDS.test(instruction)) return intent
+  const kind = /circle|loop|around/i.test(instruction) ? 'path-circle' : /arc|curve|curv/i.test(instruction) ? 'path-arc' : /zig-?zag|turn/i.test(instruction) ? 'path-turn' : 'path-line'
+  let touched = false
+  const tasks = intent.tasks.map((x) => {
+    const v = x.values as { ops?: { op?: string; effect?: string }[] }
+    if (x.family !== 'element' || !v.ops?.some((o) => o.op === 'animate' && o.effect && !o.effect.startsWith('path-'))) return x
+    touched = true
+    return { ...x, values: { ...x.values, ops: v.ops.map((o) => (o.op === 'animate' && o.effect && !o.effect.startsWith('path-') ? { ...o, effect: kind } : o)) } } as Task
+  })
+  return touched ? { ...intent, tasks } : intent
+}
+
+/**
+ * The text option of an animation (`by`: word, letter) belongs to words that ask for it. The model added "letter by letter" to a plain "spin and fade in" (suite 176 A7, 2026-12-22). A word or letter
+ * option stays only when the message speaks of words, letters, characters or typing; "paragraph" (bullets one at a time) is left as it is.
+ */
+export function textByNeedsItsWords<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction)) return intent
+  const wordsSaid = /\bwords?\b/i.test(instruction), lettersSaid = /\b(?:letters?|characters?|typ(?:e|es|ed|ing)(?:\s+(?:itself|themselves|out))?)\b/i.test(instruction)
+  let touched = false
+  const tasks = intent.tasks.map((x) => {
+    const v = x.values as { ops?: { op?: string; by?: string }[] }
+    if (x.family !== 'element' || !v.ops?.some((o) => o.op === 'animate' && ((o.by === 'word' && !wordsSaid) || (o.by === 'letter' && !lettersSaid)))) return x
+    touched = true
+    return { ...x, values: { ...x.values, ops: v.ops.map((o) => { if (o.op !== 'animate' || !((o.by === 'word' && !wordsSaid) || (o.by === 'letter' && !lettersSaid))) return o; const { by: _by, ...rest } = o; return rest }) } } as Task
+  })
+  return touched ? { ...intent, tasks } : intent
+}
+
+/**
+ * "make the picture half see-through for a moment as an emphasis": words that say it happens for a while (for a moment, briefly, as an emphasis, then back) ask for the transparency EFFECT, which plays and
+ * returns; the model set the opacity for good (suite 176 A3, 2026-12-22). Only an opacity change that comes with such words is turned into the effect.
+ */
+const FOR_A_MOMENT = /\b(?:for\s+(?:a\s+)?(?:moment|second|bit|while|few seconds)|briefly|momentarily|as\s+an?\s+emphasis|to\s+(?:emphasi[sz]e|draw\s+attention)|then\s+(?:back|return)|and\s+back)\b/i
+export function emphasisForAMoment<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || !FOR_A_MOMENT.test(instruction)) return intent
+  let touched = false
+  const tasks = intent.tasks.map((x) => {
+    const v = x.values as { ops?: { op?: string; opacity?: number }[] }
+    if (x.family !== 'element' || !v.ops?.some((o) => (o.op === 'shape_style' || o.op === 'picture_style') && typeof o.opacity === 'number')) return x
+    touched = true
+    return { ...x, values: { ...x.values, ops: v.ops.map((o) => ((o.op === 'shape_style' || o.op === 'picture_style') && typeof o.opacity === 'number' ? { op: 'animate', effect: 'transparency', start: 'click' } : o)) } } as unknown as Task
+  })
+  return touched ? { ...intent, tasks } : intent
+}
+
+/**
+ * "spin and fade in at the same time": the spin-in entrance already turns and fades in together. The model wrote a spin (an emphasis that plays on something already there) and a fade in beside it, so the
+ * title spun before it was visible (suite 176 A7, 2026-12-22). A spin plus a fade in become the one spin-in.
+ */
+export function spinAndFadeIsSpinIn<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || !/\bspin\w*\b[^.]{0,30}\bfad\w*\s+in\b|\bfad\w*\s+in\b[^.]{0,30}\bspin\w*\b/i.test(instruction)) return intent
+  let touched = false
+  const tasks = intent.tasks.map((x) => {
+    const v = x.values as { ops?: { op?: string; effect?: string; start?: string }[] }
+    const ops = v.ops ?? []
+    const spin = ops.find((o) => o.op === 'animate' && (o.effect === 'spin' || o.effect === 'spin-in'))
+    const fade = ops.find((o) => o.op === 'animate' && o.effect === 'fade-in')
+    if (x.family !== 'element' || !spin || !fade) return x
+    touched = true
+    return { ...x, values: { ...x.values, ops: [...ops.filter((o) => o !== spin && o !== fade), { ...spin, effect: 'spin-in', start: spin.start ?? fade.start }] } } as Task
+  })
+  return touched ? { ...intent, tasks } : intent
+}
+
+/**
+ * "add a table with Region, Q1 and Q2: North 10 20, South 15 25": a table. One run in three the model planned a chart operation on a table (suite 168 E30, 2026-12-22) and the slide got a bar chart or nothing.
+ * Only when the message says table and none of chart, graph, plot, bars, pie, line.
+ */
+export function tableIsNotAChart<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || !/\btables?\b/i.test(instruction) || /\b(?:chart|graph|plot|bars?|pie|doughnut|donut|trend|visuali[sz]e)\w*\b/i.test(instruction)) return intent
+  let touched = false
+  const tasks = intent.tasks.map((x) => {
+    const v = x.values as { ops?: { op?: string }[] }
+    if (x.family !== 'element' || !v.ops?.some((o) => o.op === 'add_chart')) return x
+    touched = true
+    const about = /:\s*([^\n]+)$/.exec(instruction)?.[1]?.trim()
+    return { family: 'visual', targets: x.targets, values: { make: ['table'], about: (about ? `${instruction.slice(0, instruction.lastIndexOf(':')).replace(/^.*?\btable\b\s*(?:with|of|for|comparing)?\s*/i, '').trim()}: ${about}` : instruction).slice(0, 400), where: 'this_slide', from: 'message' }, ...(x.phrase ? { phrase: x.phrase } : {}) } as unknown as Task
+  })
+  return touched ? { ...intent, tasks } : intent
+}
+
+/**
+ * "turn the bullets on slide 3 into one short paragraph": the words change FORM. The model also set a "shorter" goal, and a paragraph that joins the points needs connecting words, so the 15% cut missed by a few
+ * letters on two runs in five (suite 168 E3, 2026-12-22). A "shorter" goal stays only when the message says to cut (shorter, shorten, condense, trim, cut, concise, summarise, tighten, fewer words, less text).
+ */
+const WANTS_A_CUT = /\b(?:shorter|shorten\w*|condens\w*|trim\w*|cut\w*|concise\w*|brief\w*|summari[sz]\w*|tighten\w*|fewer\s+words|less\s+text|reduce\w*|compress\w*)\b/i
+export function formatIsNotALengthGoal<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || WANTS_A_CUT.test(instruction) || !/\binto\s+(?:one|a|an|\d+|two|three)\s+(?:\w+\s+)?(?:paragraphs?|sentences?|bullets?|bullet\s+points?|lists?)\b/i.test(instruction)) return intent
+  let touched = false
+  const tasks = intent.tasks.map((x) => {
+    const v = x.values as { length?: string }
+    if (x.family !== 'text' || v.length !== 'shorter') return x
+    touched = true
+    const { length: _l, ...rest } = v
+    return { ...x, values: rest } as Task
+  })
+  return touched ? { ...intent, tasks } : intent
+}
+
+/**
+ * "Morph the picture on slide 3 to the right": a copy of the slide, the Morph, and the picture moved on the copy. The model sometimes left the move out (an element task with no operations) and the answer was
+ * "What would you like me to do with the objects on this slide?" (suite 170 T9, 2026-12-22). The direction is in the message: it is the move.
+ */
+const MORPH_TO = /\bmorph\w*\b[^.]{0,60}?\bto\s+the\s+(left|right|top|bottom|centre|center)\b/i
+export function morphMoveNeedsItsMove<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  const dir = latinWords(instruction) ? MORPH_TO.exec(instruction)?.[1]?.toLowerCase() : undefined
+  if (!dir) return intent
+  let touched = false
+  const tasks = intent.tasks.map((x) => {
+    const v = x.values as { ops?: unknown[] }
+    if (x.family !== 'element' || v.ops?.length) return x
+    touched = true
+    return { ...x, values: { ...x.values, ops: [{ op: 'move', to: dir === 'centre' ? 'center' : dir }] } } as Task
+  })
+  return touched ? { ...intent, tasks } : intent
+}
+
+/**
+ * "make the picture on slide 3 fill the whole slide": the picture that is there gets the size of the slide. The picture family looks for a NEW photo (one run in two put a stock photo behind the slide,
+ * suite 176 D6, 2026-12-22). A picture task with no "background" and no "photo of" in the message, about THE / THIS picture and a fill word, becomes a resize of that picture to the slide.
+ */
+const FILL_PICTURE = /\b(?:the|this|that|my)\s+(?:picture|photo|image)\b[^.]{0,40}\b(?:fill|cover|stretch|span)\w*\b|\b(?:fill|cover|stretch)\w*\s+(?:the\s+)?(?:whole|entire|full)\s+slide\b[^.]{0,20}\b(?:with|using)\s+(?:the|this|that|my)\s+(?:picture|photo|image)\b|\b(?:the|this|that|my)\s+(?:picture|photo|image)\b[^.]{0,20}\bfull[- ]?(?:screen|slide|bleed)\b/i
+export function pictureThereFillsTheSlide<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || !FILL_PICTURE.test(instruction) || /\b(?:background|behind|new|another|different|photo of|picture of|image of|search|generate|ai)\b/i.test(instruction)) return intent
+  let touched = false
+  const tasks = intent.tasks.map((x) => {
+    if (x.family !== 'picture') return x
+    touched = true
+    return { family: 'element', targets: x.targets, values: { elements: [{ by: 'type', type: 'image' }], ops: [{ op: 'resize', fill: 'slide' }] }, ...(x.phrase ? { phrase: x.phrase } : {}) } as unknown as Task
+  })
+  return touched ? { ...intent, tasks } : intent
+}
+
+/** "a flip / cube / page-turn transition": no such transition exists; the model wrote "no transition" and said Done (suite 176 T1, 2026-12-22). Said, nothing changed, unless a real transition is named too. */
+const FLIPPY = /\b(?:flip(?:s|ping)?|cubes?|cubic|page[- ]?turn\w*|curl\w*|carousel|3-?d)\b/i
+const REAL_TRANSITION = /\b(?:fade|dissolve|zoom|push|wipe|morph)\b|\bslide\s+(?:in|on|from|left|right|up|down)\b|\b(?:a|the)\s+slide\s+transition/i // ("slide 5" is a number, not the transition)
+export function flipIsNotATransition<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || !/\b(?:transitions?|arrives?|arriving)\b/i.test(instruction) || !FLIPPY.test(instruction) || REAL_TRANSITION.test(instruction)) return intent
+  const guessed = intent.tasks.filter((x) => x.family === 'transition')
+  if (!guessed.length) return intent
+  return { ...intent, tasks: intent.tasks.filter((x) => !guessed.includes(x)), unsupported: [...new Set([...intent.unsupported, 'transition_3d'])] }
+}
+
+/**
+ * "animate the text on slide 4 word by word": that is an OBJECT animation (the text appears word by word), not how a Morph moves its text. The transition's `by` is only for a message that speaks of a
+ * Morph or a transition; otherwise the transition task the model wrote becomes the text animation it meant (suite 175 B6, 2026-12-22: the slide was set to Morph).
+ */
+export function textByIsATextAnimation<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || /\b(?:morph\w*|transitions?|between|arrives?|arriving)\b/i.test(instruction)) return intent
+  let touched = false
+  const tasks = intent.tasks.map((x) => {
+    const v = x.values as { by?: string; type?: string; like?: string }
+    if (x.family !== 'transition' || (v.by !== 'word' && v.by !== 'letter') || v.like || v.type) return x
+    touched = true
+    return { family: 'element', targets: x.targets, values: { elements: [{ by: 'all_text' }], ops: [{ op: 'animate', effect: 'fade-in', by: v.by }] } } as unknown as Task
+  })
+  return touched ? { ...intent, tasks } : intent
+}
+
+/**
+ * "turn slide 4 into a big number slide that shows 85%", "make slide 8 a quote slide with the quote 'Less typing, more selling'": the words that follow are part of the LAYOUT request (the layout writer
+ * reads the whole message and puts them in the new layout). The model sometimes planned them as a second task (a text box saying 85%, a rewrite of the slide) that then worked against the layout:
+ * a big number slide that was a title and bullets plus a text box, and a quote the writer made up (suite 175 E8 and E9, 2026-12-22). One clause, one named layout: the companion task is dropped.
+ */
+export function layoutOwnsItsWords<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction) || /\b(?:and|then|also|plus|after that|afterwards)\b|[;\n]/i.test(instruction.replace(/["“‘'][^"”’']*["”’']/g, ' '))) return intent
+  const lay = intent.tasks.filter((x) => x.family === 'layout' && (x.values as { layout?: string }).layout && !(x.values as { like?: number }).like)
+  if (lay.length !== 1) return intent
+  const slides = JSON.stringify(lay[0]!.targets)
+  const companion = (x: Task): boolean => {
+    if (x === lay[0] || JSON.stringify(x.targets) !== slides) return false
+    if (x.family === 'text') return true
+    const ops = (x.values as { ops?: { op?: string }[] }).ops ?? []
+    return x.family === 'element' && ops.length > 0 && ops.every((o) => o.op === 'add_text')
+  }
+  return intent.tasks.some(companion) ? { ...intent, tasks: intent.tasks.filter((x) => !companion(x)) } : intent
+}
+
+/**
+ * "wipe in from the bottom": the editor's direction is the side an object comes FROM (up = from the top, down = from the bottom), and the model took "up" for "from the bottom" (suite 174 A9, 2026-12-22). The
+ * side the message names decides, for the effects that have one; said once ("from the left"), never when the message names two sides.
+ */
+const FROM_SIDE = /\bfrom\s+(?:the\s+)?(left|right|top|bottom|above|below)\b/gi
+const SIDE: Record<string, 'left' | 'right' | 'up' | 'down'> = { left: 'left', right: 'right', top: 'up', above: 'up', bottom: 'down', below: 'down' }
+export function animationSideIsWhereItComesFrom<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  if (!latinWords(instruction)) return intent
+  const sides = [...new Set([...instruction.matchAll(FROM_SIDE)].map((m) => SIDE[m[1]!.toLowerCase()]!))]
+  if (sides.length !== 1) return intent
+  let touched = false
+  const tasks = intent.tasks.map((x) => {
+    const v = x.values as { ops?: { op?: string; effect?: string; direction?: string }[] }
+    if (x.family !== 'element' || !v.ops?.some((o) => o.op === 'animate' && ['fly-in', 'float-in', 'wipe-in'].includes(o.effect ?? '') && o.direction !== sides[0])) return x
+    touched = true
+    return { ...x, values: { ...x.values, ops: v.ops.map((o) => (o.op === 'animate' && ['fly-in', 'float-in', 'wipe-in'].includes(o.effect ?? '') ? { ...o, direction: sides[0] } : o)) } } as Task
+  })
+  return touched ? { ...intent, tasks } : intent
+}
+
+/**
+ * "make the Morph between slide 3 and slide 4 word by word": a transition is stored on the slide that ARRIVES, so "between 3 and 4" is slide 4. The model took the first number (suite 174 T2, 2026-12-22).
+ */
+export function transitionBetweenIsTheLaterSlide<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+  const m = /\bbetween\s+(?:slides?\s+)?(\d+)\s+and\s+(?:slide\s+)?(\d+)\b/i.exec(instruction)
+  if (!m || Number(m[2]) !== Number(m[1]) + 1) return intent
+  const a = Number(m[1]), b = Number(m[2])
+  let touched = false
+  const tasks = intent.tasks.map((x) => {
+    const t = x.targets as { by?: string; n?: number }[]
+    if (x.family !== 'transition' || t.length > 1 || (t.length === 1 && !(t[0]!.by === 'number' && (t[0]!.n === a || t[0]!.n === b)))) return x
+    if (t.length === 1 && t[0]!.n === b) return x
+    touched = true
+    return { ...x, targets: [{ by: 'number', n: b }] } as Task
+  })
+  return touched ? { ...intent, tasks } : intent
 }
 
 /**

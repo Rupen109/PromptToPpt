@@ -122,6 +122,9 @@ export async function extractRuns(pdf: PDFDocumentProxy, src: number, geom: Geom
   const page = await pdf.getPage(src + 1)
   try {
     const content = await page.getTextContent()
+    // a font's name and weight are only known once pdf.js has READ the page's drawing (its operator list loads the fonts): without this, the first page to use a font had
+    // none (a bold heading came out regular, after a 1.5 s wait) unless the page had been drawn before. The list is kept by pdf.js, so drawing the page later reuses it.
+    await page.getOperatorList().catch(() => undefined)
     // the fonts reach the page object a moment AFTER the text (pdf.js sends them as it reads), so wait for each one that is used: without its name a bold or monospace line looks regular
     const ids = [...new Set(content.items.map((it) => ('fontName' in it ? it.fontName : '')).filter(Boolean))]
     await Promise.all(ids.map((id) => new Promise<void>((done) => {

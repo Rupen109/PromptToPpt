@@ -126,7 +126,7 @@ function checkPlan(ctx: RunCtx, raw: unknown, v: Pick<Values, 'addSlides' | 'min
     if (plan.order.every((id, i) => id === survivors[i])) delete plan.order
   }
   const total = survivors.length + plan.add.length + (plan.sections?.length ?? 0)
-  if (v.maxSlides !== undefined && total > v.maxSlides) return { ok: false, why: `the deck would have ${total} slides; the limit asked for is ${v.maxSlides}: delete or fold slides to fit it` }
+  if (v.maxSlides !== undefined && total > v.maxSlides) return { ok: false, why: `the deck would have ${total} slides; the limit asked for is ${v.maxSlides}: ${total - v.maxSlides} more slide${total - v.maxSlides === 1 ? '' : 's'} must be deleted or folded into another (fewer than ${v.maxSlides + 1} in all)` }
   if (total > MAX_DECK) return { ok: false, why: `the deck would have ${total} slides; at most ${MAX_DECK}` }
   if (v.minutes && (total > Math.ceil(v.minutes * 1.6) + 1 || total < Math.max(3, Math.floor(v.minutes * 0.6)))) return { ok: false, why: `${total} slides do not fit a ${v.minutes}-minute talk (about ${v.minutes} to ${Math.ceil(v.minutes * 1.5)} slides do)` }
   if (actions.every((a) => a.action === 'keep') && !plan.add.length && !plan.order && !plan.sections?.length && !plan.notesSeconds) return { ok: false, why: 'the plan changes nothing' }
@@ -346,7 +346,8 @@ export const transform: Capability<Values> = {
     const limits = { maxDelete: deleteBudget(deck.slides.length, v), ...(v.addSlides ? { addSlides: v.addSlides } : {}), maxSlides: v.maxSlides ?? MAX_DECK }
     const input = { goal: v.goal, ...(v.audience ? { audience: v.audience } : {}), ...(v.tone ? { tone: v.tone } : {}), ...(v.structure ? { structure: v.structure } : {}), ...(v.minutes ? { minutes: v.minutes } : {}), ...(v.ending ? { ending: 'a conclusion slide with 3 to 5 recommendations drawn only from the deck' } : {}), ...(v.design ? { design: 'layouts and visual variety are part of the goal' } : {}), limits, deck: { title: deck.title, slides: map } }
     let why = ''
-    for (let attempt = 0; attempt < 2; attempt++) {
+    // up to THREE tries, each told exactly how far it missed (suite 167 D21, 2026-12-22: "fit an 8 minute talk" kept 10 slides twice running)
+    for (let attempt = 0; attempt < 3; attempt++) {
       let raw: unknown
       try { raw = await ctx.write({ card: 'transform_plan', rules: PLAN_RULES, route: 'quality', schema: transformPlanSchema, material: ctx.material.length ? ctx.material : undefined, input: attempt ? { ...input, problems: [why] } : input }) } catch { return { ops: [], refused: ['I could not make a plan for the whole deck just now, so nothing was changed. Please try again.'] } }
       const c = checkPlan(ctx, { ...(raw as object), goal: v.goal }, v)

@@ -258,6 +258,8 @@ export const readability: Capability<z.infer<typeof VALUES.readability>> = {
   },
 }
 
+/** the person asks for a picture to be REPLACED (not added): "replace / swap / change the picture on slide 3", "use a bakery photo instead of the picture" */
+const REPLACE_PICTURE = /\b(?:replace|swap|switch|exchange|change)\b[^.]{0,40}\b(?:pictures?|photos?|images?)\b|\binstead\s+of\s+(?:the|this|that|my)\s+(?:pictures?|photos?|images?)\b/i
 export const picture: Capability<z.infer<typeof VALUES.picture>> = {
   family: 'picture', values: VALUES.picture, scope: 'slides', cost: 'action',
   preflight: lockedSlides,
@@ -335,7 +337,16 @@ export const picture: Capability<z.infer<typeof VALUES.picture>> = {
       const subject = (v.subject ?? slideTitle(s.content)) || ctx.virtual.title
       if (v.source === 'ai') ops.push({ op: 'add_image', slideId: id, placement: v.placement, prompt: `${subject}, ${ctx.state.look.mode === 'dark' ? 'moody, deep tones' : 'bright, clean light'}, in the deck's colours, no text`, alt: subject.slice(0, 140) })
       else {
-        const selected = s.elements.find((e) => e.type === 'image' && !e.decorative && ctx.selection.elementIds.includes(e.id))
+        let selected = s.elements.find((e) => e.type === 'image' && !e.decorative && ctx.selection.elementIds.includes(e.id))
+        // "replace the picture on slide 3 with a photo of a bakery": the photo takes the place of the slide's picture (its own frame), never a second picture added next to it (suite 174 G13/P9, 2026-12-22).
+        // One picture on the slide = that one; several and none selected = the person picks (a Morph slide's pictures are the template's own, changed in Media)
+        if (!selected && REPLACE_PICTURE.test(ctx.instruction)) {
+          const shown = s.elements.filter((e) => e.type === 'image' && !e.decorative && !e.brand && !!e.src && !e.locked)
+          if (shown.length > 1) { refused.push(s.layoutId === 'morph-template' || s.layoutId === 'morph' ? `The pictures of slide ${n} belong to its Morph design, so I left them. To change one, use Media > Template pictures.` : `Slide ${n} has ${shown.length} pictures: select the one to replace on the slide, then ask again.`); continue }
+          selected = shown[0]
+          const scenes = selected ? templatePictureScenes(ctx.virtual, id, selected.id) : null
+          if (scenes && scenes.total > 1) notes.push(`That picture is part of the template's animation, so it changes on all ${scenes.total - scenes.locked} slides that show it${scenes.locked ? ` (${scenes.locked} locked ${scenes.locked === 1 ? 'slide keeps' : 'slides keep'} the old one)` : ''}.`)
+        }
         ops.push(selected ? { op: 'add_photo', slideId: id, placement: 'replace', elementId: selected.id, query: subject.slice(0, 120), alt: subject.slice(0, 140) } : { op: 'add_photo', slideId: id, placement: v.placement, query: subject.slice(0, 120), alt: subject.slice(0, 140) })
       }
     }

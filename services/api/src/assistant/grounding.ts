@@ -18,6 +18,7 @@ Return {"unsupported":[{"id":<id>,"blank":"[<what the person has to fill in>]"}]
 - A named company, product or person is known only if it is a household name or the ledger describes it: every statement about an unknown one (what it offers, who it is for, how it works, its weaknesses) is unsupported, and so is every statement of what the person's own product does that the ledger does not say.
 - UNSUPPORTED: a specific fact about the person's OWN business, product, team, customers or results, or about a named company, product or person, that the ledger does not hold and the public does not know: a feature, a result, growth, a customer count, a price, a date, a comparison, or a claim that something is "strong", "growing", "substantial", "positive" with nothing behind it. A made-up name is unsupported.
 - SUPPORTED (leave out): a heading or label that only names the subject they asked for or a tier or item they named; wording that frames without asserting a fact; a well-known public fact about a public topic (what a pie chart is, what solar power does); anything the ledger says in other words.
+- A QUESTION a reader might ask (an FAQ's questions, a quiz, a discussion prompt) asserts no fact: supported, even about the person's own business; only an ANSWER that states a fact about it is unsupported (suite 175 E7, 2026-12-22: the three questions of a pricing FAQ were all blanked).
 - When unsure whether the person's own business has it: unsupported. When a statement merely frames or repeats the request: supported.
 - "blank" says what is missing in 2 to 6 words, in the language of the slide, inside square brackets, with no digits, for example "[your paying customers]" or "[what PaperBooks offers]".`
 
@@ -35,7 +36,8 @@ export function statementsOf(c: SlideContent): Statement[] {
   if (FRAME_LAYOUTS.has(c.layout)) return []
   const out: Statement[] = []
   const walk = (v: unknown, path: (string | number)[], field: string) => {
-    if (typeof v === 'string') { if (/\p{L}/u.test(v) && v.trim().length >= 3) out.push({ path, field, text: v.trim() }) }
+    // a QUESTION asserts no fact (an FAQ's questions, a discussion prompt): decided here by code, not left to the audit model (suite 175 E7, 2026-12-22)
+    if (typeof v === 'string') { if (/\p{L}/u.test(v) && v.trim().length >= 3 && !/\?\s*$/.test(v)) out.push({ path, field, text: v.trim() }) }
     else if (Array.isArray(v)) v.forEach((x, i) => walk(x, [...path, i], field))
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (!SKIP_KEYS.has(k)) walk(x, [...path, k], k)
   }

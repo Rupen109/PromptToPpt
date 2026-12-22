@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { slideTitle } from '@prompttoppt/theme'
-import { LAYOUT_IDS, contentLength, lengthBounds, pointLists, slideContentSchema, textGoalFit, textGoalProblem, wantedCounts, type SlideContent, type TextGoal, withoutIcons } from '@prompttoppt/validation'
+import { LAYOUT_IDS, contentLength, lengthTarget, pointLists, slideContentSchema, textGoalFit, textGoalProblem, wantedCounts, type SlideContent, type TextGoal, withoutIcons } from '@prompttoppt/validation'
 import { LAYOUT_MAX_POINTS, figureCorpus } from '../../ai/ai-assist.ts'
 import { LAYOUT_SHAPES } from '../../ai/prompts.ts'
 import { figuresNotInSources, figuresOf } from '../../generation/policy.ts'
@@ -149,7 +149,7 @@ export const slideInput = (ctx: RunCtx, id: string, goal?: TextGoal) => {
 /** the goal of one slide as numbers the writer can count against */
 function goalInput(c: SlideContent, g: TextGoal) {
   const counts = wantedCounts(c, g)
-  const b = g.length ? lengthBounds(contentLength(c), g.length) : null
+  const b = g.length ? lengthTarget(contentLength(c), g.length) : null
   return {
     ...(counts ? { points: Object.fromEntries(counts.map((x) => [x.path, x.want])) } : {}),
     ...(b ? { words: b.words, letters: b.chars } : {}),
@@ -351,7 +351,7 @@ const LAYOUT_RULES = `Return {"slides":[{"slideId":"<id>","content":{...}}]}: ev
 - If input.layout is set, use that layout for every slide.
 - Otherwise choose for each slide the layout that suits its content: a sequence or steps → process, timeline or roadmap; two sides or options → comparison; key figures → metrics or big-number; several themes → agenda or matrix; a story or example → case-study or quote; how parts fit together → architecture; stages that narrow → funnel; strengths, weaknesses, opportunities and threats → swot; three or four core ideas → pillars; plans with their prices → pricing; a question to check understanding → quiz. Neighbouring slides get different layouts; prefer layouts the deck uses little (input.look.layoutsInUse). Use split-image-text only for a slide that already has a picture.
 - Keep the slide's own words and every fact, trimmed to the field sizes; never invent figures, names or claims.
-- input.items, when present, are the items the person listed for this slide ("an architecture diagram: web app, API, database, queue"): show EVERY one of them, in their words, as the layout's items; the slide's own words fill the rest.
+- input.items, when present, are the items the person listed for this slide ("an architecture diagram: web app, API, database, queue"): show EVERY one of them, in their words, as the layout's items; the slide's own words fill the rest. An item that is a quote or a figure ("Less typing, more selling", "85%") is the quote or the big number itself, exactly as given. When a figure is given without saying what it measures, its label is the slide's own topic in the slide's words, never a claim about what the figure means (no "efficiency gain", no "growth").
 - input.problems, when present, lists what was wrong with your previous answer: fix exactly that.
 Layout JSON shapes:
 ${LAYOUT_SHAPES}`
@@ -433,6 +433,9 @@ export const layout: Capability<z.infer<typeof VALUES.layout>> = {
     const ops: Step['ops'] = []
     // the items the person listed for ONE slide whose layout they named are shown on it (P05, 2026-12-16: "an architecture diagram: web app, API, database, queue" kept the old steps)
     const items = v.layout && ok.length === 1 ? listedItems(ctx.instruction) : []
+    // the words or the figure the person GAVE for the one slide ("a quote slide with the quote 'Less typing, more selling'", "a big number slide that shows 85%"): the writer is told them and the answer must show them
+    const given = v.layout && ok.length === 1 ? givenForLayout(v.layout, ctx.instruction) : ''
+    if (given) items.push(given)
     const groups = batches(ctx, ok)
     let finished = 0
     const say = () => ctx.progress?.(`Choosing new layouts for ${ok.length} ${ok.length === 1 ? 'slide' : 'slides'}`, finished, groups.length)
@@ -474,9 +477,17 @@ const ADD_RULES = `Return {"slides":[{"content":{...}}]} with exactly input.coun
 - Use only facts already in the deck (input.deck) or in <source> blocks.
 - When the message gives the items of a list, table or pricing (names, prices, figures), the slide holds exactly those: no column, row, tier or item the person did not give, and no feature or description for them. Where the slide needs more, leave it out.
 - input.problems, when present, lists what was wrong with your previous answer: fix exactly that.
+- A QUESTION for the reader (an FAQ, a quiz, a discussion prompt) needs no facts: write every question in full. Only an ANSWER that needs a fact the deck does not have is a bracketed blank such as [your free trial policy]; never blank a question. An FAQ or a list of questions is a "title-body" slide with one full question per bullet, each ending with "?" (not a quiz, pricing or pillars slide: those need answers, figures or facts).
 Layout JSON shapes:
 ${LAYOUT_SHAPES}`
 
+/** what the person gave to be SHOWN by a layout they named: the words in quotes for a quote slide, the figure for a big number slide ("shows 85%", "of 40% faster"); '' when they gave none */
+export function givenForLayout(layout: string, message: string): string {
+  const plain = message.replace(/\bslides?\s+\d+(\s*(,|and|to|-|–)\s*\d+)*/gi, ' ')
+  if (layout === 'quote') return /["“‘']([^"”’']{3,200})["”’'](?=\s|[.,!?;:]|$)/.exec(plain)?.[1]?.trim() ?? ''
+  if (layout === 'big-number') return /[$€£₹]?\d[\d,.]*\s?(?:%|[kKmMbB]\b)?/.exec(plain)?.[0]?.trim().replace(/[.,]$/, '') ?? ''
+  return ''
+}
 /** the items a message LISTS after a colon ("a timeline: Q1 beta, Q2 launch, Q3 scale"): short ones only (a sentence after a colon is not a list) */
 export function listedItems(message: string): string[] {
   const after = /:\s*([^\n]+)$/.exec(message)?.[1]

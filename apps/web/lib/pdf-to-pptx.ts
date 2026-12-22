@@ -5,24 +5,26 @@ import type { Family } from './pdf-editor/model'
 
 /**
  * PDF → PowerPoint, entirely in the visitor's browser (pdf.js to read, pptxgenjs to write). Nothing is uploaded and nothing costs us anything per run.
- * Every page becomes a slide that looks like the page and whose words are editable:
- *  - the page is drawn WITHOUT its text as the slide's background (photos, shapes, colours stay), and the text goes on top as text boxes in the same place,
- *    size and colour (the colour the PDF draws each line in);
- *  - `ocr`: a page with no real text (a scan, a deck exported as pictures) is read with OCR, its words are hidden on the background (a cover from the
- *    surrounding colours) and put back on top as editable text; without OCR such a page stays as its picture, so it never comes out blank.
- * One text box per line keeps the page's layout (justified and multi-column text comes in pieces). The text finding, OCR, colour sampling and covers are the PDF editor's own (lib/pdf-editor), so both tools read a page the same way.
- * The libraries are heavy, so they are loaded only when a file is converted.
+ * Every page becomes a slide whose parts are separate PowerPoint objects, like the original design:
+ *  - words: paragraphs, one text box each (a title keeps its line breaks), at the same place, size and colour. A page with no real text (a scan, a deck exported
+ *    as pictures) is read with OCR automatically, and its words become the same kind of text boxes: nobody converts a PDF to get a flat picture back;
+ *  - photos: each picture of the page is its own picture object (select it, move it, "Change picture");
+ *  - charts and diagrams: the drawn shapes that belong together are one picture object each (cut from the page, labels stay words on top);
+ *  - the background: the page's colours and shapes, without the words, photos and charts (the places they covered are filled from the colours around them),
+ *    so moving a photo or a chart never moves the background and nothing is left behind.
+ * The finding of text, pictures, OCR, colours and covers is the PDF editor's own (lib/pdf-editor), so both tools read a page the same way. The libraries are heavy,
+ * so they are loaded only when a file is converted.
  */
 export { MAX_BYTES, MAX_PAGES, PPT_MAX_BYTES, PPT_MAX_PAGES, PdfConvertError, type PdfLimits }
 const TOOL_LIMITS: PdfLimits = { maxPages: MAX_PAGES, maxBytes: MAX_BYTES }
 
 export interface Progress { page: number; pages: number; /** reading the page's words from its picture */ reading?: boolean }
-export interface ConvertOptions { ocr: boolean; /** OCR language (lib/pdf-editor/ocr-info.ts) */ ocrLanguage: string }
+export interface ConvertOptions { /** language of scanned pages (lib/pdf-editor/ocr-info.ts) */ ocrLanguage: string }
 export interface ConvertResult {
   blob: Blob
   pages: number
-  /** pages without real text that were kept as pictures (OCR off) */
-  pictures: number
+  /** photos and charts put on the slides as pictures of their own */
+  objects: number
   /** pages read with OCR */
   read: number
   /** pages where OCR ran out of time and read only part of the page */
@@ -54,7 +56,7 @@ const OCR_PAGE_MS = 25_000
 /** how sure an OCR reading must be to become text (the editor, where a person checks each line, takes less) */
 const OCR_MIN_CONF = 75
 /** the slide picture's width in pixels: sharp on a 1080p screen, small enough for 300 pages */
-const BG_WIDTH = 1600
+const BG_WIDTH = 1800
 /** a size PowerPoint accepts: 1 to 4,000 pt (a PDF can hold text smaller than 1 pt, and one such run makes PowerPoint refuse the whole file) */
 const ptSize = (pt: number) => Math.min(4000, Math.max(1, Math.round(pt * 10) / 10))
 const hex6 = (c: string) => c.replace('#', '').slice(0, 6).toUpperCase()
@@ -133,6 +135,18 @@ export function placeTurned(x: number, y: number, w: number, h: number, rot: num
 }
 
 type Editor = typeof import('./pdf-editor/render')
+type Rect = { x: number; y: number; w: number; h: number }
+
+/** hides one box on the drawing: a smooth patch built from the colours around it (works on gradients), or a flat fill from the ring of colour around it */
+async function paintCover(ed: Editor, canvas: HTMLCanvasElement, k: number, box: Rect) {
+  const g = canvas.getContext('2d', { willReadFrequently: true })!
+  const patch = ed.coverPatch(canvas, k, box)
+  if (patch) {
+    const img = await createImageBitmap(new Blob([patch.bytes as BlobPart], { type: 'image/png' }))
+    g.drawImage(img, box.x * k, box.y * k, box.w * k, box.h * k); img.close(); URL.revokeObjectURL(patch.url)
+  } else { g.fillStyle = ed.ringColour(canvas, k, box); g.fillRect(box.x * k, box.y * k, box.w * k, box.h * k) }
+}
+
 /**
  * Hides lines on the background (a cover built from the colours around each line: flat, or a smooth patch on a gradient) and returns each line's colour:
  * what the pixels the cover changed were before, i.e. the letters themselves, exact on dark cards and photos alike. Turned lines are covered by their real footprint.
@@ -142,16 +156,89 @@ async function coverRuns(ed: Editor, canvas: HTMLCanvasElement, runs: Run[], k: 
   const g = canvas.getContext('2d', { willReadFrequently: true })!
   const before = g.getImageData(0, 0, canvas.width, canvas.height)
   const foot = (run: Run) => { const b = turnedBounds(run.box, run.box.rot), pad = 1.5; return { x: b.x - pad, y: b.y - pad, w: b.w + 2 * pad, h: b.h + 2 * pad } }
-  for (const run of runs) {
-    const box = foot(run)
-    const patch = ed.coverPatch(canvas, k, box)
-    if (patch) {
-      const img = await createImageBitmap(new Blob([patch.bytes as BlobPart], { type: 'image/png' }))
-      g.drawImage(img, box.x * k, box.y * k, box.w * k, box.h * k); img.close(); URL.revokeObjectURL(patch.url)
-    } else { g.fillStyle = ed.ringColour(canvas, k, box); g.fillRect(box.x * k, box.y * k, box.w * k, box.h * k) }
-  }
+  for (const run of runs) await paintCover(ed, canvas, k, foot(run))
   const after = g.getImageData(0, 0, canvas.width, canvas.height)
   return new Map(runs.map((run) => [run, inkOf(before, after, foot(run), k) ?? '#000000']))
+}
+
+// ---------- photos and charts as pictures of their own ----------
+/** the most objects of one page that become pictures: a page of hundreds of tiles (a map) stays one background */
+const MAX_OBJECTS = 40
+const rgbOf = (hex: string): [number, number, number] => { const h = hex.replace('#', ''); return [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0] }
+const away = (d: Uint8ClampedArray, o: number, c: [number, number, number]) => Math.abs(d[o]! - c[0]) + Math.abs(d[o + 1]! - c[1]) + Math.abs(d[o + 2]! - c[2])
+const area = (b: Rect) => b.w * b.h
+const overlap = (a: Rect, b: Rect) => { const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y); return w > 0 && h > 0 ? w * h : 0 }
+
+interface PageObject { box: Rect; data: string }
+
+/**
+ * The part of the (text-free) drawing inside `box`, as a picture.
+ *  - a photo: rounded corners become transparent (the corners show the colour around the photo; they are flooded in from each corner),
+ *  - a chart: where the page behind it is one flat colour, that colour becomes transparent, so the chart can be moved onto anything.
+ */
+function cutOut(canvas: HTMLCanvasElement, k: number, box: Rect, ring: string, kind: 'photo' | 'graphic'): PageObject | null {
+  const x = Math.max(0, Math.round(box.x * k)), y = Math.max(0, Math.round(box.y * k))
+  const w = Math.min(canvas.width - x, Math.round(box.w * k)), h = Math.min(canvas.height - y, Math.round(box.h * k))
+  if (w < 8 || h < 8) return null
+  const out = document.createElement('canvas'); out.width = w; out.height = h
+  try {
+    const g = out.getContext('2d', { willReadFrequently: true })!
+    g.drawImage(canvas, x, y, w, h, 0, 0, w, h)
+    const img = g.getImageData(0, 0, w, h), d = img.data, c = rgbOf(ring)
+    let see = false
+    if (kind === 'photo') {
+      const reach = Math.floor(Math.min(w, h) / 2), seen = new Uint8Array(w * h)
+      for (const [sx, sy] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]] as [number, number][]) {
+        if (away(d, (sy * w + sx) * 4, c) > 36) continue
+        const q: number[] = [sx, sy]
+        while (q.length) {
+          const py = q.pop()!, px = q.pop()!
+          if (px < 0 || py < 0 || px >= w || py >= h || seen[py * w + px]) continue
+          // only the corner's own square: a photo that really contains the page colour is never eaten from inside
+          if (Math.abs(px - sx) > reach || Math.abs(py - sy) > reach) continue
+          const o = (py * w + px) * 4
+          if (away(d, o, c) > 36) continue
+          seen[py * w + px] = 1; d[o + 3] = 0; see = true
+          q.push(px + 1, py, px - 1, py, px, py + 1, px, py - 1)
+        }
+      }
+    } else {
+      // only when the page behind the chart is flat (the whole rim of the box is that colour)
+      let rim = 0, flat = 0
+      for (let i = 0; i < w; i++) for (const j of [0, h - 1]) { rim++; if (away(d, (j * w + i) * 4, c) <= 24) flat++ }
+      for (let j = 0; j < h; j++) for (const i of [0, w - 1]) { rim++; if (away(d, (j * w + i) * 4, c) <= 24) flat++ }
+      if (flat / rim >= 0.9) {
+        for (let o = 0; o < d.length; o += 4) { const a = away(d, o, c); if (a <= 14) { d[o + 3] = 0; see = true } else if (a < 40) { d[o + 3] = Math.round(((a - 14) / 26) * 255); see = true } }
+      }
+    }
+    if (see) g.putImageData(img, 0, 0)
+    return { box: { x: x / k, y: y / k, w: w / k, h: h / k }, data: see || kind === 'graphic' ? out.toDataURL('image/png') : out.toDataURL('image/jpeg', 0.92) }
+  } finally { out.width = 0 }
+}
+
+/**
+ * Takes the page's photos and charts out of the text-free drawing as pictures of their own, and fills the places they covered on the drawing (so the background
+ * is only the page's colours and shapes). Anything that cannot be read as an object stays in the background: this never makes a conversion fail.
+ */
+async function takeObjects(ed: Editor, pdf: Pdf, src: number, geom: ReturnType<Editor['geomOf']>, canvas: HTMLCanvasElement, k: number, pw: number, ph: number): Promise<PageObject[]> {
+  try {
+    const [{ coverBox }, { findGraphics, shownPictures }] = await Promise.all([import('./pdf-editor/pictures'), import('./pdf-graphics')])
+    const pics = await shownPictures(pdf, src, geom, pw, ph)
+    const charts = (await findGraphics(pdf, src, geom, pw, ph)).filter((c) => !pics.some((p) => overlap(c, p) > 0.5 * area(c)))
+    // a small picture inside a chart (an icon on a bar) is part of that chart
+    const photos = pics.filter((p) => !charts.some((c) => overlap(c, p) > 0.7 * area(p)))
+    const found = [...charts.map((box) => ({ box, kind: 'graphic' as const })), ...photos.map((box) => ({ box, kind: 'photo' as const }))]
+    if (!found.length || found.length > MAX_OBJECTS) return []
+    const cut: { obj: PageObject; pad: number }[] = []
+    for (const f of found) {
+      const ring = ed.ringColour(canvas, k, f.box)
+      const obj = cutOut(canvas, k, f.box, ring, f.kind)
+      if (obj) cut.push({ obj, pad: f.kind === 'photo' ? 1.5 : 2 })
+    }
+    // every cut is made before any cover is painted, so objects that touch are cut from the untouched drawing
+    for (const c of cut) await paintCover(ed, canvas, k, coverBox(c.obj.box, pw, ph, c.pad))
+    return cut.map((c) => c.obj)
+  } catch (e) { console.warn('[pdf-to-ppt] photos and charts of one page stay in its background:', e); return [] }
 }
 
 const jpeg = (canvas: HTMLCanvasElement) => canvas.toDataURL('image/jpeg', 0.85)
@@ -164,12 +251,58 @@ async function releaseEvery(pdf: Pdf, n: number) {
   if (n % 10 === 0) await pdf.cleanup()
 }
 
+/** right-to-left script (Arabic, Hebrew...): kept as lines, never merged into a paragraph (same test as pdf-editor/text.ts, which is not loaded here: it brings the PDF writer along) */
+const hasRtl = (t: string): boolean => /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(t)
+
+/** type this big or bigger is a heading: it keeps its line breaks, so "BUSINESS / CASE" stays two lines in a font that is narrower than the PDF's */
+const HEADING_PT = 26
+
+type PptSlide = { addText: (t: unknown, o: unknown) => unknown }
+const FONT = (l: Run) => ({ bold: l.bold, italic: l.italic, fontSize: ptSize(l.box.size), fontFace: FACE[l.fam] ?? 'Arial' })
+
+/** one line (or piece of a line) as its own text box at its exact place: turned lines and right-to-left lines */
+function addLine(slide: PptSlide, l: Run, colour: string) {
+  const rtl = hasRtl(l.str)
+  const w = l.box.w * 1.08 + 6, h = Math.max(l.box.h, l.box.size * 1.3)
+  const { x, y } = placeTurned(l.box.x, l.box.y, w, h, l.box.rot ?? 0)
+  slide.addText([{ text: xmlSafe(l.str), options: { ...FONT(l), color: hex6(colour) } }], {
+    x: x / 72, y: y / 72, w: w / 72, h: h / 72,
+    margin: 0, valign: 'top', wrap: false, fit: 'none', align: rtl ? 'right' : 'left', ...(rtl ? { rtlMode: true } : {}), ...(l.box.rot ? { rotate: l.box.rot } : {}),
+  })
+}
+
+/** how the lines of a paragraph sit: all starting at one edge (left), or sharing a middle with different edges (centred: a caption, a table cell) */
+function alignOf(lines: Run[]): 'left' | 'center' {
+  if (lines.length < 2) return 'left'
+  const size = Math.max(...lines.map((l) => l.box.size))
+  const lefts = lines.map((l) => l.box.x), mids = lines.map((l) => l.box.x + l.box.w / 2)
+  const spread = (v: number[]) => Math.max(...v) - Math.min(...v)
+  return spread(lefts) > size * 0.6 && spread(mids) <= size * 0.6 ? 'center' : 'left'
+}
+
+/** a paragraph as ONE text box: click it and the whole paragraph is selected; body text wraps as you type, a heading keeps its lines */
+function addWords(slide: PptSlide, block: Run, colourOf: Map<Run, string>) {
+  const lines = block.parts ?? [block]
+  const colour = (l: Run) => hex6(colourOf.get(l) ?? '#000000')
+  if (lines.length === 1 || lines.some((l) => l.box.rot || hasRtl(l.str))) { for (const l of lines) addLine(slide, l, colourOf.get(l) ?? '#000000'); return }
+  const heading = block.box.size >= HEADING_PT
+  const align = alignOf(lines)
+  const runs = lines.map((l, i) => ({ text: xmlSafe(l.str) + (!heading && i < lines.length - 1 ? ' ' : ''), options: { ...FONT(l), color: colour(l), ...(heading && i < lines.length - 1 ? { breakLine: true } : {}) } }))
+  const slack = heading ? 1.04 : 1.06
+  const w = block.box.w * slack + 4, h = Math.max(block.box.h, block.box.size * 1.3)
+  const x = align === 'center' ? block.box.x - (w - block.box.w) / 2 : block.box.x
+  slide.addText(runs, {
+    x: x / 72, y: block.box.y / 72, w: w / 72, h: h / 72,
+    margin: 0, valign: 'top', wrap: !heading, fit: 'none', align, ...(block.pitch ? { lineSpacing: ptSize(block.pitch) } : {}),
+  })
+}
+
 export async function convertPdf(file: File, o: ConvertOptions, onProgress?: (p: Progress) => void): Promise<ConvertResult> {
   const pdf = await openPdf(file, { maxPages: PPT_MAX_PAGES, maxBytes: PPT_MAX_BYTES })
-  const [{ default: PptxGenJS }, ed] = await Promise.all([import('pptxgenjs'), import('./pdf-editor/render')])
-  const { hasRtl } = await import('./pdf-editor/text')
-  const ocr = o.ocr ? await import('./pdf-editor/ocr') : null
-  const result = { pictures: 0, read: 0, partial: 0 }
+  const [{ default: PptxGenJS }, ed, { groupRuns, joinSameLine }] = await Promise.all([import('pptxgenjs'), import('./pdf-editor/render'), import('./pdf-editor/blocks')])
+  // pages with no real text (a scan, a deck saved as pictures) are read with OCR as they come: loaded the first time one is met
+  let ocr: typeof import('./pdf-editor/ocr') | null = null
+  const result = { objects: 0, read: 0, partial: 0 }
   try {
     const first = await pdf.getPage(1)
     const base = first.getViewport({ scale: 1 })
@@ -188,50 +321,45 @@ export async function convertPdf(file: File, o: ConvertOptions, onProgress?: (p:
       const k = Math.min(2, BG_WIDTH / size1.width)
       const slide = pres.addSlide()
       const runs = (await ed.extractRuns(pdf, n - 1, geom)).filter((r) => r.str.trim())
-      let boxes: { run: Run; colour: string }[] = []
+      let blocks: Run[] = []
+      let colourOf = new Map<Run, string>()
+      let objects: PageObject[] = []
+      let canvas: HTMLCanvasElement
 
       if (runs.length) {
         // real text: background without it, text boxes in the colour each line is drawn in
-        const { canvas, glyphs } = await drawWithoutText(pdf, n, k)
-        const caught = new Map(runs.map((run) => [run, colourIn(glyphs, run.box, k)]))
+        const drawn = await drawWithoutText(pdf, n, k)
+        canvas = drawn.canvas
+        const caught = new Map(runs.map((run) => [run, colourIn(drawn.glyphs, run.box, k)]))
+        // photos and charts become pictures of their own, cut from the text-free drawing before anything is covered
+        objects = await takeObjects(ed, pdf, n - 1, geom, canvas, k, size1.width, size1.height)
         // some PDFs draw their letters as shapes (no fillText to switch off): those lines are still on the background, so they are covered like OCR lines
         const missed = runs.filter((run) => caught.get(run) === null)
         const covered = missed.length ? await coverRuns(ed, canvas, missed, k) : new Map<Run, string>()
-        slide.addImage({ data: jpeg(canvas), x: 0, y: 0, w: W / 72, h: H / 72 })
-        canvas.width = 0
-        boxes = runs.map((run) => ({ run, colour: caught.get(run) ?? covered.get(run) ?? '#000000' }))
-      } else if (ocr) {
-        // a picture of a page: read it, hide the words on the background, put them back as text
+        colourOf = new Map(runs.map((run) => [run, caught.get(run) ?? covered.get(run) ?? '#000000']))
+        blocks = groupRuns(runs, true)
+      } else {
+        // a picture of a page: read it (OCR), hide the words on the background, put them back as text
+        ocr ??= await import('./pdf-editor/ocr')
         onProgress?.({ page: n, pages: pdf.numPages, reading: true })
         const job = ocr.ocrPage(pdf, n - 1, { w: size1.width, h: size1.height }, o.ocrLanguage, () => {}, OCR_PAGE_MS)
         // a reading the OCR is unsure of stays part of the picture (the words still show, just not editable) instead of becoming garbled text
-        const read = (await job.done).filter((r) => r.str.trim() && (r.conf ?? 100) >= OCR_MIN_CONF)
+        const read = joinSameLine((await job.done).filter((r) => r.str.trim() && (r.conf ?? 100) >= OCR_MIN_CONF))
         result.read++
         if (job.notes.partial) result.partial++
-        const canvas = await drawPage(pdf, n, k)
-        const colours = await coverRuns(ed, canvas, read, k)
-        boxes = read.map((run) => ({ run, colour: colours.get(run)! }))
-        slide.addImage({ data: jpeg(canvas), x: 0, y: 0, w: W / 72, h: H / 72 })
-        canvas.width = 0
-      } else {
-        // no real text and no OCR: the page as it is, so the slide is never blank
-        const canvas = await drawPage(pdf, n, k)
-        slide.addImage({ data: jpeg(canvas), x: 0, y: 0, w: W / 72, h: H / 72 })
-        canvas.width = 0
-        result.pictures++
+        canvas = await drawPage(pdf, n, k)
+        colourOf = await coverRuns(ed, canvas, read, k)
+        // photos of the page (a gallery, a slide of pictures with a few words): cut out after the words were covered, so no word is baked into a photo
+        objects = await takeObjects(ed, pdf, n - 1, geom, canvas, k, size1.width, size1.height)
+        blocks = groupRuns(read, false)
       }
 
-      // one text box per line (or piece of a line) at its exact place: justified and multi-column pages split lines into pieces, and merging those into
-      // paragraphs moved words onto each other; a box per line keeps the page's layout, and every word is still editable
-      for (const { run: l, colour } of boxes) {
-        const rtl = hasRtl(l.str)
-        const w = l.box.w * 1.08 + 6, h = Math.max(l.box.h, l.box.size * 1.3)
-        const { x, y } = placeTurned(l.box.x, l.box.y, w, h, l.box.rot ?? 0)
-        slide.addText([{ text: xmlSafe(l.str), options: { bold: l.bold, italic: l.italic, color: hex6(colour), fontSize: ptSize(l.box.size), fontFace: FACE[l.fam] ?? 'Arial' } }], {
-          x: x / 72, y: y / 72, w: w / 72, h: h / 72,
-          margin: 0, valign: 'top', wrap: false, fit: 'none', align: rtl ? 'right' : 'left', ...(rtl ? { rtlMode: true } : {}), ...(l.box.rot ? { rotate: l.box.rot } : {}),
-        })
-      }
+      slide.addImage({ data: jpeg(canvas), x: 0, y: 0, w: W / 72, h: H / 72 })
+      canvas.width = 0
+      // the pieces of the page, bottom to top: background, charts and photos, words
+      for (const ob of objects) slide.addImage({ data: ob.data, x: ob.box.x / 72, y: ob.box.y / 72, w: ob.box.w / 72, h: ob.box.h / 72 })
+      result.objects += objects.length
+      for (const b of blocks) addWords(slide as unknown as PptSlide, b, colourOf)
       await releaseEvery(pdf, n)
     }
     return { blob: (await pres.write({ outputType: 'blob' })) as Blob, pages: pdf.numPages, ...result }

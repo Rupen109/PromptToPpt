@@ -390,6 +390,8 @@ export function figureCorpus(doc: Presentation, words: string, pageTexts: string
 export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<Entitlements, 'features'>, scope: 'deck' | 'slide', focusSlideId?: string, pageTexts: string[] = [], recent: RecentChange[] = [], instruction?: string, trace: { doc?: Presentation; words?: string } = {}): CompiledAssist {
   // everything a figure may be traced to: the person's own words, the deck AS THE PERSON HAS IT (never a deck that already holds what is being checked), the attached sources and pages
   const corpus = figureCorpus(trace.doc ?? doc, [instruction ?? '', trace.words ?? ''].join('\n'), pageTexts)
+  // the figures the person typed (this message and the conversation) unlock the numeric layouts, as the deck's own figures do: "a big number slide that shows 85%" (suite 175 E8, 2026-12-22: the figure was in the message, and the slide was turned back into title and bullets while the answer said Done)
+  const personsFigures = [instruction ?? '', trace.words ?? ''].join('\n')
   const untraced = (c: SlideContent, n: number | null): string | null => { const bad = figuresNotInSources(c, corpus); return bad.length ? `${n ? `Slide ${n}: I` : 'I'} did not use that ${n ? 'rewrite' : 'slide'}: its figures (${bad.slice(0, 5).join(', ')}) are not in your message, your deck or your sources, and I never make up numbers. Tell me the figures and I will use them.` : null }
   let theme: Theme = structuredClone(doc.theme)
   let themeChanged = false
@@ -556,7 +558,7 @@ export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<
         if (anchorId && !after) { notes.push('The AI referred to a slide that does not exist; the new slide goes at the end.') }
         const invented = untraced(op.content, null)
         if (invented) { refuse(invented); if (op.id) withheldAt.set(op.id, anchorId); break }
-        const content = sanitizeContent(op.content, known, hasNumbers('', [JSON.stringify(doc.slides.map((x) => withoutIcons(x.content) ?? {})), ...pageTexts]), null)
+        const content = sanitizeContent(op.content, known, hasNumbers(personsFigures, [JSON.stringify(doc.slides.map((x) => withoutIcons(x.content) ?? {})), ...pageTexts]), null)
         const n = (after ? doc.slides.indexOf(after) + 1 : doc.slides.length) + 1
         additions.push({ afterSlideId: after?.id ?? null, content, ...(op.id ? { id: op.id } : {}), ...(op.atStart ? { atStart: true } : {}) })
         applied.push(`Added a new slide ${op.atStart ? 'at the start' : after ? `after slide ${n - 1}` : 'at the end'}`)
@@ -572,7 +574,7 @@ export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<
         if (edits.size >= 20) { refuse('Too many slides in one request; the rest were skipped.'); break }
         const inventedRe = untraced(op.content, n)
         if (inventedRe) { refuse(inventedRe); break }
-        edits.set(slide.id, sanitizeContent(op.content, known, hasNumbers('', [JSON.stringify(withoutIcons(slide.content) ?? {}), ...pageTexts]), slide.content as SlideContent | null | undefined))
+        edits.set(slide.id, sanitizeContent(op.content, known, hasNumbers(personsFigures, [JSON.stringify(withoutIcons(slide.content) ?? {}), ...pageTexts]), slide.content as SlideContent | null | undefined))
         applied.push(`Changed slide ${n} to the ${op.content.layout.replace(/-/g, ' ')} layout`)
         break
       }
@@ -601,7 +603,7 @@ export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<
         const proposed = slide.content ? keepShape(slide.content as SlideContent, op.content, new Set(op.lists ?? [])) : op.content
         const inventedEdit = untraced(proposed, n)
         if (inventedEdit) { refuse(inventedEdit); break }
-        const next = sanitizeContent(proposed, known, hasNumbers('', [JSON.stringify(withoutIcons(slide.content) ?? {}), ...pageTexts]), slide.content as SlideContent | null | undefined)
+        const next = sanitizeContent(proposed, known, hasNumbers(personsFigures, [JSON.stringify(withoutIcons(slide.content) ?? {}), ...pageTexts]), slide.content as SlideContent | null | undefined)
         if (slide.content && !changedMaterially(slide.content as SlideContent, next) && JSON.stringify(textOf(slide.content as SlideContent)) === JSON.stringify(textOf(next))) { refuse(`Slide ${n}: the AI returned the same text, so nothing was changed.`); break }
         edits.set(slide.id, next)
         applied.push(`Rewrote slide ${n}`)

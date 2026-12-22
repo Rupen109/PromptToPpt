@@ -135,6 +135,8 @@ export function figuresNotInSources(c: SlideContent, corpus: string): string[] {
 }
 function figuresNotInSourcesPlain(c: SlideContent, corpus: string): string[] {
   const known = new Set(tokensOf(corpus))
+  // "Free" says its price: a free plan shown as $0 is the person's own figure, not an invented one (suite 176 E5, 2026-12-22: "a pricing slide with Free and Pro $12" was refused for its "0")
+  if (/\b(?:free|gratis|zero|no[- ]cost|no[- ]charge|complimentary)\b/i.test(corpus)) known.add('0')
   const strict = DATA_LAYOUTS.has(c.layout)
   const wanted = leaves(c).flatMap((t) => {
     const raw = asciiDigits(t)

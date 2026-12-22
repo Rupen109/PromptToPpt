@@ -310,6 +310,15 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
         // named), and when it starts is set on the new animation itself (below); neither is a refusal
         const animatedHere = !(slide.effects ?? []).some((x) => x.elementId === el.id) && v.ops.some((x) => x.op === 'animate')
         if (animatedHere && (op.op === 'animate_order' || op.op === 'animate_start')) { quietSkips++; continue }
+        // "make the title appear before everything else": an object with no animation yet GETS an entrance (a fade in) and its place in the play order; never "has no animation to move" (suite 176 A10, 2026-12-22)
+        if (op.op === 'animate_order' && (op.to === 'first' || op.to === 'last') && !(slide.effects ?? []).some((x) => x.elementId === el.id)) {
+          const entrance = planEffect(slide, el, { op: 'animate', effect: 'fade-in', start: 'click' } as Extract<ElementOp, { op: 'animate' }>, undefined)
+          if (!entrance.ok) { refused.push(`Slide ${n}: ${entrance.why}, so I left it.`); continue }
+          elementChanges.push(entrance.change)
+          const others = [...new Set((slide.effects ?? []).map((x) => x.elementId))]
+          if (others.length) elementChanges.push({ slideId, elementId: el.id, desc: 'the animations', effect: { sequence: op.to === 'first' ? [el.id, ...others] : [...others, el.id] }, verb: `Put ${describeElement(el)} ${op.to === 'first' ? 'first' : 'last'} in the animations of slide ${n}` })
+          continue
+        }
         const fx = planEffect(slide, el, op as Extract<ElementOp, { op: 'animate' | 'animate_clear' | 'animate_order' | 'animate_start' }>, trig)
         if (!fx.ok) { refused.push(`Slide ${n}: ${fx.why}, so I left it.`); continue }
         notes.push(...fx.notes.map((t) => `Slide ${n}: ${t}`))
@@ -455,7 +464,14 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
           const f = resolveElements(st, [sid], [ref as never], ['animate_sequence'])
           // an object animated by THIS answer counts too (its new animation is added before the order is set: the changes apply in turn)
           const fresh = new Set(elementChanges.filter((c) => c.slideId === sid && c.effect && 'type' in c.effect).map((c) => c.elementId))
-          const found = (f.ok ? f.items.filter((i) => i.slideId === sid) : []).filter((i) => all.some((x) => x.elementId === i.element.id) || fresh.has(i.element.id))
+          const named = f.ok ? f.items.filter((i) => i.slideId === sid) : []
+          // "show the title first, then the picture, then the text": an object with no animation yet GETS an entrance (a fade in) in the order named, the first on a click and the rest right after the one before; never "has no animation to put in order"
+          for (const i of named) {
+            if (all.some((x) => x.elementId === i.element.id) || fresh.has(i.element.id) || order.includes(i.element.id)) continue
+            const fx = planEffect(slide, i.element, { op: 'animate', effect: 'fade-in', start: order.length || elementChanges.some((c) => c.slideId === sid && c.effect && 'type' in c.effect) ? 'after' : 'click' } as Extract<ElementOp, { op: 'animate' }>, undefined)
+            if (fx.ok) { elementChanges.push(fx.change); fresh.add(i.element.id) }
+          }
+          const found = named.filter((i) => all.some((x) => x.elementId === i.element.id) || fresh.has(i.element.id))
           if (!found.length) { refused.push(`Slide ${n}: ${f.ok && f.items.length ? `${describeElement(f.items[0]!.element)} has no animation to put in order` : 'I could not find one of the objects named'}, so I left the order as it was.`); order.length = 0; break }
           // (a name that matches several objects, "the body text", takes its place in the order together, in their own order)
           for (const i of found) if (!order.includes(i.element.id)) order.push(i.element.id)

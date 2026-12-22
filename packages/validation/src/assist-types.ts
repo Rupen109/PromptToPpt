@@ -16,7 +16,7 @@ export type ThemePart = 'colours' | 'fonts' | 'style' | 'footer' | 'corners' | '
  * (packages/theme/src/assist/element-ops.ts) from what the person asked ("make it bigger", "move it to the right", "text size 32").
  */
 /** How a slide arrives, as the assistant plans it: the type and only the options the person asked for (the rest stay as the slide has them). */
-export interface TransitionSpec { type: 'none' | 'fade' | 'slide' | 'zoom' | 'push' | 'wipe' | 'morph'; duration?: number; direction?: 'left' | 'right' | 'up' | 'down'; advanceAfter?: number }
+export interface TransitionSpec { type: 'none' | 'fade' | 'slide' | 'zoom' | 'push' | 'wipe' | 'morph'; duration?: number; direction?: 'left' | 'right' | 'up' | 'down'; advanceAfter?: number; /** Morph only: how matched text travels */ by?: 'object' | 'word' | 'character' }
 /** An animation of ONE object, as planned: the effect and only the options asked for (the rest come from the effect's own defaults), or taking all its animations off. */
 /** one animation as it is played (the Animation Painter copies these) */
 export type PaintedEffect = { type: string; start?: 'click' | 'with' | 'after' | undefined; duration?: number | undefined; delay?: number | undefined; repeat?: number | undefined; loop?: boolean | undefined; distance?: number | undefined; direction?: string | undefined; textBy?: string | undefined; easing?: string | undefined; reverse?: boolean | undefined }

@@ -16,6 +16,10 @@ export const NEVER: Unsupported[] = [
   // (a glow on a PICTURE: suite 170 G14, 2026-12-21) found by code (pipeline.ts pictureGlowIsNotYet), never listed to the model
   { id: 'picture_glow', label: 'a glow on a picture', instead: 'a glow is only available on words; a picture can have a soft or strong shadow, a border or rounded corners, so say which you would like', byCode: true },
   // (3D: suite 171 H3, 2026-12-21: the deck was animated with a zoom while the cubes were said to be unavailable) found by code (pipeline.ts threeDIsNotYet)
+  // (a font for ONE slide or object: suite 174 G11, 2026-12-22) found by code (pipeline.ts fontIsDeckWide), never listed to the model
+  { id: 'font_per_object', label: 'a font for one slide or object', instead: 'fonts are chosen for the whole deck, one for headings and one for body text, not for one slide or object: say "change the heading font to Georgia" and every title changes', byCode: true },
+  // (glitter, sparkles, confetti as an animation: suite 174 H2, 2026-12-22) found by code (pipeline.ts particlesAreNotYet), never listed to the model
+  { id: 'particles', label: 'glitter, sparkle or confetti effects', instead: 'objects can pulse, blink, spin, grow, shake, change colour, pop in or follow a path, so say which you would like', byCode: true },
   { id: 'three_d', label: '3D decks, cubes and rotating 3D effects', instead: 'a slide can arrive with fade, slide, zoom, push, wipe or morph, and objects can fly, spin, grow or follow a path', byCode: true },
   { id: 'print', label: 'a print-ready version', instead: 'printing is done from the downloaded PDF, so download the deck as a PDF and print that; if you want to save ink I can switch the deck to a light background', byCode: true },
   { id: 'audio', label: 'music, voice-over, sound', instead: 'SlidesDone decks are silent; I can write what to say in the speaker notes' },

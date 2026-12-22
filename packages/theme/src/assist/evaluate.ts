@@ -59,7 +59,7 @@ export function undrawn(s: Presentation['slides'][number]): string | null {
 }
 const ok = (e: Expectation, evidence: string[], extra: Partial<Check> = {}): Check => ({ key: e.key, kind: e.kind, status: 'done', evidence, ...extra })
 /** Whether a slide already arrives as the spec says: the type, and each option the spec names. */
-export const transitionMatches = (t: Slide['transition'] | undefined, to: TransitionSpec): boolean => (t?.type ?? 'none') === to.type && (to.duration === undefined || t?.duration === to.duration) && (to.direction === undefined || t?.direction === to.direction) && (to.advanceAfter === undefined || t?.advanceAfter === to.advanceAfter)
+export const transitionMatches = (t: Slide['transition'] | undefined, to: TransitionSpec): boolean => (t?.type ?? 'none') === to.type && (to.duration === undefined || t?.duration === to.duration) && (to.direction === undefined || t?.direction === to.direction) && (to.advanceAfter === undefined || t?.advanceAfter === to.advanceAfter) && (to.by === undefined || (t?.by ?? 'object') === to.by)
 
 const no = (e: Expectation, reason: SkipReason, extra: Partial<Check> = {}): Check => ({ key: e.key, kind: e.kind, status: reason === 'locked' ? 'skipped' : 'failed', reason, evidence: [], ...extra })
 const same = (e: Expectation, evidence: string[], extra: Partial<Check> = {}): Check => ({ key: e.key, kind: e.kind, status: 'unchanged', evidence, ...extra })

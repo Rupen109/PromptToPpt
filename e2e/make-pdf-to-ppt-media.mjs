@@ -2,7 +2,7 @@
  * Makes the before/after pictures on /free-tools/pdf-to-ppt from a sample PDF we own (2026-12-10, content brief docs/seo/briefs/pdf-to-ppt-2026-12-10.md):
  *  1. a one-page sample PDF (our own words, one of our template photos, a simple chart) is printed by the browser;
  *  2. "before": that PDF's page, rendered by macOS (sips);
- *  3. it is converted by OUR converter on the page itself (No OCR), exactly as a visitor does, and the .pptx is downloaded;
+ *  3. it is converted by OUR converter on the page itself, exactly as a visitor does, and the .pptx is downloaded;
  *  4. "after": Microsoft PowerPoint opens that .pptx and exports the slide as a picture, and the text boxes PowerPoint holds are outlined on it
  *     (their positions read from the file), so the picture shows what is editable.
  * Needs: the web app running (E2E_WEB, default http://localhost:3100), macOS with Microsoft PowerPoint. Writes apps/web/public/free-tools/pdf-to-ppt/{before,after}.webp.
@@ -90,7 +90,13 @@ try {
     .map((s) => { const o = /<a:off x="(-?\d+)" y="(-?\d+)"\/>/.exec(s); const e = /<a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(s); return o && e ? { x: +o[1] * scale, y: +o[2] * scale, w: +e[1] * scale, h: +e[2] * scale } : null })
     .filter(Boolean)
   if (boxes.length < 4) throw new Error(`only ${boxes.length} text boxes found in the slide`)
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${meta.width}" height="${meta.height}">${boxes.map((r) => `<rect x="${r.x - 3}" y="${r.y - 3}" width="${r.w + 6}" height="${r.h + 6}" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="10 6" rx="4"/>`).join('')}</svg>`
+  // pictures of their own (the first picture is the background): outlined in green, so the photo and the chart show as separate, selectable objects
+  const pictures = [...xml.matchAll(/<p:pic>([\s\S]*?)<\/p:pic>/g)].map((m) => m[1]).slice(1)
+    .map((s) => { const o = /<a:off x="(-?\d+)" y="(-?\d+)"\/>/.exec(s); const e = /<a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(s); return o && e ? { x: +o[1] * scale, y: +o[2] * scale, w: +e[1] * scale, h: +e[2] * scale } : null })
+    .filter(Boolean)
+  if (pictures.length < 2) throw new Error(`only ${pictures.length} pictures of their own in the slide (the photo and the chart are expected)`)
+  const rects = (list, colour) => list.map((r) => `<rect x="${r.x - 3}" y="${r.y - 3}" width="${r.w + 6}" height="${r.h + 6}" fill="none" stroke="${colour}" stroke-width="2" stroke-dasharray="10 6" rx="4"/>`).join('')
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${meta.width}" height="${meta.height}">${rects(boxes, '#2563eb')}${rects(pictures, '#16a34a')}</svg>`
   await sharp(base).composite([{ input: Buffer.from(svg), top: 0, left: 0 }]).webp({ quality: 82 }).toFile(join(OUT, 'after.webp'))
   // 5. the converted file opens cleanly in Microsoft PowerPoint (a "Repaired" name would mean an invalid file); only our own file is closed
   const name = execFileSync('osascript', ['-e', `tell application "Microsoft PowerPoint"
@@ -103,7 +109,7 @@ try {
   end tell`], { timeout: 120_000 }).toString().trim()
   if (/Repaired/i.test(name)) throw new Error(`PowerPoint had to repair the file: ${name}`)
   console.log(`PowerPoint opened it cleanly: ${name} slide(s)`)
-  console.log(`made before.webp and after.webp (${boxes.length} text boxes outlined) in ${OUT}`)
+  console.log(`made before.webp and after.webp (${boxes.length} text boxes and ${pictures.length} pictures outlined) in ${OUT}`)
 } finally {
   await b.close()
   rmSync(work, { recursive: true, force: true })

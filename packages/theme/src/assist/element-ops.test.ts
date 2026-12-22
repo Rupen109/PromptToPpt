@@ -37,6 +37,25 @@ describe('planElementChange: typed operations become absolute values', () => {
     expect(plan(d, 0, 'pic', { op: 'move' })).toMatchObject({ ok: false })
     expect(change(plan(d, 0, 'pic', { op: 'move', to: 'right' })).verb).toBe('Moved {} to the right')
   })
+  it('a web link goes on the whole text or on the words named; only http(s); "none" takes it off', () => {
+    const title = d.slides[0]!.elements.find((e) => e.type === 'text' && e.role === 'title') as TextElement
+    const whole = change(plan(d, 0, title.id, { op: 'text_style', link: 'https://example.com' } as ElementOp))
+    expect(whole.patch!.paragraphs!.every((p) => p.runs.every((r) => r.link === 'https://example.com'))).toBe(true)
+    const word = title.paragraphs[0]!.runs[0]!.text.split(' ')[0]!
+    const some = change(plan(d, 0, title.id, { op: 'text_style', link: 'https://example.com', words: word } as ElementOp))
+    expect(some.patch!.paragraphs!.flatMap((p) => p.runs).some((r) => r.link === 'https://example.com')).toBe(true)
+    expect(plan(d, 0, title.id, { op: 'text_style', link: 'javascript:alert(1)' } as ElementOp)).toMatchObject({ ok: false })
+    const off = change(plan(apply(d, whole), 0, title.id, { op: 'text_style', link: 'none' } as ElementOp))
+    expect(off.patch!.paragraphs!.every((p) => p.runs.every((r) => r.link === undefined))).toBe(true)
+  })
+  it('fill the whole slide: a picture covers the slide behind the other objects; one that already does is said, not "done"', () => {
+    const c = change(plan(d, 0, 'pic', { op: 'resize', fill: 'slide' }))
+    expect(c.patch).toMatchObject({ x: 0, y: 0, width: W, height: H })
+    expect(c.layer).toBe('back')
+    const full = apply(d, c)
+    const again = plan(full, 0, 'pic', { op: 'resize', fill: 'slide' })
+    expect(again.ok).toBe(false)
+  })
   it('resize by a factor keeps the shape around the centre, never beyond the slide; a text box grows with its text', () => {
     const plan = (dd: Presentation, slide: number, elId: string, o: ElementOp) => planElementChange(dd, dd.slides[slide]!, dd.slides[slide]!.elements.find((e) => e.id === elId)!, { ...o, overlap: true } as ElementOp)
     const c = change(plan(d, 0, 'pic', { op: 'resize', scale: 1.5 }))
@@ -749,7 +768,7 @@ describe('W5: single words get their own style (one rule with the editor and the
   it('words that are not in the text are refused with the reason; box-only styles are refused for words', () => {
     const d = withText('body', [{ text: 'Grow revenue' }])
     expect(plan(d, 0, 'w', { op: 'text_style', words: 'profit', bold: true })).toMatchObject({ ok: false, why: '"profit" is not in the text of the body text' })
-    expect(plan(d, 0, 'w', { op: 'text_style', words: 'revenue', lineSpacing: 'looser' })).toMatchObject({ ok: false, why: 'only bold, italic, underline, colour and a highlight can be given to single words' })
+    expect(plan(d, 0, 'w', { op: 'text_style', words: 'revenue', lineSpacing: 'looser' })).toMatchObject({ ok: false, why: 'only bold, italic, underline, colour, a link and a highlight can be given to single words' })
   })
   it('a hex colour is named in the reply', () => {
     const d = withText('body', [{ text: 'Grow revenue' }])

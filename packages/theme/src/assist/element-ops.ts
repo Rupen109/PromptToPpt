@@ -10,9 +10,9 @@ import { EFFECTS, axisTitlePlaces, canGoHorizontal, canStack, chartColor, hasAxe
 export type Edge = 'left' | 'right' | 'top' | 'bottom' | 'center' | 'center_h' | 'center_v'
 export type ElementOp =
   | { op: 'move'; to?: Edge | undefined; dx?: number | undefined; dy?: number | undefined; /** the person said to put it ON TOP of what is there ("anyway", "over the text") */ overlap?: boolean | undefined }
-  | { op: 'resize'; scale?: number | undefined; width?: number | undefined; height?: number | undefined; overlap?: boolean | undefined }
+  | { op: 'resize'; scale?: number | undefined; width?: number | undefined; height?: number | undefined; overlap?: boolean | undefined; fill?: 'slide' | undefined }
   | { op: 'font_size'; size?: number | undefined; delta?: number | undefined; scale?: number | undefined; same?: boolean | undefined; /** the DIRECTION the person asked for ("increase", "smaller"): a number that goes the other way is never used */ change?: 'bigger' | 'smaller' | undefined }
-  | { op: 'text_style'; bold?: boolean | undefined; italic?: boolean | undefined; color?: string | undefined; align?: 'left' | 'center' | 'right' | 'justify' | undefined; uppercase?: boolean | undefined
+  | { op: 'text_style'; /** a web link on the text (or on `words`); 'none' takes it off */ link?: string | undefined; bold?: boolean | undefined; italic?: boolean | undefined; color?: string | undefined; align?: 'left' | 'center' | 'right' | 'justify' | undefined; uppercase?: boolean | undefined
       underline?: boolean | undefined; valign?: 'top' | 'middle' | 'bottom' | undefined
       /** ONLY these words of the text get bold / italic / underline / colour ("make 'revenue' bold"); the rest of the box is left as it is */
       words?: string | undefined
@@ -446,6 +446,11 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       return o.overlap ? { ok: true, change } : makeRoom(doc, slide, el, change)
     }
     case 'resize': {
+      // "make the picture fill the whole slide": the whole slide, behind the other objects (a picture that is the slide's backdrop); never "already like that" because its fit is already cover
+      if (o.fill === 'slide') {
+        if (el.width >= W && el.height >= H && el.x <= 0 && el.y <= 0) return { ok: false, why: `${desc} already fills the whole slide` }
+        return { ok: true, change: { ...base, patch: { x: 0, y: 0, width: W, height: H }, ...(el.type === 'image' ? { layer: 'back' as const } : {}), verb: el.type === 'image' ? 'Made {} fill the whole slide, behind the other objects' : 'Made {} fill the whole slide' } }
+      }
       // "make the title bigger": the TEXT gets bigger, in its own place (the box only grows down when the text needs it, and only into free room)
       if (el.type === 'text' && o.scale !== undefined) return sizeTextPlan(doc, slide, el, base, el.fontSize * o.scale, false, o.overlap)
       let w = el.width, h = el.height
@@ -482,6 +487,13 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       // the WHOLE text of the box given as "the words" is the box itself (GP02, 2026-12-16: "make the title glow" came with the title's full text as words, and was refused as word styling)
       const flatText = (t: string) => t.toLowerCase().replace(/[\s.!?:;,]+/g, ' ').trim()
       const words = o.words?.trim() && flatText(o.words) !== flatText(el.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ')) ? o.words.trim() : undefined
+      // a web link (the typing bar's Link): on the whole text, or on the words named; only a real http(s) address, never a script
+      const linkUrl = o.link === undefined ? undefined : o.link.trim().toLowerCase() === 'none' ? null : /^https?:\/\/[^\s]{3,500}$/i.test(o.link.trim()) ? o.link.trim() : 'bad'
+      if (linkUrl === 'bad') return { ok: false, why: `"${o.link}" is not a web address I can link to (it must start with http:// or https://)` }
+      if (linkUrl !== undefined && !words) {
+        patch.paragraphs = (patch.paragraphs ?? el.paragraphs).map((p) => ({ ...p, runs: p.runs.map((r) => { const q = { ...r }; if (linkUrl === null) delete q.link; else q.link = linkUrl; return q }) }))
+        return { ok: true, change: { ...base, patch, verb: linkUrl === null ? 'Took the link off {}' : `Linked {} to ${linkUrl}` } }
+      }
       if (o.color && !words) patch.color = o.color
       if (o.align) patch.align = o.align
       const alignSaid = o.align === 'justify' ? 'justified {}' : o.align === 'center' ? 'centred {}' : o.align ? `aligned {} ${o.align}` : ''
@@ -503,8 +515,8 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
         fx.push(marker ? `highlighted the text of {} in ${o.highlight}` : 'took the highlight off {}')
       }
       if (words) {
-        const ws = { bold: o.bold, italic: o.italic, underline: o.underline, ...(o.color ? { color: (o.color === 'text' ? 'textPrimary' : o.color) as TextElement['color'] } : {}), ...(marker !== undefined ? { highlight: marker } : {}) }
-        if (ws.bold === undefined && ws.italic === undefined && ws.underline === undefined && !ws.color && ws.highlight === undefined) return { ok: false, why: 'only bold, italic, underline, colour and a highlight can be given to single words' }
+        const ws = { bold: o.bold, italic: o.italic, underline: o.underline, ...(linkUrl !== undefined ? { link: linkUrl } : {}), ...(o.color ? { color: (o.color === 'text' ? 'textPrimary' : o.color) as TextElement['color'] } : {}), ...(marker !== undefined ? { highlight: marker } : {}) }
+        if (ws.bold === undefined && ws.italic === undefined && ws.underline === undefined && !ws.color && ws.highlight === undefined && ws.link === undefined) return { ok: false, why: 'only bold, italic, underline, colour, a link and a highlight can be given to single words' }
         const r = styleWords({ ...el, paragraphs: patch.paragraphs ?? el.paragraphs }, words, ws)
         if (!r.found) return { ok: false, why: `"${words}" is not in the text of ${desc}` }
         patch.paragraphs = r.paragraphs

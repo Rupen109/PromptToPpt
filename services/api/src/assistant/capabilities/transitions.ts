@@ -36,16 +36,39 @@ export const transition: Capability<z.infer<typeof VALUES.transition>> = {
       if (!transitions.length) return { ops: [], notes, refused, already }
       return { ops: [], notes, refused, already, slideOps: { transitions }, applied: [`Gave ${list(transitions.map((t) => n(ctx, t.slideId)))} the transition of the slide before`] }
     }
-    const type = v.type ?? 'fade'
+    // a TIMER alone ("make every slide move on by itself after 8 seconds"): each slide keeps the transition it has (a slide with none keeps none) and only gets the timer. The model wrote "none" (no
+    // transition) or left the type out (a fade): every transition of the deck was turned off or changed (suite 175 C4, 2026-12-22)
+    const wantsNone = /\b(?:no|remove|without|turn\s+off|switch\s+off|disable)\b[^.]*\btransitions?\b|\btransitions?\b[^.]*\b(?:off|none)\b/i.test(ctx.instruction)
+    if (v.autoAdvanceSeconds !== undefined && !v.like && !v.by && v.direction === undefined && v.speed === undefined && v.seconds === undefined && (v.type === undefined || (v.type === 'none' && !wantsNone))) {
+      const after = Math.round(v.autoAdvanceSeconds * 1000), timed: { slideId: string; to: TransitionSpec }[] = [], same: number[] = []
+      for (const id of ids) {
+        const slide = ctx.virtual.slides.find((s) => s.id === id)
+        if (!slide) continue
+        const no = n(ctx, id)
+        if (slide.locked) { refused.push(`Slide ${no} is locked, so I left it.`); continue }
+        const to: TransitionSpec = { type: slide.transition?.type ?? 'none', advanceAfter: after }
+        if (transitionMatches(slide.transition, to)) same.push(no)
+        else timed.push({ slideId: id, to })
+      }
+      if (same.length) already.push(`${list(same)} already ${same.length === 1 ? 'moves' : 'move'} on by itself after ${v.autoAdvanceSeconds} s.`)
+      if (!timed.length) return { ops: [], notes, refused, already }
+      return { ops: [], notes, refused, already, slideOps: { transitions: timed }, applied: [`Set ${list(timed.map((t) => n(ctx, t.slideId)))} to move on by ${timed.length === 1 ? 'itself' : 'themselves'} after ${v.autoAdvanceSeconds} s`] }
+    }
+    const type = v.type ?? (v.by ? 'morph' : 'fade')
     if (type === 'morph' && !ctx.ent.features.morph) return { ops: [], refused: ['Morph transitions are on the Gold and Premium plans, so I changed nothing. Fade, slide, zoom, push, wipe and none are on every plan.'] }
     const spec: TransitionSpec = { type }
     if (v.speed && type !== 'none') spec.duration = SPEED[v.speed]
     if (v.seconds !== undefined && type !== 'none') spec.duration = Math.round(v.seconds * 1000) // (the person's own time)
     if (v.direction) { if (type === 'push' || type === 'wipe') spec.direction = v.direction; else notes.push(`A direction only applies to push and wipe, so I left it out for ${type === 'none' ? 'no transition' : `a ${type}`}.`) }
+    // how Morph moves text: only Morph does it, said for any other type
+    if (v.by) { if (type === 'morph') spec.by = v.by === 'letter' ? 'character' : v.by; else if (v.by !== 'object') notes.push(`Moving text ${v.by} by ${v.by} only applies to Morph, so I left it out for ${type === 'none' ? 'no transition' : `a ${type}`}.`) }
     if (v.autoAdvanceSeconds !== undefined && type !== 'none') spec.advanceAfter = Math.round(v.autoAdvanceSeconds * 1000)
     // changing MANY slides to another transition keeps Morph where a slide has it (it is what moves that slide's objects): said, unless the person named Morph
     const keepMorph = ids.length > 1 && type !== 'morph' && !/\bmorph\b/i.test(ctx.instruction)
     const keptMorph: number[] = []
+    // "remove the Morph from slide 4": only a slide that HAS Morph changes; another transition (a zoom) is not Morph and stays (suite 175 C5, 2026-12-22: a zoom was turned off)
+    const dropsMorph = type === 'none' && /\b(?:remove|take\s+off|turn\s+off|delete|get\s+rid\s+of|stop|undo)\b[^.]*\bmorph\b/i.test(ctx.instruction)
+    const noMorph: number[] = []
     const transitions: { slideId: string; to: TransitionSpec }[] = []
     const same: number[] = []
     for (const id of ids) {
@@ -54,13 +77,15 @@ export const transition: Capability<z.infer<typeof VALUES.transition>> = {
       const no = n(ctx, id)
       if (slide.locked) { refused.push(`Slide ${no} is locked, so I left it.`); continue }
       if (type === 'morph' && ctx.virtual.slides[0]?.id === id) { notes.push('Slide 1 has no slide before it, so Morph cannot be used on it.'); continue }
+      if (dropsMorph && slide.transition?.type !== 'morph') { noMorph.push(no); continue }
       if (keepMorph && slide.transition?.type === 'morph') { keptMorph.push(no); continue }
       if (transitionMatches(slide.transition, spec)) { same.push(no); continue }
       transitions.push({ slideId: id, to: spec })
     }
+    if (noMorph.length) already.push(`${list(noMorph)} ${noMorph.length === 1 ? 'does' : 'do'} not use Morph, so I left ${noMorph.length === 1 ? 'it' : 'them'} as ${noMorph.length === 1 ? 'it is' : 'they are'}.`)
     if (same.length) already.push(`${list(same)} already ${same.length === 1 ? 'arrives' : 'arrive'} with ${WORD[type]}.`)
     if (keptMorph.length) notes.push(`${list(keptMorph)} kept ${keptMorph.length === 1 ? 'its' : 'their'} Morph (it moves the objects between slides). Say "replace Morph too" to change ${keptMorph.length === 1 ? 'it' : 'them'} as well.`)
     if (!transitions.length) return { ops: [], notes, refused, already }
-    return { ops: [], notes, refused, already, slideOps: { transitions }, applied: [`Set how ${list(transitions.map((t) => n(ctx, t.slideId)))} arrive: ${WORD[type]}${v.seconds !== undefined && type !== 'none' ? ` (${v.seconds} s)` : ''}`] }
+    return { ops: [], notes, refused, already, slideOps: { transitions }, applied: [`Set how ${list(transitions.map((t) => n(ctx, t.slideId)))} ${transitions.length === 1 ? 'arrives' : 'arrive'}: ${WORD[type]}${spec.by && spec.by !== 'object' ? `, text moving ${spec.by === 'word' ? 'word by word' : 'letter by letter'}` : ''}${v.seconds !== undefined && type !== 'none' ? ` (${v.seconds} s)` : ''}`] }
   },
 }

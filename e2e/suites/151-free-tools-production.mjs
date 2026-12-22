@@ -10,8 +10,7 @@ import { WEB, expect, launch, suite } from '../lib.mjs'
  *     the page and hand it to the editor. Their outlines are made by code, so these checks make no AI call (the URL check reads one real Wikipedia article).
  *  E. The text AI tools (speaker notes, the topic generator and the PPT summarizer, added 2026-12-17): the file step reads a real .pptx into its slides and refuses what is not slides (no AI); each page has
  *     its question headings, a worked example and at least 800 words. Their AI runs are proven by the API tests (routes/free-ai-tools.test.ts) and a real run per tool.
- *  C. PDF to PPT (rebuilt 2026-12-11) end to end: a text PDF becomes a valid PowerPoint with its words; a scanned page with OCR comes back as editable words;
- *     without OCR the scanned page is kept as a picture and the visitor is told; a file that is not a PDF is refused with a message; the new sections are all there.
+ *  C. PDF to PPT (rebuilt 2026-12-11) end to end: a text PDF becomes a valid PowerPoint with its words; a scanned page is read with OCR by itself and comes back as editable words (the visitor is told to check them); a file that is not a PDF is refused with a message; the new sections are all there.
  * The AI tools' own flows are proven by suites 141 (outline, script, PDF to presentation), 37 (audio/video) and 38 (script); the PDF tools by 104, 106, 107, 40, 62, 67, 117.
  * This suite makes no AI call.
  *   E2E_WEB=http://localhost:3100 node e2e/run.mjs 151-free-tools-production
@@ -293,12 +292,11 @@ export default async function () {
   })
 
   // ── PDF to PPT, end to end ──────────────────────────────────────────────
-  const convert = async (opts, file, { ocr = false } = {}) => {
+  const convert = async (opts, file) => {
     const ctx = await b.newContext({ ...opts, acceptDownloads: true }); const p = await ctx.newPage(); const errs = []
     p.on('pageerror', (e) => errs.push(String(e)))
     await p.goto(`${WEB}/free-tools/pdf-to-ppt`, { waitUntil: 'networkidle' })
     await p.getByLabel('Choose a PDF').setInputFiles(file)
-    if (ocr) await p.getByRole('radio').nth(1).check()
     await p.getByRole('button', { name: 'Convert to PowerPoint' }).click()
     const ready = p.getByText('Your PowerPoint is ready')
     await ready.waitFor({ timeout: 180_000 })
@@ -320,17 +318,11 @@ export default async function () {
     })
   }
 
-  await s.check('a scanned page with OCR comes back as editable words', null, async () => {
-    const r = await convert(DESKTOP, { name: 'scan.pdf', mimeType: 'application/pdf', buffer: await scannedPdf(b) }, { ocr: true })
+  await s.check('a scanned page is read with OCR by itself: it comes back as editable words, and the visitor is told to check them', null, async () => {
+    const r = await convert(DESKTOP, { name: 'scan.pdf', mimeType: 'application/pdf', buffer: await scannedPdf(b) })
     const text = slideTexts(r.pptx).join(' ')
     expect(/safety/i.test(text) && /review/i.test(text), `OCR text: "${text.slice(0, 120)}"`)
-  })
-
-  await s.check('the same scanned page without OCR is kept as a picture, and the visitor is told', null, async () => {
-    const r = await convert(DESKTOP, { name: 'scan.pdf', mimeType: 'application/pdf', buffer: await scannedPdf(b) })
-    expect(/1 page has no selectable text/.test(r.status), `status: ${r.status.slice(0, 160)}`)
-    const z = unzipSync(new Uint8Array(r.pptx))
-    expect(Object.keys(z).some((n) => /^ppt\/media\//.test(n)), 'no page picture in the file')
+    expect(/1 page was a scan and was read with OCR/.test(r.status), `status: ${r.status.slice(0, 160)}`)
   })
 
   await s.check('a file that is not a PDF is refused with a message, and nothing breaks', null, async () => {
