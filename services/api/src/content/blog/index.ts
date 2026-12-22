@@ -5,6 +5,7 @@ import magicslidesAlternatives from './magicslides-alternatives.ts'
 import pdfToPresentation from './pdf-to-presentation.ts'
 import promptToPpt from './prompt-to-ppt.ts'
 import slidesdonePricing from './slidesdone-pricing.ts'
+import slidesdoneVsBeautifulAi from './slidesdone-vs-beautiful-ai.ts'
 
 /** One article that ships with the code, as a DRAFT for the owner to read and publish (seed-blog.ts). */
 export interface BlogArticle {
@@ -30,4 +31,4 @@ export interface BlogArticle {
   body: string
 }
 
-export const BLOG_ARTICLES: BlogArticle[] = [pdfToPresentation, promptToPpt, designPrinciples, createPresentationWithAi, aiPresentationMakerForStudents, magicslidesAlternatives, slidesdonePricing]
+export const BLOG_ARTICLES: BlogArticle[] = [pdfToPresentation, promptToPpt, designPrinciples, createPresentationWithAi, aiPresentationMakerForStudents, magicslidesAlternatives, slidesdonePricing, slidesdoneVsBeautifulAi]

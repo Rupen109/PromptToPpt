@@ -30,7 +30,7 @@ Here is every plan, what it includes, and how the price compares.
 | Price a month | **₹0** | **₹300** | **₹700** | **₹1,300** |
 | Price a year | ₹0 | ₹2,880 | ₹6,720 | ₹12,480 |
 | Credits a month | 150 | 1,150 | 2,000 | 3,700 |
-| Decks a month | 5, up to 10 slides | 15, up to 15 slides | 50, up to 25 slides | 50, the longest decks |
+| Decks a month | 5, up to 10 slides | 15, up to 15 slides | 50, up to 25 slides | 150, up to 100 slides |
 | Edit with AI | **Yes** | **Yes** | **Yes** | **Yes** |
 | Download | | PowerPoint, PDF, JPG | Every format | Every format |
 | Brand kits and Morph animation | | | Yes | Yes |
