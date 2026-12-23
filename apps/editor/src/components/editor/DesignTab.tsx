@@ -2,6 +2,7 @@ import { BULLET_GLYPHS, CARD_STYLES, DECOR_STYLES, HEADER_STYLES, PHOTO_STYLES, 
 import { useState, type ReactNode } from 'react'
 import * as C from '@/editor/commands'
 import { useDoc } from '@/editor/store'
+import { undoHint } from '../../lib/keys'
 
 /** words for the stored values (the stored ones are short ids) */
 const nice = (v: string) => v.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())
@@ -62,7 +63,7 @@ export function DesignTab({ doc }: { doc: Presentation }) {
           <FooterText key={st.footerText ?? ''} saved={st.footerText ?? ''} placeholder={doc.title} onSave={(t) => set('footer text', { footerText: t })} />
         )}
       </section>
-      <p className="text-xs text-slate-500">Changes redraw the designed slides. Slides you edited by hand keep their objects. Undo with ⌘Z.</p>
+      <p className="text-xs text-slate-500">Changes redraw the designed slides. Slides you edited by hand keep their objects. {undoHint()}</p>
     </div>
   )
 }

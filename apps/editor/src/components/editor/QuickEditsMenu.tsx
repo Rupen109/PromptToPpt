@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { QUICK_EDITS, type QuickEditId } from '@prompttoppt/validation'
 import { AlignLeft, Contrast, Eraser, Image as ImageIcon, ImagePlus, Lock, MessageSquareQuote, Megaphone, PenLine, Rows2, Scissors, Smile, SpellCheck, Sparkles, StickyNote, Type, Wand2, Zap, type LucideIcon } from '@prompttoppt/ui/icons'
 import type { ModelOption } from '@prompttoppt/api-client'
@@ -6,6 +6,7 @@ import { api } from '@/lib/api'
 import { useEntitlements } from '@/lib/entitlements'
 import { useUi } from '@/editor/ui'
 import { Portal } from '@/components/Portal'
+import { placeMenu } from './menuPlace'
 
 const ICON: Record<QuickEditId, LucideIcon> = {
   improve: Sparkles, expand: AlignLeft, shorten: Scissors, simplify: Type, tone_professional: MessageSquareQuote, tone_friendly: Smile, tone_persuasive: Megaphone,
@@ -19,8 +20,9 @@ const GROUPS = ['Writing', 'Design', 'Pictures'] as const
  * for each, so nothing is guessed from words. A plan without AI edits is offered the upgrade instead (every plan has them since 2026-12-03, Starter on its free credits).
  */
 export function QuickEditsButton({ className, locked }: { className: string; locked: boolean }) {
-  // where the menu opens: above the button, centred on it (drawn in a portal: the toolbar scrolls sideways and would cut it off)
-  const [open, setOpen] = useState<{ x: number; bottom: number } | null>(null)
+  // the button it opened from (drawn in a portal: the toolbar scrolls sideways and would cut it off); where it goes is measured (placeMenu: whole and on screen, a phone too)
+  const [open, setOpen] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
+  const [at, setAt] = useState<{ left: number; top: number; maxHeight: number } | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -30,10 +32,18 @@ export function QuickEditsButton({ className, locked }: { className: string; loc
     window.addEventListener('pointerdown', away); window.addEventListener('keydown', esc)
     return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('keydown', esc) }
   }, [open])
+  useLayoutEffect(() => {
+    const el = menu.current
+    if (!open || !el) return
+    const place = () => setAt(placeMenu(open, { w: el.offsetWidth, h: el.scrollHeight }, { w: window.innerWidth, h: window.innerHeight }))
+    place()
+    const ro = new ResizeObserver(place); ro.observe(el.firstElementChild ?? el)
+    return () => ro.disconnect()
+  }, [open])
   return (
     <div ref={box} className="relative">
-      <button type="button" className={className} aria-haspopup="menu" aria-expanded={!!open} onClick={(e) => { if (open) return setOpen(null); const r = e.currentTarget.getBoundingClientRect(); setOpen({ x: r.left + r.width / 2, bottom: window.innerHeight - r.top + 10 }) }}><Zap aria-hidden size={16} /><span className="dock-label dock-label-later">Quick edits</span></button>
-      {open && <Portal><div ref={menu} className="fixed z-50" style={{ left: Math.min(Math.max(155, open.x), window.innerWidth - 155), bottom: open.bottom, transform: 'translateX(-50%)' }}><QuickMenu locked={locked} onDone={() => setOpen(null)} /></div></Portal>}
+      <button type="button" className={className} aria-haspopup="menu" aria-expanded={!!open} onClick={(e) => { if (open) return setOpen(null); const r = e.currentTarget.getBoundingClientRect(); setAt(null); setOpen({ left: r.left, top: r.top, width: r.width, height: r.height }) }}><Zap aria-hidden size={16} /><span className="dock-label dock-label-later">Quick edits</span></button>
+      {open && <Portal><div ref={menu} className="fixed z-50 overflow-y-auto overscroll-contain rounded-2xl" style={at ? { left: at.left, top: at.top, maxHeight: at.maxHeight } : { left: 0, top: 0, visibility: 'hidden' }}><QuickMenu locked={locked} onDone={() => setOpen(null)} /></div></Portal>}
     </div>
   )
 }

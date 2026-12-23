@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 export type MenuItem =
   | { type?: 'item'; label: string; onClick: () => void; disabled?: boolean; danger?: boolean; hint?: string }
@@ -43,8 +44,9 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
     setPos({ left: Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8)), top: Math.max(8, Math.min(y, window.innerHeight - h - 8)) })
   }, [x, y, items.length])
   const { left, top } = pos
-  return (
-    <div ref={ref} role="menu" style={{ position: 'fixed', left, top, zIndex: 60, maxHeight: 'calc(100vh - 16px)', overflowY: 'auto' }} className="w-56 bg-white border border-border rounded-xl shadow-xl p-1.5 text-sm">
+  // drawn on the page itself (a portal): inside a panel that has a transform or a blur, "fixed" is measured from that panel, not the window, and the menu ran off the screen
+  return createPortal(
+    <div ref={ref} role="menu" style={{ position: 'fixed', left, top, zIndex: 60, maxHeight: window.innerHeight - 16, overflowY: 'auto', overscrollBehavior: 'contain' }} /* (the window's real height: a phone's 100vh counts the part under its address bar) */ className="w-56 bg-white border border-border rounded-xl shadow-xl p-1.5 text-sm">
       {items.map((it, i) => {
         if (it.type === 'divider') return <div key={i} role="separator" className="h-px bg-border my-1" />
         if (it.type === 'swatches')
@@ -58,6 +60,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
           </button>
         )
       })}
-    </div>
+    </div>,
+    document.body,
   )
 }

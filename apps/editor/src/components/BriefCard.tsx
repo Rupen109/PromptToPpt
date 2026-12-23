@@ -6,7 +6,7 @@ const FAMILY: Record<string, string> = { pitch: 'Pitch & investors', sales: 'Sal
 /** "Here's what I understood" — shown before anything is generated, so a misunderstanding costs nothing. */
 export function BriefCard({ analysis, keepDesign }: { analysis: PromptAnalysis; keepDesign?: boolean }) {
   const rows: [string, string | undefined][] = [
-    ['About', analysis.topic], ['For', analysis.audience], ['Goal', analysis.objective], ['Tone', analysis.tone], ['Style of deck', analysis.category ? FAMILY[analysis.category] : undefined], ['Language', analysis.language?.toUpperCase()],
+    ['About', analysis.topic], ['For', analysis.audience], ['Goal', analysis.objective], ['Tone', analysis.tone], ['Reading level', analysis.readingLevel === 'simple' ? 'Simple, everyday words' : analysis.readingLevel === 'advanced' ? 'Expert, technical words' : undefined], ['Style of deck', analysis.category ? FAMILY[analysis.category] : undefined], ['Language', analysis.language?.toUpperCase()],
   ]
   const facts = analysis.facts ?? []
   return (

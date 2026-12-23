@@ -33,10 +33,10 @@ export function TypingBar({ el, slideId, scale, stageWidth, stageHeight, theme, 
   const keep = (e: { preventDefault: () => void }) => e.preventDefault() // a click here must not take the caret out of the box
   const format = (flag: InlineFlag) => { const root = restoreInline(); if (root && requireAdvanced()) formatInline(root, flag) }
   const colour = (c: TextElement['color'], hex: string) => { const root = restoreInline(); if (root && requireAdvanced()) colourInline(root, c, hex) }
-  const { measure, top: placeTop, left: placeLeft } = useToolbarPlace(el, scale, stageWidth, stageHeight, { belowRoom: 0 }) // (no rotate handle while typing)
+  const { measure, top: placeTop, left: placeLeft, maxWidth } = useToolbarPlace(el, scale, stageWidth, stageHeight, { belowRoom: 0 }) // (no rotate handle while typing)
   const left = placeLeft
   return (
-    <div role="toolbar" aria-label="Text tools" data-inline-keep data-testid="typing-bar" ref={measure} style={{ position: 'absolute', top: placeTop, left, zIndex: 20 }}
+    <div role="toolbar" aria-label="Text tools" data-inline-keep data-testid="typing-bar" ref={measure} style={{ position: 'absolute', top: placeTop, left, zIndex: 20, width: 'max-content', maxWidth, overflowX: 'auto' }}
       className="flex items-center gap-0.5 bg-white border border-border rounded-xl shadow-lg px-1.5 py-1 text-xs text-slate-600" onPointerDown={(e) => e.stopPropagation()}>
       {FLAGS.map(([flag, label, Icon, keys]) => (
         <button key={flag} type="button" aria-label={label} title={`${label} the selected words (${keys})`} aria-pressed={state[flag]} onMouseDown={keep} onClick={() => format(flag)} className={`${btn} ${state[flag] ? 'bg-slate-100 text-slate-900' : ''}`}><Icon aria-hidden size={16} /></button>

@@ -70,7 +70,7 @@ export function FormatBar({ el, around, slideId, scale, stageWidth, stageHeight,
   const inGroup = siblings.some((e) => picked.includes(e.id) && !!e.groupId)
   const docId = useDoc((s) => s.doc?.id ?? '')
   const text = el.type === 'text' ? el : null
-  const { measure, top: placeTop, left: placeLeft, maxHeight: placeMaxH } = useToolbarPlace(around ?? el, scale, stageWidth, stageHeight)
+  const { measure, top: placeTop, left: placeLeft, maxHeight: placeMaxH, maxWidth: placeMaxW } = useToolbarPlace(around ?? el, scale, stageWidth, stageHeight)
   const top = placeTop
   const left = placeLeft
   const adv = (fn: () => void) => () => requireAdvanced() && fn()
@@ -78,7 +78,7 @@ export function FormatBar({ el, around, slideId, scale, stageWidth, stageHeight,
   const set = (patch: Record<string, unknown>, key: string) => adv(() => apply('Colour', (d) => C.updateElement(d, slideId, el.id, patch as Partial<SlideElement>), { mergeKey: `${key}:${el.id}` }))()
 
   return (
-    <div ref={measure} role="toolbar" aria-label="Element tools" data-testid="format-bar" style={{ position: 'absolute', top, left, zIndex: 20, maxWidth: Math.max(280, stageWidth - 8), ...(placeMaxH ? { maxHeight: placeMaxH, overflowY: 'auto' as const } : {}) }} className="flex flex-wrap items-center gap-0.5 bg-white border border-border rounded-xl shadow-lg px-1.5 py-1" onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={measure} role="toolbar" aria-label="Element tools" data-testid="format-bar" style={{ position: 'absolute', top, left, zIndex: 20, width: 'max-content', maxWidth: placeMaxW, ...(placeMaxH ? { maxHeight: placeMaxH, overflowY: 'auto' as const } : {}) }} className="flex flex-wrap items-center gap-0.5 bg-white border border-border rounded-xl shadow-lg px-1.5 py-1" onPointerDown={(e) => e.stopPropagation()}>
       {text && (
         <>
           <button aria-label="Smaller text" className={btn} onClick={adv(() => apply('Font size', (d) => C.updateElement(d, slideId, el.id, { fontSize: Math.max(10, text.fontSize - 2) }), { mergeKey: `fs:${el.id}` }))}><Minus aria-hidden size={16} /></button>

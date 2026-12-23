@@ -260,11 +260,12 @@ export function HomePage() {
               </div>
             )}
             {/* one quiet bar: add sources · how the deck starts · language · create */}
-            <div className="flex items-center gap-2 border-t border-slate-100 px-3 sm:px-4 py-3">
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2 border-t border-slate-100 px-3 sm:px-4 py-2.5 sm:py-3">
+              {/* a phone: one row of small round controls (labels went to two rows); their names stay for screen readers */}
+              <div className="flex min-w-0 flex-1 flex-wrap max-sm:flex-nowrap items-center gap-2 max-sm:gap-1.5">
                 <button type="button" onClick={() => setDialog(true)} title="Add a PDF, Word, PowerPoint or Excel file, a web page, a YouTube video, a recording or notes"
-                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-white px-3 text-sm font-medium text-slate-700 hover:border-slate-400 transition">
-                  <Paperclip aria-hidden size={16} className="shrink-0" /><span>Add files<span className="max-sm:sr-only"> or links</span></span>
+                  className="inline-flex h-10 max-sm:h-9 max-sm:w-9 max-sm:justify-center max-sm:px-0 max-sm:rounded-full shrink-0 items-center gap-2 rounded-xl border border-border bg-white px-3 text-sm font-medium text-slate-700 hover:border-slate-400 transition">
+                  <Paperclip aria-hidden size={16} className="shrink-0" /><span className="max-sm:sr-only">Add files or links</span>
                 </button>
                 <StartFromMenu
                   value={morphTpl ? 'morph' : fileTpl ? 'design' : 'prompt'}
@@ -276,9 +277,9 @@ export function HomePage() {
                   onDesign={openPicker}
                   onRemix={openRemixFile}
                 />
-                <label className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-white pl-3 pr-1 text-sm text-slate-700 hover:border-slate-400 transition" title="The language the deck is written in">
+                <label className="inline-flex h-10 max-sm:h-9 max-sm:rounded-full max-sm:pl-2.5 min-w-0 items-center gap-1.5 rounded-xl border border-border bg-white pl-3 pr-1 text-sm text-slate-700 hover:border-slate-400 transition" title="The language the deck is written in">
                   <Globe aria-hidden size={16} className="shrink-0" />
-                  <select value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Deck language" className="bg-transparent py-1 pointer-coarse:py-2.5 pr-1 text-sm font-medium focus:outline-none max-w-[140px]">
+                  <select value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Deck language" className="bg-transparent py-1 sm:pointer-coarse:py-2.5 pr-1 text-sm font-medium focus:outline-none max-w-[140px] max-sm:max-w-[104px] min-w-0">
                     <option value="">Auto-detect language</option>
                     {OFFERED_DECK_LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name === l.native ? l.name : `${l.name} — ${l.native}`}</option>)}
                   </select>
@@ -289,7 +290,7 @@ export function HomePage() {
                 disabled={!prompt.trim() && !fileTpl}
                 aria-label="Create Presentation"
                 title={!prompt.trim() && !fileTpl ? 'Type what your presentation should be about' : 'Create Presentation'}
-                className="shrink-0 grid h-11 w-11 place-items-center rounded-full bg-primary text-white shadow-sm hover:brightness-110 transition disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed"
+                className="shrink-0 grid h-11 w-11 max-sm:h-10 max-sm:w-10 place-items-center rounded-full bg-primary text-white shadow-sm hover:brightness-110 transition disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed"
               >
                 <Send size={20} strokeWidth={2} aria-hidden />
               </button>
@@ -304,8 +305,8 @@ export function HomePage() {
             {pasteNote && <p role="status" data-testid="paste-note" className="px-5 sm:px-7 pb-4 -mt-1 text-sm text-slate-700">{pasteNote} <button type="button" onClick={() => setPasteNote(null)} className="underline">Got it</button></p>}
             {attachError && <p role="alert" className="px-5 sm:px-7 pb-4 -mt-1 text-sm font-medium text-red-700">{attachError}</p>}
           </form>
-          <div className="mt-4 flex flex-wrap justify-center gap-2" aria-label="Ideas to start from">
-            {IDEAS.map((idea) => <button key={idea} type="button" onClick={() => { setPrompt((p) => p || `${idea} on `); box.current?.focus() }} className="rounded-full border border-border bg-white px-3.5 py-1.5 text-sm text-slate-600 hover:border-primary/50 hover:text-primary transition">{idea}</button>)}
+          <div className="mt-4 flex flex-wrap justify-center gap-2 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:snap-x max-sm:-mx-4 max-sm:px-4 max-sm:scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Ideas to start from">
+            {IDEAS.map((idea) => <button key={idea} type="button" onClick={() => { setPrompt((p) => p || `${idea} on `); box.current?.focus() }} className="shrink-0 snap-start rounded-full border border-border bg-white px-3.5 py-1.5 max-sm:px-3 text-sm max-sm:text-[13px] text-slate-600 hover:border-primary/50 hover:text-primary transition">{idea}</button>)}
           </div>
           <p className="mt-5 text-center text-sm text-slate-500">Prefer to build it yourself? <Link to="/scratch" data-testid="home-scratch" className="text-primary font-semibold hover:underline">Create from scratch</Link></p>
         </div>

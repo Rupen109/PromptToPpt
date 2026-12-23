@@ -32,16 +32,16 @@ export function ExportMenu({ total, current, initial, allowed, onExport }: {
   const radio = 'flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-sm'
 
   return (
-    <div role="dialog" aria-label="Export" data-testid="export-menu" className="absolute right-0 mt-2 w-72 bg-white border border-border rounded-xl shadow-lg p-2 z-30">
+    <div role="dialog" aria-label="Export" data-testid="export-menu" className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-4.5rem)] overflow-y-auto overscroll-contain bg-white border border-border rounded-xl shadow-lg p-2 z-30">{/* (scrolls inside on a phone held sideways) */}
       {total > 1 && (
-        <fieldset className="pb-2 mb-2 border-b border-border">
+        <fieldset className="min-w-0 pb-2 mb-2 border-b border-border">{/* (a fieldset is as wide as its widest field by default: the range box pushed the menu past a phone screen) */}
           <legend className="px-2 pb-1 text-xs font-semibold text-slate-500">Slides</legend>
           <label className={radio}><input type="radio" name="export-scope" checked={scope === 'all'} onChange={() => setScope('all')} />All slides <span className="text-slate-500">({total})</span></label>
           <label className={radio}><input type="radio" name="export-scope" checked={scope === 'current'} onChange={() => setScope('current')} />This slide <span className="text-slate-500">({current})</span></label>
           <label className={radio}>
             <input type="radio" name="export-scope" checked={scope === 'range'} onChange={() => setScope('range')} />Slides
             <input aria-label="Slides to export" data-testid="export-range" placeholder="e.g. 1-3, 5" value={range} onChange={(e) => { setRange(e.target.value); setScope('range') }} /* typing a range chooses "Slides"; passing through with Tab must not (it turned every download off for keyboard users) */
-              className={`ml-1 flex-1 min-w-0 h-7 border rounded-md px-2 text-sm ${scope === 'range' && range && !parsed?.ok ? 'border-red-400' : 'border-border'}`} />
+              className={`ml-1 flex-1 w-0 min-w-0 h-7 border rounded-md px-2 text-sm ${scope === 'range' && range && !parsed?.ok ? 'border-red-400' : 'border-border'}`} />
           </label>
           {scope === 'range' && range && parsed && !parsed.ok && <p role="alert" className="px-2 pt-1 text-xs text-red-700">{parsed.why}</p>}
         </fieldset>

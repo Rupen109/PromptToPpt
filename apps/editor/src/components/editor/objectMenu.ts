@@ -6,8 +6,8 @@ import { useUi } from '@/editor/ui'
 import type { MenuItem } from './ContextMenu'
 import { canFlip, canRotate, isWholeGroup } from '@prompttoppt/validation'
 import { arrangeKeys } from './ArrangePanel'
+import { mac } from '../../lib/keys'
 
-const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const key = (k: string, shift = false) => `${shift ? (mac ? '⇧' : 'Shift+') : ''}${mac ? '⌘' : 'Ctrl+'}${k}`
 /** opens a side panel or ribbon (never toggles it closed: the person asked for it) */
 const open = (part: { drawer?: 'ai' | 'selection'; ribbon?: 'animations' }) => useUi.setState(part)

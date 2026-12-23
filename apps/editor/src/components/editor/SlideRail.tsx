@@ -1,9 +1,11 @@
 import { applyBackground } from '@/editor/background'
-import { ChevronDown, MoreHorizontal } from '@prompttoppt/ui/icons'
+import { ChevronDown, MoreHorizontal, Plus } from '@prompttoppt/ui/icons'
 import { EyeOff, Lock, MessageSquare } from '@prompttoppt/ui/icons'
+import { isPhone, useMedia } from '@/lib/device'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Slide, Theme } from '@prompttoppt/validation'
 import { api } from '@/lib/api'
+import { MARGIN, placeMenu } from './menuPlace'
 import type { LayoutId, Presentation } from '@prompttoppt/validation'
 import { SlideCanvas } from '@prompttoppt/ui'
 import { PLACEHOLDER_KINDS, PLACEHOLDER_LABEL, designById, layoutLabel, templateLayouts, themeMode, type PlaceholderKind } from '@prompttoppt/theme'
@@ -38,12 +40,12 @@ function Here({ slideId }: { slideId: string }) {
 }
 
 interface RailActions { open(id: string): void; menu(id: string, x: number, y: number): void; dragStart(i: number): void; dragEnd(): void; dragOver(i: number): boolean; drop(i: number): void }
-interface RailItemProps { slide: Slide; index: number; total: number; title: string; theme: Theme; aspect: Presentation['aspectRatio']; watermark: boolean; active: boolean; readOnly: boolean; dragging: boolean; dropMark: 'above' | 'below' | null; on: RailActions }
+interface RailItemProps { slide: Slide; index: number; total: number; title: string; theme: Theme; aspect: Presentation['aspectRatio']; watermark: boolean; active: boolean; readOnly: boolean; dragging: boolean; dropMark: 'above' | 'below' | null; on: RailActions; thumbW: number; caption: boolean }
 
 /** one thumbnail of the rail: memoised, so a change to one slide redraws that slide's thumbnail only (the store keeps every unchanged slide the same object) */
-const RailItem = memo(function RailItem({ slide: s, index: i, total, title, theme, aspect, watermark, active, readOnly, dragging, dropMark, on }: RailItemProps) {
+const RailItem = memo(function RailItem({ slide: s, index: i, total, title, theme, aspect, watermark, active, readOnly, dragging, dropMark, on, thumbW, caption }: RailItemProps) {
   return (
-    <div className="relative max-md:shrink-0 max-md:w-32" onDragOver={(e) => { if (on.dragOver(i)) e.preventDefault() }} onDrop={(e) => { e.preventDefault(); on.drop(i) }}>
+    <div className="relative max-md:shrink-0 max-md:w-[108px]" onDragOver={(e) => { if (on.dragOver(i)) e.preventDefault() }} onDrop={(e) => { e.preventDefault(); on.drop(i) }}>
       {dropMark && <div aria-hidden className={`absolute left-0 right-0 h-1 bg-primary rounded z-10 ${dropMark === 'below' ? '-bottom-1.5' : '-top-1.5'}`} />}
       <button
         draggable={!readOnly}
@@ -56,19 +58,27 @@ const RailItem = memo(function RailItem({ slide: s, index: i, total, title, them
         data-testid={`thumb-${i}`}
         className={`relative block w-full rounded-md p-0.5 ${active ? 'ring-2 ring-primary' : 'ring-1 ring-border hover:ring-slate-400'} ${dragging ? 'opacity-40' : ''}`}
       >
-        <span className="absolute left-1.5 top-1.5 z-10 text-[11px] font-bold bg-black/60 text-white rounded px-1.5">{i + 1}</span>
+        {!caption && <span className="absolute left-1.5 top-1.5 z-10 text-[11px] font-bold bg-black/60 text-white rounded px-1.5">{i + 1}</span>}
         <Here slideId={s.id} />
         <Bubble slideId={s.id} index={i} />
         {s.locked && <span aria-label="Locked" className="absolute right-1.5 top-1.5 z-10 text-[11px] inline-flex"><Lock aria-hidden size={12} /></span>}
         {s.hidden && <span aria-label="Hidden in Present" title="Hidden in Present" data-testid={`thumb-hidden-${i}`} className={`absolute ${s.locked ? 'right-6' : 'right-1.5'} top-1.5 z-10 text-[11px] inline-flex bg-white/90 rounded px-0.5`}><EyeOff aria-hidden size={12} /></span>}
-        <div className={s.hidden ? 'opacity-45' : undefined}><SlideCanvas slide={s} theme={theme} aspect={aspect} width={172} watermark={watermark} footer={{ index: i, total, title }} /></div>
+        <div className={s.hidden ? 'opacity-45' : undefined}><SlideCanvas slide={s} theme={theme} aspect={aspect} width={thumbW} watermark={watermark} footer={{ index: i, total, title }} /></div>
       </button>
-      {!readOnly && <button aria-label={`Slide ${i + 1} options`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); on.menu(s.id, r.right + 4, r.top) }} className="absolute right-1 bottom-1 z-10 w-6 h-6 pointer-coarse:w-9 pointer-coarse:h-9 rounded bg-white/90 border border-border text-xs hover:bg-white grid place-items-center"><MoreHorizontal aria-hidden size={14} /></button>}
+      {/* by touch or on a narrow screen: "3 ⋯" in a line UNDER the thumbnail (a finger-sized ⋯ on the card covered the slide); with a mouse: the number on the card's corner, a small ⋯ at its bottom right */}
+      {caption ? (
+        <div className="flex items-center justify-between h-8 pl-1">
+          <span aria-hidden className={`text-[12px] font-semibold ${active ? 'text-primary' : 'text-slate-500'}`}>{i + 1}</span>
+          {!readOnly && <button aria-label={`Slide ${i + 1} options`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); on.menu(s.id, r.right + 4, r.top) }} className="w-10 h-8 -mr-1 rounded-md text-slate-500 hover:bg-slate-100 grid place-items-center"><MoreHorizontal aria-hidden size={16} /></button>}
+        </div>
+      ) : !readOnly && <button aria-label={`Slide ${i + 1} options`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); on.menu(s.id, r.right + 4, r.top) }} className="absolute right-1 bottom-1 z-10 w-6 h-6 rounded bg-white/90 border border-border text-xs hover:bg-white grid place-items-center"><MoreHorizontal aria-hidden size={14} /></button>}
     </div>
   )
 })
 
 export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: boolean }) {
+  const strip = useMedia('(max-width: 767px)') // below md the slides run along the bottom as a strip of small thumbnails
+  const coarse = useMedia('(pointer: coarse)'), sideways = useMedia('(max-height: 520px)') // a finger, not a mouse / a phone held sideways (a narrower rail)
   const apply = useDoc((s) => s.apply)
   /** a viewer looks, presents and comments: nothing that changes the deck is offered */
   const readOnly = useDoc((s) => s.readOnly)
@@ -78,7 +88,10 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
   /** the layout gallery opened from a slide's menu: change THAT slide's layout (fixed at the place of the menu, so it stays in view when the rail is scrolled) */
   const [changeFor, setChangeFor] = useState<{ slideId: string; x: number; y: number } | null>(null)
   /** where the gallery of "New slide" opens: beside the rail (the rail scrolls and clips, so the gallery is fixed on the page) */
-  const [addAt, setAddAt] = useState<{ x: number; y: number } | null>(null)
+  // where the layout gallery opened from: beside the rail on a wide screen (x, y), from the button in the phone's bottom strip (`from`)
+  const [addAt, setAddAt] = useState<{ x: number; y: number; from?: { left: number; top: number; width: number; height: number } } | null>(null)
+  const gallery = useRef<HTMLDivElement>(null)
+  const [galleryPos, setGalleryPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null)
   const galleryOpen = addOpen || !!changeFor
   const closeGallery = () => { setAddOpen(false); setChangeFor(null) }
   useEffect(() => {
@@ -89,6 +102,23 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
   }, [galleryOpen])
   /** what each PowerPoint layout looks like, with sample words (the slide you get has empty boxes instead); worked out only while the gallery is open */
   const previews = useMemo(() => (galleryOpen ? Object.fromEntries(PLACEHOLDER_KINDS.map((k) => [k, C.previewSlide(k, doc.theme, doc.aspectRatio)])) as Record<PlaceholderKind, Slide> : null), [galleryOpen, doc.theme, doc.aspectRatio])
+  useLayoutEffect(() => {
+    const el = gallery.current
+    if (!galleryOpen || !el) return
+    const place = () => {
+      const view = { w: window.innerWidth, h: window.innerHeight }, size = { w: el.offsetWidth, h: el.scrollHeight }
+      const at = changeFor ?? addAt
+      const same = (n: { left: number; top: number; maxHeight: number }) => setGalleryPos((o) => (o && o.left === n.left && o.top === n.top && o.maxHeight === n.maxHeight ? o : n))
+      if (!changeFor && addAt?.from) return same(placeMenu(addAt.from, size, view, 'above'))
+      // beside the rail (or at the slide's menu): its top at the point, moved up just enough to fit, scrolling inside when taller than the screen
+      const h = Math.min(size.h, view.h - 2 * MARGIN)
+      same({ left: Math.max(MARGIN, Math.min(at?.x ?? MARGIN, view.w - size.w - MARGIN)), top: Math.max(MARGIN, Math.min(at?.y ?? MARGIN, view.h - h - MARGIN)), maxHeight: h })
+    }
+    place()
+    // (the layout pictures arrive after it opens and make it taller: placed again then)
+    const ro = new ResizeObserver(place); for (const c of el.children) ro.observe(c)
+    return () => ro.disconnect()
+  }, [galleryOpen, changeFor, addAt, previews])
   /** the deck template's OWN layouts that a new slide can start from (with placeholder words), drawn in the template; the rest stay in the plain list below */
   const ownLayouts = useMemo(() => {
     if (!galleryOpen || changeFor) return []
@@ -149,7 +179,9 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
   function menuItems(slideId: string): MenuItem[] {
     const i = indexOf(slideId)
     const slide = doc.slides[i]!
-    if (readOnly) return [{ label: 'Speaker notes', onClick: () => { setActiveSlide(slideId); toggleNotes(true) } }]
+    // speaker notes are not offered on a phone (lib/device.ts)
+    const notes: MenuItem[] = isPhone() ? [] : [{ label: 'Speaker notes', onClick: () => { setActiveSlide(slideId); toggleNotes(true) } }]
+    if (readOnly) return notes
     return [
       { label: 'Duplicate slide', onClick: () => { let id: string | null = null; apply('Duplicate slide', (d) => { id = C.duplicateSlide(d, slideId) }); if (id) setActiveSlide(id) } },
       { label: 'Add slide below', onClick: () => addAfter(i, 'content') },
@@ -160,7 +192,7 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
       ...(slide.locked ? [] : [{ type: 'swatches' as const, label: 'Slide colors', options: Object.entries(doc.theme.colors).filter(([k]) => k !== 'onPrimary').map(([k, v]) => ({ value: v, css: v, title: k })), onPick: (v: string) => apply('Slide colour', (d) => { applyBackground(d, slideId, { kind: 'color', color: v }) }) }]),
       // this slide's own light / dark mode (a pin that stays when the deck's mode changes), or back to the deck's
       ...(slide.locked ? [] : [modeItem(slide as Slide)]),
-      { label: 'Speaker notes', onClick: () => { setActiveSlide(slideId); toggleNotes(true) } },
+      ...notes,
       ...(useUi.getState().canExport ? [{ label: 'Download this slide…', onClick: () => { setActiveSlide(slideId); useUi.getState().openExport('current') } }] : []),
       { label: slide.locked ? 'Unlock slide' : 'Lock slide', onClick: () => apply('Lock slide', (d) => C.setSlideLocked(d, slideId, !slide.locked)) },
       // skipped when presenting, on the shared view and in PDF / picture downloads; still here and in the deck
@@ -172,15 +204,15 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
   }
 
   return (
-    <nav aria-label="Slides" className="max-md:order-last md:w-[208px] shrink-0 bg-white border-t md:border-t-0 md:border-r border-border p-2 md:p-3 max-md:flex max-md:gap-2 max-md:overflow-x-auto md:overflow-y-auto md:space-y-2.5 relative">
-      {!readOnly && <div className="relative max-md:shrink-0 max-md:w-36">
-        <div className="flex">
-          <button onClick={() => { closeGallery(); addAfter(here, 'content') }} className="flex-1 border border-border rounded-l-lg py-2 text-sm font-semibold hover:bg-slate-50">+ New slide</button>
-          <button onClick={(e) => { if (galleryOpen) { closeGallery(); return } const r = e.currentTarget.closest('nav')!.getBoundingClientRect(); const wide = window.innerWidth >= 768; setAddAt({ x: wide ? r.right + 8 : r.left + 8, y: wide ? e.currentTarget.getBoundingClientRect().top : r.top }); setAddOpen(true) }} aria-label="Choose a layout" aria-haspopup="menu" aria-expanded={galleryOpen} className="px-2 pointer-coarse:px-3.5 border border-l-0 border-border rounded-r-lg hover:bg-slate-50 grid place-items-center"><ChevronDown aria-hidden size={16} /></button>
+    <nav aria-label="Slides" className="max-md:order-last md:w-[208px] md:short:w-[150px] shrink-0 bg-white border-t md:border-t-0 md:border-r border-border p-2 md:p-3 max-md:pb-1 max-md:flex max-md:items-start max-md:gap-2.5 max-md:overflow-x-auto max-md:overscroll-x-contain max-md:[scrollbar-width:none] md:overflow-y-auto md:space-y-2.5 relative">
+      {!readOnly && <div className="relative max-md:shrink-0 max-md:w-[72px]">
+        <div className="flex max-md:flex-col">
+          <button onClick={() => { closeGallery(); addAfter(here, 'content') }} className="flex-1 border border-border rounded-l-lg py-2 text-sm font-semibold hover:bg-slate-50 whitespace-nowrap short:text-[13px] max-md:rounded-l-none max-md:rounded-t-lg max-md:h-[62px] max-md:py-0 max-md:inline-flex max-md:flex-col max-md:items-center max-md:justify-center max-md:gap-0.5 max-md:text-[11px] max-md:text-slate-700"><span className="md:hidden" aria-hidden><Plus size={18} /></span><span className="max-md:sr-only">+ </span>New slide</button>
+          <button onClick={(e) => { if (galleryOpen) { closeGallery(); return } const r = e.currentTarget.closest('nav')!.getBoundingClientRect(); const wide = window.innerWidth >= 768; const b = e.currentTarget.getBoundingClientRect(); setGalleryPos(null); setAddAt({ x: wide ? r.right + 8 : r.left + 8, y: wide ? b.top : r.top, ...(wide ? {} : { from: { left: b.left, top: b.top, width: b.width, height: b.height } }) }); setAddOpen(true) }} aria-label="Choose a layout" aria-haspopup="menu" aria-expanded={galleryOpen} className="px-2 pointer-coarse:px-3.5 border border-l-0 border-border rounded-r-lg hover:bg-slate-50 grid place-items-center max-md:border-l max-md:border-t-0 max-md:rounded-r-none max-md:rounded-b-lg max-md:h-8 max-md:px-0 max-md:text-[11px] max-md:text-slate-600 max-md:flex max-md:items-center max-md:justify-center max-md:gap-0.5"><span className="md:hidden">Layout</span><ChevronDown aria-hidden size={16} className="max-md:w-3.5 max-md:h-3.5" /></button>
         </div>
         {galleryOpen && <div aria-hidden className="fixed inset-0 z-20" onClick={closeGallery} />}
         {galleryOpen && previews && (
-          <div role="menu" aria-label={changeFor ? 'Change layout' : 'New slide layout'} style={{ left: Math.max(8, Math.min((changeFor ?? addAt)?.x ?? 8, window.innerWidth - 296)), top: Math.max(8, Math.min((changeFor ?? addAt)?.y ?? 8, window.innerHeight - 460)) }} className="fixed z-30 w-72 bg-white border border-border rounded-xl shadow-xl p-2 text-sm max-h-[85vh] overflow-y-auto">
+          <div ref={gallery} role="menu" aria-label={changeFor ? 'Change layout' : 'New slide layout'} style={galleryPos ?? { left: 0, top: 0, visibility: 'hidden' }} className="fixed z-30 w-72 max-w-[calc(100vw-16px)] bg-white border border-border rounded-xl shadow-xl p-2 text-sm overflow-y-auto overscroll-contain">
             <div className="px-1 pb-1.5 text-[11px] font-bold text-slate-500">{changeFor ? 'CHANGE LAYOUT' : 'NEW SLIDE'}</div>
             <div className="grid grid-cols-2 gap-2">
               {PLACEHOLDER_KINDS.map((k) => (
@@ -226,10 +258,10 @@ export function SlideRail({ doc, watermark }: { doc: Presentation; watermark: bo
         )}
       </div>}
       {doc.slides.map((s, i) => (
-        <RailItem key={s.id} slide={s} index={i} total={doc.slides.length} title={doc.title} theme={doc.theme} aspect={doc.aspectRatio} watermark={watermark} active={s.id === activeSlideId} readOnly={readOnly}
+        <RailItem key={s.id} thumbW={strip ? 104 : sideways ? 124 : 172} caption={strip || coarse} slide={s} index={i} total={doc.slides.length} title={doc.title} theme={doc.theme} aspect={doc.aspectRatio} watermark={watermark} active={s.id === activeSlideId} readOnly={readOnly}
           dragging={dragFrom === i} dropMark={dropAt === i && dragFrom !== null && dragFrom !== i ? (dragFrom < i ? 'below' : 'above') : null} on={on} />
       ))}
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.slideId)} onClose={() => setMenu(null)} />}
+      {menu && (() => { const items = menuItems(menu.slideId); return items.length ? <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} /> : null })()}
     </nav>
   )
 }

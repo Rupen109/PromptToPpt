@@ -39,17 +39,17 @@ export function ConnectionBanner() {
   }
 
   return (
-    <div role="status" aria-live="polite" data-testid="connection-banner" data-state={restored ? 'restored' : state} className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[1000] max-w-[min(680px,calc(100vw-24px))]">
-      <div className={`rounded-xl shadow-lg px-4 py-2.5 text-sm flex items-center gap-3 ${tone}`}>
+    // a phone: the whole width of the screen, the message on its own lines and the status / "Try now" under it (side by side they squeezed the message
+    // into a column one word wide)
+    <div role="status" aria-live="polite" data-testid="connection-banner" data-state={restored ? 'restored' : state} className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[1000] w-[calc(100vw-24px)] sm:w-max max-w-[min(680px,calc(100vw-24px))]">
+      <div className={`rounded-xl shadow-lg px-4 py-2.5 text-sm flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 ${tone}`}>
         <span className="shrink-0">{icon}</span>
-        <span className="flex-1">{text}</span>
-        {!restored && state !== 'unstable' && (
-          reconnecting
-            ? <span className="shrink-0 inline-flex items-center gap-1.5 opacity-80"><Loader2 aria-hidden size={14} className="animate-spin" />Reconnecting…</span>
-            : null
-        )}
-        {!restored && state !== 'unstable' && state !== 'offline' && (
-          <button onClick={() => void probeNow()} className="shrink-0 font-semibold underline">Try now</button>
+        <span className="flex-1 min-w-0 max-sm:basis-[calc(100%-2.75rem)] leading-snug">{text}</span>
+        {!restored && state !== 'unstable' && (reconnecting || state !== 'offline') && (
+          <span className="flex items-center gap-3 max-sm:w-full max-sm:pl-8 max-sm:text-[13px]">
+            {reconnecting && <span className="inline-flex items-center gap-1.5 opacity-80"><Loader2 aria-hidden size={14} className="animate-spin" />Reconnecting…</span>}
+            {state !== 'offline' && <button onClick={() => void probeNow()} className="font-semibold underline">Try now</button>}
+          </span>
         )}
       </div>
     </div>

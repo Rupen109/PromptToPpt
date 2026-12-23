@@ -7,6 +7,7 @@ import * as C from '@/editor/commands'
 import { useDoc } from '@/editor/store'
 import { api } from '@/lib/api'
 import { useEntitlements } from '@/lib/entitlements'
+import { undoHint } from '../../lib/keys'
 
 const field = 'w-full border border-border rounded-lg px-3 py-2 text-sm'
 
@@ -41,7 +42,7 @@ export function BrandThemes({ doc, kit, kitDirty, onNote, onFail }: { doc: Prese
 
   const design = designById(designId)
   const draft = kit && design ? brandTheme(design, mode, { primary: kit.colors.primary, accent: kit.colors.accent, headingFont: kit.fonts.heading, bodyFont: kit.fonts.body, name: kit.name, logo: kit.logo, look: kit.look ?? null }, name.trim() || `${kit.name} ${mode}`) : null
-  const use = (t: BrandTheme) => { apply(`Theme: ${t.name}`, (d) => C.applyThemeObject(d, t.theme)); onNote(`Applied the theme "${t.name}". You can undo it with ⌘Z.`) }
+  const use = (t: BrandTheme) => { apply(`Theme: ${t.name}`, (d) => C.applyThemeObject(d, t.theme)); onNote(`Applied the theme "${t.name}". ${undoHint()}`) }
   const save = async () => {
     if (!kit || !design || busy) return
     if (design.premium && !premiumOk) return upgrade.show(`The "${design.name}" template is available on the Pro plan.`)

@@ -10,6 +10,7 @@ import { uploadDesign } from '@/components/FileTemplatePicker'
 import { useEntitlements } from '@/lib/entitlements'
 import { SlideLoader } from '../SlideLoader'
 import { BrandThemes } from './BrandThemes'
+import { undoHint } from '../../lib/keys'
 
 type Form = { name: string; primary: string; accent: string; heading: string; body: string; /** '' = the presentation's own */ lookMode: '' | 'light' | 'dark'; lookRadius: string }
 const formOf = (k: BrandKit): Form => ({ name: k.name, primary: k.colors.primary ?? '', accent: k.colors.accent ?? '', heading: k.fonts.heading ?? '', body: k.fonts.body ?? '', lookMode: k.look?.mode ?? '', lookRadius: k.look?.radius === null || k.look?.radius === undefined ? '' : String(k.look.radius) })
@@ -68,11 +69,11 @@ export function BrandTab({ doc, slideId }: { doc: Presentation; slideId: string 
     // a website's light/dark and corners (the same rule as a new deck and Edit with AI): said in the message, and only on the whole presentation
     const look = parts.look ? siteLookChange(doc.theme, b.look) : { mode: null, radius: null }
     const lookSaid = [look.mode ? `The presentation is ${look.mode} now, like the site.` : '', look.radius !== null ? (look.radius === 0 ? 'Corners are square, like its buttons.' : `Corners are rounded like its buttons (${look.radius} px).`) : ''].filter(Boolean).join(' ')
-    if (!ids) { apply(label, (d) => C.applyBrand(d, b, parts)); return `Applied to every slide.${lookSaid ? ` ${lookSaid}` : ''} You can undo it with ⌘Z.` }
+    if (!ids) { apply(label, (d) => C.applyBrand(d, b, parts)); return `Applied to every slide.${lookSaid ? ` ${lookSaid}` : ''} ${undoHint()}` }
     let n = 0
     apply(label, (d) => { n = C.applyBrandToSlides(d, ids, b, parts) })
     const slidesOnly = lookSaid ? ' A light or dark look and corner roundness belong to the whole presentation, so they were not put on these slides only.' : ''
-    return n ? `Applied to ${said}.${slidesOnly} You can undo it with ⌘Z.` : 'Nothing was changed: those slides are locked.'
+    return n ? `Applied to ${said}.${slidesOnly} ${undoHint()}` : 'Nothing was changed: those slides are locked.'
   }
   const branded = doc.slides.flatMap((x, i) => (x.brand ? [i + 1] : []))
   const fail = useCallback((e: unknown) => {

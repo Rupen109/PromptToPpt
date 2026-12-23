@@ -33,4 +33,15 @@ describe('placeBar: a toolbar never covers the object it works on when there is 
     expect(at.top).toBeGreaterThanOrEqual(4)
     expect(at.top + 300).toBeLessThanOrEqual(860)
   })
+  it('a phone held sideways: the slide is narrow, the bar may use the free page beside it (never wraps into a column taller than the screen)', () => {
+    // stage 300 wide in an 830-wide page that starts 265 px to its left; 290 px of visible height under the slide's top
+    const at = placeBar({ left: 20, top: 40, width: 260, height: 40 }, { w: 700, h: 44 }, { w: 300, floor: 290, left: -257, right: 557 })
+    expect(at.left).toBeGreaterThanOrEqual(-257)
+    expect(at.left + 700).toBeLessThanOrEqual(557)
+  })
+  it('a bar taller than the whole visible page: kept on it and scrolling inside', () => {
+    const at = placeBar({ left: 0, top: 0, width: 300, height: 160 }, { w: 300, h: 500 }, { w: 300, floor: 290 })
+    expect(at.top).toBeGreaterThanOrEqual(4)
+    expect(at.top + (at.maxHeight ?? 500)).toBeLessThanOrEqual(290)
+  })
 })

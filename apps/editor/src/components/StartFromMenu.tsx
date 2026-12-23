@@ -63,10 +63,10 @@ export function StartFromMenu({ value, name, designLocked, remixLocked, designUn
       <button ref={button} type="button" data-testid="start-from" aria-haspopup="menu" aria-expanded={open}
         onClick={() => { const r = button.current!.getBoundingClientRect(); setNarrow(r.left + 340 > window.innerWidth - 16 ? { top: r.bottom + 8 } : null); setOpen((o) => !o) }}
         title="How the new presentation starts"
-        className={`inline-flex h-10 max-w-[260px] items-center gap-2 rounded-xl border px-3 text-sm font-medium transition ${value === 'prompt' ? 'border-border bg-white text-slate-700 hover:border-slate-400' : 'border-primary/40 bg-primary/5 text-primary'}`}>
+        className={`inline-flex h-10 max-sm:h-9 max-sm:rounded-full max-sm:px-2.5 max-sm:gap-1 shrink-0 max-w-[260px] max-sm:max-w-[150px] items-center gap-2 rounded-xl border px-3 text-sm font-medium transition ${value === 'prompt' ? 'border-border bg-white text-slate-700 hover:border-slate-400' : 'border-primary/40 bg-primary/5 text-primary'}`}>
         <Icon aria-hidden size={16} className="shrink-0" />
         <span className="hidden sm:inline text-slate-500 font-normal">Start from:</span>
-        <span className="truncate">{label}</span>
+        <span className={`truncate ${value === 'prompt' ? 'max-sm:sr-only' : ''}`}>{label}</span>
         <ChevronDown aria-hidden size={15} className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (

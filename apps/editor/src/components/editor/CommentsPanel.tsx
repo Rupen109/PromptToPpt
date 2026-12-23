@@ -9,6 +9,7 @@ import { useLive } from '@/editor/live'
 import { useUi } from '@/editor/ui'
 import { api } from '@/lib/api'
 import { SlideLoader } from '../SlideLoader'
+import { sendKeysHint } from '../../lib/keys'
 
 const ago = (iso: string) => {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000)
@@ -91,7 +92,7 @@ function Composer({ label, placeholder, initial = '', submitLabel, people, onSub
       <div className="flex items-center gap-2">
         <button type="button" onClick={() => void send()} disabled={busy || !text.trim()} className="bg-primary text-white rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-40">{busy ? 'Sending…' : submitLabel}</button>
         {onCancel && <button type="button" onClick={onCancel} className="text-sm text-slate-600 underline">Cancel</button>}
-        <span className={`ml-auto text-[11px] ${over ? 'text-red-700 font-semibold' : 'text-slate-400'}`} aria-live="off">{text.trim().length > MAX_BODY - 200 ? `${text.trim().length}/${MAX_BODY}` : 'Ctrl/Cmd+Enter to send'}</span>
+        <span className={`ml-auto text-[11px] ${over ? 'text-red-700 font-semibold' : 'text-slate-400'}`} aria-live="off">{text.trim().length > MAX_BODY - 200 ? `${text.trim().length}/${MAX_BODY}` : sendKeysHint()}</span>
       </div>
     </div>
   )
@@ -212,7 +213,7 @@ export function CommentsPanel({ doc, slideId, deckId, role, onClose }: { doc: Pr
   const counts = { open: threads.filter((t) => t.status === 'open').length, resolved: threads.filter((t) => t.status === 'resolved').length }
   const change = () => refresh()
   return (
-    <aside aria-label="Comments" className="w-[360px] max-lg:fixed max-lg:z-40 max-lg:inset-x-0 max-lg:bottom-0 max-lg:top-auto max-lg:h-[55vh] max-lg:w-auto max-lg:short:inset-x-auto max-lg:short:right-0 max-lg:short:top-12 max-lg:short:bottom-0 max-lg:short:h-auto max-lg:short:w-[46%] max-lg:short:rounded-none max-lg:short:border-l max-lg:shadow-2xl max-lg:rounded-t-2xl max-lg:border-t max-lg:max-w-full shrink-0 bg-white border-l border-border flex flex-col">
+    <aside aria-label="Comments" className="w-[360px] max-lg:fixed max-lg:z-40 max-lg:inset-x-0 max-lg:bottom-0 max-lg:top-auto max-lg:h-[var(--sheet-h,55vh)] max-lg:w-auto max-lg:short:inset-x-auto max-lg:short:right-0 max-lg:short:top-12 max-lg:short:bottom-0 max-lg:short:h-auto max-lg:short:w-[46%] max-lg:short:rounded-none max-lg:short:border-l max-lg:shadow-2xl max-lg:rounded-t-2xl max-lg:border-t max-lg:max-w-full shrink-0 bg-white border-l border-border flex flex-col">
       <div className="flex items-center justify-between px-4 py-3 border-b border-border">
         <h2 className="font-semibold">Comments</h2>
         <button onClick={onClose} aria-label="Close comments panel" className="text-xl leading-none text-slate-500 hover:text-slate-800"><X aria-hidden size={20} /></button>

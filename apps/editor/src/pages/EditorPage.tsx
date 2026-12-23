@@ -1,10 +1,10 @@
 import { AccountButton } from '@/components/AccountButton'
 import { AlertTriangle, Ban, ChevronDown, ChevronRight, Home, Lock, MessageSquare, MoreVertical, Palette, Play, Plus, Sparkles, Users } from '@prompttoppt/ui/icons'
-import { PhoneEditNote } from '@/components/editor/PhoneEditNote'
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMedia, usePhone } from '@/lib/device'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, isGateError } from '@prompttoppt/api-client'
-import { describeSlides, type ExportFormat, type Presentation, type SlideContent } from '@prompttoppt/validation'
+import { CANVAS, describeSlides, type ExportFormat, type Presentation, type SlideContent } from '@prompttoppt/validation'
 import { undrawn } from '@prompttoppt/theme'
 import { ExportMenu } from '@/components/editor/ExportMenu'
 import { QuickEditsButton } from '@/components/editor/QuickEditsMenu'
@@ -14,7 +14,7 @@ import { ImageDialog } from '@/components/editor/ImageDialog'
 import { backgroundRemovalProvider } from '@/lib/bgremoval/providers'
 import { ContextMenu, type MenuItem } from '@/components/editor/ContextMenu'
 import { DeckRewriteDialog } from '@/components/editor/DeckRewriteDialog'
-import { EditorCanvas } from '@/components/editor/EditorCanvas'
+import { EditorCanvas, roomUnderSlide } from '@/components/editor/EditorCanvas'
 import { PeerAvatars } from '@/components/editor/PeerAvatars'
 import { RemixDialog } from '@/components/editor/RemixDialog'
 import { ShareDialog } from '@/components/editor/ShareDialog'
@@ -249,6 +249,31 @@ export function EditorPage() {
   }, [])
 
   const slide = useMemo(() => doc?.slides.find((s) => s.id === activeSlideId) ?? doc?.slides[0] ?? null, [doc, activeSlideId])
+  const phone = usePhone()
+  // a phone held sideways: little height, so less padding round the slide and the dock closer to the edge (chosen here: Tailwind puts sm: after any custom variant)
+  const sideways = useMedia('(max-height: 520px)')
+  const sheetOpen = !!drawer // every panel is a bottom sheet below lg (index: the panels' own `max-lg:` classes)
+  // Below lg a side panel (Edit with AI, Style, Comments…) is a sheet from the bottom. The slide keeps the full width of the screen and the
+  // sheet takes the room left under it (never under 42% or over 72% of the height): the sheet's height is worked out from the slide's, not the other way round.
+  const rowRef = useRef<HTMLDivElement>(null), mainRef = useRef<HTMLElement>(null)
+  const [sheetH, setSheetH] = useState<number | null>(null)
+  const aspect = doc?.aspectRatio
+  useLayoutEffect(() => {
+    const row = rowRef.current, main = mainRef.current
+    if (!drawer || !aspect || !row || !main) { setSheetH(null); return }
+    const measure = () => {
+      const vw = window.innerWidth, vh = window.innerHeight
+      if (vw >= 1024 || vh <= 520) { setSheetH(null); return } // a wide screen has the panel at the side; a phone held sideways has it on the right
+      const pad = vw >= 640 ? 24 : 12, { width: W, height: H } = CANVAS[aspect]
+      const slideH = ((main.clientWidth - 2 * pad) * H) / W
+      const room = vh - row.getBoundingClientRect().top - slideH - 2 * pad - roomUnderSlide(phone, notesOpen)
+      setSheetH(Math.round(Math.min(vh * 0.72, Math.max(vh * 0.42, room))))
+    }
+    measure()
+    const ro = new ResizeObserver(measure); ro.observe(row)
+    window.addEventListener('resize', measure)
+    return () => { ro.disconnect(); window.removeEventListener('resize', measure) }
+  }, [drawer, aspect, load, phone, notesOpen])
   useEffect(() => {
     if (slide && slide.id !== activeSlideId) setActiveSlide(slide.id)
   }, [slide, activeSlideId, setActiveSlide])
@@ -329,11 +354,11 @@ export function EditorPage() {
     { label: 'Image (set URL after)', onClick: () => insert('Insert', (d) => T.addImageFrame(d, slide.id)) },
   ]
   // what each role is offered: a viewer only reads (notes) and looks back (history, read-only); an editor changes the deck; only the owner copies, remixes or deletes it (the server refuses the rest anyway)
-  const moreItems: MenuItem[] = viewer ? [
-    { label: 'Speaker notes', onClick: () => toggleNotes(true) },
-  ] : [
+  // speaker notes are not offered on a phone (nobody writes them there; they are still in the deck and in Present)
+  const notesItem: MenuItem[] = phone ? [] : [{ label: 'Speaker notes', onClick: () => toggleNotes(true) }]
+  const moreItems: MenuItem[] = viewer ? notesItem : [
     { label: slide.locked ? 'Unlock slide' : 'Lock slide', onClick: () => apply('Lock slide', (d) => C.setSlideLocked(d, slide.id, !slide.locked)) },
-    { label: 'Speaker notes', onClick: () => toggleNotes(true) },
+    ...notesItem,
     { type: 'divider' },
     { label: 'Save version', hint: '⌘S', onClick: () => void saveVersion() },
     { label: 'Version history…', onClick: () => setVersions(true) },
@@ -418,7 +443,7 @@ export function EditorPage() {
   const st = autosave.text
 
   return (
-    <div className="h-screen flex flex-col bg-[#eeeeee]">
+    <div className="h-screen flex flex-col bg-[#eeeeee]" style={sheetH ? ({ '--sheet-h': `${sheetH}px` } as CSSProperties) : undefined}>
       <header className="h-14 bg-white border-b border-border flex items-center gap-2 sm:gap-3 px-3 sm:px-4 max-[359px]:gap-1 max-[359px]:px-2 shrink-0">
         <Link to="/" aria-label="Home" className="font-bold text-lg w-8 h-9 pointer-coarse:w-10 pointer-coarse:h-10 grid place-items-center shrink-0"><Home aria-hidden size={20} /></Link>
         <input aria-label="Presentation title" readOnly={viewer} defaultValue={doc.title} key={doc.title} maxLength={200} onBlur={(e) => e.target.value.trim() !== doc.title && apply('Rename', (d) => C.setTitle(d, e.target.value))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} style={{ width: `${Math.min(Math.max(doc.title.length, 14) + 4, 44)}ch` }} className="font-semibold min-w-[56px] max-w-[45vw] h-9 pointer-coarse:h-11 px-3 rounded-lg bg-slate-100 border border-transparent hover:border-slate-300 focus:bg-white focus:border-primary focus:outline focus:outline-2 focus:outline-primary/30 truncate" />
@@ -439,13 +464,15 @@ export function EditorPage() {
           <span className="max-sm:hidden"><AccountButton /></span>
         </div>
       </header>
-      {!viewer && <PhoneEditNote />}
       {writing > 0 && (
         <div role="status" className="px-4 py-2 text-sm bg-primary/10 text-primary font-medium flex items-center gap-2"><Sparkles aria-hidden size={16} className="animate-pulse" />Writing your presentation: {doc.slides.length - writing} of {doc.slides.length} slides ready. Finished slides can be edited now.</div>
       )}
+      {/* below lg an open panel is a sheet over the lower screen: the ribbon steps aside so the slide keeps its size (it is back when the panel closes) */}
+      <div className={sheetOpen ? 'contents max-lg:hidden' : 'contents'}>
       {!viewer && <TopToolbar doc={doc} slide={slide} presentationId={id} requireAdvanced={requireAdvanced} onHistory={() => setVersions(true)} />}
       {!viewer && ribbon === 'animations' && <AnimationsRibbon doc={doc} slide={slide} />}
       {!viewer && ribbon === 'transitions' && <TransitionsRibbon doc={doc} slide={slide} />}
+      </div>
 
       {orphanDraft && !viewer && (
         <div role="alert" data-testid="draft-recovery" className="px-4 py-2 text-sm flex items-center gap-3 bg-amber-50 text-amber-900">
@@ -474,10 +501,12 @@ export function EditorPage() {
           <Link to="/" className="font-semibold underline">Back to my presentations</Link>
         </div>
       )}
-      <div className="flex-1 flex max-md:flex-col min-h-0 relative">
-        <SlideRail doc={doc} watermark={watermark} />
-        <main className={`flex-1 min-w-0 flex flex-col relative ${drawer ? 'max-lg:mb-[55vh] max-lg:short:mb-0 max-lg:short:mr-[46%]' : ''}`}>
-          <div data-stage-scroll className="flex-1 overflow-y-auto p-3 sm:p-6 pb-24 flex flex-col">
+      <div ref={rowRef} className="flex-1 flex max-md:flex-col min-h-0 relative">
+        {/* on a phone the slide strip is under the slide; an open sheet covers that part of the screen, so the strip steps aside too */}
+        <div className={sheetOpen ? 'contents max-md:hidden' : 'contents'}><SlideRail doc={doc} watermark={watermark} /></div>
+        <main ref={mainRef} className={`flex-1 min-w-0 flex flex-col relative ${drawer ? 'max-lg:mb-[var(--sheet-h,55vh)] max-lg:short:mb-0 max-lg:short:mr-[46%]' : ''}`}>
+          {/* the bottom padding is the floating dock's room (`sm:pb-24` too: `sm:p-6` would undo a plain pb-24); with a sheet open below lg the dock is hidden, except on a phone held sideways */}
+          <div data-stage-scroll className={`flex-1 overflow-y-auto flex flex-col ${sideways ? 'p-3 pb-[68px]' : sheetOpen ? 'p-3 sm:p-6 lg:pb-24' : 'p-3 pb-24 sm:p-6 sm:pb-24'}`}>
             {/* the slide sits in the middle of the room it has (sized by EditorCanvas to fit both ways), the notes toggle under it */}
             <div className="w-full max-w-[1600px] mx-auto my-auto">
               <EditorCanvas slide={slide} theme={doc.theme} aspect={doc.aspectRatio} watermark={watermark} requireAdvanced={requireAdvanced} />
@@ -487,17 +516,17 @@ export function EditorPage() {
               {slide.validation.issues.length > 0 && (
                 <ul className="mt-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-1">{slide.validation.issues.map((x, i) => <li key={i} className="flex items-start gap-1.5">{x.severity === 'error' ? <Ban aria-hidden size={14} className="mt-0.5 shrink-0" /> : <AlertTriangle aria-hidden size={14} className="mt-0.5 shrink-0" />}{x.message}</li>)}</ul>
               )}
-              <div className="mt-4">
+              {!phone && <div className="mt-4">
                 <button onClick={() => toggleNotes()} aria-expanded={notesOpen} className="text-sm font-medium text-slate-600 inline-flex items-center gap-1 pointer-coarse:min-h-10">{notesOpen ? <ChevronDown aria-hidden size={16} /> : <ChevronRight aria-hidden size={16} />} Speaker notes</button>
                 {notesOpen && (
                   <textarea aria-label="Speaker notes" readOnly={viewer} value={slide.speakerNotes} maxLength={5000} rows={4} placeholder="What you'll say on this slide…" onChange={(e) => apply('Speaker notes', (d) => C.setSpeakerNotes(d, slide.id, e.target.value), { mergeKey: `notes:${slide.id}` })} className="mt-2 w-full bg-white border border-border rounded-xl p-3 text-sm" />
                 )}
-              </div>
+              </div>}
               </div>
             </div>
           </div>
           {/* the dock's host spans the stage, so the dock can tell how much room the stage has (index.css: .dock-host) */}
-          <div className="dock-host pointer-events-none absolute inset-x-0 bottom-3 sm:bottom-4 z-20 flex justify-center">
+          <div className={`dock-host pointer-events-none absolute inset-x-0 ${sideways ? 'bottom-2' : 'bottom-3 sm:bottom-4'} z-20 flex justify-center ${sheetOpen ? 'max-lg:hidden max-lg:short:flex' : ''}`}>
           <div role="toolbar" aria-label="Editor toolbar" data-floating-dock className="pointer-events-auto max-w-[calc(100%-1rem)] overflow-x-auto flex items-center gap-0.5 sm:gap-1 bg-white border border-border rounded-2xl shadow-lg px-1.5 sm:px-2 py-1.5">
             {!viewer && <button className={tb} aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.top - 330, kind: 'insert' }) }}><Plus aria-hidden size={16} /><span className="dock-label">Insert</span></button>}
             {!viewer && <button className={`${tb} ${drawer === 'style' ? 'bg-slate-100' : ''}`} aria-pressed={drawer === 'style'} onClick={() => setDrawer('style')}><Palette aria-hidden size={16} /><span className="dock-label">Style</span></button>}
@@ -514,7 +543,7 @@ export function EditorPage() {
         {!viewer && drawer === 'morph' && <MorphPanel doc={doc} slide={slide} onClose={() => setDrawer('morph')} />}
         {!viewer && drawer === 'style' && <StyleDrawer doc={doc} slide={slide} onClose={() => setDrawer('style')} />}
         {!viewer && drawer === 'ai' && !aiAvailable && (
-          <aside aria-label="AI assistant" className="w-[360px] max-lg:fixed max-lg:z-40 max-lg:inset-x-0 max-lg:bottom-0 max-lg:top-auto max-lg:h-[55vh] max-lg:w-auto max-lg:short:inset-x-auto max-lg:short:right-0 max-lg:short:top-12 max-lg:short:bottom-0 max-lg:short:h-auto max-lg:short:w-[46%] max-lg:short:rounded-none max-lg:short:border-l max-lg:shadow-2xl max-lg:rounded-t-2xl max-lg:border-t max-lg:max-w-full shrink-0 bg-white border-l border-border p-5 text-sm">
+          <aside aria-label="AI assistant" className="w-[360px] max-lg:fixed max-lg:z-40 max-lg:inset-x-0 max-lg:bottom-0 max-lg:top-auto max-lg:h-[var(--sheet-h,55vh)] max-lg:w-auto max-lg:short:inset-x-auto max-lg:short:right-0 max-lg:short:top-12 max-lg:short:bottom-0 max-lg:short:h-auto max-lg:short:w-[46%] max-lg:short:rounded-none max-lg:short:border-l max-lg:shadow-2xl max-lg:rounded-t-2xl max-lg:border-t max-lg:max-w-full shrink-0 bg-white border-l border-border p-5 text-sm">
             <h2 className="font-semibold mb-2">AI is paused</h2>
             <p className="text-slate-600">{maintenance ? "We're doing some quick maintenance, so the AI assistant is paused for a short while. Your work is safe — please try again soon." : 'The AI assistant is switched off right now. You can keep editing by hand.'}</p>
           </aside>

@@ -3,8 +3,8 @@ import { ArrowDown, ArrowUp, BringToFront, FlipHorizontal2, FlipVertical2, Rotat
 import { canFlip, canRotate, isWholeGroup, normAngle, type Slide } from '@prompttoppt/validation'
 import * as A from '@/editor/object-actions'
 import { stackOrder } from '@/editor/selection-commands'
+import { mac } from '../../lib/keys'
 
-const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 /** the keys of an action, as this computer writes them */
 export const arrangeKeys = {
   front: mac ? '⇧⌘]' : 'Ctrl+Shift+]', up: mac ? '⌘]' : 'Ctrl+]', down: mac ? '⌘[' : 'Ctrl+[', back: mac ? '⇧⌘[' : 'Ctrl+Shift+[',
