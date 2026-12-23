@@ -212,3 +212,50 @@ export function resolveElements(s: DeckState, slideIds: string[], refs: ElementR
   if (items.length > MAX_ELEMENTS) return { ok: false, refuse: `That is ${items.length} objects, more than the ${MAX_ELEMENTS} I can change in one request, so nothing was changed. Ask for fewer slides at a time (for example "slides 1 to 10").` }
   return { ok: true, items, notes }
 }
+
+/**
+ * A slide named by its TOPIC, checked against the deck (suite 177 N4, 2026-12-24: "make the pricing slide blue" changed slide 9, "Our pre-seed round", while the deck's
+ * pricing is the table of plans on slide 11; with no such table it changed slide 6 or 9, a different one each run, and said Done). The plan names slides by number; when the
+ * message names none and calls a slide "the <topic> slide", each slide the plan picked must carry one of the topics named: in its title, its layout name or its words (any form
+ * of the word: "price" finds "pricing"). When a picked slide carries none, it is asked (free, nothing changed): the slides that DO carry the topic are the one-click answers, or,
+ * when no slide does, the slide the plan picked. Decided by code from the words and the deck, never by the model.
+ */
+const TOPIC = /\bthe\s+([\p{L}][\p{L}'&-]*(?:\s+[\p{L}][\p{L}'&-]*){0,2}?)\s+(?:slide|page)\b/giu
+const NOT_A_TOPIC = /^(first|last|next|previous|this|that|same|other|new|current|following|final|whole|second|third|fourth|fifth|opening|closing|selected|blank|empty|old|above|below|one|main|cover)$/i
+/**
+ * A PLACE on a slide is not a slide's topic ("move the title to the middle of the slide", "the top of the slide", "the left side of the slide", "the centre of the page"):
+ * a name for a slide is a few words with no linking word in it ("the pricing slide", "the team page"), so a phrase that holds one (of, on, in, at, to, the …) is a place
+ * or a part of the slide; and words that only say where (middle, top, left, corner, side, edge, half …) name no topic.
+ */
+const PLACE_GLUE = /^(of|on|in|at|to|into|onto|across|over|under|from|near|by|with|within|inside|the|a|an)$/i
+const PLACE_WORD = /^(middle|centre|center|central|top|bottom|left|right|upper|lower|side|sides|corner|corners|edge|edges|half|end|start|beginning|rest|front|back|background|area|part|space|margin|margins|header|footer|inside|outside|whole|entire|full|empty|free)$/i
+/** a word's first four letters: "pricing" and "price", "teams" and "team" meet (a loose match only ever leaves the plan alone) */
+const stem = (w: string) => w.toLowerCase().slice(0, 4)
+function slideWords(sl: DeckState['doc']['slides'][number]): Set<string> {
+  const texts = sl.elements.flatMap((e) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')) : e.type === 'table' ? [...e.header, ...e.rows.flat()] : e.type === 'chart' ? [...e.labels, ...e.series.map((x) => x.name)] : []))
+  const content = JSON.stringify({ ...(sl.content ?? {}), speakerNotes: undefined, sources: undefined, imagePrompt: undefined })
+  return new Set(`${sl.layoutId.replace(/-/g, ' ')} ${texts.join(' ')} ${content}`.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2).map(stem))
+}
+export function topicNotInDeck(s: DeckState, instruction: string, picked: string[]): Question | null {
+  if (!picked.length || /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|last)\s+(slide|page)s?\b|\bslides?\s+(one|two|three|four|five|six|seven|eight|nine|ten)\b/i.test(instruction)) return null
+  const topics = [...instruction.matchAll(TOPIC)]
+    .filter((m) => !m[1]!.trim().split(/\s+/).some((w) => PLACE_GLUE.test(w)))
+    .map((m) => ({ text: m[1]!.trim(), stems: words(m[1]!).filter((w) => w.length > 2 && !NOT_A_TOPIC.test(w) && !PLACE_WORD.test(w)).map(stem) })).filter((t) => t.stems.length)
+  if (!topics.length) return null
+  const has = (id: string) => { const sl = s.doc.slides.find((x) => x.id === id); if (!sl) return true; const w = slideWords(sl); return topics.some((t) => t.stems.some((x) => w.has(x))) }
+  const wrong = picked.filter((id) => !has(id))
+  if (!wrong.length) return null
+  const rowOf = (id: string) => s.slides.find((r) => r.id === id)
+  const carriers = s.doc.slides.filter((sl) => !picked.includes(sl.id) && has(sl.id)).map((sl) => rowOf(sl.id)).filter((r): r is SlideRow => !!r)
+  const topic = topics.map((t) => t.text).join('" or "')
+  if (carriers.length) return {
+    text: `Which slide do you mean by the ${topic} slide? ${carriers.length === 1 ? `Slide ${carriers[0]!.n}${carriers[0]!.title ? ` ("${carriers[0]!.title.slice(0, 60)}")` : ''} is about it` : `Slides ${carriers.slice(0, 4).map((r) => r.n).join(', ')} are about it`}. Nothing was changed yet.`,
+    options: carriers.slice(0, 4).map((r) => ({ label: label(r), reply: `${instruction} (slide ${r.n})` })),
+  }
+  const rows = wrong.map(rowOf).filter((r): r is SlideRow => !!r)
+  if (!rows.length) return null
+  return {
+    text: `I couldn't find a slide about "${topic}" in this deck, so nothing was changed. ${rows.length === 1 ? `Did you mean slide ${rows[0]!.n}${rows[0]!.title ? ` ("${rows[0]!.title.slice(0, 60)}")` : ''}?` : 'Which slide do you mean?'} Or tell me its number.`,
+    options: rows.slice(0, 4).map((r) => ({ label: label(r), reply: `${instruction} (slide ${r.n})` })),
+  }
+}

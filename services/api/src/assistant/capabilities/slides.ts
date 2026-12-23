@@ -13,6 +13,18 @@ export const DELETE_CONFIRM_AT = 3
 const n = (ctx: RunCtx, id: string) => numberOf(ctx.state, id) || ctx.virtual.slides.findIndex((s) => s.id === id) + 1
 const list = (ns: number[]) => (ns.length === 1 ? `slide ${ns[0]}` : `slides ${ns.slice(0, -1).join(', ')} and ${ns.at(-1)}`)
 
+/** the slide the words say something goes BEFORE ("before slide 7", "before the team slide"), found the way a named slide is found; null when the words name none */
+const BEFORE = /\bbefore\s+(?:slide\s+(\d+)|(?:the\s+)?(?:slide\s+(?:about|on)\s+)?([\p{L}][\p{L}\s'&-]{1,40}?)\s+(?:slide|page)\b|(?:the\s+)?([\p{L}][\p{L}\s'&-]{1,40}?)(?=[.,!?]|$))/iu
+export function beforeSlide(ctx: Pick<RunCtx, 'resolveAnchor' | 'virtual'>, instruction: string): string | null {
+  const m = BEFORE.exec(instruction)
+  if (!m) return null
+  if (m[1]) return ctx.virtual.slides[Number(m[1]) - 1]?.id ?? null
+  const text = (m[2] ?? m[3] ?? '').trim()
+  if (!text || /^(it|that|this|them|everything|anything|the end|the start)$/i.test(text)) return null
+  const r = ctx.resolveAnchor([{ by: 'title', text }])
+  return r.ok && r.ids.length === 1 ? r.ids[0]! : null
+}
+
 export const removeSlide: Capability<z.infer<typeof VALUES.remove_slide>> = {
   preflight: lockedSlides,
   family: 'remove_slide', values: VALUES.remove_slide, scope: 'slides', cost: 'action',
@@ -49,12 +61,23 @@ export const moveSlide: Capability<z.infer<typeof VALUES.move_slide>> = {
       const r = v.after ? ctx.resolveAnchor([v.after]) : { ok: false as const, refuse: 'Tell me after which slide it should go.' }
       if (!r.ok) return { ops: [], refused: ['refuse' in r ? r.refuse : r.ask.text] }
       anchor = r.ids.at(-1) ?? null
+      // "put the roadmap slide BEFORE the team slide" planned as "after the team slide" (suite 177 N1, 2026-12-24): the words name the slide it goes before; when the plan's
+      // anchor IS that slide, it goes after the slide before it (or to the start). An anchor the plan already moved back by one is left as it is.
+      const before = beforeSlide(ctx, ctx.instruction)
+      if (before && anchor === before && !/\bafter\b/i.test(ctx.instruction)) {
+        const order = ctx.virtual.slides.map((s) => s.id).filter((id) => !ids.includes(id))
+        anchor = order[order.indexOf(before) - 1] ?? null
+      }
       if (anchor && ids.includes(anchor)) return { ops: [], refused: ['A slide cannot be moved after itself.'] }
     }
     // the moved slides keep their own order after the anchor
     const moves: { slideId: string; afterSlideId: string | null }[] = []
     let prev = anchor
     for (const id of ids) { moves.push({ slideId: id, afterSlideId: prev }); prev = id }
+    // a move that leaves every slide where it is changes nothing: said as already so, never "Done — moved" (suite 177 N1: "Moved slide 8 after slide 7" on slide 8)
+    const now = ctx.virtual.slides.map((s) => s.id)
+    const after = moves.reduce((o, m) => { const rest = o.filter((id) => id !== m.slideId); const at = m.afterSlideId === null ? 0 : rest.indexOf(m.afterSlideId) + 1; rest.splice(at, 0, m.slideId); return rest }, now)
+    if (after.join() === now.join()) return { ops: [], already: [`${list(ids.map((id) => n(ctx, id)))[0]!.toUpperCase()}${list(ids.map((id) => n(ctx, id))).slice(1)} ${ids.length === 1 ? 'is' : 'are'} already there, so nothing was moved.`] }
     const where = v.where === 'start' ? 'to the start' : v.where === 'end' ? 'to the end' : `after slide ${anchor ? n(ctx, anchor) : 1}`
     const sceneNote = sceneMoveNote(ctx.virtual, ids, 'move')
     return { ops: [], ...(sceneNote ? { notes: [sceneNote] } : {}), slideOps: { moves }, applied: [`Moved ${list(ids.map((id) => n(ctx, id)))} ${where}`] }

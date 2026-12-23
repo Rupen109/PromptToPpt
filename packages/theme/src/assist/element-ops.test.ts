@@ -76,6 +76,8 @@ describe('planElementChange: typed operations become absolute values', () => {
     expect(change(plan(d, 0, title.id, { op: 'font_size', delta: 4 })).patch!.fontSize).toBe(title.fontSize + 4)
     expect(change(plan(d, 0, title.id, { op: 'font_size', size: 9999 })).patch!.fontSize).toBe(400)
     expect(change(plan(d, 0, title.id, { op: 'text_style', bold: true, color: '#FF0000' }))).toMatchObject({ bold: true, patch: { color: '#FF0000' } })
+    // "make these green" on selected text planned as a shape fill (suite 177 S4, 2026-12-24): a text's fill colour is its words' colour, never "a number is not a shape"
+    expect(change(plan(d, 0, title.id, { op: 'shape_style', fill: '#22C55E' }))).toMatchObject({ patch: { color: '#22C55E' } })
     expect(change(plan(d, 0, 'pic', { op: 'align', to: 'left' })).patch).toEqual({ x: edgeMargin(d), y: 300 })
     expect(change(plan(d, 0, 'pic', { op: 'delete' })).remove).toBe(true)
     expect(plan(d, 0, 'pic', { op: 'font_size', size: 20 })).toEqual({ ok: false, why: 'the picture has no text size' })

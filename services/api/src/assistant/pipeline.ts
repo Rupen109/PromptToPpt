@@ -21,7 +21,7 @@ import { FEATURE_NEEDED, emptySlideOps, type Capability, type Continuation, type
 import { blockedText } from './capabilities/preflight.ts'
 import { writePrompt, type WriteRequest } from './planner.ts'
 import { CONFLICT_RULES, checkedConflicts, conflictQuestion, withConflicts, type Conflict } from './conflicts.ts'
-import { needsObjects, resolveElements, resolveTargets, type Question } from './resolve.ts'
+import { COLOUR_NAMES, needsObjects, resolveElements, resolveTargets, topicNotInDeck, type Question } from './resolve.ts'
 import { buildState, numberOf, type DeckState } from './state.ts'
 import { applyAttachmentUses } from './attachments.ts'
 import { likeCopiedSlide } from './capabilities/copy-design.ts'
@@ -317,7 +317,10 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   const needOps = (!input.confirm || proceed) && intent.kind === 'edit' && deps.understandOps ? intent.tasks.map((t, i) => ({ t, i })).filter(({ t }) => t.family === 'element' && !(t.values as { ops?: unknown[] }).ops?.length) : []
   if (needOps.length && deps.understandOps) {
     deps.progress?.('Finding the objects you mean')
-    const opsPrompt = (extra = '') => objectsPrompt(state, `${proceed ? said : input.instruction}${extra}`, needOps.map(({ t, i }) => ({ index: i, targets: t.targets, ...(t.phrase?.trim() ? { about: t.phrase.trim() } : {}) })), input.conversation ?? [], reading)
+    // "not that picture, the one on slide 3" moves the LAST change to another object: what to do to it is what the earlier message asked for (suite 177 F3, 2026-12-24: the
+    // correction alone was read as "not black and white", and the picture on slide 3 "already is like that")
+    const moved = !proceed ? movedChange(input.instruction, input.conversation ?? []) : null
+    const opsPrompt = (extra = '') => objectsPrompt(state, `${proceed ? said : moved ?? input.instruction}${extra}`, needOps.map(({ t, i }) => ({ index: i, targets: t.targets, ...(t.phrase?.trim() ? { about: t.phrase.trim() } : {}) })), input.conversation ?? [], reading)
     let got = await deps.understandOps(opsPrompt())
     // a question back about WHAT to do, for a message that already says it ("Morph the picture on slide 3 to the right"), is asked of the model once more with the message in front of it (suite 170 T9, 2026-12-22: one run in three)
     if (got.tasks.some((r) => r.ask && needOps.some((n) => n.i === r.index)) && !input.selection?.elementIds?.length && instructionHasAnAction(input.instruction)) got = await deps.understandOps(opsPrompt('\n(The message above says what to do. Choose the operations it asks for, and do not ask.)')).catch(() => got)
@@ -332,6 +335,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   }
   // what is SELECTED decides where a words change lands (see retargetToSelection): never the whole slide when one of its text boxes is selected
   if (!input.confirm) intent = retargetToSelection(intent, state, input.instruction)
+  if (!input.confirm) intent = selectionIsThis(intent, state, input.instruction)
   // what was sent WITH this message: the tasks that use it are decided here, in code, from what the person wants each one for (assistant/attachments.ts)
   let attachRefusals: string[] = []
   if (!input.confirm) ({ intent, notes: attachRefusals } = applyAttachmentUses(intent, input.attached ?? []))
@@ -367,6 +371,13 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (intent.clarity === 'ask' && intent.question) return { kind: 'ask', question: { text: intent.question, options: [] } }
   const vague = vagueTarget(input, intent.tasks) ?? colourNotSaid(input, intent.tasks) ?? shapeNotSaid(input, intent.tasks) ?? unaskedDelete(input, intent.tasks) ?? deleteNotEverything(input, intent.tasks)
   if (vague) return { kind: 'ask', question: { text: vague, options: [] } }
+  // "the pricing slide" in a deck that has no slide about pricing: the slide the plan picked is asked about, never changed on a guess (resolve.ts topicNotInDeck)
+  if (!input.confirm && latinWords(input.instruction)) {
+    const named = intent.tasks.flatMap((t) => t.targets.filter((r) => r.by === 'number' || r.by === 'title' || r.by === 'range'))
+    const picked = named.length ? resolveTargets(state, named, { instruction: input.instruction, defaultToCurrent: false }) : null
+    const topic = picked?.ok ? topicNotInDeck(state, input.instruction, picked.ids) : null
+    if (topic) return { kind: 'ask', question: topic }
+  }
 
   // PLAN: every task's values checked and its slides resolved before anything runs or is charged; a question stops here for free
   // what no capability does is said by code, in one fixed shape, never worded by the model and never replaced by a nearby action
@@ -680,6 +691,59 @@ export function foldVisualSlides(intent: Intent): Intent {
   const newIndex = new Map(kept.map((old, k) => [old, k]))
   const remap = (r: Ref): Ref[] => { if (r.by !== 'added_by_task') return [r]; const to = newIndex.get(sameAs.get(r.task) ?? r.task); return to === undefined ? [] : [{ ...r, task: to }] }
   return { ...intent, tasks: kept.map((i) => ({ ...tasks[i]!, targets: tasks[i]!.targets.flatMap(remap) })) as Intent['tasks'] }
+}
+
+/**
+ * "THIS" IS WHAT IS SELECTED (suite 177, 2026-12-24): with a picture selected, "delete this" was read as "delete slide 2" and the SLIDE was deleted; with three numbers selected,
+ * "make these green" changed the slide's background. When objects are selected on the slide on screen, the message points at them ("this", "these", "it", "them", "that",
+ * "those", "the selected…", Hinglish "isko", "ye") and names no slide, deck or "every", a slide task the plan aimed at that slide is about the selection: deleting the slide is
+ * deleting the selected objects, a background colour is the selected objects' colour (the words' colour for text, the fill for shapes). Decided from the selection and the words.
+ */
+/**
+ * A correction of WHICH object the last change was for ("not that picture, the one on slide 3", "wrong one, I meant the title on slide 5", "no, the chart on slide 4 instead"):
+ * the change to make is the one the earlier message asked for, made on the object named now. Returns what the objects step is told, or null when the message is not such a
+ * correction or nothing was asked before. Decided by the words and the conversation, never by the model.
+ */
+const CORRECTION = /^\s*(?:no+[,.!]?\s*|oops[,.!]?\s*|sorry[,.!]?\s*)?(?:not (?:that|this|the) (?:one|picture|image|photo|title|heading|chart|table|shape|icon|text|box|object|slide)|(?:the )?wrong (?:one|picture|image|photo|title|chart|table|shape|icon|slide)|i meant)\b/i
+export function movedChange(instruction: string, conversation: { role: string; text: string }[]): string | null {
+  if (!CORRECTION.test(instruction) || !/\b(slide|page)\s+\d+|\bthe one\b|\binstead\b/i.test(instruction)) return null
+  const earlier = [...conversation].reverse().find((t) => t.role === 'user' && t.text.trim())?.text.trim()
+  if (!earlier || CORRECTION.test(earlier)) return null
+  return `${instruction}\n(The change to make is the one this earlier message asked for: "${earlier.slice(0, 300)}". Make that same change on the object named now; the earlier object is put back.)`
+}
+
+/** the one colour a message names ("green", "dark blue", "#22C55E"); null when it names none or several */
+function colourNamed(instruction: string): string | null {
+  const hex = instruction.match(/#[0-9a-f]{6}\b/gi) ?? []
+  const t = instruction.toLowerCase().replace(/\b(dark|light|sky|navy|royal)\s+(red|green|blue|grey|gray)\b/g, '$1$2')
+  const words = [...new Set((t.match(/[a-z]+/g) ?? []).filter((w) => COLOUR_NAMES[w]))]
+  const all = [...new Set(hex.map((h) => h.toUpperCase()))].concat(words.map((w) => COLOUR_NAMES[w]!))
+  return all.length === 1 ? all[0]! : null
+}
+const POINTS_AT = /\b(this|these|it|them|that|those|selected|selection|isko|ise|inko|inhe|ye|yeh)\b/i
+const SAYS_SLIDE = /\b(slides?|page|pages|deck|presentation|every|all|background|bg)\b|\d/i
+export function selectionIsThis(intent: Intent, state: DeckState, instruction: string): Intent {
+  const ids = state.selection.elementIds
+  if (intent.kind !== 'edit' || !ids.length || !POINTS_AT.test(instruction) || SAYS_SLIDE.test(instruction)) return intent
+  const here = state.focus.current
+  const picked = (state.doc.slides.find((s) => s.id === here)?.elements ?? []).filter((e) => ids.includes(e.id))
+  if (!here || !picked.length) return intent
+  const n = state.slides.find((r) => r.id === here)?.n
+  const aimsHere = (t: Task) => t.targets.length === 0 || t.targets.every((r) => r.by === 'current' || (r.by === 'number' && r.n === n))
+  const allText = picked.every((e) => e.type === 'text'), allShapes = picked.every((e) => e.type === 'shape' || e.type === 'icon')
+  const onSelected = (t: Task, op: Record<string, unknown>) => ({ ...t, family: 'element' as Family, targets: [], values: { elements: [{ by: 'selected' }], ops: [op] } }) as Task
+  return { ...intent, tasks: intent.tasks.map((t) => {
+    if (!aimsHere(t)) return t
+    if (t.family === 'remove_slide') return onSelected(t, { op: 'delete' })
+    const v = t.values as { color?: string; gradient?: unknown; pattern?: unknown; blur?: unknown; removePicture?: unknown }
+    if (t.family === 'background' && v.color && v.color !== 'deck' && !v.gradient && !v.pattern && !v.blur && !v.removePicture && (allText || allShapes)) return onSelected(t, allText ? { op: 'text_style', color: v.color } : { op: 'shape_style', fill: v.color })
+    // or a new colour scheme for the deck (suite 177 S4, second run: "new dark colour scheme with the background #008000"): the ONE colour the words name is the selection's
+    if (t.family === 'palette' && (allText || allShapes)) {
+      const named = colourNamed(instruction)
+      if (named) return onSelected(t, allText ? { op: 'text_style', color: named } : { op: 'shape_style', fill: named })
+    }
+    return t
+  }) }
 }
 
 const SAYS_SCOPE = /\b(slide|slides|deck|presentation|every|all)\b/i
@@ -1130,8 +1194,32 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => thisSection(x, t), // "the rest of this section" = the section the slide on screen is in (the editor's own section rule), never numbers the model counted
     (x) => lookIsDesign(x, t), // "make the deck LOOK more premium" = a design (template), not a rewrite of every slide's words
     (x) => moodIsDesign(x, t), // "make the whole deck more playful" = one template for that mood every time, not a rewrite, a palette or a template by turns
+    (x) => likeThisPictureNeedsIt(x, t, (input.attached ?? []).length + (input.designPictures ?? []).length), // "look like this picture" with no picture sent = the design copy, which asks for the picture (or says the plan), never a layout the model picked
   ]
   return rules.reduce((x, rule) => rule(x), intent)
+}
+
+/**
+ * "Make slide 5 look like this picture" with NO picture sent (and none sent before in this deck) was planned as a layout the model picked ("changed slide 5 to the big number
+ * layout", Done; suite 177 G3/G4, 2026-12-24). It is the design copy (capabilities/copy-design.ts), on the slides the plan named: that capability asks for the picture, and on a plan
+ * without it the gate says which plans have it. Decided by the words (a picture word after "like this / the same … as this") and by what was attached, never by the model.
+ */
+const LIKE_THIS_PICTURE = /\b(like|as|from)\s+(this|that|my)\s+(picture|image|photo|screenshot|screen\s?shot|screen grab|jpg|png)\b(?!\s+(on|in|of)\s+(slide|page)\b)|\b(this|that)\s+(picture|image|photo|screenshot)'?s?\s+(design|layout|look|style)\b/i
+const DESIGN_TASKS = new Set(['layout', 'template', 'palette', 'copy_design', 'polish', 'picture'])
+/** a design task, or an element task about "the picture" (suite 177 G4: "this picture" taken as the slide's own picture, then "Slide 5 has no picture to change") */
+const isDesignTask = (x: Task) => DESIGN_TASKS.has(x.family) || (x.family === 'element' && ((x.values as { elements?: { by?: string; type?: string }[] }).elements ?? []).some((e) => e.by === 'type' && e.type === 'image'))
+export function likeThisPictureNeedsIt<I extends { tasks: Task[] }>(intent: I, instruction: string, pictures: number): I {
+  if (pictures > 0 || !latinWords(instruction) || !LIKE_THIS_PICTURE.test(instruction)) return intent
+  // no task at all (the model asked "which design reference do you mean?", suite 177 G4 third run): the design copy of the slide the words name, which asks for the picture
+  // itself (or says which plans have it); never a question a person on another plan cannot answer
+  if (!intent.tasks.length) {
+    const n = /\bslide\s+(\d+)\b/i.exec(instruction)?.[1]
+    return { ...intent, kind: 'edit', clarity: 'act', question: undefined, tasks: [{ family: 'copy_design', targets: [n ? { by: 'number', n: Number(n) } : { by: 'current' }], values: {}, phrase: 'lay the slide out like your picture' } as unknown as Task] }
+  }
+  if (!intent.tasks.some(isDesignTask)) return intent
+  const targets = intent.tasks.filter(isDesignTask).flatMap((x) => x.targets)
+  const rest = intent.tasks.filter((x) => !isDesignTask(x))
+  return { ...intent, tasks: [...rest, { family: 'copy_design', targets: targets.length ? targets : [{ by: 'current' }], values: {}, phrase: 'lay the slide out like your picture' } as unknown as Task] }
 }
 
 /** "take the brand off slide 2" is the slide's OWN brand going back to the deck's look (brand.remove), not the deck's logo (W115, 2026-12-15: "the deck shows no logo, nothing to take off") */

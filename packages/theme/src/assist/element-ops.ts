@@ -553,6 +553,8 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       const shapeOnly = o.fill !== undefined || o.gradient !== undefined || o.stroke !== undefined || o.strokeWidth !== undefined || o.radius !== undefined || o.dash !== undefined || o.shadow !== undefined
       // an icon's colour is its fill (or its outline): a line icon takes it; a 3D icon or a sticker is a picture with its own colours
       if (el.type === 'icon' && (o.fill !== undefined || o.stroke !== undefined) && o.gradient === undefined && o.radius === undefined && o.dash === undefined && o.shadow === undefined) return iconColour(el, (o.fill ?? o.stroke)!)
+      // a text box has no fill: a colour "filled" into words is the words' colour ("make these green" with three numbers selected; suite 177 S4, 2026-12-24: "a number is not a shape")
+      if (el.type === 'text' && o.fill !== undefined && /^(#[0-9a-f]{6}|primary|secondary|accent|text)$/i.test(o.fill) && o.gradient === undefined && o.stroke === undefined && o.strokeWidth === undefined && o.radius === undefined && o.dash === undefined && o.shadow === undefined && o.opacity === undefined) return planElementChange(doc, slide, el, { op: 'text_style', color: o.fill } as ElementOp, templateText)
       if (shapeOnly && el.type !== 'shape') return { ok: false, why: `${desc} is not a shape, so it has no fill or outline` }
       if (o.fill !== undefined) patch.fill = o.fill
       if (o.gradient) {

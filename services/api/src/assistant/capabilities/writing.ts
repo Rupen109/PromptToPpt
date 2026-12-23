@@ -3,6 +3,7 @@ import { slideTitle } from '@prompttoppt/theme'
 import { LAYOUT_IDS, contentLength, lengthTarget, pointLists, slideContentSchema, textGoalFit, textGoalProblem, wantedCounts, type SlideContent, type TextGoal, withoutIcons } from '@prompttoppt/validation'
 import { LAYOUT_MAX_POINTS, figureCorpus } from '../../ai/ai-assist.ts'
 import { LAYOUT_SHAPES } from '../../ai/prompts.ts'
+import { SPEAK_WPM } from '../../ai/ask-deck.ts'
 import { figuresNotInSources, figuresOf } from '../../generation/policy.ts'
 import { textOf } from '../../generation/quality.ts'
 import { MAX_SLIDE_CHARS } from '../planner.ts'
@@ -166,8 +167,6 @@ export const sameWords = (a: SlideContent, b: SlideContent) => JSON.stringify(te
 /** the same data whatever order its keys are in (a parsed slide comes back in the schema's key order) */
 const canonical = (v: unknown): string => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).filter((k) => (v as Record<string, unknown>)[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(',')}}` : JSON.stringify(v))
 const withoutNotes = (c: SlideContent) => canonical({ ...c, speakerNotes: '', sources: [] })
-/** a normal speaking pace (words a minute): how a timed script ("30 seconds") becomes words. An estimate, and said as one */
-const SPEAK_WPM = 140
 export const notesWordRange = (seconds: number) => { const about = Math.round((seconds * SPEAK_WPM) / 60); return { about, atLeast: Math.max(5, Math.floor(about * 0.8)), atMost: Math.ceil(about * 1.2) } }
 const notesWords = (t: string) => t.trim().split(/\s+/).filter(Boolean).length
 /** a timed script: the notes must be about as long as the time asked (code counts, never the model) */

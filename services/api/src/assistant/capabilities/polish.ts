@@ -13,6 +13,8 @@ import type { z } from 'zod'
  * brought back, words that do not fit made to fit; a slide its design laid out keeps its layout and only gets real problems fixed. Hard-to-read text gets the readability fix.
  * What it cannot fix for certain (boxes on top of each other) is said, and the WORDS are offered as the next step (a separate, priced writing task the person chooses).
  */
+/** words that say the person does not like how the slide looks, without saying what to change */
+const NOT_HAPPY = /\b(better|boring|dull|plain|bland|lifeless|meh|uninspiring|ugly|not (good|nice|great)|nicer|prettier|more (interesting|exciting|attractive|appealing)|spice\b.*\bup|jazz\b.*\bup|stand out more)\b/i
 const LEFTOVER: Record<string, string> = {
   overlap: 'two boxes sit on top of each other (move one, or ask for a new layout)',
   picture_shape: 'a picture is squeezed out of shape',
@@ -62,6 +64,23 @@ export const polish: Capability<z.infer<typeof VALUES.polish>> = {
       elementChanges.push(...plan.changes)
       if (plan.changes.length) applied.push(`Tidied slide ${n}`) // (the route needs a line per changed slide; the editor's verified claims replace it)
       if (plan.did.length) notes.push(`Slide ${n}: ${plan.did.join(', ')}. Every word is kept.`)
+    }
+    // "make it better", "it looks boring" on ONE slide its design laid out: tidying finds nothing, but the person is not happy with it. "Nothing needed changing" would
+    // dismiss them (suite 177 V1/V2, 2026-12-24): the ways that DO change it are offered as a question (free), each a message they can send with one click.
+    if (!elementChanges.length && !ops.length && !refused.length && ids.length === 1 && already.length === 1 && NOT_HAPPY.test(ctx.instruction) && ctx.instruction.length <= 80) {
+      const s = ctx.virtual.slides.find((x) => x.id === ids[0])
+      const n = numberOf(ctx.state, ids[0]!)
+      if (s && n && s.layoutId !== 'morph-template') {
+        const points = Object.values((s.content ?? {}) as Record<string, unknown>).some((v) => Array.isArray(v) && v.length >= 2)
+        const pictured = s.elements.some((e) => e.type === 'image' && !e.decorative)
+        const options = [
+          { label: 'A different layout', reply: `Give slide ${n} a different layout that suits its words` },
+          { label: 'Livelier words', reply: `Rewrite the words of slide ${n} so they are livelier and more engaging` },
+          ...(points ? [{ label: 'Icons on its points', reply: `Add icons to the points of slide ${n}` }] : []),
+          ...(pictured ? [] : [{ label: 'A photo', reply: `Add a photo that fits slide ${n}` }]),
+        ]
+        return { ops: [], ask: { text: `Slide ${n} already follows its design, so there is nothing to tidy. What would make it better for you?`, options } }
+      }
     }
     const words = ids.flatMap((id) => { const s = ctx.virtual.slides.find((x) => x.id === id); return s && !s.locked && !s.writing ? [numberOf(ctx.state, id)] : [] }).filter((n) => n > 0)
     const which = words.length === 1 ? `slide ${words[0]}` : `slides ${words.join(', ')}`

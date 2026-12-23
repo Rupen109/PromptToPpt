@@ -1835,3 +1835,104 @@ describe('the selection decides, in code (retargetToSelection)', () => {
     expect(notes[0]).toMatch(/highest to lowest/)
   })
 })
+
+describe('suite 177 rules (eighth list, 2026-12-24)', () => {
+  const d0 = deck()
+  const sel = (ids: string[], on = 's2') => buildState(d0, { activeSlideId: on, selection: { slideIds: [on], elementIds: ids } })
+  const ofKind = (d: Presentation, id: string, k: string) => d.slides.find((s) => s.id === id)!.elements.filter((e) => e.type === k).map((e) => e.id)
+  it('"delete this" / "make these green" with objects selected is about the selection, never the slide; a message that names the slide keeps the plan', async () => {
+    const { selectionIsThis } = await import('./pipeline.ts')
+    const texts = ofKind(d0, 's2', 'text')
+    const del: Intent = { kind: 'edit', clarity: 'act', tasks: [{ family: 'remove_slide', targets: [{ by: 'current' }], values: {} }], unsupported: [] } as never
+    expect(selectionIsThis(del, sel(texts.slice(0, 1)), 'delete this').tasks[0]).toMatchObject({ family: 'element', targets: [], values: { elements: [{ by: 'selected' }], ops: [{ op: 'delete' }] } })
+    expect(selectionIsThis(del, sel(texts.slice(0, 1)), 'delete this slide')).toBe(del)
+    expect(selectionIsThis(del, sel([]), 'delete this').tasks[0]!.family).toBe('remove_slide')
+    const green: Intent = { kind: 'edit', clarity: 'act', tasks: [{ family: 'background', targets: [{ by: 'number', n: 2 }], values: { color: '#22C55E' } }], unsupported: [] } as never
+    expect(selectionIsThis(green, sel(texts), 'make these green').tasks[0]).toMatchObject({ family: 'element', values: { elements: [{ by: 'selected' }], ops: [{ op: 'text_style', color: '#22C55E' }] } })
+    expect(selectionIsThis(green, sel(texts), 'make the background green')).toBe(green)
+    const other: Intent = { ...green, tasks: [{ ...green.tasks[0]!, targets: [{ by: 'number', n: 5 }] }] } as never
+    expect(selectionIsThis(other, sel(texts), 'make these green')).toEqual(other) // (a plan aimed at another slide is not the selection)
+    const scheme: Intent = { kind: 'edit', clarity: 'act', tasks: [{ family: 'palette', targets: [], values: { mode: 'dark', background: '#008000' } }], unsupported: [] } as never
+    expect(selectionIsThis(scheme, sel(texts), 'make these green').tasks[0]).toMatchObject({ family: 'element', values: { elements: [{ by: 'selected' }], ops: [{ op: 'text_style', color: '#16A34A' }] } })
+    expect(selectionIsThis(scheme, sel(texts), 'make these dark blue').tasks[0]).toMatchObject({ values: { ops: [{ op: 'text_style', color: '#0D47A1' }] } })
+    expect(selectionIsThis(scheme, sel(texts), 'make these blue and gold').tasks[0]!.family).toBe('palette') // (two colours: the plan stays)
+  })
+  it('"make slide 5 look like this picture" with no picture sent is the design copy (which asks for the picture), never a layout the model picked; a picture ON a slide is not "this picture"', async () => {
+    const { likeThisPictureNeedsIt } = await import('./pipeline.ts')
+    const lay: any = { tasks: [{ family: 'layout', targets: [{ by: 'number', n: 5 }], values: { layout: 'split-image-text' } }] }
+    expect(likeThisPictureNeedsIt(lay, 'Make slide 5 look like this picture', 0).tasks).toEqual([{ family: 'copy_design', targets: [{ by: 'number', n: 5 }], values: {}, phrase: 'lay the slide out like your picture' }])
+    expect(likeThisPictureNeedsIt(lay, 'Make slide 5 look like this picture', 1)).toBe(lay)
+    expect(likeThisPictureNeedsIt(lay, 'Make slide 5 look like the picture on slide 3', 0)).toBe(lay)
+    expect(likeThisPictureNeedsIt(lay, 'make it like this image on slide 3', 0)).toBe(lay)
+    expect(likeThisPictureNeedsIt({ tasks: [{ family: 'picture', targets: [], values: {} }] } as any, "use this screenshot's layout", 0).tasks[0]).toMatchObject({ family: 'copy_design', targets: [{ by: 'current' }] })
+    const imgEl: any = { tasks: [{ family: 'element', targets: [{ by: 'number', n: 5 }], values: { elements: [{ by: 'type', type: 'image' }], ops: [{ op: 'picture_style', blackAndWhite: true }] } }] }
+    expect(likeThisPictureNeedsIt(imgEl, 'Make slide 5 look like this picture', 0).tasks[0]).toMatchObject({ family: 'copy_design', targets: [{ by: 'number', n: 5 }] })
+    const titleEl: any = { tasks: [{ family: 'element', targets: [{ by: 'number', n: 5 }], values: { elements: [{ by: 'role', role: 'title' }], ops: [{ op: 'text_style', bold: true }] } }] }
+    expect(likeThisPictureNeedsIt(titleEl, 'make the title bold like this picture', 0)).toBe(titleEl)
+    const asked: any = { kind: 'edit', clarity: 'ask', question: 'Which design reference do you mean?', tasks: [], unsupported: [] }
+    expect(likeThisPictureNeedsIt(asked, 'Make slide 5 look like this picture', 0)).toMatchObject({ clarity: 'act', question: undefined, tasks: [{ family: 'copy_design', targets: [{ by: 'number', n: 5 }] }] })
+    expect(likeThisPictureNeedsIt(asked, 'Make slide 5 look like this picture', 1)).toBe(asked)
+  })
+  it('"the pricing slide" picks a slide that carries the topic: another slide about it is offered, a topic no slide carries is asked about, a number in the message is never second-guessed', async () => {
+    const { topicNotInDeck } = await import('./resolve.ts')
+    const s = buildState(deck(), { activeSlideId: 's2' })
+    const other = topicNotInDeck(s, 'Make the pricing slide blue', ['s4'])
+    expect(other?.text).toMatch(/Which slide do you mean by the pricing slide\? Slide 11 .*Nothing was changed yet/)
+    expect(other?.options.map((o) => o.reply)).toEqual(['Make the pricing slide blue (slide 11)'])
+    const none = topicNotInDeck(s, 'Make the traction slide blue', ['s4'])
+    expect(none?.text).toMatch(/couldn't find a slide about "traction".*Did you mean slide 4/)
+    expect(none?.options.map((o) => o.reply)).toEqual(['Make the traction slide blue (slide 4)'])
+    expect(topicNotInDeck(s, 'Make the pricing slide blue', ['s11'])).toBeNull()
+    expect(topicNotInDeck(s, 'Make the education slide blue', ['s3'])).toBeNull()
+    expect(topicNotInDeck(s, 'Make the traction slide blue (slide 4)', ['s4'])).toBeNull()
+    expect(topicNotInDeck(s, 'Make the second slide blue', ['s2'])).toBeNull()
+    // a PLACE on the slide is never a topic: none of these asks "which slide do you mean?"
+    for (const say of ['move the title to the middle of the slide', 'put the logo at the top of the slide', 'move the picture to the left side of the slide', 'centre the text on the page', 'put it in the bottom corner of the slide', 'move the chart to the right half of the slide', 'put the title in the centre slide area', 'make the background of the slide blue'])
+      expect(topicNotInDeck(s, say, ['s4']), say).toBeNull()
+    expect(topicNotInDeck(s, 'move the pricing slide to the end', ['s4'])?.options.map((o) => o.reply)).toEqual(['move the pricing slide to the end (slide 11)'])
+  })
+  it('"put X before the Y slide" planned as after Y goes before Y; a move that leaves every slide where it is says so and moves nothing', async () => {
+    const before = done((await run({ tasks: [{ family: 'move_slide', targets: [{ by: 'number', n: 9 }], values: { where: 'after', after: { by: 'title', text: 'Market size' } } }] }, undefined, { instruction: 'Put the missile slide before the market size slide' })).out)
+    expect(before.slideOps.moves).toEqual([{ slideId: 's9', afterSlideId: 's3' }])
+    const after = done((await run({ tasks: [{ family: 'move_slide', targets: [{ by: 'number', n: 9 }], values: { where: 'after', after: { by: 'title', text: 'Market size' } } }] }, undefined, { instruction: 'Put the missile slide after the market size slide' })).out)
+    expect(after.slideOps.moves).toEqual([{ slideId: 's9', afterSlideId: 's4' }])
+    const still = await run({ tasks: [{ family: 'move_slide', targets: [{ by: 'number', n: 9 }], values: { where: 'after', after: { by: 'number', n: 8 } } }] }, undefined, { instruction: 'move slide 9 after slide 8' })
+    expect(JSON.stringify(still.out)).toMatch(/Slide 9 is already there, so nothing was moved/)
+    expect((still.out as any).slideOps?.moves ?? []).toEqual([])
+  })
+  it('"not that picture, the one on slide 3" is the earlier message\'s change moved: the objects step is told what the earlier message asked for', async () => {
+    const { movedChange } = await import('./pipeline.ts')
+    const conv = [{ role: 'user', text: 'Make the picture on slide 2 black and white' }, { role: 'assistant', text: 'Done. Changes made: Made the picture on slide 2 black and white' }]
+    expect(movedChange('not that picture, the one on slide 3', conv)).toMatch(/"Make the picture on slide 2 black and white"/)
+    expect(movedChange('wrong one, I meant the title on slide 5', conv)).toMatch(/earlier message asked for/)
+    expect(movedChange('not that picture, the one on slide 3', [])).toBeNull()
+    expect(movedChange('make the picture on slide 3 black and white', conv)).toBeNull()
+    expect(movedChange('not that bright, tone it down', conv)).toBeNull()
+  })
+  it('"make it better" on a slide its design laid out asks what would make it better (free, with one-click options); "tidy it" still says it is tidy', async () => {
+    const better = await run({ tasks: [{ family: 'polish', targets: [{ by: 'number', n: 2 }], values: {} }] }, undefined, { instruction: 'make it better' })
+    if (better.out.kind !== 'ask') throw new Error(`expected a question, got ${better.out.kind}`)
+    expect(better.out.question.text).toMatch(/Slide 2 already follows its design.*What would make it better for you\?/)
+    expect(better.out.question.options.map((o) => o.label)).toEqual(['A different layout', 'Livelier words', 'Icons on its points', 'A photo'])
+    expect(better.calls.write).toBe(0) // (a question back is refunded by the route: free within the daily allowance)
+    const pictured = await run({ tasks: [{ family: 'polish', targets: [{ by: 'number', n: 7 }], values: {} }] }, undefined, { instruction: 'it looks boring', activeSlideId: 's7' })
+    if (pictured.out.kind === 'ask' && deck().slides[6]!.elements.some((e) => e.type === 'image' && !(e as any).decorative)) expect(pictured.out.question.options.map((o) => o.label)).not.toContain('A photo')
+    const tidy = await run({ tasks: [{ family: 'polish', targets: [{ by: 'number', n: 2 }], values: {} }] }, undefined, { instruction: 'tidy slide 2' })
+    expect(tidy.out.kind).not.toBe('ask')
+  })
+  it('"how long will this take to present?" has an answer worked out by code: the talk line ends the digest (notes, or three times the slide words, at least 45 s a slide, hidden slides not counted)', async () => {
+    const { talkTime, deckDigest, SPEAK_WPM } = await import('../ai/ask-deck.ts')
+    expect(SPEAK_WPM).toBe(140)
+    const d = deck()
+    const t = talkTime(d)
+    expect(t.slides).toBe(12)
+    expect(t.low).toBeGreaterThanOrEqual(Math.floor((12 * 45 * 0.85) / 60))
+    expect(t.high).toBeGreaterThan(t.low)
+    ;(d.slides[2]!.content as { speakerNotes: string }).speakerNotes = 'word '.repeat(700)
+    expect(talkTime(d).low).toBeGreaterThanOrEqual(t.low + 3) // (700 words of notes = 5 minutes on that slide)
+    d.slides[2]!.hidden = true
+    expect(talkTime(d).slides).toBe(11)
+    expect(deckDigest(deck()).text.split('\n').at(-1)).toMatch(/^\[talk: about \d+ to \d+ minutes to present the 12 slides shown/)
+    expect(deckDigest({ ...deck(), slides: deck().slides.slice(0, 1) } as Presentation).text).not.toMatch(/\[talk:/)
+  })
+})
