@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SlideContent } from '@prompttoppt/validation'
-import { allowedNumbers, checkContents, numberTokens, stripInventedNumbers } from './quality.ts'
+import { allowedNumbers, checkContents, numberTokens, readingProblem, stripInventedNumbers } from './quality.ts'
 
 const tb = (title: string, bullets: string[], extra: Partial<SlideContent> = {}): SlideContent => ({ layout: 'title-body', title, bullets, speakerNotes: '', sources: [], ...extra }) as SlideContent
 const input = (userTexts: string[], requiredSections: string[] = [], facts: string[] = []) => ({ userTexts, analysis: { requiredSections, facts } })
@@ -27,6 +27,25 @@ describe('quality gate', () => {
     expect(issues.map((i) => i.kind).sort()).toEqual(['duplicate_title', 'empty', 'missing_topic'])
     const ok = checkContents([tb('Bug reporting', ['Writing clear bug reports across the lifecycle'])], input(['x'], ['bug reporting lifecycle']))
     expect(ok.some((i) => i.kind === 'missing_topic')).toBe(false)
+  })
+  it('an Introduction / Conclusion section is covered by the deck\'s own opening and closing; a style wish is not a topic', () => {
+    const deck = [tb('Artificial Intelligence', ['What machines can learn to do']), tb('Where it is used', ['Hospitals, banks and schools use it daily'])]
+    const gate = (sections: string[], facts: string[] = []) => checkContents(deck, { userTexts: ['x'], analysis: { requiredSections: sections, facts } }).filter((i) => i.kind === 'missing_topic')
+    expect(gate(['Introduction', 'Conclusion', 'Summary'])).toEqual([])
+    expect(gate(['Include relevant visuals', 'Use simple English'])).toEqual([])
+    // a real, named section that is absent is still caught
+    expect(gate(['History of computing']).length).toBe(1)
+    expect(gate([], ['I built a weather station with a Raspberry Pi']).length).toBe(1)
+  })
+  it('reading level "simple" flags long sentences and piles of long words, and only then', () => {
+    const hard = tb('Uses', ['Organisations increasingly operationalise interdisciplinary infrastructure, revolutionising institutional decision-making', 'Contemporary implementations necessitate comprehensive standardisation'])
+    const easy = tb('Uses', ['Doctors use it to read scans', 'Banks use it to spot fraud'])
+    const gate = (c: SlideContent, level?: 'simple' | 'advanced') => checkContents([c], { userTexts: ['x'], analysis: { requiredSections: [], facts: [], readingLevel: level } }).filter((i) => i.kind === 'too_complex')
+    expect(gate(hard, 'simple').length).toBe(1)
+    expect(gate(hard).length).toBe(0)
+    expect(gate(hard, 'advanced').length).toBe(0)
+    expect(gate(easy, 'simple').length).toBe(0)
+    expect(readingProblem(['One short line here please', 'Another short line follows here ' + 'word '.repeat(30)])).toMatch(/words long/)
   })
   it('a clean, grounded deck passes', () => {
     expect(checkContents([tb('Test cases', ['Writing test cases from requirements', 'Covering normal and edge inputs'])], input(['I learned to write test cases'], ['test cases']))).toEqual([])

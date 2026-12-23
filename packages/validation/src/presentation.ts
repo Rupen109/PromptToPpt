@@ -939,6 +939,8 @@ export const promptAnalysisSchema = z.object({
   objective: z.string().max(300).optional(),
   audience: z.string().max(200).optional(),
   tone: z.string().max(80).optional(),
+  /** how plainly the words must read, ONLY when the person asked ("use simple English", "for a technical audience"): the writers follow it and the quality gate checks it in code; tolerant */
+  readingLevel: z.enum(['simple', 'advanced']).optional().catch(undefined),
   language: z.string().min(2).max(12).default('en'),
   /** only when the person stated a number ("a 40-slide deck"): the plan's own limit is applied later, by the server */
   slideCount: z.number().int().min(3).max(MAX_DECK_SLIDES).optional(),
