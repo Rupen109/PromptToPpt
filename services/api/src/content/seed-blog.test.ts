@@ -5,13 +5,13 @@ import { db } from '../db/index.ts'
 import { post } from '../db/schema.ts'
 import { BLOG_ARTICLES } from './blog/index.ts'
 import { GUIDES } from './guides.ts'
-import { IMAGE_PATH, SHIPPED_IMAGE_PATH, SUMMARY_MAX, createPost, publishProblem } from './posts.ts'
+import { IMAGE_PATH, SHIPPED_IMAGE_PATH, SUMMARY_MAX, createPost, headings, publishProblem } from './posts.ts'
 import { seedBlogDrafts } from './seed-blog.ts'
 
 const PUBLIC = new URL('../../../../apps/web/public/', import.meta.url)
 const slugs = BLOG_ARTICLES.map((a) => a.slug)
 const FREE_TOOL_PAGES = new Set([...readFileSync(new URL('../../../../apps/web/lib/free-tool-list.ts', import.meta.url), 'utf8').matchAll(/href: '(\/free-tools\/[a-z0-9-]+)'/g)].map((m) => m[1]!))
-const SITE_PAGES = new Set(['/pricing', '/templates', '/signup', '/ai-ppt-maker', '/free-tools', '/free-ppt-templates', '/ai-ppt-maker-for-students'])
+const SITE_PAGES = new Set(['/pricing', '/templates', '/signup', '/ai-ppt-maker', '/free-tools', '/free-ppt-templates', '/ai-ppt-maker-for-students', '/gemini-ppt-maker', '/ppt-topics'])
 // the comparison pages that exist (/alternatives/<slug>, one per tool in apps/web/lib/competitors.ts)
 const ALTERNATIVE_PAGES = new Set(['/alternatives', ...[...readFileSync(new URL('../../../../apps/web/lib/competitors.ts', import.meta.url), 'utf8').matchAll(/^\s{4}slug: '([a-z0-9-]+)'/gm)].map((m) => `/alternatives/${m[1]}`)])
 const ALLOWED_OUTSIDE = new Set(['www.iso.org', 'www.w3.org'])
@@ -33,6 +33,8 @@ describe('shipped blog articles', () => {
       expect(existsSync(new URL(a.coverUrl.slice(1), PUBLIC)), `${a.slug} cover file`).toBe(true)
       expect(a.body, a.slug).not.toMatch(/\[\[/) // no placeholder from a draft
       expect(a.body, a.slug).not.toMatch(/^#\s/m) // the title is the one H1
+      const ids = headings(a.body).map((h) => h.id)
+      expect(ids.filter((id, i) => ids.indexOf(id) !== i), `${a.slug}: two headings with the same text share one anchor`).toEqual([])
       expect(a.body, a.slug).not.toMatch(/<[a-z]/i) // Markdown only
       for (const [, src] of a.body.matchAll(/!\[[^\]]*\]\((\S+)/g)) {
         expect(src, a.slug).toMatch(/^\/(blog-media\/[\w-]+|guide-media)\/[\w-]+\.jpg$/)

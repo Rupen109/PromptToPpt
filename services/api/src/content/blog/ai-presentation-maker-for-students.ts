@@ -14,7 +14,7 @@ const article: BlogArticle = {
   seoDescription: 'From the rubric to a finished deck: how students can use an AI presentation maker with their own sources, check the facts, and stay within the rules.',
   tags: ['students', 'ai presentations', 'tutorials'],
   coverUrl: '/blog-media/ai-presentation-maker-for-students/cover.jpg',
-  coverAlt: 'An assignment rubric turned into a slide outline: each marking criterion becomes a slide',
+  coverAlt: 'A prompt card asking for 10 simple slides on the water cycle for a class project, an arrow, and four finished slides labelled slides you need',
   featured: false,
   sortOrder: 5,
   plannedFor: '2026-12-19',

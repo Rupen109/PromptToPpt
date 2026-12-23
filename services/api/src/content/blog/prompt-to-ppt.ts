@@ -14,7 +14,7 @@ const article: BlogArticle = {
   seoDescription: 'Fill in five things (audience, goal, length, material, what to leave out) and see before-and-after prompts you can copy for an AI presentation.',
   tags: ['prompts', 'ai presentations', 'tutorials'],
   coverUrl: '/blog-media/prompt-to-ppt-how-to-write-a-presentation-prompt/cover.jpg',
-  coverAlt: 'Five cards: audience, goal, length, material and leave out, the five things a good presentation prompt says',
+  coverAlt: 'A prompt card for first-year students on how UPI works in 8 slides, with audience, goal and length tags, and four finished slides',
   featured: false,
   sortOrder: 2,
   plannedFor: '2026-12-22',

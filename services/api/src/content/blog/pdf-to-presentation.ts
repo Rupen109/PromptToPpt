@@ -13,7 +13,7 @@ const article: BlogArticle = {
   seoDescription: 'Convert a PDF to an editable PowerPoint for free, or rebuild it as a short talk with AI. How to choose, with the steps for each way.',
   tags: ['pdf', 'ai presentations', 'tutorials'],
   coverUrl: '/blog-media/how-to-turn-a-pdf-into-a-presentation/cover.jpg',
-  coverAlt: 'A PDF page on the left and a presentation slide on the right, joined by two paths: convert and rebuild',
+  coverAlt: 'A PDF report page with a bar chart, a yellow arrow, and the same content as a finished presentation slide with a tick',
   featured: true,
   sortOrder: 1,
   plannedFor: '2026-12-15',

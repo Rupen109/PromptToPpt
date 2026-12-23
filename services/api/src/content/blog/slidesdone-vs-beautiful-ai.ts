@@ -20,7 +20,7 @@ const article: BlogArticle = {
   seoDescription: 'SlidesDone vs Beautiful.ai: a free AI plan every month, prices in rupees, Edit with AI on every plan, and PDF, Word or YouTube to slides. Checked December 2026.',
   tags: ['comparisons', 'ai presentations', 'tools'],
   coverUrl: '/blog-media/slidesdone-vs-beautiful-ai/cover.jpg',
-  coverAlt: 'SlidesDone vs Beautiful.ai: free plan every month, prices in rupees, Edit with AI on every plan, decks from your own files',
+  coverAlt: 'A checklist of why people pick SlidesDone, a free plan, rupee prices, editing any slide by asking, beside a laptop showing a slide',
   featured: false,
   sortOrder: 8,
   plannedFor: '2026-12-23',

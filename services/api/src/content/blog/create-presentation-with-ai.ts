@@ -15,7 +15,7 @@ const article: BlogArticle = {
   seoDescription: 'The whole workflow: goal, material, prompt, outline, design, your own facts, edits, checks and delivery, with the mistakes to avoid at each step.',
   tags: ['ai presentations', 'tutorials', 'workflow'],
   coverUrl: '/blog-media/how-to-create-a-presentation-with-ai/cover.jpg',
-  coverAlt: 'Nine steps from goal to delivery: goal, material, prompt, outline, design, your facts, edits, checks and rehearsal',
+  coverAlt: 'Create a presentation with AI: three numbered steps, write your goal, pick a design and present it, each with a finished slide',
   featured: false,
   sortOrder: 4,
   plannedFor: '2026-12-18',

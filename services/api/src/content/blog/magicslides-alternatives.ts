@@ -16,7 +16,7 @@ const article: BlogArticle = {
   seoDescription: 'Looking for a MagicSlides alternative? SlidesDone starts free, costs less in rupees and lets you edit any deck with AI on every plan. Checked December 2026.',
   tags: ['comparisons', 'ai presentations', 'tools'],
   coverUrl: '/blog-media/magicslides-alternatives/cover.jpg',
-  coverAlt: 'MagicSlides alternatives: six things to compare, input, where you edit, edit by asking, your facts, output and plan limits',
+  coverAlt: 'A chat asking to make slide 3 shorter and add a chart, the reply that it is done, and the slide before and after the change',
   featured: false,
   sortOrder: 6,
   plannedFor: '2026-12-16',

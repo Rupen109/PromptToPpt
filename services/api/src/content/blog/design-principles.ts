@@ -14,7 +14,7 @@ const article: BlogArticle = {
   seoDescription: 'Seven presentation design principles with before-and-after examples: one idea per slide, clear hierarchy, contrast, spacing, consistency and honest charts.',
   tags: ['design', 'presentations', 'tutorials'],
   coverUrl: '/blog-media/presentation-design-principles/cover.jpg',
-  coverAlt: 'The same slide twice: before, a title and six long bullet points; after, one clear claim with a simple chart',
+  coverAlt: 'A big yellow 7 with the words design rules for clear slides, beside a tilted wall of finished slide designs',
   featured: false,
   sortOrder: 3,
   plannedFor: '2026-12-29',

@@ -1,11 +1,22 @@
 import aiPresentationMakerForStudents from './ai-presentation-maker-for-students.ts'
 import createPresentationWithAi from './create-presentation-with-ai.ts'
 import designPrinciples from './design-principles.ts'
+import downloadFromSlideshare from './how-to-download-ppt-from-slideshare.ts'
+import chatgptForPowerpoint from './how-to-use-chatgpt-for-powerpoint-presentations.ts'
+import eyeContact from './how-to-maintain-eye-contact-during-a-presentation.ts'
+import presentationWithGemini from './how-to-make-a-presentation-with-gemini.ts'
+import presentationSkills from './presentation-skills.ts'
+import thankYouSlide from './thank-you-slide-for-presentation.ts'
+import typesOfPresentations from './types-of-presentations.ts'
+import executiveSummary from './what-is-an-executive-summary.ts'
+import chooseSoftware from './how-to-choose-presentation-software.ts'
 import magicslidesAlternatives from './magicslides-alternatives.ts'
 import pdfToPresentation from './pdf-to-presentation.ts'
 import promptToPpt from './prompt-to-ppt.ts'
 import slidesdonePricing from './slidesdone-pricing.ts'
 import slidesdoneVsBeautifulAi from './slidesdone-vs-beautiful-ai.ts'
+import geminiNotebook from './gemini-notebook.ts'
+import metaMuse from './meta-muse-ai-agent.ts'
 
 /** One article that ships with the code, as a DRAFT for the owner to read and publish (seed-blog.ts). */
 export interface BlogArticle {
@@ -31,4 +42,4 @@ export interface BlogArticle {
   body: string
 }
 
-export const BLOG_ARTICLES: BlogArticle[] = [pdfToPresentation, promptToPpt, designPrinciples, createPresentationWithAi, aiPresentationMakerForStudents, magicslidesAlternatives, slidesdonePricing, slidesdoneVsBeautifulAi]
+export const BLOG_ARTICLES: BlogArticle[] = [pdfToPresentation, promptToPpt, designPrinciples, createPresentationWithAi, aiPresentationMakerForStudents, magicslidesAlternatives, slidesdonePricing, slidesdoneVsBeautifulAi, downloadFromSlideshare, chatgptForPowerpoint, presentationWithGemini, presentationSkills, eyeContact, thankYouSlide, typesOfPresentations, executiveSummary, chooseSoftware, geminiNotebook, metaMuse]

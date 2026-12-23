@@ -13,7 +13,7 @@ const article: BlogArticle = {
   seoDescription: 'SlidesDone pricing in rupees: a free AI presentation maker with Edit with AI, and paid plans from ₹300 a month with PowerPoint export. Checked December 2026.',
   tags: ['pricing', 'ai presentations', 'comparisons'],
   coverUrl: '/blog-media/slidesdone-pricing/cover.jpg',
-  coverAlt: 'SlidesDone pricing: Free ₹0 with Edit with AI, Pro ₹300 a month, Gold ₹700 and Premium ₹1,300',
+  coverAlt: 'A gold rupee coin labelled free plan to start, beside three plan cards: Pro 300, Gold 700 and Premium 1,300 rupees a month',
   featured: false,
   sortOrder: 7,
   plannedFor: '2026-12-17',
