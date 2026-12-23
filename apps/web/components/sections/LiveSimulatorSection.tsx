@@ -30,7 +30,7 @@ export function LiveSimulatorSection() {
         />
 
         <figure aria-label="Example: a dense report becomes a clear slide" className="mt-10 md:mt-14 bg-white rounded-[32px] p-5 md:p-12 shadow-[0_20px_40px_rgba(0,0,0,0.05)] border border-border text-left relative">
-          <div className="flex flex-col md:flex-row gap-10 md:gap-24 items-stretch relative">
+          <div className="flex flex-col lg:flex-row gap-10 lg:gap-24 items-stretch relative max-lg:max-w-xl max-lg:mx-auto">
             {/* Before: the source, with the figures the slide will use marked */}
             <div className="flex-1 min-w-0 bg-white border-2 border-dashed border-border-strong rounded-3xl p-4 sm:p-7 flex flex-col gap-4">
               <p className={`${EYEBROW} text-slate-500`}>Before · your document</p>
@@ -55,11 +55,11 @@ export function LiveSimulatorSection() {
             </div>
 
             {/* the step between */}
-            <div className="md:absolute md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 flex flex-col items-center -my-4 md:my-0">
+            <div className="lg:absolute lg:left-1/2 lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2 flex flex-col items-center -my-4 lg:my-0">
               <div className="bg-highlight border-2 border-foreground w-12 h-12 rounded-full flex items-center justify-center shadow-[2px_2px_0px_0px_var(--color-text-primary)] z-10 text-foreground">
-                <ArrowRight aria-hidden size={22} className="rotate-90 md:rotate-0" />
+                <ArrowRight aria-hidden size={22} className="rotate-90 lg:rotate-0" />
               </div>
-              <div className="bg-white border border-border rounded-xl md:rounded-full py-1 px-3 md:px-2 text-[11px] font-bold text-slate-600 mt-2 shadow-sm whitespace-nowrap md:whitespace-normal md:max-w-[5.5rem] text-center leading-tight relative z-10">
+              <div className="bg-white border border-border rounded-xl lg:rounded-full py-1 px-3 lg:px-2 text-[11px] font-bold text-slate-600 mt-2 shadow-sm whitespace-nowrap lg:whitespace-normal lg:max-w-[5.5rem] text-center leading-tight relative z-10">
                 AI builds the slide
               </div>
             </div>

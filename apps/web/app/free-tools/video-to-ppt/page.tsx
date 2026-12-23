@@ -22,6 +22,7 @@ export default function Page() {
         { title: 'Make slides', text: 'Open the transcript in the editor and get a designed, editable deck that summarises the recording.' },
       ]}
       faqs={[
+        { q: 'Is this a video to PowerPoint converter?', a: 'It is a video to PowerPoint converter for talks, lectures and meetings you recorded. It listens to the audio, writes the transcript, and turns the transcript into a slide outline you can open in the editor. It reads what is said, so it works best on recordings with clear speech.' },
         { q: 'Which languages work?', a: 'Most widely spoken languages, including English, Hindi and many others. The transcript is written in the language that is spoken and is not translated.' },
         { q: 'How long can the recording be?', a: 'Free visitors can use files up to 4 MB, about four minutes of ordinary audio. Signed-in customers can use files up to 12 MB. A video file is larger than its audio, so exporting just the audio (MP3 or M4A) lets you fit much more.' },
         { q: 'Is it free?', a: 'Yes, you can try a few recordings a day without an account. Signing up free gives you the free plan’s monthly credits; a recording costs 6 credits for each 4 MB.' },

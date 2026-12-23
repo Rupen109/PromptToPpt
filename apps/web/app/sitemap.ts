@@ -6,6 +6,7 @@ import { SITE_URL } from '@/lib/env'
 import { BASE_PATH, MIN_BLOG_POSTS_LISTED, type Kind, fetchContent } from '@/lib/content'
 import { LANDINGS } from '@/lib/template-landing'
 import { COMPETITORS } from '@/lib/competitors'
+import { TOPIC_LISTS } from '@/lib/ppt-topic-lists'
 import { FREE_TOOLS } from '@/lib/free-tool-list'
 import { pageDate, templateDate } from '@/lib/page-dates'
 
@@ -20,6 +21,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPaths = [
     '',
     '/ai-ppt-maker',
+    '/gemini-ppt-maker',
+    '/ai-slide-maker',
     '/ai-ppt-maker-for-students',
     '/ai-se-ppt-kaise-banaye',
     '/ai-pitch-deck-generator',
@@ -29,6 +32,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '/free-ppt-templates',
     '/morph-animation-templates',
     ...MORPH_CATEGORIES.map((c) => `/morph-animation-templates/${c.slug}`),
+    '/ppt-topics',
+    ...TOPIC_LISTS.map((l) => `/ppt-topics/${l.slug}`),
     '/free-tools',
     ...FREE_TOOLS.map((t) => t.href),
     '/support',

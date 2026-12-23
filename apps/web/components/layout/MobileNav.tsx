@@ -8,7 +8,7 @@ import { ChevronDown, Menu, X } from '@prompttoppt/ui/icons'
 import { Logo } from '@prompttoppt/ui/logo'
 import { MobileAuth } from './AuthActions'
 import { LanguageSelect } from './LanguageSelect'
-import { FEATURE_GROUPS, RESOURCE_LINKS } from './nav-data'
+import { ALL_TOOLS_LINK, FEATURE_GROUPS, RESOURCE_LINKS } from './nav-data'
 
 export interface MobileCollection { href: string; label: string }
 
@@ -120,6 +120,7 @@ export function MobileNav({ collections }: { collections: MobileCollection[] }) 
                   <ul>{g.items.map((i) => <li key={i.href + i.label} className="list-none"><Link href={i.href} onClick={navigate} className={SUB}>{i.label}</Link></li>)}</ul>
                 </div>
               ))}
+              <div className="pt-2"><Link href={ALL_TOOLS_LINK.href} onClick={navigate} className={SUB}>{ALL_TOOLS_LINK.label}</Link></div>
             </Expandable>
             <Expandable label="Templates" href="/templates" open={section === 'templates'} onToggle={() => toggle('templates')} onNavigate={navigate}>
               <ul className="pt-1">{collections.map((c, i) => <li key={c.href} className="list-none"><Link href={c.href} onClick={navigate} className={i === 0 ? SUB.replace("font-bold", "font-extrabold").replace("text-[#334155]", "text-foreground") : SUB}>{c.label}</Link></li>)}</ul>

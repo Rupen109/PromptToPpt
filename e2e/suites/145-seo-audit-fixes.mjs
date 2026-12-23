@@ -374,10 +374,11 @@ export default async function () {
   })
 
   // ── #14 the comparison pages (/alternatives): only what each vendor says on its own site, dated and sourced; our column matches our plan data ─────────────────────────
-  const COMPARED = { magicslides: 'magicslides.app', 'presentations-ai': 'presentations.ai', gamma: 'gamma.app', 'beautiful-ai': 'beautiful.ai', 'plus-ai': 'plusai.com', canva: 'canva.com', slidesgo: 'slidesgo.com' }
+  const COMPARED = { magicslides: 'magicslides.app', 'presentations-ai': 'presentations.ai', gamma: 'gamma.app', 'beautiful-ai': 'beautiful.ai', 'plus-ai': 'plusai.com', canva: 'canva.com', slidesgo: 'slidesgo.com', slidespeak: 'slidespeak.co', slidesai: 'slidesai.io', visme: 'visme.co', 'presenti-ai': 'presenti.ai', slidespilot: 'slidespilot.com' }
   // the day each tool's facts were read (MagicSlides re-read in rupees and Canva added on 17 December 2026), and the rows a tool is compared on (Canva: what its pricing page states)
-  const CHECKED = { magicslides: '17 December 2026', canva: '17 December 2026', slidesgo: '17 December 2026' }
-  const ROW_COUNT = { canva: 4 }
+  const CHECKED = { magicslides: '17 December 2026', canva: '17 December 2026', slidesgo: '17 December 2026', slidespeak: '23 December 2026', slidesai: '23 December 2026', visme: '23 December 2026', 'presenti-ai': '23 December 2026', slidespilot: '23 December 2026' }
+  const NO_PRICE_ROW = new Set([])
+  const ROW_COUNT = { canva: 4, slidesai: 7, visme: 6, 'presenti-ai': 6, slidespilot: 6 }
   const textOf = (html) => html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ')
   const money = (minor, cur) => { const major = minor / 100; return new Intl.NumberFormat(cur === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: cur, maximumFractionDigits: major % 1 === 0 ? 0 : 2 }).format(major) }
   for (const [slug, host] of Object.entries(COMPARED)) {
@@ -405,7 +406,7 @@ export default async function () {
       // our column is the live plan data: prices, credits, free plan, export, Edit with AI, longest deck
       const { currency, plans } = (await (await fetch(`${API}/api/v1/plans`)).json()).data
       const paid = plans.filter((p) => p.prices.some((x) => x.amountMinor > 0))
-      for (const p of paid) {
+      for (const p of NO_PRICE_ROW.has(slug) ? [] : paid) {
         const m = p.prices.find((x) => x.interval === 'month')
         const credits = p.monthlyCredits.toLocaleString('en-US')
         // The page is drawn by the website's server, and the API prices it in the SERVER's country (Sydney: dollars); this machine may be priced in another
@@ -587,7 +588,7 @@ export default async function () {
   const freePlanOf = (plans) => plans.find((p) => p.prices.every((x) => x.amountMinor === 0))
   const LANDING_SLUGS = ['pitch-deck-templates', 'sales-presentation-templates', 'marketing-presentation-templates', 'business-strategy-presentation-templates', 'product-roadmap-presentation-templates', 'technology-presentation-templates', 'report-presentation-templates', 'education-presentation-templates', 'case-study-presentation-templates', 'team-and-hr-presentation-templates']
 
-  await s.check('G1 the template collections are linked in the HTML as served: every page (menus and footer), the home page content, /ai-ppt-maker and every template page', null, async () => {
+  await s.check('G1 the template collections are linked in the HTML as served: every page (the header menus; the footer no longer lists them, owner 2026-12-23), the home page content, /ai-ppt-maker and every template page', null, async () => {
     for (const path of ['/', '/ai-ppt-maker', '/pricing', '/free-tools/pdf-to-ppt', '/morph-animation-templates']) {
       const { html } = await get(path)
       for (const slug of LANDING_SLUGS) expect(html.includes(`href="/free-templates/${slug}"`), `${path} does not link to /free-templates/${slug}`)
@@ -730,7 +731,11 @@ export default async function () {
     }
     const org = allNodes(html).find((x) => typesOf(x).includes('Organization') && x.logo)
     for (const u of ['linkedin.com/company/slidesdone', 'instagram.com/slidesdone', 'youtube.com/@SlidesDoneAI', 'x.com/slidesdone']) expect((org?.sameAs ?? []).some((x) => x.includes(u)), `sameAs lacks ${u}`)
-    for (const path of ['/', '/ai-ppt-maker', '/about', '/llms.txt']) expect(!/\bSlideDone\b/.test((await get(path)).html), `${path} writes the brand as "SlideDone"`)
+    // the one allowed mention names ANOTHER company's product on purpose ("not affiliated with ... the SlideDone PowerPoint add-in", /about and /faq, 2026-12-23); every other "SlideDone" is a typo of our name
+    const ownName = (html) => html.replace(/the SlideDone (PowerPoint )?add-in/g, '')
+    for (const path of ['/', '/ai-ppt-maker', '/about', '/faq', '/llms.txt']) expect(!/\bSlideDone\b/.test(ownName((await get(path)).html)), `${path} writes the brand as "SlideDone"`)
+    const about = (await get('/about')).html
+    expect(/not affiliated with Slidesgo, SlidesAI/.test(about), '/about says SlidesDone is not Slidesgo, SlidesAI or the add-in')
   })
 
   await s.check('#25 AI policy (owner 2026-12-10: yes to search, answers and training on public pages): llms.txt says so, every llms.txt section lists links, robots.txt matches the build', null, async () => {

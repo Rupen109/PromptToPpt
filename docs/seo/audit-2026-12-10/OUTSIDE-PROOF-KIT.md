@@ -10,6 +10,8 @@ create accounts or post for you.
 - On forums, always say you made SlidesDone ("I'm the maker"). Answer the question first; link only when it really helps.
 - Same name everywhere (**SlidesDone**), same logo (`https://slidesdone.app/android-chrome-512x512.png`), and the website field always set to `https://slidesdone.app`.
 
+**Ready-to-paste text for each site (newer facts, 2026-12-20): [LISTING-TEXTS-2026-12-20.md](../LISTING-TEXTS-2026-12-20.md).** Use it instead of the facts below where they differ (246 templates now, slide limits per plan).
+
 ## Facts to paste (checked against the live site, 2026-12-10)
 
 - **Name:** SlidesDone. **Website:** https://slidesdone.app. **Contact:** support@slidesdone.app

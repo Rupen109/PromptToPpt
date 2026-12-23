@@ -10,9 +10,9 @@ export function outlineToPrompt(o: FreeOutline, extra = ''): string {
 }
 
 /** Store the prompt (and, for PDFs, the already-parsed document) server-side and hand the editor an opaque draft id. Never put text in a URL. */
-export async function openInEditor(prompt: string, attachmentIds: string[] = []): Promise<void> {
+export async function openInEditor(prompt: string, attachmentIds: string[] = [], language?: string): Promise<void> {
   const { id } = await api.createDraft(prompt, attachmentIds)
-  window.location.assign(editorStartUrl(id))
+  window.location.assign(editorStartUrl(id, language))
 }
 
 export const toolError = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback)

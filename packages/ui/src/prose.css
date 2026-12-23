@@ -24,6 +24,16 @@
 /* a cell keeps its words whole (the page's "anywhere" wrap broke "Where" into "Wher e" on a phone): each column has a readable least width, and a wide table scrolls inside .sd-table */
 .sd-prose th, .sd-prose td { overflow-wrap: break-word; min-width: 7.5rem; }
 .sd-prose th { background: #f1f5f9; font-weight: 700; }
+/* a phone: a three-column comparison squeezed to the screen wrapped every cell to two words a line. Columns get room to read, the row names stay pinned on the
+   left while the rest slides, and a soft shadow at the edge says there is more to the right (the shadow scrolls away at the end) */
+@media (max-width: 639px) {
+  .sd-prose .sd-table { border: 1px solid #cbd5e1; border-radius: 0.75rem; -webkit-overflow-scrolling: touch;
+    background: linear-gradient(to left, #fff 30%, rgba(255,255,255,0)) right center / 2.5rem 100% no-repeat local, radial-gradient(farthest-side at 100% 50%, rgba(15,23,42,.16), rgba(15,23,42,0)) right center / 0.9rem 100% no-repeat scroll; }
+  .sd-prose .sd-table table { font-size: 0.875rem; line-height: 1.45; border-style: hidden; }
+  .sd-prose th, .sd-prose td { min-width: 11rem; padding: 0.6em 0.75em; }
+  .sd-prose th:first-child, .sd-prose td:first-child { min-width: 7.5rem; max-width: 8.5rem; position: sticky; left: 0; z-index: 1; background: #f8fafc; box-shadow: 1px 0 0 #cbd5e1; }
+  .sd-prose thead th:first-child { background: #f1f5f9; }
+}
 .sd-prose strong { font-weight: 700; color: #0f172a; }
 
 /* guide pictures and videos: a framed figure with its caption underneath */

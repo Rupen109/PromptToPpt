@@ -6,6 +6,7 @@ import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { JsonLd } from '@/components/seo/JsonLd'
 import { Card } from '@/components/ui/Card'
+import { VersusTile } from '@/components/sections/VersusTile'
 import { CHECKED_ON_LABEL, COMPETITORS } from '@/lib/competitors'
 import { ourFacts } from '@/lib/compare'
 import { loadPlans } from '@/lib/plans'
@@ -31,7 +32,7 @@ export default async function AlternativesPage() {
   const ours = ourFacts(data?.plans ?? null)
   const faqs = [
     { q: 'Which AI presentation maker is right for me?', a: `It depends on where you want to work and how you want to pay. ${NEEDS.map(([need, tool]) => `${need}: look at ${tool}.`).join(' ')} If you want a free plan that renews its credits every month, a browser editor with Edit with AI on every plan and rupee prices in India, try SlidesDone.` },
-    { q: 'How were these tools compared?', a: `Every statement about another tool comes from that tool's own website, read between ${CHECKED_ON_LABEL} and 17 December 2026 (each comparison gives its own date). Where its pages do not say, or contradict each other, we say so and do not guess.` },
+    { q: 'How were these tools compared?', a: `Every statement about another tool comes from that tool's own website, read between ${CHECKED_ON_LABEL} and 23 December 2026 (each comparison gives its own date). Where its pages do not say, or contradict each other, we say so and do not guess.` },
     { q: 'Does SlidesDone have a free plan?', a: `Yes. ${ours.free}` },
   ]
   return (
@@ -45,28 +46,25 @@ export default async function AlternativesPage() {
           <div className="max-w-[880px] mx-auto text-center">
             <p className="font-heading font-extrabold text-xs uppercase tracking-wide text-primary">Comparisons</p>
             <h1 className="mt-3 font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground">AI presentation maker alternatives, compared</h1>
-            <p className="mt-5 text-lg leading-7 font-medium text-[#475569] max-w-[720px] mx-auto">Choosing an AI presentation maker comes down to where you want to work, what you want to start from and how you want to pay. Here is how SlidesDone compares with MagicSlides, Presentations.ai, Gamma, Beautiful.ai and Plus AI, using only what each one says on its own site.</p>
-            <p className="mt-3 text-sm font-medium text-slate-500">Facts checked between {CHECKED_ON_LABEL} and 17 December 2026; each comparison gives its own date.</p>
+            <p className="mt-5 text-lg leading-7 font-medium text-[#475569] max-w-[720px] mx-auto">Choosing an AI presentation maker comes down to where you want to work, what you want to start from and how you want to pay. Here is how SlidesDone compares with MagicSlides, Presentations.ai, Gamma, Beautiful.ai, Plus AI, Canva, SlideSpeak, SlidesAI, Visme and more, using only what each one says on its own site.</p>
+            <p className="mt-3 text-sm font-medium text-slate-500">Facts checked between {CHECKED_ON_LABEL} and 23 December 2026; each comparison gives its own date.</p>
           </div>
         </section>
 
         <section aria-labelledby="list-h" className="px-5 md:px-10 py-14 md:py-20">
           <div className="max-w-[1100px] mx-auto">
             <h2 id="list-h" className="font-heading font-extrabold text-2xl md:text-3xl text-foreground text-center">SlidesDone against each tool</h2>
-            <ul className="mt-8 grid gap-6 md:grid-cols-2">
+            <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {COMPETITORS.map((c, i) => (
-                <li key={c.slug}>
-                  <Card index={i % 6} className="h-full" wrapperClassName="h-full">
-                    <div className="p-6 flex flex-col h-full">
-                      <h3 className="font-heading font-extrabold text-xl text-foreground">SlidesDone vs {c.name}</h3>
-                      <p className="mt-2 text-sm leading-6 text-[#475569]">{c.difference}</p>
-                      <dl className="mt-4 text-sm leading-6 text-[#475569]">
-                        <dt className="font-heading font-extrabold text-foreground">{c.name} free plan</dt>
-                        <dd>{c.facts.free?.text ?? 'Not stated on its site.'}</dd>
-                      </dl>
-                      <Link href={`/alternatives/${c.slug}`} className="mt-5 inline-flex items-center gap-1.5 font-heading font-extrabold text-primary underline underline-offset-2">{c.name} alternative: full comparison<ArrowRight aria-hidden size={16} /></Link>
+                <li key={c.slug} className="list-none">
+                  <Link href={`/alternatives/${c.slug}`} className="group flex h-full flex-col overflow-hidden rounded-2xl border-2 border-foreground bg-white shadow-[4px_5px_0_0_#181b25] transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    <h3 className="px-6 pt-5 pb-4 font-heading font-extrabold text-xl text-foreground">SlidesDone vs {c.name}</h3>
+                    <VersusTile name={c.name} tone={i} />
+                    <div className="flex flex-1 flex-col px-6 py-5">
+                      <p className="text-sm leading-6 text-[#475569]">{c.difference}</p>
+                      <span className="mt-auto pt-4 inline-flex items-center gap-1.5 font-heading font-extrabold text-primary group-hover:underline underline-offset-2">{c.name} alternative: full comparison<ArrowRight aria-hidden size={16} /></span>
                     </div>
-                  </Card>
+                  </Link>
                 </li>
               ))}
             </ul>

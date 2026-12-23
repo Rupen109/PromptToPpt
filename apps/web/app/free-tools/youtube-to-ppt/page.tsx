@@ -23,6 +23,7 @@ export default function Page() {
       ]}
       faqs={[
         { q: 'Can I just paste a YouTube link?', a: 'Yes, for public videos. Google’s own Gemini API watches the video from its public link and we turn what it finds into key points. We never download the video or read YouTube’s pages ourselves.' },
+        { q: 'Is this a YouTube video to PowerPoint converter?', a: 'Yes. Paste a public YouTube link and the tool works as a YouTube video to PowerPoint converter: it reads the video, pulls out the key points, and turns them into a slide outline you can make into a designed deck.' },
         { q: 'How long can the video be?', a: 'Up to 30 minutes without an account, and a few videos a day. Signed in, your plan sets the longest video (30 minutes on the free plan, up to 2 hours on Premium) and each started 10 minutes uses credits.' },
         { q: 'What about private, unlisted or age-restricted videos?', a: 'Google’s API reads public videos only, so the tool says when it cannot open one. Use the “No link? Paste the transcript” tab: copy the transcript from YouTube (…more under the title, then Show transcript) or load a caption file (.srt, .vtt).' },
         { q: 'Is it free?', a: 'Yes. Key points from a link (up to 30 minutes) and cleaning a pasted transcript are free with no sign-up. Making the full deck uses the free plan’s credits.' },

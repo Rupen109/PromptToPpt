@@ -6,7 +6,7 @@ import { ToolShell } from '@/components/free-tools/ToolShell'
 
 export const metadata: Metadata = withShare({
   title: 'ChatGPT to PPT: Turn an AI Answer into Slides',
-  description: 'ChatGPT to PPT, free: paste a ChatGPT, Gemini or Claude answer, get a clean slide-by-slide outline with the Markdown removed, then make an editable deck.',
+  description: 'ChatGPT PPT maker, free: paste a ChatGPT, Gemini or Claude answer, get a clean slide-by-slide outline with the Markdown removed, then an editable deck.',
   alternates: { canonical: '/free-tools/chatgpt-to-ppt' },
 })
 
@@ -120,6 +120,8 @@ export default async function Page() {
       checkedOn="17 December 2026"
       faqs={[
         { q: 'How do I convert a ChatGPT response into PowerPoint slides?', a: 'Copy the answer, paste it on this page and press Make my slide outline. Check the outline, then press Make slides to get a designed deck in the editor.' },
+        { q: 'Can ChatGPT make a PPT?', a: 'ChatGPT writes the words of a presentation, and on some plans it can produce a plain .pptx file by writing code. To get a designed, editable deck from its answer, paste the answer here, check the outline and press Make slides.' },
+        { q: 'How do I turn a ChatGPT PPT outline into slides?', a: 'If you asked for a ChatGPT PPT, you have the words but not the design. Paste the answer on this page, check the outline, and open it in the editor to get a designed, editable deck with your wording kept.' },
         { q: 'Does it work with Gemini, Claude and Copilot answers?', a: 'Yes. It reads Markdown headings, “Slide N:” lines, bold headings, numbered sections and bullet lists, which is how all of these assistants write outlines.' },
         { q: 'Why are the stars and hashes gone?', a: 'They are Markdown formatting marks that ChatGPT uses for bold text and headings. Copied as text they show up as ** and ###; the tool turns them back into plain words and slide titles.' },
         { q: 'Will it change what ChatGPT wrote?', a: 'No. The outline uses the answer’s own lines. Only formatting, chat filler and designer notes such as “Visual:” are removed.' },
@@ -128,6 +130,8 @@ export default async function Page() {
       ]}
       related={[
         { href: '/free-tools/text-to-ppt', label: 'Text to PPT' },
+        { href: '/free-tools/gamma-to-ppt', label: 'Gamma to PPT' },
+        { href: '/gemini-ppt-maker', label: 'Gemini PPT maker' },
         { href: '/free-tools/notes-to-ppt', label: 'Notes to PPT' },
         { href: '/free-tools/presentation-outline-generator', label: 'Outline generator' },
         { href: '/free-tools/word-to-ppt', label: 'Word to PPT' },

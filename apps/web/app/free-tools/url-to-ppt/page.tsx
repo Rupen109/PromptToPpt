@@ -6,7 +6,7 @@ import { UrlTool } from '@/components/free-tools/UrlTool'
 
 export const metadata: Metadata = withShare({
   title: 'URL to PPT: Free Web Page and Wikipedia to PPT',
-  description: 'URL to PPT, free: paste a web page or Wikipedia link and see the slide outline its own headings make, with no sign-up. Then build an editable deck from it.',
+  description: 'Link to PPT converter, free: paste a web page or Wikipedia URL and see the slide outline its headings make, with no sign-up. Then build an editable deck.',
   alternates: { canonical: '/free-tools/url-to-ppt' },
 })
 
@@ -93,6 +93,7 @@ export default async function Page() {
       ]}
       checkedOn="17 December 2026"
       faqs={[
+        { q: 'Is there a free link to PPT converter?', a: 'Yes. This is one: paste the link of a public web page or a Wikipedia article, see the outline its headings make with no sign-up, and press Make slides for a designed, editable deck.' },
         { q: 'How do I convert a URL into a PowerPoint presentation?', a: 'Paste the link on this page, press Get the outline, check the slides made from the page’s headings, then press Make slides to get a designed deck.' },
         { q: 'Can I make a PPT from a Wikipedia article?', a: 'Yes. Paste the article’s link in any language. It is read through Wikipedia’s own API, sections become slides, and references are left out.' },
         { q: 'Is Wikipedia reliable enough for a presentation?', a: 'It is a good starting point for an overview, and its articles link their sources. For school or work, check key facts and figures against the sources the article cites, and credit Wikipedia on the last slide.' },

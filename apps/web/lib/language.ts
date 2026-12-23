@@ -54,7 +54,7 @@ export function setDeckLanguage(code: string): void {
 export const onDeckLanguageChange = (fn: () => void) => { window.addEventListener(EVENT, fn); window.addEventListener('storage', fn); return () => { window.removeEventListener(EVENT, fn); window.removeEventListener('storage', fn) } }
 
 /** Where the editor picks up a draft made on this site; the chosen language travels as a plain code (it is not private). */
-export function editorStartUrl(draftId: string): string {
-  const lang = getDeckLanguage()
+export function editorStartUrl(draftId: string, language?: string): string {
+  const lang = language && OFFERED.has(language) ? language : getDeckLanguage() // a page written in one language (the Hindi topic list) says which; otherwise the visitor's header choice
   return `${EDITOR_URL}/start?draft=${encodeURIComponent(draftId)}&lang=${encodeURIComponent(lang)}`
 }

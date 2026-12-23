@@ -25,6 +25,9 @@ export default function Page() {
         { q: 'Is this a video downloader?', a: 'No. It works from the script you paste. We do not download videos from Instagram, YouTube or any other site.' },
         { q: 'Will it change what I wrote?', a: 'It reorganises your script into slides and keeps your facts, names and numbers. It is told not to add facts you did not write.' },
         { q: 'How many slides do I get?', a: 'About one slide per minute of speaking, between 5 and 12, depending on the length of your script.' },
+        { q: 'Is there a free text to PPT AI tool?', a: 'Yes. Paste a script here and get a slide-by-slide outline with no sign-up. For notes, an article or any other text, use the free Notes to PPT tool, or paste it into the box on the home page. Making the full designed deck uses the free plan’s credits.' },
+        { q: 'Can I use text to PPT AI free of charge?', a: 'Yes. The outline step is text to PPT AI free: paste your text, get a slide-by-slide outline, and decide whether to make the designed deck. Making the full deck uses the free plan’s monthly credits after a free sign-up.' },
+        { q: 'Can AI turn any text into a PPT?', a: 'Yes. Whether it is a script, class notes or an article, paste it, check the outline, and the AI writes and designs each slide from your words, keeping your facts, names and numbers.' },
         { q: 'Is it free?', a: 'Yes, no sign-up is needed for the outline. There is a daily limit per visitor. Making the full designed deck uses the free plan credits.' },
         { q: 'What happens to my script?', a: 'It is read by AI for this request and removed within an hour if you do not continue. We do not train models on it.' },
       ]}

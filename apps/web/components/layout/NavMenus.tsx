@@ -3,9 +3,9 @@
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, BookOpen, ChevronDown, Download, FileText, Flame, Sparkles, Wrench } from '@prompttoppt/ui/icons'
+import { ArrowRight, BookOpen, ChevronDown, Clapperboard, Combine, Download, FileOutput, FileText, Flame, Gem, Layers, Lightbulb, LayoutTemplate, ListOrdered, MessageSquare, PenLine, Presentation, Rocket, Scale, Sparkles, Type, WandSparkles, Wrench, Youtube } from '@prompttoppt/ui/icons'
 import { MORPH_CATEGORIES } from '@/lib/morph-categories'
-import { FEATURE_GROUPS, RESOURCE_LINKS } from './nav-data'
+import { ALL_TOOLS_LINK, FEATURE_GROUPS, RESOURCE_LINKS } from './nav-data'
 import type { MenuDesign } from './MenuDesignThumbs'
 
 /** the live thumbnails need the whole template design system: they are fetched the first time a menu opens, never with the page */
@@ -64,7 +64,14 @@ function HoverMenu({ label, href, children, width, align = 'center' }: { label: 
   )
 }
 
-const RESOURCE_ICONS: Record<string, typeof FileText> = { '/free-tools': Wrench, '/blog': FileText, '/trending': Flame, '/guides': BookOpen }
+const RESOURCE_ICONS: Record<string, typeof FileText> = { '/free-tools': Wrench, '/blog': FileText, '/trending': Flame, '/guides': BookOpen, '/alternatives': Scale }
+
+/** one picture per Features link, so the eye finds the right one before reading */
+const FEATURE_ICONS: Record<string, typeof FileText> = {
+  '/ai-ppt-maker': Sparkles, '/ai-slide-maker': Layers, '/gemini-ppt-maker': Gem, '/free-tools/pdf-to-presentation': FileText, '/free-tools/text-to-ppt': Type, '/free-tools/chatgpt-to-ppt': MessageSquare, '/free-tools/youtube-to-ppt': Youtube, '/ai-pitch-deck-generator': Rocket,
+  '/free-tools/pdf-to-ppt': FileOutput, '/free-tools/pdf-editor': PenLine, '/free-tools/merge-pdf': Combine, '/free-tools/presentation-outline-generator': ListOrdered, '/free-tools/presentation-topic-generator': Lightbulb, '/ppt-topics': BookOpen,
+  '/#studio': WandSparkles, '/morph-animation-templates': Clapperboard, '/templates': LayoutTemplate, '/pricing': Download,
+}
 
 const ROW = 'flex gap-3 rounded-xl p-3 hover:bg-[#f1f5f9] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary'
 
@@ -180,24 +187,32 @@ export function ResourcesMenu() {
 
 export function FeaturesMenu() {
   return (
-    <HoverMenu label="Features" href="/ai-ppt-maker" width="w-[min(940px,calc(100vw-48px))]" align="page">
+    <HoverMenu label="Features" href="/ai-ppt-maker" width="w-[min(960px,calc(100vw-48px))]" align="page">
       {(close) => (
-        <div className="grid grid-cols-3 gap-2">
-          {FEATURE_GROUPS.map((g) => (
-            <div key={g.title}>
-              <p className="px-3 pt-2 pb-1 font-heading font-extrabold text-[11px] uppercase tracking-wide text-primary">{g.title}</p>
-              <ul>
-                {g.items.map((i) => (
-                  <li key={i.href + i.label} className="list-none">
-                    <Link href={i.href} onClick={close} className="block rounded-xl px-3 py-2.5 hover:bg-[#f1f5f9] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                      <span className="block font-heading font-extrabold text-sm text-foreground">{i.label}</span>
-                      <span className="block text-xs font-medium text-[#475569]">{i.text}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+        <div>
+          <div className="grid grid-cols-3 gap-4">
+            {FEATURE_GROUPS.map((g) => (
+              <div key={g.title}>
+                <p className="px-3 pt-2 pb-2 font-heading font-extrabold text-[11px] uppercase tracking-wide text-primary">{g.title}</p>
+                <ul className="flex flex-col gap-0.5">
+                  {g.items.map((i) => {
+                    const Icon = FEATURE_ICONS[i.href] ?? Presentation
+                    return (
+                      <li key={i.href + i.label} className="list-none">
+                        <Link href={i.href} onClick={close} className={ROW}>
+                          <span aria-hidden className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg border-2 border-foreground bg-[#fffbe6]"><Icon size={16} /></span>
+                          <span><span className="block font-heading font-extrabold text-sm text-foreground">{i.label}</span><span className="block text-xs font-medium text-[#475569]">{i.text}</span></span>
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 border-t border-[#e2e8f0] px-3 pt-3 pb-1">
+            <Link href={ALL_TOOLS_LINK.href} onClick={close} className="inline-flex items-center gap-2 font-heading font-extrabold text-sm text-primary focus:outline-none focus-visible:underline">{ALL_TOOLS_LINK.label} <ArrowRight aria-hidden size={15} /></Link>
+          </div>
         </div>
       )}
     </HoverMenu>

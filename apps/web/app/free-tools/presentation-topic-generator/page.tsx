@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import type { Metadata } from 'next'
 import { withShare } from '@/lib/seo'
 import { TopicIdeaList } from '@/components/free-tools/TopicIdeaList'
@@ -27,7 +28,7 @@ export default function Page() {
       ]}
       examples={<>
         <h2 className="font-heading font-extrabold text-2xl md:text-3xl text-foreground text-center">What are good presentation topics for students?</h2>
-        <p className="mt-4 text-base leading-7 font-medium text-[#475569] text-center max-w-[760px] mx-auto">A good topic is narrow enough to explain in the time you have, and gives your audience a reason to listen. Here are some ideas for each audience, written by our team; the generator above makes fresh ones for your own subject. Any of them becomes a deck with “Make this PPT”.</p>
+        <p className="mt-4 text-base leading-7 font-medium text-[#475569] text-center max-w-[760px] mx-auto">A good topic is narrow enough to explain in the time you have, and gives your audience a reason to listen. Here are some ideas for each audience, written by our team; the generator above makes fresh ones for your own subject. Any of them becomes a deck with “Make this PPT”. Want whole lists? See the <Link href="/ppt-topics" className="font-bold text-primary underline">PPT topic lists</Link>: easy, funny, seminar, science, IT and Hindi.</p>
         <div className="mt-10 flex flex-col gap-12">
           {EXAMPLE_TOPICS.map((g) => (
             <div key={g.id} id={g.id}>

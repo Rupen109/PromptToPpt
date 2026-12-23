@@ -9,7 +9,7 @@ export type { TopicIdea }
 export type TopicType = TopicIdea['type']
 export type TopicAudience = 'school' | 'college' | 'work' | 'general'
 /** who the topics are for, as the generator was asked (a written list states its own) */
-export interface TopicContext { audience: TopicAudience; level?: string; country?: string }
+export interface TopicContext { audience: TopicAudience; level?: string; country?: string; /** the language the deck must be written in, when the topic is not English ('Hindi'): said in the prompt, so the deck follows it */ language?: string }
 
 export const TOPIC_TYPE_LABEL: Record<TopicType, string> = {
   informative: 'Informative', persuasive: 'Persuasive', 'case-study': 'Case study', 'how-to': 'How-to', debate: 'Debate', research: 'Research', comparison: 'Comparison', story: 'Story',
@@ -19,7 +19,7 @@ const AUDIENCE_WORDS: Record<TopicAudience, string> = { school: 'school students
 /** the words the editor starts the deck from (the API caps a prompt at 4000 characters; this stays far below) */
 export function ideaPrompt(idea: TopicIdea, ctx: TopicContext): string {
   const who = `${AUDIENCE_WORDS[ctx.audience]}${ctx.level ? ` (${ctx.level})` : ''}${ctx.country ? ` in ${ctx.country}` : ''}`
-  return `Create a presentation on "${idea.title}". ${idea.angle} It is for ${who}. Make it a ${TOPIC_TYPE_LABEL[idea.type].toLowerCase()} presentation with a clear opening, one idea per slide and a strong close.`
+  return `Create a presentation on "${idea.title}". ${idea.angle} It is for ${who}. Make it a ${TOPIC_TYPE_LABEL[idea.type].toLowerCase()} presentation with a clear opening, one idea per slide and a strong close.${ctx.language ? ` Write the whole presentation in ${ctx.language}.` : ''}`
 }
 
 /**

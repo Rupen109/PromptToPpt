@@ -27,7 +27,8 @@ const SIZE = {
   xs: 'h-8 pointer-coarse:h-11 px-3 text-[11px] rounded-lg',
   sm: 'h-9 pointer-coarse:h-11 px-3.5 text-xs rounded-xl',
   md: 'h-11 px-5 text-xs rounded-xl',
-  lg: 'h-14 max-sm:h-12 px-8 max-sm:px-6 text-sm rounded-2xl',
+  // a phone: the big call-to-action keeps to its container and wraps a long label onto a second line ("Transcribe my recording" ran 14 px off a 320 px screen)
+  lg: 'h-14 max-sm:h-auto max-sm:min-h-12 max-sm:py-3 max-sm:max-w-full max-sm:whitespace-normal max-sm:text-center max-sm:leading-tight px-8 max-sm:px-6 text-sm rounded-2xl',
 } as const
 
 /** rest → hover (lifts, shadow grows) → active (presses flat). Offsets follow the Figma hard-shadow scale. */

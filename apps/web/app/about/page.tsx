@@ -32,6 +32,9 @@ export default function Page() {
         <ul>{FEATURES.map((f) => <li key={f}>{f}.</li>)}</ul>
         <p>You can start free with monthly credits and no card. Paid plans add exports, more credits, longer decks and stronger AI models: see <Link href="/pricing">pricing</Link>.</p>
 
+        <h2>The name: SlidesDone</h2>
+        <p>{BRAND_FULL} is one product: an AI presentation maker at slidesdone.app. The name is also written Slides Done. It is not affiliated with Slidesgo, SlidesAI, the SlideDone PowerPoint add-in, or any other product with a similar name. If you are looking for us, the address is slidesdone.app.</p>
+
         <h2>Free tools</h2>
         <p>Small tools for the jobs around a presentation, free and without sign-up:</p>
         <ul>{FREE_TOOLS.map((t) => <li key={t.href}><Link href={t.href}>{t.name}</Link>: {t.text}</li>)}</ul>

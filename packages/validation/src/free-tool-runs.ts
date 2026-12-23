@@ -6,7 +6,7 @@
  */
 export const FREE_TOOL_IDS = [
   'pdf-to-ppt', 'pdf-to-presentation', 'pdf-to-jpg', 'pdf-editor', 'merge-pdf', 'split-pdf', 'organize-pdf', 'compress-pdf',
-  'word-to-ppt', 'excel-to-ppt', 'chatgpt-to-ppt', 'notes-to-ppt', 'image-to-ppt', 'url-to-ppt',
+  'word-to-ppt', 'excel-to-ppt', 'chatgpt-to-ppt', 'gamma-to-ppt', 'notes-to-ppt', 'image-to-ppt', 'url-to-ppt',
   'text-to-ppt', 'youtube-to-ppt', 'video-to-ppt',
   'presentation-outline-generator', 'presentation-topic-generator', 'speaker-notes-generator', 'ppt-summarizer', 'sitemap-generator',
 ] as const

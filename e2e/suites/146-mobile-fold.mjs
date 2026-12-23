@@ -13,14 +13,13 @@ export default async function () {
   const open = async (v) => { const ctx = await b.newContext({ viewport: { width: v.width, height: v.height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }); return { ctx, page: await ctx.newPage() } }
 
   for (const v of PHONES) {
-    await s.check(`${v.name}: the promo bar is one slim row, and the prompt box with its labelled "Create deck" button is on the first screen`, null, async () => {
+    await s.check(`${v.name}: no promo bar above the header (owner 2026-12-24), and the prompt box with its labelled "Create deck" button is on the first screen`, null, async () => {
       const { ctx, page } = await open(v)
       try {
         await page.goto(`${WEB}/`, { waitUntil: 'networkidle' })
-        const promo = await page.locator('div.bg-secondary.border-b-2').first().boundingBox()
-        expect(promo.height <= 64, `the promo bar is ${Math.round(promo.height)} px tall (limit 64)`)
+        expect((await page.locator('div.bg-secondary.border-b-2').count()) === 0, 'the promo bar is back above the header')
         const header = await page.locator('header').first().boundingBox()
-        expect(header.y + header.height <= 140, `promo bar and header take ${Math.round(header.y + header.height)} px (limit 140)`)
+        expect(header.y < 1 && header.height <= 80, `the header starts at ${Math.round(header.y)} px and is ${Math.round(header.height)} px tall (it should be first, at most 80)`)
         const box = await page.locator('textarea').first().boundingBox()
         expect(box.y + box.height <= v.height, `the prompt box ends at ${Math.round(box.y + box.height)} px, below the ${v.height} px screen`)
         const go = await page.getByRole('button', { name: 'Generate Presentation' }).boundingBox()

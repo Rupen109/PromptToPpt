@@ -30,9 +30,9 @@ export function TemplatesSectionClient({ filters, cards, more }: { filters: Temp
         title="Curated Decks Crafted for Every Kind of Presentation"
         subtitle="Animated designs across every category — each one a ready-made story you can open in the editor and make yours."
         aside={
-          <div className="flex flex-wrap gap-2 xl:justify-end" role="group" aria-label="Template filters">
+          <div className="flex flex-wrap gap-2 xl:justify-end max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:-mx-5 max-sm:px-5 max-sm:scroll-px-5 max-sm:pt-0.5 max-sm:pb-2 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden" role="group" aria-label="Template filters">
             {filters.map((f) => (
-              <Button key={f.id} size="sm" variant={filter === f.id ? 'ink' : 'white'} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</Button>
+              <Button key={f.id} size="sm" variant={filter === f.id ? 'ink' : 'white'} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)} className="shrink-0">{f.label}</Button>
             ))}
           </div>
         }

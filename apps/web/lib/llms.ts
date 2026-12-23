@@ -26,10 +26,13 @@ Use by AI: ${AI_POLICY_LINES.join(' ')} The same choice is in ${SITE_URL}/robots
 ## Key pages
 - [Home](${SITE_URL}/): what ${SITE_NAME} does and how to start
 - [Free AI PPT maker](${SITE_URL}/ai-ppt-maker): how to make a PowerPoint presentation with AI (an AI slide generator); making and editing decks is free, downloading them is on paid plans
+- [AI slide maker](${SITE_URL}/ai-slide-maker): an AI slide maker (slidemaker): type a topic or add a file and get designed, editable slides, then change any slide by asking
+- [Gemini PPT maker](${SITE_URL}/gemini-ppt-maker): make a presentation with Google's Gemini models: type a topic, get a designed, editable deck; or turn a Gemini answer into slides
+- [PPT topics](${SITE_URL}/ppt-topics): hand-written presentation topic lists (easy, funny, seminar, science, IT and technology, and Hindi topics) with an angle for each, and a one-click way to make the PPT
 - [AI PPT maker for students](${SITE_URL}/ai-ppt-maker-for-students): making school, college, engineering and medical presentations with AI, what the free plan includes, and using AI for coursework the right way
 - [AI se PPT kaise banaye](${SITE_URL}/ai-se-ppt-kaise-banaye): a step-by-step guide in Hinglish (Hindi in the Latin alphabet) to making a PPT with AI, on a phone or a laptop
 - [AI pitch deck generator](${SITE_URL}/ai-pitch-deck-generator): make an investor pitch deck with AI: the story investors expect, what the AI will not invent, pitch templates
-- [Alternatives](${SITE_URL}/alternatives): SlidesDone compared with MagicSlides, Presentations.ai, Gamma, Beautiful.ai and Plus AI, using only each tool's own published facts
+- [Alternatives](${SITE_URL}/alternatives): SlidesDone compared with MagicSlides, Presentations.ai, Gamma, Beautiful.ai, Plus AI, SlideSpeak, SlidesAI, Visme and more, using only each tool's own published facts
 - [Pricing](${SITE_URL}/pricing): the free plan and the paid plans, with current prices
 - [Pricing in India](${SITE_URL}/pricing/india): the plans and prices in Indian rupees, refunds and how payment works
 - [Templates](${SITE_URL}/templates): designer-made presentation templates (free PPT templates and slide templates), edited in the browser

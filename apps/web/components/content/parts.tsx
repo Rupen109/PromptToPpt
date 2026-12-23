@@ -43,7 +43,7 @@ export function TagBar({ kind, tags, active }: { kind: Kind; tags: { tag: string
   if (tags.length === 0) return null
   const chip = (on: boolean) => `inline-flex items-center rounded-full border-2 border-foreground px-3.5 py-1.5 font-heading font-bold text-xs ${on ? 'bg-foreground text-white' : 'bg-white text-foreground hover:bg-[#f8f9fc]'}`
   return (
-    <nav aria-label="Topics" className="mb-8 flex flex-wrap gap-2">
+    <nav aria-label="Topics" className="mb-8 flex flex-wrap gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:-mx-5 max-sm:px-5 max-sm:pb-1 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden max-sm:[&>a]:shrink-0">
       <Link href={BASE_PATH[kind]} className={chip(!active)}>All</Link>
       {tags.map((t) => <Link key={t.tag} href={`${BASE_PATH[kind]}?tag=${encodeURIComponent(t.tag)}`} className={chip(active === t.tag)}>{t.tag}</Link>)}
     </nav>

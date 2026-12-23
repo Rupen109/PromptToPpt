@@ -8,7 +8,11 @@ import { PAY_FAQ_ANSWER } from './payments'
 export const GENERAL_FAQS: readonly Faq[] = [
   {
     q: 'What is SlidesDone?',
-    a: 'SlidesDone (slidesdone.app) is an AI presentation maker, free to start: an AI presentation generator and builder (an AI PPT maker and AI slide deck generator), so your presentation is done in minutes. You describe a topic, or add a PDF, Word, Excel, PowerPoint, email, web link, Google Doc or YouTube video, and it builds a designed, editable slide deck in seconds. You can then edit every slide in your browser, ask the AI to change slides, share the deck, and export it on paid plans.',
+    a: 'SlidesDone (slidesdone.app) is an AI presentation maker, free to start, and a presentation AI that lets you make a presentation with AI from a topic or a file: an AI presentation generator and builder (an AI PPT maker and AI slide deck generator), so your presentation is done in minutes. You describe a topic, or add a PDF, Word, Excel, PowerPoint, email, web link, Google Doc or YouTube video, and it builds a designed, editable slide deck in seconds. You can then edit every slide in your browser, ask the AI to change slides, share the deck, and export it on paid plans.',
+  },
+  {
+    q: 'Is SlidesDone the same as Slidesgo, SlidesAI or the SlideDone add-in?',
+    a: 'No. SlidesDone (slidesdone.app, also written Slides Done) is its own AI presentation maker. It is not affiliated with Slidesgo, SlidesAI, the SlideDone PowerPoint add-in or any other product with a similar name. To be sure you are on the right site, check the address: slidesdone.app.',
   },
   {
     q: 'How do I make a presentation with AI?',

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ArrowRight } from '@prompttoppt/ui/icons'
 import { openInEditor, toolError } from '@/lib/free-tools'
+import { SITE_LANGUAGES } from '@/lib/language'
 import { ideaPrompt, TOPIC_TYPE_LABEL, type TopicContext, type TopicIdea } from '@/lib/topic-ideas'
 import { useToolRuns } from './ToolRuns'
 
@@ -18,7 +19,7 @@ export function TopicIdeaList({ ideas, ctx, label, start = 1 }: { ideas: TopicId
 
   async function make(i: number) {
     setOpening(i); setError(null); count('use')
-    try { await openInEditor(ideaPrompt(ideas[i]!, ctx)) } catch (e) { setError({ at: i, message: toolError(e, 'Could not open the editor. Please try again.') }); setOpening(null) }
+    try { await openInEditor(ideaPrompt(ideas[i]!, ctx), [], SITE_LANGUAGES.find((l) => l.name === ctx.language)?.code) } catch (e) { setError({ at: i, message: toolError(e, 'Could not open the editor. Please try again.') }); setOpening(null) }
   }
   return (
     <ol start={start} aria-label={label} className="grid gap-3 md:grid-cols-2">
