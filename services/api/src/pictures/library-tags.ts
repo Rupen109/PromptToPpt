@@ -144,6 +144,70 @@ export const LIBRARY_TAGS: Record<string, LibraryTag> = {
   'u-farewell-2': t('A celebration cake topped with fruit', 'celebration cake topped fruit farewell goodbye retirement birthday colleagues'),
   'u-farewell-3': t('A person writing a card at a wooden table', 'writing card wooden farewell goodbye retirement celebration birthday colleagues'),
   'u-farewell-4': t('Colleagues celebrating in an office', 'colleagues celebrating office farewell goodbye retirement celebration birthday'),
+  // four-corners (rounds 17 and 18)
+  'u-four-corners-1': t('Baskets and shelves of fresh bread in a bakery', 'baskets shelves bread bakery business strategy small shop food'),
+  'u-four-corners-2': t('A baker shaping loaves at a wooden bench', 'baker shaping loaves wooden bench bakery business strategy small shop food'),
+  'u-four-corners-3': t('Trays of fresh loaves on a bakery counter', 'trays loaves bakery counter business strategy small shop food'),
+  'u-four-corners-4': t('A bakery assistant serving a customer at the counter', 'bakery assistant serving customer counter business strategy small shop food'),
+  // container-yard (rounds 17 and 18)
+  'u-container-yard-1': t('A container ship under orange cranes, seen from above', 'container ship orange cranes logistics shipping supply chain port freight cargo'),
+  'u-container-yard-2': t('A long warehouse aisle with full shelves', 'warehouse aisle shelves logistics shipping supply chain port freight cargo'),
+  'u-container-yard-3': t('Containers stacked on the deck of a ship at sea', 'containers stacked deck ship sea logistics shipping supply chain port freight cargo'),
+  'u-container-yard-4': t('Rows of coloured containers in a port, seen from above', 'rows coloured containers port logistics shipping supply chain freight cargo'),
+  // journey-line (rounds 17 and 18)
+  'u-journey-line-1': t('A woman with an electric bike in a sunny park', 'woman electric bike sunny park bicycle cycling customer transport city commute'),
+  'u-journey-line-2': t('A mechanic working at a bench in a bike workshop', 'mechanic working bench bike workshop bicycle cycling customer transport city commute'),
+  'u-journey-line-3': t('A white electric bike on a tree-lined path', 'white electric bike tree lined path bicycle cycling customer transport city commute'),
+  'u-journey-line-4': t('A rider in a helmet on an electric bike in city traffic', 'rider helmet electric bike city traffic bicycle cycling customer transport commute'),
+  // pocket-app (rounds 17 and 18)
+  'u-pocket-app-1': t('A person among large leafy houseplants', 'person among large leafy houseplants plants gardening home nature app green'),
+  'u-pocket-app-2': t('A woman watering a houseplant', 'woman watering houseplant plants gardening home nature app green'),
+  'u-pocket-app-3': t('Succulents in terracotta pots', 'succulents terracotta pots plants gardening home nature app green'),
+  'u-pocket-app-4': t('Small potted plants on a wooden bench', 'potted plants wooden bench gardening home nature app green'),
+  // strong-password (rounds 17 and 18)
+  'u-strong-password-1': t('A small padlock on a blue door', 'padlock blue door security password cyber privacy protection office'),
+  'u-strong-password-2': t('A smiling man working at a laptop in an office', 'smiling man working laptop office security password cyber privacy protection'),
+  'u-strong-password-3': t('A hand holding a phone with a lock on its screen', 'hand holding phone lock screen security password cyber privacy protection office'),
+  'u-strong-password-4': t('A man working at a laptop at his desk', 'man working laptop desk security password cyber privacy protection office'),
+  // agent-loop (rounds 17 and 18)
+  'u-agent-loop-1': t('An old mission control console with screens and buttons', 'mission control console screens buttons technology automation operations ai team'),
+  'u-agent-loop-2': t('A support agent with a headset in a busy call centre', 'support agent headset busy call centre technology automation operations control ai team'),
+  'u-agent-loop-3': t('Two colleagues reviewing work on a laptop', 'two colleagues reviewing work laptop technology automation operations control ai team'),
+  'u-agent-loop-4': t('An aircraft cockpit at night above city lights', 'aircraft cockpit night city lights technology automation operations control ai team'),
+  // floor-plan (rounds 17 and 18)
+  'u-floor-plan-1': t('A converted red-brick mill beside a river', 'converted red brick mill river property real estate building architecture housing investment'),
+  'u-floor-plan-2': t('An old brick warehouse with a loading hoist and arched windows', 'brick warehouse loading hoist arched windows property real estate building architecture housing investment'),
+  'u-floor-plan-3': t('An empty industrial floor with sunlight through tall windows', 'empty industrial floor sunlight tall windows property real estate building architecture housing investment'),
+  'u-floor-plan-4': t('A bright loft living room full of plants', 'bright loft living room plants property real estate building architecture housing investment'),
+  // agent-run (rounds 17 and 18)
+  'u-agent-run-1': t('An office block at dusk with its floors lit', 'office block dusk floors lit finance business startup team work'),
+  'u-agent-run-2': t('A smiling woman with glasses in a glass-walled office', 'smiling woman glasses glass walled office finance business startup team work'),
+  'u-agent-run-3': t('Lit office windows under an orange evening sky', 'lit office windows orange evening sky finance business startup team work'),
+  'u-agent-run-4': t('Two colleagues talking by an office window', 'two colleagues talking office window finance business startup team work'),
+  // race-day (rounds 17 and 18)
+  'u-race-day-1': t('A crowd of runners filling a city street', 'crowd runners filling city street running marathon race sport event sponsorship'),
+  'u-race-day-2': t('Runners on a closed city avenue between tall buildings', 'runners closed city avenue tall buildings running marathon race sport event sponsorship'),
+  'u-race-day-3': t("Runners' legs mid-stride in a road race", 'runners legs mid stride road race running marathon sport event sponsorship'),
+  'u-race-day-4': t('A smiling businesswoman in front of city buildings', 'smiling businesswoman city buildings running marathon race sport event sponsorship'),
+  'u-race-day-5': t("A child on a parent's shoulders cheering at a race", 'child parent shoulders cheering race running marathon sport event sponsorship'),
+  // sun-path (rounds 17 and 18)
+  'u-sun-path-1': t('Two installers fitting solar panels on a house roof', 'two installers fitting solar panels house roof energy home renewable family'),
+  'u-sun-path-2': t('A family house with solar panels on its roof', 'family house solar panels roof energy home renewable'),
+  'u-sun-path-3': t('A family at a garden table in low evening sun', 'family garden table low evening sun solar energy home renewable house'),
+  'u-sun-path-4': t('An older couple sitting in the sun in front of their house', 'older couple sitting sun house solar energy home renewable family'),
+  'u-sun-path-5': t('A house and garden lit by warm lights in the evening', 'house garden lit warm lights evening solar energy home renewable family'),
+  // made-to-measure (rounds 17 and 18)
+  'u-made-to-measure-1': t("A tailor's tape measure curling across a yellow table", 'tailor tape measure curling across yellow table fashion clothing customer sewing fabric'),
+  'u-made-to-measure-2': t('A smiling young woman in a yellow coat on a city street', 'smiling woman yellow coat city street tailor fashion clothing customer sewing fabric'),
+  'u-made-to-measure-3': t('A smiling woman with curly hair on a city street', 'smiling woman curly hair city street tailor fashion clothing customer sewing fabric'),
+  'u-made-to-measure-4': t('Swatches of woven cloth in many colors', 'swatches woven cloth colors tailor fashion clothing customer sewing fabric'),
+  'u-made-to-measure-5': t('Dress forms and sewing machines in a bright workroom', 'dress forms sewing machines bright workroom tailor fashion clothing customer fabric'),
+  // lightbeam (rounds 17 and 18)
+  'u-lightbeam-1': t('A lighthouse sending beams of light into the night sky', 'lighthouse sending beams light night sky search discovery camping outdoor'),
+  'u-lightbeam-2': t('A man reading his phone in a dark room', 'man reading phone dark room night light search discovery camping outdoor'),
+  'u-lightbeam-3': t('A yellow tent glowing under the stars', 'yellow tent glowing stars night light search discovery camping outdoor'),
+  'u-lightbeam-4': t('A woman in a cap and jacket in the mountains', 'woman cap jacket mountains night light search discovery camping outdoor'),
+  'u-lightbeam-5': t('A person pointing a beam of light at the night sky', 'person pointing beam light night sky search discovery camping outdoor'),
 }
 
 export const LIBRARY_KEYS = Object.keys(LIBRARY_TAGS)

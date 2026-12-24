@@ -41,6 +41,11 @@ describe('PowerPoint export of merged table cells', () => {
     expect(rows[1]![1]).toMatch(/algn="r"/); expect(rows[1]![1]).toMatch(/anchor="b"/)
     expect(rows[1]![0]).toMatch(/anchor="ctr"/); expect(rows[1]![0]).not.toMatch(/algn="r"/)
   })
+  it('bold cells: a cell set bold is bold in the file, a header cell set to normal is not; unset = header bold, rows not', async () => {
+    const x = await slideXml({ aligns: [{ row: 0, column: 0, bold: true }, { row: -1, column: 1, bold: false }] })
+    const bold = [...x.matchAll(/<a:tr\b[\s\S]*?<\/a:tr>/g)].map((m) => [...m[0].matchAll(/<a:tc\b[\s\S]*?<\/a:tc>/g)].map((c) => /<a:rPr[^>]*\bb="1"/.test(c[0])))
+    expect(bold[0]!.slice(0, 2)).toEqual([true, false]); expect(bold[1]!.slice(0, 2)).toEqual([true, false])
+  })
   it('column widths: each column\'s share of the table\'s width, as on screen; none set = equal columns', async () => {
     const cols = (x: string) => [...x.matchAll(/<a:gridCol w="(\d+)"/g)].map((m) => Number(m[1]))
     const set = cols(await slideXml({ columnWidths: [4, 2, 2, 2] }))

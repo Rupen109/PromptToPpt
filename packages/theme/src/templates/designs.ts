@@ -11,6 +11,9 @@ import { R12_ROWS } from './r12'
 import { R15_ROWS } from './r15'
 import { R13_ROWS } from './r13'
 import { R14_ROWS } from './r14'
+import { R16_ROWS } from './r16'
+import { R17_ROWS } from './r17'
+import { R18_ROWS } from './r18'
 
 /** [name, tagline, primary, accent, mode, bg, fonts, kit, motion, extra?] — one line per design. */
 export type Row = [string, string, string, string, 'light' | 'dark', 'white' | 'warm' | 'cool' | 'sun' | '-' | `#${string}`, FontKey, KitKey, MotionKey, { radius?: number; /** fixed photo seed (see TemplateDesign.photoSeed) */ seed?: number; /** the template's OWN photos (keys in apps/web/public/template-assets, credited in photo-credits.ts): its sample deck uses them in order before the shared pool */ photos?: string[]; /** overrides on top of the kit: this is how a design gets its category signature (motif, card, photo frame, header) */ style?: Partial<ThemeStyle>; /** free for Starter although it is not among the category's first three (one of each later round is free) */ free?: boolean; /** its own sample deck (templates/samples.ts) instead of the category's */ sample?: boolean; /** one of the FREE DOWNLOAD templates (round 11, 2026-12-17): anyone can download its sample deck as a .pptx, no account needed (services/api free-templates route) */ freeDownload?: boolean; /** the day it joined the catalogue (YYYY-MM-DD); galleries list the newest first. Rows without one are the original catalogue */ added?: string }?]
@@ -213,7 +216,8 @@ const BASE_ROWS: Record<CategoryId, Row[]> = {
     ['Org Update', 'Reorg communication with clarity', '#1E40AF', '#FBBF24', 'dark', '-', 'manrope', 'stackTint', 'push', { style: { decor:'circles',card:'tint',photo: 'wash', diagram: 'editorial', header: 'accent' } }],
     ['Values', 'Bold, typographic values statement', '#111827', '#F43F5E', 'light', 'white', 'bebas', 'stackLight', 'wipe', { style: { decor: 'hexgrid',card:'flat',photo: 'hex',header:'italic' } }],
   ],
+  classic: [], // round 16 (templates/r16)
 }
 
 /** every design row: the catalogue, then round 5's, 6's and 7's rows appended per category (templates/r5, r6, r7) */
-export const DESIGN_ROWS: Record<CategoryId, Row[]> = Object.fromEntries((Object.keys(BASE_ROWS) as CategoryId[]).map((c) => [c, [...BASE_ROWS[c].map((r) => R10_REPLACE[r[0]] ?? r) /* round 10: redesigned in place */, ...(R5_ROWS[c] ?? []), ...(R6_ROWS[c] ?? []), ...(R7_ROWS[c] ?? []), ...(R9_ROWS[c] ?? []), ...(R11_ROWS[c] ?? []), ...(R12_ROWS[c] ?? []), ...(R15_ROWS[c] ?? []), ...(R13_ROWS[c] ?? []), ...(R14_ROWS[c] ?? [])]])) as Record<CategoryId, Row[]>
+export const DESIGN_ROWS: Record<CategoryId, Row[]> = Object.fromEntries((Object.keys(BASE_ROWS) as CategoryId[]).map((c) => [c, [...BASE_ROWS[c].map((r) => R10_REPLACE[r[0]] ?? r) /* round 10: redesigned in place */, ...(R5_ROWS[c] ?? []), ...(R6_ROWS[c] ?? []), ...(R7_ROWS[c] ?? []), ...(R9_ROWS[c] ?? []), ...(R11_ROWS[c] ?? []), ...(R12_ROWS[c] ?? []), ...(R15_ROWS[c] ?? []), ...(R13_ROWS[c] ?? []), ...(R14_ROWS[c] ?? []), ...(R16_ROWS[c] ?? []), ...(R17_ROWS[c] ?? []), ...(R18_ROWS[c] ?? [])]])) as Record<CategoryId, Row[]>

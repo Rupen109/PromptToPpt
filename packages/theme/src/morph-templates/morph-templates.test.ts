@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { presentationSchema, slideContentSchema, type Presentation, type SlideContent } from '@prompttoppt/validation'
-import { MORPH_TEMPLATES, composeTemplateScene, getMorphTemplate, objectText, templateTheme, textSlots, type MorphTemplate } from './index'
+import { MORPH_TEMPLATES, composeTemplateScene, getMorphTemplate, isNewMorphTemplate, newestMorphFirst, objectText, templateTheme, textSlots, type MorphTemplate } from './index'
 import { composeSlide, validateSlide } from '../index'
 
 type Content = Extract<SlideContent, { layout: 'morph-template' }>
@@ -175,5 +175,18 @@ describe('Product Launch: the person\'s photographs never hide the words', () =>
       const topPic = Math.max(-1, ...out.elements.filter((e) => e.type === 'image').map((e) => e.zIndex))
       for (const t of out.elements.filter((e) => e.type === 'text')) expect(t.zIndex, `${sc.id}/${t.id}`).toBeGreaterThan(topPic)
     }
+  })
+})
+
+describe('what is new', () => {
+  it('newest first, the rest in library order; only the latest batch is marked', () => {
+    const list = newestMorphFirst(MORPH_TEMPLATES)
+    const marked = list.filter(isNewMorphTemplate)
+    expect(marked.length).toBeGreaterThan(0)
+    expect(list.slice(0, marked.length)).toEqual(marked)
+    expect(new Set(marked.map((t) => t.addedOn)).size).toBe(1)
+    const undated = MORPH_TEMPLATES.filter((t) => !t.addedOn)
+    expect(list.filter((t) => !t.addedOn)).toEqual(undated)
+    for (const t of MORPH_TEMPLATES) if (t.addedOn) expect(t.addedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 })

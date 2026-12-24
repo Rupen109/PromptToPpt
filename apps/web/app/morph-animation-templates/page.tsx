@@ -2,9 +2,10 @@ import { ArrowRight, Layers, MousePointerClick, Sparkles, Wand2 } from '@promptt
 import { modified } from '@/lib/page-dates'
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { MORPH_TEMPLATES } from '@prompttoppt/theme/morph-templates'
+import { MORPH_TEMPLATES, isNewMorphTemplate, newestMorphFirst } from '@prompttoppt/theme/morph-templates'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
+import { NewTag } from '@/components/morph/NewTag'
 import { TemplateShowcase } from '@/components/morph/TemplateShowcase'
 import FaqSection from '@/components/sections/FaqSection'
 import { JsonLd } from '@/components/seo/JsonLd'
@@ -85,15 +86,17 @@ export default async function MorphTemplatesPage() {
             <p className="mt-3 text-center text-[#475569] max-w-[680px] mx-auto">{MORPH_TEMPLATES.length} templates in six families. Open a family to watch each template play, scene after scene.</p>
             <ul className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {MORPH_CATEGORIES.map((c) => {
-                const list = MORPH_TEMPLATES.filter((t) => t.category === c.id)
+                const list = newestMorphFirst(MORPH_TEMPLATES.filter((t) => t.category === c.id))
                 return (
                   <li key={c.id}>
                     <Link href={`${PATH}/${c.slug}`} className="group block h-full rounded-2xl border-2 border-foreground bg-white p-4 shadow-solid transition-transform hover:-translate-y-1">
                       <div className="grid grid-cols-3 gap-2">
-                        {list.slice(0, 3).map((t) => (
-                          <div key={t.id} className="relative aspect-video overflow-hidden rounded-lg border border-foreground/30" style={{ background: t.background }}>
+                        {/* the newest template is the card's big picture, two more beside it */}
+                        {list.slice(0, 3).map((t, i) => (
+                          <div key={t.id} className={`relative overflow-hidden rounded-lg border border-foreground/30 ${i === 0 ? 'col-span-2 row-span-2 aspect-video' : 'min-h-0'}`} style={{ background: t.background }}>
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={`/morph-posters/${t.id}.webp`} alt={`${t.name} Morph template`} width={480} height={270} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                            <img src={`/morph-posters/${t.id}.webp`} alt={`${t.name} Morph template${isNewMorphTemplate(t) ? ' (new)' : ''}`} width={480} height={270} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                            {isNewMorphTemplate(t) && <NewTag on={i === 0 ? 'picture' : 'small-picture'} />}
                           </div>
                         ))}
                       </div>

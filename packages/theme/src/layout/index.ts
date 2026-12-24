@@ -158,6 +158,7 @@ export function composePlaceholderSlide(kind: PlaceholderKind, theme: Theme, asp
   else if (kind === 'comparison') out = composeSlide({ layout: 'comparison', title: 'Slide title', left: { heading: 'Heading', bullets: ['First point'] }, right: { heading: 'Heading', bullets: ['First point'] }, speakerNotes: '', sources: [] }, theme, aspect, idGen)
   else {
     const c = makeCtx(theme, aspect, idGen)
+    c.plain = true
     const background: Slide['background'] = { type: 'color', value: c.bodyBg } // plain: the design's own background colour, no tint, gradient or ornaments behind a slide you are about to fill in
     ;(kind === 'content' ? contentBody : kind === 'two-content' ? twoContentBody : titleOnlyBody)(c)
     brandLogo(c, isDark(c.bodyBg))

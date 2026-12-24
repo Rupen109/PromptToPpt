@@ -168,7 +168,9 @@ A Morph template is the choreography of a whole deck (`packages/theme/src/morph-
 - **Public page:** `/morph-animation-templates` (live previews, FAQ with JSON-LD, sitemap, llms.txt). Add a template to `registry.ts`, `demos.ts` (sample copy per scene) and the FAQ in `apps/web/lib/morph-page.ts`.
 - **Tests:** `morph-templates.test.ts`, `demos.test.ts` (theme), `morph-template-assets.test.ts` (API: every picture file exists, every SVG is safe).
 
-## The template library (23 templates, 6 families)
+## The template library (36 templates, 6 families)
+
+2026-12-24: eight more with Unsplash photos (`biz-aiwork`, `biz-green`, `pitch-ai`, `pitch-health`, `mkt-creator`, `mkt-story`, `launch-drop`, `launch-glow`). `e2e/morph-probe.mjs`: 102 moves, no overlapping words, no stretched object. A PowerPoint file now holds each picture once (`services/api/src/export/media-once.ts`): these decks went from 25-158 MB to 7-25 MB.
 
 Families (`MorphCategory`): business, pitch, marketing, launch, technology, education. Five templates were imported from source decks (Space, Product Launch, Education, Cool Morph, Business Plan); eighteen were **authored from scratch** with `packages/theme/src/morph-templates/author.ts` (Orbit Pitch, Strategy Matrix, Roadmap, Annual Report, Market Pitch, Story Cards, Billboard Campaign, Social Feed, Brand Moodboard, Unboxing, Feature Spotlight, Countdown, Neural Network, Dashboard, Circuit, Chalkboard, Science Lab, Learning Atlas). **How to author one, the choreography techniques and the quality bar: `docs/MORPH_TEMPLATE_AUTHORING.md`.**
 

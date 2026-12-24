@@ -32,7 +32,7 @@ const pick = (pool: readonly number[], design: number, n: number) => pool[(desig
 function resolvePhoto(category: string, pool: readonly number[], design: number, n: number, used: Set<string>): string | null {
   if (AVAILABLE_PHOTOS.length === 0) return `${category}-${pick(pool, design, n)}` // no manifest (tests / fresh checkout): trust the slot
   // candidates in order of preference; a picture already used earlier in this deck is only repeated when nothing else exists
-  const own = AVAILABLE_PHOTOS.filter((k) => k.startsWith(`${category}-`))
+  const own = CATEGORIES.find((c) => c.id === category)?.photos?.filter((k) => HAVE.has(k)) ?? AVAILABLE_PHOTOS.filter((k) => k.startsWith(`${category}-`))
   const preferred = pool.map((_, i) => `${category}-${pool[(design + n + i) % pool.length]}`).filter((k) => HAVE.has(k))
   const rest = [...own.slice((design + n) % Math.max(1, own.length)), ...own.slice(0, (design + n) % Math.max(1, own.length))]
   const any = AVAILABLE_PHOTOS.slice((design + n) % AVAILABLE_PHOTOS.length)

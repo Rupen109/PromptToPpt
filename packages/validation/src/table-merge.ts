@@ -8,8 +8,8 @@
  */
 export type CellArea = { row: number; column: number; rows: number; columns: number }
 export type CellHighlight = { row: number; column: number; fill: string }
-/** a cell's own alignment (row -1 = the header): h across, v up and down; unset parts follow the table's defaults (alignOf) */
-export type CellAlign = { row: number; column: number; h?: 'left' | 'center' | 'right' | undefined; v?: 'top' | 'middle' | 'bottom' | undefined }
+/** a cell's own format (row -1 = the header): h across, v up and down, bold; unset parts follow the table's defaults (alignOf, boldOf) */
+export type CellAlign = { row: number; column: number; h?: 'left' | 'center' | 'right' | undefined; v?: 'top' | 'middle' | 'bottom' | undefined; bold?: boolean | undefined }
 export type TableGrid = { header: string[]; rows: string[][]; merges?: CellArea[] | undefined; highlights?: CellHighlight[] | undefined; aligns?: CellAlign[] | undefined }
 /** what a grid change gives back: the parts that changed, ready to assign (merges/highlights undefined = none left) */
 export type GridParts = { header: string[]; rows: string[][]; merges: CellArea[] | undefined; highlights: CellHighlight[] | undefined; aligns: CellAlign[] | undefined }
@@ -183,14 +183,17 @@ export function alignOf(t: TableGrid, row: number, column: number): { h: 'left' 
   return { h: own?.h ?? (row === -1 && area && area.columns > 1 ? 'center' : 'left'), v: own?.v ?? 'middle' }
 }
 
-/** Sets the alignment of a block of cells (each drawn cell of it; a merged area through its top-left cell). Unset parts are left as they are. */
-export function alignCells(t: TableGrid, a: CellArea, set: { h?: CellAlign['h']; v?: CellAlign['v'] }): GridParts {
+/** Whether a cell's words are bold: its own setting, else the header row bold and the rows not. ONE rule for screen and file (a highlighted cell is always bold). */
+export const boldOf = (t: TableGrid, row: number, column: number): boolean => t.aligns?.find((a) => a.row === row && a.column === column)?.bold ?? row === -1
+
+/** Sets the alignment or the bold of a block of cells (each drawn cell of it; a merged area through its top-left cell). Unset parts are left as they are. */
+export function alignCells(t: TableGrid, a: CellArea, set: { h?: CellAlign['h']; v?: CellAlign['v']; bold?: boolean | undefined }): GridParts {
   const span = cellSpans(t)
   const list = (t.aligns ?? []).map((x) => ({ ...x }))
   for (let r = a.row; r < a.row + a.rows; r++) for (let c = a.column; c < a.column + a.columns; c++) {
     if (span(r, c).covered) continue
     const i = list.findIndex((x) => x.row === r && x.column === c)
-    const next = { ...(i >= 0 ? list[i]! : { row: r, column: c }), ...(set.h ? { h: set.h } : {}), ...(set.v ? { v: set.v } : {}) }
+    const next = { ...(i >= 0 ? list[i]! : { row: r, column: c }), ...(set.h ? { h: set.h } : {}), ...(set.v ? { v: set.v } : {}), ...(set.bold !== undefined ? { bold: set.bold } : {}) }
     if (i >= 0) list[i] = next; else list.push(next)
   }
   return parts(t, { aligns: list.slice(0, 200) })

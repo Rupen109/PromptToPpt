@@ -141,4 +141,17 @@ export const SKELETONS: Record<CategoryId, SlideContent[]> = {
     { layout: 'big-number', title: 'Who to ask', value: '#help', label: 'our channel for any question, any time', context: ['Your buddy is your first stop', 'People team: people@example.com'], ...n('Encourage people to ask early.') },
     { layout: 'thank-you', title: 'Glad you are here', subtitle: 'Questions? Ask us anything.', ...n('End on a friendly note.') },
   ],
+
+  classic: [
+    { layout: 'title', title: 'Operations review for the third quarter', subtitle: 'Management meeting · Northbridge Industries Ltd · October 2026', ...n('Name the review and the period it covers.') },
+    { layout: 'agenda', title: 'Order of business', items: [{ label: 'Results of the quarter' }, { label: 'Performance by plant' }, { label: 'Issues and actions' }, { label: 'Plan for the next quarter' }, { label: 'Decisions required' }], ...n('Take the items in this order.') },
+    { layout: 'title-body', title: 'Output met the plan; delivery on time did not', bullets: ['Output was 98% of plan across three plants', 'Delivery on time was 91% against a target of 95%', 'Unit cost held level with last year', 'A new shift pattern starts in November'], ...n(`Say the result before the detail. ${SAMPLE}`) },
+    { layout: 'metrics', title: 'Key measures for the quarter', metrics: [{ value: '98%', label: 'Output against plan' }, { value: '91%', label: 'Delivered on time' }, { value: '₹642', label: 'Cost per unit' }, { value: '1.8%', label: 'Rejection rate' }], ...n(SAMPLE) },
+    { layout: 'table', title: 'Performance by plant', header: ['Plant', 'Output', 'On time', 'Rejected'], rows: [['North', '102%', '95%', '1.4%'], ['West', '97%', '92%', '1.9%'], ['South', '94%', '86%', '2.2%']], ...n(SAMPLE) },
+    { layout: 'chart', title: 'Delivery on time by month', chartType: 'line', labels: ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'], series: [{ name: 'Delivered on time', values: [95, 94, 94, 92, 90, 91] }], unit: '%', takeaway: 'Delivery fell after the July order peak and began to recover in September.', ...n(SAMPLE) },
+    { layout: 'split-image-text', title: 'What we found at the South plant', bullets: ['One of two packing lines stopped for 11 days', 'Spare parts took three weeks to arrive', 'Overtime covered half of the lost output'], imagePrompt: 'Inside a warehouse with staff at work', imageAlt: 'Staff at work inside a warehouse', ...n(SAMPLE) },
+    { layout: 'big-number', title: 'The main cause', value: '11 days', label: 'of stoppage on one packing line at the South plant', context: ['No critical spares were held on site', 'The supplier had no local stock'], ...n(SAMPLE) },
+    { layout: 'timeline', title: 'Plan for the next quarter', steps: [{ label: 'October', detail: 'Critical spares list agreed for every plant' }, { label: 'November', detail: 'New shift pattern begins' }, { label: 'December', detail: 'Delivery on time back at 95%' }], ...n('One line for each month.') },
+    { layout: 'thank-you', title: 'Decisions required today', subtitle: 'Approve the spares budget of ₹1.4 Cr · Confirm the new shift pattern', ...n(`Close with the decision. ${SAMPLE}`) },
+  ],
 }

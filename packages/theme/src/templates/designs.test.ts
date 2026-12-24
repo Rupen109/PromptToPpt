@@ -3,7 +3,7 @@ import { ASPECT_RATIOS, presentationSchema, slideContentSchema, themeSchema, typ
 import { applyValidation, composeSlide } from '../index'
 import { contrastRatio } from '../color'
 import { SAMPLES } from '../samples'
-import { CATEGORIES } from './categories'
+import { CATEGORIES, STYLE_CATEGORY_IDS } from './categories'
 import { DESIGNS, DESIGNS_NEWEST_FIRST, FEATURED_DESIGN_IDS } from './build'
 import { templateSlides } from './deck'
 import { TEMPLATE_SAMPLES } from './template-samples'
@@ -16,17 +16,21 @@ describe('template design catalogue', () => {
    * Pitch, Sales, Marketing and Education each gained 3 editorial designs (round 2) and 3 layout designs in each of rounds 3, 4, 5 and 6; Business & Strategy gained the
    * same on top of its 14; Product gained 5 in round 6 (owner, 2026-12-03). Round 7 (2026-12-04) adds templates styled after reference decks the owner picked: one so far in Business & Strategy and one in Product.
    */
-  const COUNTS: Record<string, number> = { pitch: 30, sales: 33, marketing: 31, education: 33, strategy: 36, product: 21, tech: 13, reports: 17, 'case-studies': 15, team: 17 } // (round 11, 2026-12-17: one free-download template per category; round 12, 2026-12-18: two more in Education)
+  const COUNTS: Record<string, number> = { pitch: 32, sales: 35, marketing: 33, education: 33, strategy: 38, product: 23, tech: 15, reports: 17, 'case-studies': 15, team: 17, classic: 5 } // (round 11, 2026-12-17: one free-download template per category; round 12, 2026-12-18: two more in Education; rounds 17 and 18, 2026-12-24: two more, one light and one dark, in Pitch, Sales, Marketing, Business & Strategy, Product and Technology)
   /** Starter's designs: the first 3 of every category, plus one light design of each later round (rounds 3-6; Product only has round 6) */
-  const FREE: Record<string, number> = { pitch: 8, sales: 9, marketing: 8, education: 10, strategy: 9, product: 5, tech: 4, reports: 5, 'case-studies': 5, team: 5 } // (rounds 11 and 12: each free-download template is free in the editor too)
-  it('has the expected number of designs per category (13 each, 33 in Sales, 30 in Pitch, 31 in Marketing, 33 in Education, 36 in Business & Strategy, 15 in Case Studies, 17 in Reports, 17 in Team, 21 in Product): 246 total', () => {
-    expect(DESIGNS).toHaveLength(246)
+  const FREE: Record<string, number> = { pitch: 9, sales: 10, marketing: 9, education: 10, strategy: 10, product: 6, tech: 5, reports: 5, 'case-studies': 5, team: 5, classic: 3 } // (rounds 11 and 12: each free-download template is free in the editor too)
+  it('has the expected number of designs per category (rounds 1 to 18): 263 total', () => {
+    expect(DESIGNS).toHaveLength(263)
     for (const c of CATEGORIES) expect(DESIGNS.filter((d) => d.category === c.id), c.id).toHaveLength(COUNTS[c.id] ?? 12)
   })
 
   it('every category is balanced between light and dark (within four designs of half and half: the reference decks the owner picked in round 7 decide their own mode), and its dark designs span different hues', () => {
     for (const cat of new Set(DESIGNS.map((d) => d.category))) {
       const ds = DESIGNS.filter((d) => d.category === cat)
+      if (STYLE_CATEGORY_IDS.includes(cat)) { // Classic Corporate (round 16): its readers print and project on white, so it is mostly light on purpose, with one sober dark
+        expect(ds.map((d) => d.look.mode).sort(), cat).toEqual(['dark', 'light', 'light', 'light', 'light'])
+        continue
+      }
       const dark = ds.filter((d) => parseInt(d.theme.colors.background.slice(1, 3), 16) < 128)
       expect(Math.abs(dark.length - (ds.length - dark.length)), `${cat}: ${dark.length} dark of ${ds.length}`).toBeLessThanOrEqual(5) // (within five since round 11: marketing is 13 dark of 31)
       expect(new Set(dark.map((d) => d.theme.colors.background)).size, `${cat}: dark backgrounds should differ`).toBeGreaterThanOrEqual(5)
@@ -34,10 +38,10 @@ describe('template design catalogue', () => {
   })
 
   it('ids and names are unique; no two designs are the same look (kit + colours + fonts + motion + mode + signature style)', () => {
-    expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(246)
-    expect(new Set(DESIGNS.map((d) => `${d.category}/${d.name}`)).size).toBe(246)
+    expect(new Set(DESIGNS.map((d) => d.id)).size).toBe(263)
+    expect(new Set(DESIGNS.map((d) => `${d.category}/${d.name}`)).size).toBe(263)
     const looks = new Set(DESIGNS.map((d) => [d.kit, d.theme.colors.primary, d.theme.colors.accent, d.theme.fonts.heading, d.motion, d.theme.colors.background, JSON.stringify(d.theme.style)].join('|')))
-    expect(looks.size).toBe(246)
+    expect(looks.size).toBe(263)
     // visual diversity across the whole catalogue, not just uniqueness
     expect(new Set(DESIGNS.map((d) => d.kit)).size).toBeGreaterThanOrEqual(22)
     expect(new Set(DESIGNS.map((d) => d.theme.fonts.heading)).size).toBeGreaterThanOrEqual(18)
@@ -70,12 +74,16 @@ describe('template design catalogue', () => {
         expect(idx, `${cat.id} ${a || 'original'}: catalogue order inside a round`).toEqual([...idx].sort((x, y) => x - y))
       }
     }
-    // (round 9, 2026-12-16: five new sales templates show first)
-    expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'sales').slice(0, 6).map((d) => d.name)).toEqual(['Deal Flow', 'Territory Map', 'Monthly Pulse', 'Product Showcase', 'Revenue Engine', 'Ramp Plan']) // (round 11's free template leads)
-    expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'sales').slice(6, 9).map((d) => d.name)).toEqual(['Business Case', 'Quota Line', 'Battlecard'])
-    expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'sales').slice(9, 12).map((d) => d.name)).toEqual(['Quote Pad', 'Deal Radar', 'Leaderboard'])
+    // (rounds 17 and 18, 2026-12-24: the two newest templates lead each of their six categories; the rounds before them follow)
+    const lead: Record<string, string[]> = { pitch: ['pitch-floor-plan', 'pitch-agent-run'], sales: ['sales-race-day', 'sales-sun-path'], marketing: ['marketing-made-to-measure', 'marketing-lightbeam'], strategy: ['strategy-four-corners', 'strategy-container-yard'], product: ['product-journey-line', 'product-pocket-app'], tech: ['tech-strong-password', 'tech-agent-loop'] }
+    const shownIn = (cat: string) => DESIGNS_NEWEST_FIRST.filter((d) => d.category === cat && !lead[cat]?.includes(d.id))
+    for (const [cat, ids] of Object.entries(lead)) expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === cat && !FEATURED_DESIGN_IDS.includes(d.id)).slice(0, 2).map((d) => d.id), cat).toEqual(ids)
+    // (round 9, 2026-12-16: five new sales templates show next)
+    expect(shownIn('sales').slice(0, 6).map((d) => d.name)).toEqual(['Deal Flow', 'Territory Map', 'Monthly Pulse', 'Product Showcase', 'Revenue Engine', 'Ramp Plan']) // (round 11's free template leads)
+    expect(shownIn('sales').slice(6, 9).map((d) => d.name)).toEqual(['Business Case', 'Quota Line', 'Battlecard'])
+    expect(shownIn('sales').slice(9, 12).map((d) => d.name)).toEqual(['Quote Pad', 'Deal Radar', 'Leaderboard'])
     // (round 10, 2026-12-16: the five REDESIGNED technology templates show first, in catalogue order: the three free ones lead)
-    expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'tech').slice(0, 6).map((d) => d.name)).toEqual(['Circuit', 'System Design', 'Cloud Native', 'API Reference', 'DevOps Pipeline', 'Microservices'])
+    expect(shownIn('tech').slice(0, 6).map((d) => d.name)).toEqual(['Circuit', 'System Design', 'Cloud Native', 'API Reference', 'DevOps Pipeline', 'Microservices'])
     // (round 12, 2026-12-18: the two new student templates lead Education, then round 11's)
     expect(DESIGNS_NEWEST_FIRST.filter((d) => d.category === 'education' && !FEATURED_DESIGN_IDS.includes(d.id)).slice(0, 3).map((d) => d.name)).toEqual(['Chalk Talk', 'Thesis Ready', 'Project Day']) // (rounds 11-15 share 2026-12-17: catalogue order inside the day)
     for (const n of ['System Design', 'Cloud Native', 'API Reference']) expect(DESIGNS.find((d) => d.name === n)!.premium, `${n}: a redesigned template keeps its free place`).toBe(false)
@@ -96,7 +104,7 @@ describe('template design catalogue', () => {
 
   it('a design with its own sample deck has one: valid, built from the slide types its compositions are for, and different from its neighbours', () => {
     const own = DESIGNS.filter((d) => d.ownSample)
-    expect(own).toHaveLength(114) // (round 10, 2026-12-16: five technology templates redesigned with their own decks; round 11: ten free-download templates; round 12: two more; round 15: four business and personal templates; round 13: four medical templates; round 14: four festival templates)
+    expect(own).toHaveLength(131) // (rounds 17 and 18, 2026-12-24: twelve) (round 16, 2026-12-24: five Classic Corporate templates) (round 10, 2026-12-16: five technology templates redesigned with their own decks; round 11: ten free-download templates; round 12: two more; round 15: four business and personal templates; round 13: four medical templates; round 14: four festival templates)
     for (const d of own) {
       const deck = TEMPLATE_SAMPLES[d.id]
       expect(deck, d.id).toBeDefined()

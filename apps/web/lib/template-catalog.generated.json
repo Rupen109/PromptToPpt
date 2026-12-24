@@ -49,6 +49,11 @@
    "id": "team",
    "name": "Team & HR",
    "blurb": "Onboarding, culture and company updates with a human voice."
+  },
+  {
+   "id": "classic",
+   "name": "Classic Corporate",
+   "blurb": "Plain, structured decks for board papers, reviews and formal reports."
   }
  ],
  "designs": [
@@ -99,6 +104,125 @@
    "name": "Blue Haze",
    "tagline": "A startup pitch on cool grey with a soft blue haze: giant charcoal titles, thin round panels, pale-blue pills, charcoal slides in between, black-and-white photos",
    "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "pitch-floor-plan",
+   "name": "Floor Plan",
+   "tagline": "A property investment pitch drawn as an architect’s plan: every idea a room between thick ink walls, doors that swing open, figures measured by dimension lines; brick and pool blue on drawing-paper white",
+   "category": "pitch",
+   "premium": false
+  },
+  {
+   "id": "pitch-agent-run",
+   "name": "Agent Run",
+   "tagline": "An AI company’s pitch drawn as the trace of an agent at work: spans that hand over to each other carry the steps, the stack, the market and the plan; large white type on saturated cobalt, peach for the span that matters",
+   "category": "pitch",
+   "premium": true
+  },
+  {
+   "id": "sales-race-day",
+   "name": "Race Day",
+   "tagline": "A sponsorship proposal set on a running track: red lanes bend round the photographs, figures pinned on runners’ bibs, packages on a podium and dates down the home straight; condensed capitals, track red and yellow on white",
+   "category": "sales",
+   "premium": false
+  },
+  {
+   "id": "sales-sun-path",
+   "name": "Sun Path",
+   "tagline": "A solar and home-energy proposal that follows the sun: a flat yellow sun climbs a dotted arc from slide to slide, its rays point at the customer’s own words and its disc holds the saving; ruled panels in deep blue, daylight sheets for the detail",
+   "category": "sales",
+   "premium": true
+  },
+  {
+   "id": "marketing-made-to-measure",
+   "name": "Made to Measure",
+   "tagline": "A buyer persona and customer journey from a tailor’s workroom: figures stand on a yellow tape measure, pictures are cut with pinking shears and one mulberry thread runs through every step of the journey",
+   "category": "marketing",
+   "premium": false
+  },
+  {
+   "id": "marketing-lightbeam",
+   "name": "Lightbeam",
+   "tagline": "An AI search visibility report: a lighthouse beam sweeps the deck, and whatever the assistants found stands inside flat wedges of warm light while the rest stays in slate night; one signal red for your own line",
+   "category": "marketing",
+   "premium": true
+  },
+  {
+   "id": "strategy-four-corners",
+   "name": "Four Corners",
+   "tagline": "A SWOT analysis drawn from one figure, a disc cut in four: a full-slide SWOT, a scored table, the moves that answer it and a plan that fills the disc quarter by quarter; green, ochre, blue and vermilion on warm white",
+   "category": "strategy",
+   "premium": false
+  },
+  {
+   "id": "strategy-container-yard",
+   "name": "Container Yard",
+   "tagline": "A supply chain strategy stacked out of shipping containers: figures on steel, the route as a freight train, the network as racking and the headline number hanging from a crane; yellow, rust and teal on graphite in condensed capitals",
+   "category": "strategy",
+   "premium": true
+  },
+  {
+   "id": "product-journey-line",
+   "name": "Journey Line",
+   "tagline": "A customer journey map told along one unbroken coral line: it runs from slide to slide, loops round the pictures, carries the personas and becomes the stages, the drop-off and the plan; deep teal on soft mint paper",
+   "category": "product",
+   "premium": false
+  },
+  {
+   "id": "product-pocket-app",
+   "name": "Pocket App",
+   "tagline": "A mobile app presented on the phone it lives on: problems on three rising phones, the user flow as small screens, figures as home-screen widgets and plans as app cards; leaf lime, terracotta and bone on near-black green",
+   "category": "product",
+   "premium": true
+  },
+  {
+   "id": "tech-strong-password",
+   "name": "Strong Password",
+   "tagline": "Cyber security for everyone, drawn as a sign-in form: figures in input fields, steps in one-time-code boxes, habits on keys, a real e-mail beside a fake one and a strength bar that fills as the talk goes on; clear blue on cool white",
+   "category": "tech",
+   "premium": false
+  },
+  {
+   "id": "tech-agent-loop",
+   "name": "Agent Loop",
+   "tagline": "AI agents explained by the loop that makes them agents: a ring of arcs with a step on each, the system as connected nodes, guardrails as rings inside rings and autonomy that grows disc by disc; ice blue and apricot on deep petrol",
+   "category": "tech",
+   "premium": true
+  },
+  {
+   "id": "classic-board-paper",
+   "name": "Board Paper",
+   "tagline": "A board paper as a company secretary would set it: navy on white, serif headings, a strong rule under every title, ruled registers and an income statement that adds up",
+   "category": "classic",
+   "premium": false
+  },
+  {
+   "id": "classic-management-report",
+   "name": "Management Report",
+   "tagline": "The consulting report: every title says the finding, thin rules hold the columns, chevrons carry the plan and one teal accent marks what matters",
+   "category": "classic",
+   "premium": false
+  },
+  {
+   "id": "classic-audit-committee",
+   "name": "Audit Committee",
+   "tagline": "A table-first finance and audit pack: the title in a charcoal bar, figures set to the right, totals shaded, every finding with its rating, owner and date; burgundy marks the line that matters",
+   "category": "classic",
+   "premium": false
+  },
+  {
+   "id": "classic-project-status",
+   "name": "Project Status",
+   "tagline": "The monthly review on plain charcoal: a marked index band beside every title, workstreams with red, amber and green, milestones on an axis, a schedule on a grid and the decisions needed",
+   "category": "classic",
+   "premium": true
+  },
+  {
+   "id": "classic-official-briefing",
+   "name": "Official Briefing",
+   "tagline": "The formal page of a public institution: a double line at the head, centred serif titles, maroon rules, numbered clauses, fully ruled tables and a title page inside a border",
+   "category": "classic",
    "premium": true
   },
   {

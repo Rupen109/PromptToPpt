@@ -78,6 +78,12 @@ export const SEARCH_PHRASE: Record<string, string> = {
   'team-welcome-aboard': 'Employee Onboarding', 'team-all-hands': 'All-Hands Meeting', 'team-culture-deck': 'Company Culture', 'team-team-intro': 'Team Introduction',
   'team-performance-cycle': 'Performance Review Process', 'team-hiring-plan': 'Hiring Plan', 'team-benefits-guide': 'Employee Benefits', 'team-offsite': 'Team Offsite',
   'team-recognition': 'Employee Recognition', 'team-policy-update': 'HR Policy Update', 'team-org-update': 'Organization Update', 'team-values': 'Company Values',
+  // two more in six categories (rounds 17 and 18)
+  'pitch-floor-plan': 'Real Estate Pitch Deck', 'pitch-agent-run': 'AI Startup Pitch Deck', 'sales-race-day': 'Sponsorship Proposal', 'sales-sun-path': 'Solar Proposal',
+  'marketing-made-to-measure': 'Buyer Persona', 'marketing-lightbeam': 'AI Search Visibility Report', 'strategy-four-corners': 'SWOT Analysis', 'strategy-container-yard': 'Supply Chain Strategy',
+  'product-journey-line': 'Customer Journey Map', 'product-pocket-app': 'Mobile App Presentation', 'tech-strong-password': 'Cyber Security Awareness', 'tech-agent-loop': 'AI Agents',
+  // Classic Corporate (round 16)
+  'classic-board-paper': 'Board Report', 'classic-management-report': 'Corporate Presentation', 'classic-audit-committee': 'Internal Audit Report', 'classic-project-status': 'Project Status Report', 'classic-official-briefing': 'Government Presentation',
 }
 
 /**
@@ -96,7 +102,7 @@ const pptForm = (phrase: string): string | null => {
 /** the phrase of a category, for a template that has only a style name ("Orbit" → "Orbit pitch deck template") */
 const CATEGORY_PHRASE: Record<string, string> = {
   pitch: 'Pitch Deck', sales: 'Sales Presentation', marketing: 'Marketing Presentation', strategy: 'Business Strategy', product: 'Product Presentation',
-  tech: 'Technology Presentation', reports: 'Report Presentation', education: 'Education Presentation', 'case-studies': 'Case Study Presentation', team: 'Team Presentation',
+  tech: 'Technology Presentation', reports: 'Report Presentation', education: 'Education Presentation', 'case-studies': 'Case Study Presentation', team: 'Team Presentation', classic: 'Corporate Presentation',
 }
 
 /** the noun that completes the phrase: "Pitch Deck" + "template", but "Annual Review" + "presentation template" */

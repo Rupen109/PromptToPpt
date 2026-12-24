@@ -1,8 +1,9 @@
 import sharp from 'sharp'
+import { mediaOnce } from './media-once.ts'
 import { xmlSafeFile } from './xml-safe.ts'
 import PptxGenJS from 'pptxgenjs'
 import { resolveColor, slideBase, slideTheme } from '@prompttoppt/theme'
-import { CANVAS, PICTURE_SHADOWS, patternSvg, pictureRadius, pptRoundAdj, TEXT_SHADOWS, TEXT_GLOW, flipOf, pptDash, pptLineMultiple, turnOf, canGoHorizontal, canStack, canThreeD, hasAxes, canHighlight, isHighlighted, chartColor, columnShares, chartLookOn, chartShowsFigures, isRunBold, isRunItalic, deckChartColors, highlightText, cellSpans, alignOf, scatterXs, legendPlace, linearTrend, flattenShape, shapeDef, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
+import { CANVAS, PICTURE_SHADOWS, patternSvg, pictureRadius, pptRoundAdj, TEXT_SHADOWS, TEXT_GLOW, flipOf, pptDash, pptLineMultiple, turnOf, canGoHorizontal, canStack, canThreeD, hasAxes, canHighlight, isHighlighted, chartColor, columnShares, chartLookOn, chartShowsFigures, isRunBold, isRunItalic, deckChartColors, highlightText, cellSpans, alignOf, boldOf, scatterXs, legendPlace, linearTrend, flattenShape, shapeDef, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
 import { gradientPng, imageSize, parseColor } from './png.ts'
 import { roundPictures, type PictureRounding } from './picture-geometry.ts'
 import { inkStackedLabels } from './chart-labels.ts'
@@ -387,10 +388,14 @@ function addTableEl(slide: PptxGenJS.Slide, el: Extract<SlideElement, { type: 't
   const k = theme.colors
   // 'none' = no fill: the slide shows through (a table made in the editor starts that way)
   const fillOf = (c: string, bg: string) => ({ color: hex6(c === 'none' ? bg : c), ...(c === 'none' ? { transparency: 100 } : {}) })
+  // the table's lines as the screen draws them (packages/ui SlideCanvas): every edge, or only the lines between the rows ('rows'). A 2 px line of the 1920 px slide is 1 pt
+  const line = el.borderColor ? { type: 'solid' as const, pt: el.borderLines ? 1 : 1.5, color: hex6(el.borderColor) } : { type: 'solid' as const, pt: 0.5, color: hex6(mixHex(k.textSecondary, k.background, 0.75)) }
+  const off = { type: 'none' as const }
+  const border: PptxGenJS.TableCellProps['border'] = el.borderColor && el.borderLines === 'rows' ? [line, off, line, off] : line
   const cell = (text: string, head: boolean, i: number, c = -1): PptxGenJS.TableCell => {
     const hl = head ? undefined : el.highlights?.find((h) => h.row === i && h.column === c)
     const base = {
-    text, options: { bold: head, fontFace: head ? theme.fonts.heading : theme.fonts.body, fontSize: pt((head ? 26 : 24) * (el.fontSize ?? 30) / 30), color: hex6(head ? (el.headerColor ?? k.onPrimary) : (el.textColor ?? k.textPrimary)), fill: fillOf(head ? (el.headerFill ?? k.primary) : i % 2 ? (el.altRowFill ?? k.background) : (el.rowFill ?? k.surface), k.background), valign: 'middle', margin: [0.06, 0.1, 0.06, 0.1], border: el.borderColor ? { type: 'solid', pt: 1.5, color: hex6(el.borderColor) } : { type: 'solid', pt: 0.5, color: hex6(mixHex(k.textSecondary, k.background, 0.75)) } },
+    text, options: { bold: head, fontFace: head ? theme.fonts.heading : theme.fonts.body, fontSize: pt((head ? 26 : 24) * (el.fontSize ?? 30) / 30), color: hex6(head ? (el.headerColor ?? k.onPrimary) : (el.textColor ?? k.textPrimary)), fill: fillOf(head ? (el.headerFill ?? k.primary) : i % 2 ? (el.altRowFill ?? k.background) : (el.rowFill ?? k.surface), k.background), valign: 'middle', margin: [0.06, 0.1, 0.06, 0.1], border },
     } as PptxGenJS.TableCell
     if (hl) { base.options = { ...base.options, bold: true, color: hex6(highlightText(hl.fill)), fill: { color: hex6(hl.fill) } } }
     return base
@@ -403,7 +408,7 @@ function addTableEl(slide: PptxGenJS.Slide, el: Extract<SlideElement, { type: 't
     return { ...tc, options: { ...tc.options, ...(sp.columns > 1 ? { colspan: sp.columns } : {}), ...(sp.rows > 1 ? { rowspan: sp.rows } : {}) } }
   }
   // how the words sit in each cell: the same rule as the screen (alignOf: the cell's own setting, else header group centred, left, middle)
-  const aligned = (tc: PptxGenJS.TableCell, r: number, c: number) => { const a = alignOf(el, r, c); return { ...tc, options: { ...tc.options, align: a.h, valign: a.v } } }
+  const aligned = (tc: PptxGenJS.TableCell, r: number, c: number) => { const a = alignOf(el, r, c); return { ...tc, options: { ...tc.options, align: a.h, valign: a.v, bold: boldOf(el, r, c) || !!el.highlights?.some((h) => h.row === r && h.column === c) } } }
   const row = (r: number, texts: string[], head: boolean) => texts.flatMap((t, c) => { const sp = span(r, c); return sp.covered ? [] : [aligned(spanned(cell(t, head, head ? 0 : r, c), sp, head), r, c)] })
   slide.addTable([row(-1, el.header, true), ...el.rows.map((r, i) => row(i, el.header.map((_, c) => r[c] ?? ''), false))], { ...named(el), x: inch(el.x), y: inch(el.y), w: inch(el.width), ...(el.columnWidths ? { colW: columnShares(el).map((f) => inch(el.width * f)) } : {}) })
 }
@@ -486,5 +491,5 @@ export async function buildPptx(doc: Presentation, load: ImageLoader, opts: { sl
     const pairs = new Set(motion[i]!.elements!.filter((e) => before.get(e.id) === e.type).map((e) => e.id))
     for (const k of [i - 1, i]) motion[k]!.morphPairs = new Set([...(motion[k]!.morphPairs ?? []), ...pairs])
   })
-  return xmlSafeFile(pies3D(scatterTrendlines(inkStackedLabels(roundPictures(injectMotion((await pptx.write({ outputType: 'nodebuffer' })) as Buffer, motion), rounded)), scatterTrends), pies))
+  return xmlSafeFile(pies3D(scatterTrendlines(inkStackedLabels(roundPictures(injectMotion(mediaOnce((await pptx.write({ outputType: 'nodebuffer' })) as Buffer), motion), rounded)), scatterTrends), pies))
 }

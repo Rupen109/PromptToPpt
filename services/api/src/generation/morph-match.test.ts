@@ -18,6 +18,15 @@ const GOLDEN: [string, Cat | undefined, string[]][] = [
   ['Founder story for our handmade ceramics marketplace, pre-seed pitch', 'pitch', ['pitch-cards']],
   ['Demo day pitch for a fintech platform', 'pitch', ['pitch-orbit', 'pitch-market', 'pitch-cards']],
   // business
+  // the 2026-12-24 batch: each is found by its own subject
+  ['How our office will use AI at work: rules, pilot and training for staff', 'strategy', ['biz-aiwork']],
+  ['ESG and sustainability report: carbon footprint, water and recycling', 'reports', ['biz-green']],
+  ['Seed pitch for an AI agent startup that automates freight paperwork', 'pitch', ['pitch-ai']],
+  ['Investor deck for a telehealth startup that supports patients at home', 'pitch', ['pitch-health']],
+  ['Influencer campaign with six creators for a tea brand', 'marketing', ['mkt-creator']],
+  ['Our brand story: a furniture workshop with a heritage of craft', 'marketing', ['mkt-story']],
+  ['Streetwear collection drop: lookbook and launch date', 'product', ['launch-drop', 'launch-countdown']],
+  ['Launch of our new skincare serum range', 'product', ['launch-glow']],
   ['Annual report 2025: financial results and sustainability for shareholders', 'reports', ['biz-annual']],
   ['Quarterly business review with KPI dashboard and SaaS metrics', 'reports', ['tech-dashboard']],
   ['Product roadmap for next year with milestones and phases', 'product', ['biz-roadmap']],

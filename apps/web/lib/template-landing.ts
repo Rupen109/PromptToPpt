@@ -280,6 +280,24 @@ export const LANDINGS: Landing[] = [
     designs: ['education-project-day', 'education-seminar', 'education-capstone', 'education-group-project', 'education-classroom', 'education-notebook', 'education-science-lab', 'case-studies-portfolio', 'education-study-card', 'education-lecture-notes', 'education-webinar', 'education-workshop'],
   },
   {
+    category: 'classic', slug: 'corporate-ppt-templates', noun: 'Corporate', keyword: 'Corporate PPT Templates', also: ['corporate presentation templates', 'professional ppt templates', 'board report templates', 'government presentation templates'],
+    intro: ['Some rooms judge a deck by its structure. A board, an audit committee, a steering group or a government office wants the finding in the title, the figures lined up and the decision at the end. These corporate PPT templates are drawn for those rooms: the title sits at one place on every slide, columns share one grid, colour marks only what matters and every page carries its number.', 'There are no ornaments to delete first. Each template sets tables, charts, options, timelines and registers in its own quiet way, from a navy board paper to a formal letterhead. Open one in SlidesDone, paste your report or your notes, and the AI writes your content into that layout for you to check.'],
+    tips: [{ title: 'Write the finding as the title', text: '“Freight is ₹7 Cr over budget” tells a director more than “Freight analysis”.' }, { title: 'Let tables be tables', text: 'Figures to the right, one unit in the title and the total row last. Readers check the sums.' }, { title: 'Ask for one decision', text: 'Give each approval its own slide, with the amount, the reason and the date.' }],
+    faqs: [
+      { q: 'What makes a presentation template look professional?', a: 'Consistency. The title, the margins and the slide number stay in one place, one or two typefaces are used throughout, and colour is kept for the figure or the status that matters.' },
+      { q: 'Which template suits a board meeting?', a: 'Board Paper. It opens with the matters before the board, sets the income statement against budget and last year, compares the options and ends with the resolution to approve.' },
+      { q: 'Can I show red, amber and green status?', a: 'Yes. In the Project Status template, write Green, Amber or Red in a table and the cell takes that colour when the slide is laid out. Ratings such as High, Medium and Low work the same way in the audit template.' },
+      { q: 'Can I use my company’s colours and logo?', a: 'Yes. Set up a brand kit once and any of these templates takes your colours, fonts and logo while the layout stays as it is.' },
+    ],
+    meetings: [
+      ['classic-board-paper', 'Board or directors’ meeting', 'Agenda, income statement, options and a resolution on ruled white pages'],
+      ['classic-management-report', 'Management or client report', 'Titles that state the finding, with chevrons for the plan'],
+      ['classic-audit-committee', 'Audit or finance committee', 'Findings with rating, owner and due date in fully ruled tables'],
+      ['classic-project-status', 'Monthly project review', 'Workstream status, milestones, schedule and decisions needed'],
+      ['classic-official-briefing', 'Government or public body', 'Letterhead pages, numbered clauses and formal tables'],
+    ],
+  },
+  {
     category: 'case-studies', slug: 'case-study-presentation-templates', noun: 'Case Study and Consulting', keyword: 'Case Study Presentation Templates', also: ['case study ppt templates', 'consulting presentation templates', 'business case study templates'],
     intro: ['A case study is a story with proof. These templates lay out the situation, the challenge, your approach, the results, the lessons and the recommendations, so a client or a hiring panel can follow your thinking.', 'Use them for client stories, consulting findings and project reviews. These case study PPT templates also work for an MBA case presentation or a portfolio review, where the panel wants to see how you reasoned, not only the result.', 'Keep each case to one story: one client, one problem, one measurable result. The templates give the result its own slide so the number is not lost in the detail.'],
     tips: [{ title: 'Make the result concrete', text: 'Put a before and after number on the results slide.' }, { title: 'Explain your approach simply', text: 'Show the three or four steps you took, not every detail.' }, { title: 'Quote the client', text: 'A short quote makes the result feel real.' }],

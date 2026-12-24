@@ -66,7 +66,8 @@ describe('layout variants', () => {
   // rounds 4, 5 and 6 (docs/TEMPLATE_REDESIGN_PLAN.md): every one of these templates is built its own way
   const round4 = DESIGNS.filter((d) => OWN_LAYOUTS[d.id]?.['title']) // (their OWN cover: since round 8 every template has a cover, most from the shared pool)
   it('round-4, round-5 and round-6 templates: no cover and no slide composition is shared with any other template', () => {
-    expect(round4).toHaveLength(99)
+    expect(round4).toHaveLength(116)
+    expect(round4.filter((d) => d.added === '2026-12-24')).toHaveLength(17) // round 16: the Classic Corporate category (5); rounds 17 and 18: two more in six categories (12)
     expect(round4.filter((d) => d.added === '2026-12-01')).toHaveLength(15)
     expect(round4.filter((d) => d.added === '2026-12-03')).toHaveLength(20)
     expect(round4.filter((d) => d.added === '2026-12-04')).toHaveLength(15)

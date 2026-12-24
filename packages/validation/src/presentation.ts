@@ -217,7 +217,11 @@ export type Transition = z.infer<typeof transitionSchema>
 // ─── Style kit (what makes one template look different from another beyond its colours) ───
 
 export const TITLE_STYLES = ['bar', 'split', 'center', 'band', 'frame', 'diagonal', 'minimal', 'badge', 'stack'] as const
-export const HEADER_STYLES = ['bar', 'underline', 'rule', 'side', 'dot', 'none', 'italic', 'accent', 'duo'] as const
+export const HEADER_STYLES = [
+  'bar', 'underline', 'rule', 'side', 'dot', 'none', 'italic', 'accent', 'duo',
+  // the classic corporate frames (round 16): the title keeps ONE size and one place on every slide, with its line, band or bar, and a hairline above the footer
+  'title-line', 'action-title', 'title-bar', 'index-band', 'letterhead',
+] as const
 // glass = a frosted panel: a faint white wash with a hairline edge, for dark designs with glowing colour behind (the "glassmorphism" look)
 export const CARD_STYLES = ['flat', 'outline', 'shadow', 'tint', 'accent-top', 'accent-left', 'paper', 'sticker', 'glass'] as const
 // wash = full-bleed photo under a two-colour gradient; banner = rounded photo band across the top; hex = hexagon crop
@@ -512,9 +516,11 @@ export const tableElementSchema = z.object({
   highlights: z.array(z.object({ row: z.number().int().min(0).max(19), column: z.number().int().min(0).max(7), fill: hex })).max(40).optional(),
   /** merged cells (table-merge.ts): the top-left cell of each area and its size; row -1 = the header row (merges only across), 0 = the first row below it */
   merges: z.array(z.object({ row: z.number().int().min(-1).max(19), column: z.number().int().min(0).max(7), rows: z.number().int().min(1).max(20), columns: z.number().int().min(1).max(8) })).max(40).optional(),
-  /** a cell's own alignment (table-merge.ts alignOf): row -1 = the header; h across, v up and down */
-  aligns: z.array(z.object({ row: z.number().int().min(-1).max(19), column: z.number().int().min(0).max(7), h: z.enum(['left', 'center', 'right']).optional(), v: z.enum(['top', 'middle', 'bottom']).optional() })).max(200).optional(),
+  /** a cell's own format (table-merge.ts alignOf, boldOf): row -1 = the header; h across, v up and down, bold on or off */
+  aligns: z.array(z.object({ row: z.number().int().min(-1).max(19), column: z.number().int().min(0).max(7), h: z.enum(['left', 'center', 'right']).optional(), v: z.enum(['top', 'middle', 'bottom']).optional(), bold: z.boolean().optional() })).max(200).optional(),
   borderColor: hex.optional(),
+  /** which lines `borderColor` draws: every cell's edges (`grid`, also when unset) or only the lines between the rows (`rows`, the ruled table of a printed report) */
+  borderLines: z.enum(['grid', 'rows']).optional(),
   /** each column's share of the table's width (any positive numbers, read as proportions); unset or a different count = equal columns (table-style.ts columnShares) */
   columnWidths: z.array(z.number().positive().max(100)).min(1).max(8).optional(),
   /** the deck dataset (Presentation.datasets) this table was made from (see the chart's datasetId) */

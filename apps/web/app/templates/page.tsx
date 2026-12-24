@@ -26,7 +26,7 @@ export default async function TemplatesIndexPage() {
       <Header />
       <main className="max-w-[1280px] w-full mx-auto px-5 md:px-10 py-10 md:py-16">
         <h1 className="font-heading font-extrabold text-4xl md:text-5xl text-foreground leading-tight mb-3">Free presentation templates that look finished on slide one</h1>
-        <p className="text-slate-600 text-lg max-w-[760px] mb-10">Free PPT templates and slide templates in ten categories, for project presentations, pitches, lessons and reports, each with its own story already laid out. Pick a design, open it in the editor, and let the AI assistant rewrite it for your topic.</p>
+        <p className="text-slate-600 text-lg max-w-[760px] mb-10">Free PPT templates and slide templates in eleven categories, for project presentations, pitches, lessons and reports, each with its own story already laid out. Pick a design, open it in the editor, and let the AI assistant rewrite it for your topic.</p>
         {freeLine && <p data-testid="free-plan-line" className="-mt-6 mb-10 inline-flex items-start gap-2 rounded-xl border-2 border-foreground bg-white px-4 py-2 text-sm font-bold text-slate-700"><Sparkles aria-hidden size={16} className="mt-0.5 shrink-0 text-primary" />{freeLine}</p>}
         <TemplateGallery />
         <nav aria-labelledby="collections" className="mt-16">

@@ -3,7 +3,7 @@ import { modified } from '@/lib/page-dates'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { MORPH_TEMPLATES } from '@prompttoppt/theme/morph-templates'
+import { MORPH_TEMPLATES, newestMorphFirst } from '@prompttoppt/theme/morph-templates'
 import { Footer } from '@/components/layout/Footer'
 import { Header } from '@/components/layout/Header'
 import { TemplateShowcase } from '@/components/morph/TemplateShowcase'
@@ -30,7 +30,7 @@ export default async function MorphCategoryPage({ params }: { params: Promise<{ 
   const c = categoryBySlug((await params).category)
   if (!c) notFound()
   const path = `${HUB}/${c.slug}`
-  const templates = MORPH_TEMPLATES.filter((t) => t.category === c.id)
+  const templates = newestMorphFirst(MORPH_TEMPLATES.filter((t) => t.category === c.id))
   // (five at most: the family's own two and three every family shares; what each template suits is on its card)
   const faqs = [...c.faqs, ...MORPH_FAQS.filter((f) => /free\?|plans include|PowerPoint/i.test(f.q))]
   const facts = await loadPlanFacts()

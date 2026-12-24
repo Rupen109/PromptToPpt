@@ -8,6 +8,9 @@ import { R12_SAMPLES } from './r12'
 import { R15_SAMPLES } from './r15'
 import { R13_SAMPLES } from './r13'
 import { R14_SAMPLES } from './r14'
+import { R16_SAMPLES } from './r16'
+import { R17_SAMPLES } from './r17'
+import { R18_SAMPLES } from './r18'
 import type { SlideContent } from '@prompttoppt/validation'
 
 /**
@@ -372,4 +375,4 @@ const BASE_SAMPLES: Record<string, SlideContent[]> = {
 }
 
 /** every template's own sample deck: the catalogue's, and round 5's (templates/r5) */
-export const TEMPLATE_SAMPLES: Record<string, SlideContent[]> = { ...BASE_SAMPLES, ...R5_SAMPLES, ...R6_SAMPLES, ...R7_SAMPLES, ...R9_SAMPLES, ...R10_SAMPLES, ...R11_SAMPLES, ...R12_SAMPLES, ...R15_SAMPLES, ...R13_SAMPLES, ...R14_SAMPLES }
+export const TEMPLATE_SAMPLES: Record<string, SlideContent[]> = { ...BASE_SAMPLES, ...R5_SAMPLES, ...R6_SAMPLES, ...R7_SAMPLES, ...R9_SAMPLES, ...R10_SAMPLES, ...R11_SAMPLES, ...R12_SAMPLES, ...R15_SAMPLES, ...R13_SAMPLES, ...R14_SAMPLES, ...R16_SAMPLES, ...R17_SAMPLES, ...R18_SAMPLES }

@@ -45,6 +45,8 @@ export interface Ctx {
   aspect: AspectRatio
   /** hex of the slide's body background (cards pick a contrasting fill from it) */
   bodyBg: string
+  /** a new blank slide: no page furniture (strips, footer lines) behind the boxes a person is about to fill in */
+  plain?: boolean
   /** lowest y content may reach (leaves room for the renderer-drawn footer when the template has one) */
   bottom: number
   /** which look a plain title+bullets slide takes (rotates through the deck so neighbours differ) */
@@ -182,7 +184,7 @@ export function text(c: Ctx, role: TextElement['role'], paragraphs: Para, x: num
   return el
 }
 
-type ShapeFill = 'surface' | 'primary' | 'secondary' | 'accent' | 'background' | 'text' | 'onPrimary' | 'none' | (string & {})
+export type ShapeFill = 'surface' | 'primary' | 'secondary' | 'accent' | 'background' | 'text' | 'onPrimary' | 'none' | (string & {})
 export interface ShapeOpts {
   radius?: number | undefined
   shape?: 'rect' | 'ellipse' | 'ring' | 'triangle' | 'chevron' | 'line' | 'polygon'

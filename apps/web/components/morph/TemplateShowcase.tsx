@@ -1,5 +1,6 @@
-import type { MorphTemplate } from '@prompttoppt/theme/morph-templates'
+import { isNewMorphTemplate, type MorphTemplate } from '@prompttoppt/theme/morph-templates'
 import { previewSlides } from '@/lib/morph-demos'
+import { NewTag } from '@/components/morph/NewTag'
 import { MorphPreviewLazy } from '@/components/morph/MorphPreviewLazy'
 import { EDITOR_URL } from '@/lib/env'
 
@@ -18,6 +19,7 @@ export function TemplateShowcase({ templates, headingLevel = 3 }: { templates: r
             <MorphPreviewLazy id={tpl.id} name={`${tpl.name} template`} titles={titles} background={tpl.background} />
             <div>
               <H id={`${tpl.id}-h`} className="font-heading font-extrabold text-2xl text-foreground">{tpl.name} Morph template</H>
+              {isNewMorphTemplate(tpl) && <p className="mt-2"><NewTag /></p>}
               <p className="mt-1 font-semibold text-primary">{tpl.tagline}</p>
               <p className="mt-3 text-[#475569] leading-6">{tpl.description}</p>
               <h4 className="mt-5 font-heading font-extrabold text-sm uppercase tracking-wide text-foreground">Best for</h4>

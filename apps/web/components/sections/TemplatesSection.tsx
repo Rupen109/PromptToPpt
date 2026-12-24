@@ -9,6 +9,7 @@ const PER_TAB = 6
 const TABS: { id: CategoryId; label: string }[] = [
   { id: 'strategy', label: 'Business' },
   { id: 'pitch', label: 'Pitch' },
+  { id: 'classic', label: 'Corporate' },
   { id: 'education', label: 'Education' },
   { id: 'marketing', label: 'Marketing' },
 ]

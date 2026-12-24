@@ -69,9 +69,9 @@ export default async function () {
       await p.waitForFunction(() => new URLSearchParams(location.search).get('page') === '2')
       const second = await cards()
       expect(second.length === 12 && !second.some((n) => first.includes(n)), 'page 2 repeats page 1')
-      expect(await pager.getByRole('button', { name: 'Page 2' }).getAttribute('aria-current') === 'page', 'page 2 not marked current')
+      expect(await pager.getByRole('button', { name: 'Page 2', exact: true }).getAttribute('aria-current') === 'page', 'page 2 not marked current')
       // back from a template lands on the same page
-      await p.locator('ul li a').first().click(); await p.waitForURL(/\/templates\/[^/?]+$/)
+      await p.locator('ul li a[href^="/templates/"]').first().click(); await p.waitForURL(/\/templates\/[^/?]+$/)
       await p.goBack(); await p.waitForLoadState('networkidle')
       expect(JSON.stringify(await cards()) === JSON.stringify(second), 'back from a template did not return to page 2')
       // the last page holds the rest; a page past the end shows the last one
