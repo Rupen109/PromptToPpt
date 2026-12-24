@@ -1,4 +1,4 @@
-import { boolean, check, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
+import { boolean, check, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, type AnyPgColumn } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import type { PlanFeatures, Presentation } from '@prompttoppt/validation'
 
@@ -1131,8 +1131,43 @@ export const shareLink = pgTable(
     passwordHash: text('password_hash'),
     /** Pro / Gold: the link stops working at this moment; null = never */
     expiresAt: timestamp('expires_at'),
+    /** a customer's own link: opens the deck with this row's words in its gaps (src/customers); null = the deck's ordinary link */
+    customerRowId: text('customer_row_id').references((): AnyPgColumn => customerRow.id, { onDelete: 'cascade' }),
   },
-  (t) => [uniqueIndex('share_link_live_uq').on(t.presentationId).where(sql`${t.revokedAt} is null`)],
+  // one live ordinary link per deck, and one live link per customer
+  (t) => [
+    uniqueIndex('share_link_live_uq').on(t.presentationId).where(sql`${t.revokedAt} is null and ${t.customerRowId} is null`),
+    uniqueIndex('share_link_customer_live_uq').on(t.customerRowId).where(sql`${t.revokedAt} is null and ${t.customerRowId} is not null`),
+  ],
+)
+
+/**
+ * One deck, many customers (docs/CUSTOMER_LISTS.md): the spreadsheet a person attached to a deck. The deck holds gaps ({Company}); each row fills them for one customer.
+ * No deck is copied: a customer's version is made when their link is opened or their file is downloaded. These rows are often people's names, so they are deleted for good
+ * with the list, the deck or the account.
+ */
+export const customerList = pgTable('customer_list', {
+  id: text('id').primaryKey(),
+  presentationId: text('presentation_id').notNull().unique().references(() => presentation.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  /** the column names, all different; a row's `values` are in this order */
+  columns: jsonb('columns').$type<string[]>().notNull(),
+  /** the choices a person made for a gap: a column's name, or null = leave the text as written. A gap not in here takes the column with the same name. */
+  mapping: jsonb('mapping').$type<Record<string, string | null>>().notNull().default({}),
+  /** the column that names a customer: in the list, in file names, and to keep a customer's link when a corrected file is uploaded */
+  nameColumn: text('name_column').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+})
+export const customerRow = pgTable(
+  'customer_row',
+  {
+    id: text('id').primaryKey(),
+    listId: text('list_id').notNull().references(() => customerList.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    values: jsonb('values').$type<string[]>().notNull(),
+  },
+  (t) => [index('customer_row_list_idx').on(t.listId, t.position)],
 )
 
 /**

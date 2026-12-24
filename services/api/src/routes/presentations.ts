@@ -39,6 +39,7 @@ import { briefWithSources, webResearchPrompt } from '../research/web.ts'
 import { operationState, recordsOperation } from '../assistant/operations.ts'
 import { assertAiEdits, assertAskDeck, assertModelTier, assertPresentationQuota, getEntitlements, livePlanFor } from '../billing/entitlements.ts'
 import { BillingError, ConflictError, GateError } from '../billing/errors.ts'
+import { deleteList } from '../customers/store.ts'
 import { db } from '../db/index.ts'
 import { env } from '../env.ts'
 import { isFlagOn, refuseIfOff, refuseIfOn } from '../flags/flags.ts'
@@ -308,6 +309,7 @@ presentations.delete('/:id', async (c) => {
   const userId = c.get('session')!.user.id
   const res = await db.update(presentation).set({ deletedAt: new Date() }).where(mine(c.req.param('id'), userId)).returning({ id: presentation.id })
   if (!res.length) return notFound(c)
+  await deleteList(res[0]!.id) // its customers' names go for good, and their links with them
   void audit(userId, 'presentation.delete', { presentationId: res[0]!.id }, ipOf(c.req.raw.headers))
   return c.json({ success: true, data: null })
 })

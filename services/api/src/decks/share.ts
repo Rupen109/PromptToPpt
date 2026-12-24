@@ -22,15 +22,16 @@ export const linkView = (l: ShareLink | undefined): ShareView => ({ url: l ? sha
 /** Its time is over: the address opens nothing any more. */
 export const expired = (l: Pick<ShareLink, 'expiresAt'>) => !!l.expiresAt && l.expiresAt.getTime() <= Date.now()
 
-const live = (deckId: string) => and(eq(shareLink.presentationId, deckId), isNull(shareLink.revokedAt))
+/** the deck's ordinary link; the links made for customers (src/customers) are their own */
+const live = (deckId: string) => and(eq(shareLink.presentationId, deckId), isNull(shareLink.revokedAt), isNull(shareLink.customerRowId))
 export const liveLink = async (deckId: string): Promise<ShareLink | undefined> => (await db.select().from(shareLink).where(live(deckId)))[0]
 
 /** Password and expiry are Pro / Gold features (`advancedSharing`); a plain view-only link is on every plan. */
-async function assertAdvancedSharing(userId: string) {
+export async function assertAdvancedSharing(userId: string) {
   const ent = await getEntitlements(userId)
   if (!ent.features.advancedSharing) throw new GateError('UPGRADE_REQUIRED', 'Password-protected and expiring links are available on Pro, Gold and Premium.', 403, { feature: 'advancedSharing' })
 }
-const until = (days: ExpiryDays) => new Date(Date.now() + days * 86_400_000)
+export const until = (days: ExpiryDays) => new Date(Date.now() + days * 86_400_000)
 
 /** The live link, made when there is none. One that is already there is given back as it is. */
 export async function makeLink(deckId: string, userId: string, o: { password?: string | undefined; expiresInDays?: ExpiryDays | null | undefined } = {}, ip?: string | null): Promise<{ link: ShareLink; made: boolean }> {

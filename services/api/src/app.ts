@@ -36,6 +36,7 @@ import { presentations } from './routes/presentations.ts'
 import { projects } from './routes/projects.ts'
 import { sources } from './routes/sources.ts'
 import { fileTemplates } from './routes/file-templates.ts'
+import { customers } from './routes/customers.ts'
 import { invites, publicShare, shared, sharing } from './routes/sharing.ts'
 import { live } from './live/routes.ts'
 import { loadSession, requireAuth, type AppEnv } from './middleware/session.ts'
@@ -161,7 +162,7 @@ app.route('/', connector) // /mcp and its discovery documents: token only, outsi
 
 // Every JSON body is small except these (they carry their own, larger, explicit limits): a global ceiling stops multi-megabyte junk before any parsing.
 // (every route with its own bodyLimit must be listed: app-body-limit.test.ts sends a real-sized file to each and fails when the 256 KB ceiling catches it)
-export const OWN_BODY_LIMIT = /^\/api\/v1\/(presentations\/[^/]+(\/images\/upload)?|sources\/(pdf|file|image|media|[^/]+\/(replace|page-picture))|file-templates|free-tools\/(pdf|media|transcript|script|word|excel|picture|read-slides)|i18n\/translate|media\/uploads\/[^/]+\/parts\/\d+|drafts\/attachments|support|brand\/(from-file|kits\/[^/]+\/(logo|images))|admin\/posts(\/[^/]+|\/images\/upload)?|webhooks\/.*)$/
+export const OWN_BODY_LIMIT = /^\/api\/v1\/(presentations\/[^/]+(\/images\/upload|\/customers(\/read)?)?|sources\/(pdf|file|image|media|[^/]+\/(replace|page-picture))|file-templates|free-tools\/(pdf|media|transcript|script|word|excel|picture|read-slides)|i18n\/translate|media\/uploads\/[^/]+\/parts\/\d+|drafts\/attachments|support|brand\/(from-file|kits\/[^/]+\/(logo|images))|admin\/posts(\/[^/]+|\/images\/upload)?|webhooks\/.*)$/
 const defaultBody = bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ success: false, error: { code: 'TOO_LARGE', message: 'Request is too large' } }, 413) })
 app.use('/api/v1/*', (c, next) => (['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) || OWN_BODY_LIMIT.test(new URL(c.req.url).pathname) ? next() : defaultBody(c, next)))
 app.use('/api/v1/*', originCheck)
@@ -198,6 +199,7 @@ app.route('/api/v1/presentations', sharing)
 app.route('/api/v1/presentations', live)
 app.route('/api/v1/presentations', comments)
 app.route('/api/v1/presentations', shareAnalytics)
+app.route('/api/v1/presentations', customers)
 app.route('/api/v1/presentations', presentations)
 app.route('/api/v1/invites', invites)
 app.route('/api/v1/shared', shared)

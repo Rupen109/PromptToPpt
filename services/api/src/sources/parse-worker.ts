@@ -1,12 +1,13 @@
 import { parentPort } from 'node:worker_threads'
 import { SourceError } from './errors.ts'
 import { fromFile } from './extract.ts'
+import { readLists } from './list.ts'
 
 /**
  * The thread that reads uploaded files (see parse-pool.ts). It answers one job at a time and may be reused for further quick jobs; the pool terminates it
  * after any heavy, slow or failed job, so whatever a hostile file made it allocate is released with it. It must not import the API's env or database code.
  */
-parentPort?.on('message', async (job: { id: number; bytes: Uint8Array; filename: string; task?: 'template' | 'brand' }) => {
+parentPort?.on('message', async (job: { id: number; bytes: Uint8Array; filename: string; task?: 'template' | 'brand' | 'list' }) => {
   const t0 = Date.now() // how long the READING took (not the worker's start-up): the pool reuses only workers that were quick
   try {
     if (job.task === 'template') {
@@ -22,6 +23,11 @@ parentPort?.on('message', async (job: { id: number; bytes: Uint8Array; filename:
       const { readBrandFile } = await import('../brand/read-file.ts')
       const brand = await readBrandFile(job.bytes, job.filename)
       parentPort!.postMessage({ id: job.id, ok: true, took: Date.now() - t0, kind: brand.kind, brand }, brand.logo ? [brand.logo.bytes.buffer as ArrayBuffer] : [])
+      return
+    }
+    if (job.task === 'list') {
+      // a spreadsheet read as a list of customers (one deck, many customers)
+      parentPort!.postMessage({ id: job.id, ok: true, took: Date.now() - t0, kind: 'xlsx', lists: readLists(job.bytes, job.filename) })
       return
     }
     const r = await fromFile(job.bytes, job.filename)

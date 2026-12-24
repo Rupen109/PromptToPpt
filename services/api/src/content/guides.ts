@@ -686,6 +686,46 @@ Press **History** in the top toolbar. **Version history** lists the versions of 
 
 Press **Restore** next to a version to go back to it. Restoring creates a new version, and nothing is deleted: you can always go forward again.`,
   },
+  {
+    slug: 'one-deck-many-customers', section: S5, sortOrder: 45,
+    title: 'One deck, many customers',
+    summary: 'Fill one presentation from an Excel or CSV list: each customer gets a PowerPoint file or a private link with their own name, price and details.',
+    seoDescription: 'Personalise one presentation for every customer in an Excel or CSV list: a PowerPoint file for each one, or a private link that shows who opened it.',
+    body: `Making a version for every customer is part of the Gold and Premium plans.
+
+You write the deck once. The words that change, such as the company or the price, come from your list.
+
+## Prepare the list
+
+Use an Excel file (.xlsx) or a CSV file: one row of column names, then one row for each customer. For example *Company*, *Contact*, *Price*. Prices and dates appear on the slides as they look in Excel.
+
+## Mark what changes
+
+1. Open the deck and press **Export**, then **One for each customer**.
+2. Choose your file.
+3. In **Match**, see which column fills each gap. A gap is a column's name in curly brackets, like {Company}, written anywhere on a slide.
+
+Is the deck already written for one customer? Under **Turn words into a gap**, type their name as it is on the slides, choose the column and press **Replace**. Every place it appears becomes a gap.
+
+![Matching gaps to columns](/guide-media/customers-match.jpg "Each gap on the slides is filled from a column of your list.")
+
+## Check every version
+
+**Check** shows the slides that change, customer by customer. Empty cells and words that are too long are pointed out, and you can correct a customer's details right there.
+
+## Send
+
+- **PowerPoint files**: one editable file for each customer, together in one download.
+- **Private links**: each customer opens only their own version. You can add a password or an end date, and you see who opened theirs.
+
+![Files and links for each customer](/guide-media/customers-send.jpg "Copy a customer's link, download their file, or end a link.")
+
+## Good to know
+
+- Change the deck or the list later, and the links show the change.
+- Upload a corrected file with **New file**: customers with the same name keep the link you already sent.
+- Only you can see the list. The people you invite to the deck cannot.`,
+  },
 ]
 
 /** the shipped guides: the guides above, with the sections of guide-additions.ts appended to the nine they were written for */

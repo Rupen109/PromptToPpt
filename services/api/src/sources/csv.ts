@@ -16,11 +16,15 @@ function decode(bytes: Uint8Array): string {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf ? 3 : 0)) } catch { return new TextDecoder('windows-1252').decode(b) }
 }
 
+/** The separator that splits the first rows into the most columns, evenly. Rows are read with their quotes, so a cell holding a line break or a comma does not mislead it. */
 function pickDelimiter(text: string): string {
-  const lines = text.split(/\r?\n/).filter(Boolean).slice(0, 8)
+  const HEAD = 64 * 1024
+  const head = text.slice(0, HEAD)
   let best = ',', bestScore = -1
   for (const d of [',', ';', '\t', '|']) {
-    const counts = lines.map((l) => { let q = false, n = 0; for (const ch of l) { if (ch === '"') q = !q; else if (ch === d && !q) n++ } return n })
+    const { rows } = parseCsv(head, d, 9)
+    if (text.length > HEAD && rows.length > 1) rows.pop() // (the row the cut went through)
+    const counts = rows.filter((r) => r.some(Boolean)).slice(0, 8).map((r) => r.length - 1)
     const min = Math.min(...counts, Infinity)
     const score = Number.isFinite(min) ? min * 10 + (counts.every((c) => c === counts[0]) ? 5 : 0) : 0
     if (min > 0 && score > bestScore) { best = d; bestScore = score }
@@ -45,10 +49,15 @@ export function parseCsv(text: string, delim: string, maxRows = MAX_ROWS + 1): {
   return { rows, more: false }
 }
 
-export function fromCsv(bytes: Uint8Array, filename: string): Extracted {
+/** the rows of a CSV / TSV file, whatever its separator and encoding */
+export function readCsv(bytes: Uint8Array, maxRows?: number): { rows: string[][]; more: boolean } {
   const text = decode(bytes)
   if (text.trim().length < 3) throw new SourceError('That file has no data in it')
-  const { rows, more } = parseCsv(text, pickDelimiter(text))
+  return parseCsv(text, pickDelimiter(text), maxRows)
+}
+
+export function fromCsv(bytes: Uint8Array, filename: string): Extracted {
+  const { rows, more } = readCsv(bytes)
   const name = filename.replace(/\.(csv|tsv|txt)$/i, '').slice(0, 60) || 'Data'
   const read = rows.slice(0, MAX_ROWS)
   const parts = sheetParts({ name, rows: read.map((cells, k) => ({ n: k + 1, cells })), omittedRows: more || rows.length > MAX_ROWS ? 1 : 0 }, newBudget())

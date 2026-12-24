@@ -48,6 +48,7 @@ import { useDeckBuild } from '@/lib/useDeckBuild'
 import { PRESENT_LOCKED, useEntitlements } from '@/lib/entitlements'
 import { useFlag } from '@/lib/flags'
 import { ExportError, download, exportClient, type ClientFormat } from '@/lib/export'
+import { wordsToGap } from '@prompttoppt/deck-edit'
 import { stableKey, untilAnswered } from '@/lib/stable-key'
 import { dismiss, notify } from '@/lib/notify'
 
@@ -56,6 +57,7 @@ const dupKey = stableKey()
 import { SlideLoader } from '../components/SlideLoader'
 
 /** Development only: the background removal dialog is not even part of a production build (`import.meta.env.DEV` is false there and the branch is dropped). */
+const CustomersDialog = lazy(() => import('@/components/editor/customers/CustomersDialog').then((m) => ({ default: m.CustomersDialog })))
 const BackgroundRemovalDialog = import.meta.env.DEV ? lazy(() => import('@/components/editor/bgremoval/BackgroundRemovalDialog').then((m) => ({ default: m.BackgroundRemovalDialog }))) : null
 
 const TONE = { ok: 'text-green-700', busy: 'text-slate-500', warn: 'text-amber-700', bad: 'text-red-700' } as const
@@ -83,6 +85,7 @@ export function EditorPage() {
   const [role, setRole] = useState<'owner' | 'editor' | 'viewer'>('owner')
   const viewer = role === 'viewer'
   const [shareOpen, setShareOpen] = useState(false)
+  const [customersOpen, setCustomersOpen] = useState(false)
   const [shareEmail, setShareEmail] = useState<string | undefined>(undefined)
   const [shareRole, setShareRole] = useState<'editor' | 'viewer'>('editor')
   const [searchParams, setSearchParams] = useSearchParams()
@@ -418,6 +421,22 @@ export function EditorPage() {
     } finally { fileBusy.current = false }
   }
 
+  /** One deck, many customers. A plan without it is offered the upgrade, unless the deck still has a list from before (its links can always be ended and the list deleted). */
+  async function openCustomers() {
+    setExportMenu(false); setShareOpen(false)
+    if (ent && ent.features.customersPerList <= 0) {
+      const had = await api.getCustomers(id).then((r) => r.list, () => null)
+      if (!had) return upgrade.show('Making a version of a deck for every customer in a list is available on Gold and Premium.', 'UPGRADE_REQUIRED')
+    }
+    setCustomersOpen(true)
+  }
+  function replaceWords(phrase: string, name: string): number {
+    const count = () => { const d = useDoc.getState().doc!; return wordsToGap(d, phrase, name).found }
+    const before = count()
+    apply(`Words to {${name}}`, (d) => C.wordsToGapInDeck(d, phrase, name))
+    return before - count() // (a locked object keeps its words)
+  }
+
   async function doExport(format: ExportFormat, slideIds?: string[]) {
     setExportMenu(false)
     const d0 = useDoc.getState().doc
@@ -467,6 +486,7 @@ export function EditorPage() {
             <button onClick={() => setExportMenu(!exportMenu)} aria-haspopup="dialog" aria-expanded={!!exportMenu} disabled={!!exporting} className="h-9 pointer-coarse:h-11 px-4 rounded-lg text-sm font-semibold bg-foreground text-white disabled:opacity-60">{exporting ? 'Exporting…' : 'Export'}</button>
             {exportMenu && (
               <ExportMenu key={exportMenu.scope} total={doc.slides.length} current={Math.max(1, doc.slides.findIndex((s) => s.id === slide.id) + 1)} initial={exportMenu.scope} allowed={ent ? ent.features.exportFormats : null}
+                customersIncluded={!ent || ent.features.customersPerList > 0} onCustomers={() => void openCustomers()}
                 onExport={(f, numbers) => void doExport(f, numbers ? numbers.map((n) => doc.slides[n - 1]!.id) : undefined)} />
             )}
           </div>}
@@ -565,7 +585,8 @@ export function EditorPage() {
         }} />}
       </div>
 
-      {shareOpen && role === 'owner' && <ShareDialog deckId={id} {...(shareEmail ? { initialEmail: shareEmail } : {})} initialRole={shareRole} onClose={() => { setShareOpen(false); setShareEmail(undefined) }} />}
+      {customersOpen && role === 'owner' && <Suspense fallback={null}><CustomersDialog deckId={id} doc={doc} saved={autosave.requireSaved} onReplaceWords={replaceWords} onClose={() => setCustomersOpen(false)} /></Suspense>}
+      {shareOpen && role === 'owner' && <ShareDialog deckId={id} onCustomers={() => void openCustomers()} {...(shareEmail ? { initialEmail: shareEmail } : {})} initialRole={shareRole} onClose={() => { setShareOpen(false); setShareEmail(undefined) }} />}
       {rewrite && load === 'ready' && (
         <DeckRewriteDialog
           presentationId={id} slideCount={doc.slides.length} autoBrief={rewrite.brief} picturesOnly={rewrite.picturesOnly} resumeJobId={rewrite.resumeJobId}

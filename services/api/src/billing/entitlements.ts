@@ -140,6 +140,13 @@ export function assertTemplateFromFile(ent: Pick<Entitlements, 'features' | 'pla
   if (!ent.features.templateFromFile) throw new GateError('UPGRADE_REQUIRED', "Building a presentation in your own file's design is available on Pro, Gold and Premium.", 403, { feature: 'templateFromFile' })
 }
 
+/** "One deck, many customers" (`features.customersPerList`): checked when a list is saved with this many customers, and when a file or a new link is made from it. Links already sent keep opening after a downgrade. */
+export function assertCustomerList(ent: Pick<Entitlements, 'features' | 'plan'>, customers = 1) {
+  const cap = ent.features.customersPerList ?? 0
+  if (cap <= 0) throw new GateError('UPGRADE_REQUIRED', 'Making a version of a deck for every customer in a list is available on Gold and Premium.', 403, { feature: 'customers' })
+  if (customers > cap) throw new GateError('LIMIT_REACHED', `Your list has ${customers} customers. The ${ent.plan.name} plan allows up to ${cap} in one list.`, 429, { feature: 'customers', limit: cap })
+}
+
 /** The month's allowance of AI-built Morph decks (counted from the jobs; a failed or cancelled one does not count). */
 export function assertMorphQuota(ent: Pick<Entitlements, 'features' | 'usage' | 'plan'>) {
   const cap = ent.features.morphDecksPerMonth

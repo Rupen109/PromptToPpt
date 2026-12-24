@@ -1,6 +1,6 @@
 import { current, isDraft, type Draft } from 'immer'
 import { IMAGE_BG_LAYOUTS, MAX_WEIGHT, themeMode, applyBrandToTheme, contentHoldsSlideWords, convertContent as convertWords, layoutChoices, syncTypedWords, composePlaceholderSlide, composeSlide, standIn, isDark, designById, getTheme, makeColors, recolor } from '@prompttoppt/theme'
-import { addDesignedSlide, baseOf, applyThemeObject, colorKey, designLookOf, findSlide, makeSlideReadable, newId, ownLookOf, photoOf, placeLogo, plain, pruneEffects, reapplyOwnLook, replaceContent, setSlideBackground, slidePhoto, swapElements, deleteSlide, type D, type IdGen } from '@prompttoppt/deck-edit'
+import { addDesignedSlide, baseOf, applyThemeObject, colorKey, designLookOf, findSlide, makeSlideReadable, newId, ownLookOf, photoOf, placeLogo, plain, pruneEffects, reapplyOwnLook, replaceContent, setSlideBackground, slidePhoto, swapElements, deleteSlide, type D, type IdGen, wordsToGap } from '@prompttoppt/deck-edit'
 import type { PlaceholderKind } from '@prompttoppt/theme'
 import { composeTemplateScene, getMorphTemplate, pictureSlots } from '@prompttoppt/theme/morph-templates'
 import { CANVAS, EFFECTS, elementSchema, themeStyleSchema, isRunBold, isRunItalic, type AspectRatio, type PhotoCredit, type ElementChange, type Effect, type LayoutId, type Presentation, type Slide, type SlideContent, type SlideElement, type TextElement, type Theme, type Transition, type TransitionSpec } from '@prompttoppt/validation'
@@ -48,6 +48,22 @@ export function setText(d: D, slideId: string, elId: string, paragraphs: TextEle
   e.paragraphs = paragraphs
   if (synced) s.content = synced as Draft<SlideContent>
   else touch(s)
+}
+
+/** "Acme" → "{Company}" in the whole deck (One deck, many customers). Text boxes go through setText, so a designed slide stays designed; locked objects are left alone. */
+export function wordsToGapInDeck(d: D, phrase: string, name: string) {
+  const r = wordsToGap(plain(d) as Presentation, phrase, name)
+  d.title = r.title
+  for (const { index, slide } of r.slides) {
+    const s = d.slides[index]!
+    s.speakerNotes = slide.speakerNotes
+    slide.elements.forEach((e, k) => {
+      const was = s.elements[k]!
+      if (was.locked) return
+      if (e.type === 'text') { if (JSON.stringify(e.paragraphs) !== JSON.stringify((was as Draft<TextElement>).paragraphs)) setText(d, s.id, e.id, e.paragraphs) }
+      else if (JSON.stringify(e) !== JSON.stringify(was)) { s.elements[k] = e as Draft<SlideElement>; touch(s) }
+    })
+  }
 }
 
 type Paragraphs = TextElement['paragraphs']

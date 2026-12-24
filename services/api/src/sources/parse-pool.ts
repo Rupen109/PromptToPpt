@@ -3,6 +3,7 @@ import { env } from '../env.ts'
 import { SourceError } from './errors.ts'
 import { fromFile, type Extracted, type FileKind } from './extract.ts'
 import type { ParsedTemplate } from '../template-import/types.ts'
+import { readLists, type ListSheet } from './list.ts'
 import type { RawFileBrand } from '../brand/file-types.ts'
 
 /**
@@ -28,9 +29,13 @@ const MAX_REUSES = 40
 const IDLE_MS = 30_000
 const MAX_WAIT_MS = 30_000
 
-type Task = 'template' | 'brand'
-interface Job { bytes: Uint8Array; filename: string; task?: Task; resolve: (p: Parsed & ParsedTemplate & { brand?: RawFileBrand }) => void; reject: (e: unknown) => void; waitTimer?: NodeJS.Timeout }
-interface Slot { worker: Worker; jobs: number; idleTimer?: NodeJS.Timeout; heapMb: number; /** template and brand jobs get their own workers (see spawn) */ task: Task | undefined }
+type Task = 'template' | 'brand' | 'list'
+/** what a worker sends back: the parts that belong to the task it was given */
+type Read = Parsed & ParsedTemplate & { brand?: RawFileBrand; lists?: ListSheet[] }
+interface Job { bytes: Uint8Array; filename: string; task?: Task; resolve: (p: Read) => void; reject: (e: unknown) => void; waitTimer?: NodeJS.Timeout }
+interface Slot { worker: Worker; jobs: number; idleTimer?: NodeJS.Timeout; heapMb: number; /** template and brand jobs get their own workers (see spawn); a list is read by the ordinary one */ task: Heavy | undefined }
+type Heavy = Exclude<Task, 'list'>
+const workerFor = (task?: Task): Heavy | undefined => (task === 'list' ? undefined : task)
 let active = 0
 let nextId = 0
 const waiting: Job[] = []
@@ -40,14 +45,14 @@ export const poolState = () => ({ active, waiting: waiting.length, idle: idle.le
 /** When the worker is TypeScript source (development and tests), reading a template needs the workspace packages' extension-less imports resolved: that worker starts through parse-worker-dev.mjs (tsx). The built worker (dist/parse-worker.js) bundles everything and needs nothing. */
 const TS_WORKER = WORKER_URL.pathname.endsWith('.ts')
 const DEV_WORKER_URL = new URL('./parse-worker-dev.mjs', import.meta.url)
-const spawn = (task?: Task): Slot => {
+const spawn = (task?: Heavy): Slot => {
   parseStats.started++
   const viaTsx = !!task && TS_WORKER
   const worker = new Worker(viaTsx ? DEV_WORKER_URL : WORKER_URL, { resourceLimits: { maxOldGenerationSizeMb: poolConfig.heapMb, maxYoungGenerationSizeMb: 64, stackSizeMb: 4 }, ...(viaTsx ? { execArgv: ['--no-experimental-strip-types'] } : {}) })
   worker.unref() // an idle worker must never keep the process alive
   return { worker, jobs: 0, heapMb: poolConfig.heapMb, task }
 }
-const takeSlot = (task?: Task): Slot => {
+const takeSlot = (task?: Heavy): Slot => {
   for (let i = idle.length - 1; i >= 0; i--) {
     const s = idle[i]!
     if (s.heapMb !== poolConfig.heapMb) { idle.splice(i, 1); if (s.idleTimer) clearTimeout(s.idleTimer); void s.worker.terminate(); continue }
@@ -63,16 +68,16 @@ const park = (s: Slot) => {
 
 function runJob(job: Job) {
   active++
-  const slot = takeSlot(job.task); const { worker } = slot; const id = ++nextId
+  const slot = takeSlot(workerFor(job.task)); const { worker } = slot; const id = ++nextId
   let done = false
   const cleanup = () => { clearTimeout(timer); worker.off('message', onMessage); worker.off('error', onError); worker.off('exit', onExit) }
   const finish = (reuse: boolean, fn: () => void) => { if (done) return; done = true; cleanup(); active--; if (reuse && slot.jobs < MAX_REUSES) park(slot); else void worker.terminate(); fn(); next() }
   const timer = setTimeout(() => finish(false, () => { parseStats.timedOut++; console.warn(`[sources] reading "${job.filename.slice(0, 60)}" stopped after ${poolConfig.timeoutMs} ms`); job.reject(new SourceError('That file took too long to read. Try a smaller file, or save just the part you need.')) }), poolConfig.timeoutMs)
-  const onMessage = (m: { id: number; took: number; ok: true; kind: FileKind; extracted: Extracted; template?: ParsedTemplate['template']; pictures?: ParsedTemplate['pictures']; brand?: RawFileBrand } | { id: number; took: number; ok: false; source: boolean; message: string }) => {
+  const onMessage = (m: { id: number; took: number; ok: true; kind: FileKind; extracted: Extracted; template?: ParsedTemplate['template']; pictures?: ParsedTemplate['pictures']; brand?: RawFileBrand; lists?: ListSheet[] } | { id: number; took: number; ok: false; source: boolean; message: string }) => {
     if (m.id !== id) return
     slot.jobs++
     const quick = m.took < QUICK_MS
-    finish(quick, () => { if (m.ok) { parseStats.ok++; job.resolve({ kind: m.kind, extracted: m.extracted, template: m.template as never, pictures: m.pictures as never, ...(m.brand ? { brand: m.brand } : {}) }) } else { parseStats.refused++; job.reject(m.source ? new SourceError(m.message) : new Error(m.message)) } })
+    finish(quick, () => { if (m.ok) { parseStats.ok++; job.resolve({ kind: m.kind, extracted: m.extracted, template: m.template as never, pictures: m.pictures as never, ...(m.brand ? { brand: m.brand } : {}), ...(m.lists ? { lists: m.lists } : {}) }) } else { parseStats.refused++; job.reject(m.source ? new SourceError(m.message) : new Error(m.message)) } })
   }
   const onError = (e: Error & { code?: string }) => finish(false, () => {
     if (e.code === 'ERR_WORKER_OUT_OF_MEMORY') { parseStats.outOfMemory++; console.warn(`[sources] reading "${job.filename.slice(0, 60)}" ran out of memory`); job.reject(new SourceError('That file is too large or too complex to read. Save just the part you need as a smaller file.')) }
@@ -93,6 +98,15 @@ function next() {
   }
 }
 
+/** One upload into the queue: read now if a worker is free, else its turn is waited for; refused as busy when the line is full or the wait is too long. */
+const enqueue = (bytes: Uint8Array, filename: string, task?: Task): Promise<Read> => new Promise((resolve, reject) => {
+  const job: Job = { bytes, filename, ...(task ? { task } : {}), resolve, reject }
+  if (active < poolConfig.concurrency) return runJob(job)
+  if (waiting.length >= poolConfig.queue) { parseStats.busy++; return reject(new BusyError('busy')) }
+  job.waitTimer = setTimeout(() => { const i = waiting.indexOf(job); if (i >= 0) { waiting.splice(i, 1); parseStats.busy++; reject(new BusyError('busy')) } }, MAX_WAIT_MS)
+  waiting.push(job); parseStats.peakWaiting = Math.max(parseStats.peakWaiting, waiting.length)
+})
+
 /** Small plain files (text, CSV, e-mail) cost microseconds and cannot inflate, so they skip the worker; anything zip-based, PDF or old-Office can be a bomb at any size and always goes to one. */
 const SMALL_PLAIN_BYTES = 256 * 1024
 const mayBeHeavy = (b: Uint8Array) => (b[0] === 0x50 && b[1] === 0x4b) || (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) || (b[0] === 0xd0 && b[1] === 0xcf)
@@ -100,13 +114,7 @@ const mayBeHeavy = (b: Uint8Array) => (b[0] === 0x50 && b[1] === 0x4b) || (b[0] 
 /** Reads an uploaded file (type decided from its content). Throws BusyError when too many are already being read. */
 export function parseUpload(bytes: Uint8Array, filename: string): Promise<Parsed> {
   if (env.SOURCE_PARSE_MODE === 'inline' || (bytes.length <= SMALL_PLAIN_BYTES && !mayBeHeavy(bytes))) return fromFile(bytes, filename)
-  return new Promise<Parsed>((resolve, reject) => {
-    const job: Job = { bytes, filename, resolve, reject }
-    if (active < poolConfig.concurrency) return runJob(job)
-    if (waiting.length >= poolConfig.queue) { parseStats.busy++; return reject(new BusyError('busy')) }
-    job.waitTimer = setTimeout(() => { const i = waiting.indexOf(job); if (i >= 0) { waiting.splice(i, 1); parseStats.busy++; reject(new BusyError('busy')) } }, MAX_WAIT_MS)
-    waiting.push(job); parseStats.peakWaiting = Math.max(parseStats.peakWaiting, waiting.length)
-  })
+  return enqueue(bytes, filename)
 }
 
 /**
@@ -116,13 +124,7 @@ export function parseUpload(bytes: Uint8Array, filename: string): Promise<Parsed
 export function parseTemplateUpload(bytes: Uint8Array, filename: string): Promise<ParsedTemplate> {
   // loaded on demand: the picture library (sharp) belongs in the worker, not in the API process
   if (env.SOURCE_PARSE_MODE === 'inline') return bytes.length > 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 ? import('../template-import/parse-pdf.ts').then((m) => m.parsePdfTemplate(bytes, filename)) : import('../template-import/parse.ts').then((m) => m.parsePptxTemplate(bytes, filename))
-  return new Promise<ParsedTemplate>((resolve, reject) => {
-    const job: Job = { bytes, filename, task: 'template', resolve: (p) => resolve({ template: p.template, pictures: p.pictures }), reject }
-    if (active < poolConfig.concurrency) return runJob(job)
-    if (waiting.length >= poolConfig.queue) { parseStats.busy++; return reject(new BusyError('busy')) }
-    job.waitTimer = setTimeout(() => { const i = waiting.indexOf(job); if (i >= 0) { waiting.splice(i, 1); parseStats.busy++; reject(new BusyError('busy')) } }, MAX_WAIT_MS)
-    waiting.push(job); parseStats.peakWaiting = Math.max(parseStats.peakWaiting, waiting.length)
-  })
+  return enqueue(bytes, filename, 'template').then((p) => ({ template: p.template, pictures: p.pictures }))
 }
 
 /**
@@ -131,13 +133,13 @@ export function parseTemplateUpload(bytes: Uint8Array, filename: string): Promis
  */
 export function parseBrandUpload(bytes: Uint8Array, filename: string): Promise<RawFileBrand> {
   if (env.SOURCE_PARSE_MODE === 'inline') return import('../brand/read-file.ts').then((m) => m.readBrandFile(bytes, filename)) // loaded on demand, like the template reader
-  return new Promise<RawFileBrand>((resolve, reject) => {
-    const job: Job = { bytes, filename, task: 'brand', resolve: (p) => resolve(p.brand!), reject }
-    if (active < poolConfig.concurrency) return runJob(job)
-    if (waiting.length >= poolConfig.queue) { parseStats.busy++; return reject(new BusyError('busy')) }
-    job.waitTimer = setTimeout(() => { const i = waiting.indexOf(job); if (i >= 0) { waiting.splice(i, 1); parseStats.busy++; reject(new BusyError('busy')) } }, MAX_WAIT_MS)
-    waiting.push(job); parseStats.peakWaiting = Math.max(parseStats.peakWaiting, waiting.length)
-  })
+  return enqueue(bytes, filename, 'brand').then((p) => (p.brand!))
+}
+
+/** Reads an uploaded Excel or CSV file as a list of customers (list.ts). Same pool, memory and time limits. Throws SourceError (a sentence for the person) or BusyError. */
+export async function parseListUpload(bytes: Uint8Array, filename: string): Promise<ListSheet[]> {
+  if (env.SOURCE_PARSE_MODE === 'inline' || (bytes.length <= SMALL_PLAIN_BYTES && !mayBeHeavy(bytes))) return readLists(bytes, filename)
+  return enqueue(bytes, filename, 'list').then((p) => p.lists!)
 }
 
 /** for tests and shutdown: stop every warm worker */

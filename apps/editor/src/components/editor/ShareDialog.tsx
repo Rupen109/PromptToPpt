@@ -12,7 +12,7 @@ type Tab = 'people' | 'link'
 const msg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback)
 
 /** Share: invite people to edit together (Pro / Gold; their AI use is charged to the owner) or create a view-only link (plans with live preview, not Starter). Owner only. */
-export function ShareDialog({ deckId, onClose, initialEmail, initialRole = 'editor' }: { deckId: string; onClose: () => void; /** what the invite offers first (the assistant fills "as a viewer") */ initialRole?: 'editor' | 'viewer'; /** filled in by the assistant from the person's own message; nothing is sent until they press Invite */ initialEmail?: string | undefined }) {
+export function ShareDialog({ deckId, onClose, onCustomers, initialEmail, initialRole = 'editor' }: { deckId: string; onClose: () => void; /** a link of their own for every customer in a list */ onCustomers: () => void; /** what the invite offers first (the assistant fills "as a viewer") */ initialRole?: 'editor' | 'viewer'; /** filled in by the assistant from the person's own message; nothing is sent until they press Invite */ initialEmail?: string | undefined }) {
   const ref = useDialog<HTMLDivElement>(true, onClose)
   const { ent, upgrade } = useEntitlements()
   const canInvite = ent?.features.advancedSharing ?? false
@@ -196,6 +196,7 @@ export function ShareDialog({ deckId, onClose, initialEmail, initialRole = 'edit
               ) : (
                 <button onClick={() => void makeLink()} disabled={busy} className="px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold disabled:opacity-50">Create view-only link</button>
               )}
+              <p className="mt-4 text-sm text-slate-600">Sending this to many customers? <button onClick={onCustomers} className="font-semibold text-foreground underline">Give each one their own version</button></p>
             </>
           )}
 

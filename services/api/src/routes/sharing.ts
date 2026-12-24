@@ -8,6 +8,7 @@ import { GateError } from '../billing/errors.ts'
 import { assertLivePreview, getEntitlements, livePlanFor } from '../billing/entitlements.ts'
 import { kickUser, publishAccess } from '../live/bus.ts'
 import { endLink, expired, linkView, liveLink, makeLink, protectLink, shareUrl } from '../decks/share.ts'
+import { forCustomer } from '../customers/store.ts'
 import { db } from '../db/index.ts'
 import { presentation, presentationMember, presentationVersion, shareLink, shareView, user } from '../db/schema.ts'
 import { env } from '../env.ts'
@@ -37,7 +38,7 @@ sharing.get('/:id/share', async (c) => {
   const userId = c.get('session')!.user.id
   const id = c.req.param('id')
   if (!(await ownDeck(id, userId))) return notFound(c)
-  const [views] = await db.select({ n: sql<number>`count(*)::int`, last: sql<Date | null>`max(${shareView.lastSeenAt})` }).from(shareView).where(eq(shareView.presentationId, id))
+  const [views] = await db.select({ n: sql<number>`count(*)::int`, last: sql<Date | null>`max(${shareView.lastSeenAt})` }).from(shareView).innerJoin(shareLink, eq(shareLink.id, shareView.linkId)).where(and(eq(shareView.presentationId, id), isNull(shareLink.customerRowId)))
   return c.json({ success: true, data: { ...linkView(await liveLink(id)), views: views?.n ?? 0, lastViewedAt: views?.last ? new Date(views.last).toISOString() : null } })
 })
 
@@ -290,12 +291,14 @@ publicShare.get('/share/:token', rateLimit({ windowMs: 60_000, max: 120 }), asyn
   const [v] = await db.select().from(presentationVersion).where(and(eq(presentationVersion.presentationId, row.p.id), eq(presentationVersion.version, row.p.latestVersion)))
   const parsed = presentationSchema.safeParse(v?.document)
   if (!parsed.success) return notFound(c)
-  const doc = parsed.data
+  // a customer's own link: the deck with their words in its gaps
+  const doc = found.link.customerRowId ? await forCustomer({ ...parsed.data, title: row.p.title }, found.link.customerRowId) : parsed.data
+  if (!doc) return notFound(c)
   // Viewers get what is on screen, nothing else: no speaker notes, no source list, no semantic content (image prompts, citations).
   const safe: Presentation = {
     ...doc, sources: [],
     slides: doc.slides.map((s) => ({ ...s, speakerNotes: '', sources: [], content: undefined, validation: { status: 'pending' as const, issues: [] } })) as Presentation['slides'],
   }
   const { plan } = await livePlanFor(row.ownerId)
-  return c.json({ success: true, data: { title: row.p.title, document: safe, watermark: plan.features.watermark } })
+  return c.json({ success: true, data: { title: found.link.customerRowId ? doc.title : row.p.title, document: safe, watermark: plan.features.watermark } })
 })

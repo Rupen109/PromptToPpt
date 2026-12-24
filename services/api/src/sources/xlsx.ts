@@ -1,5 +1,6 @@
 import { SOURCE_MAX_BYTES } from '@prompttoppt/validation/source-limits' // (its own entry: the file-reading worker loads no other workspace code)
 import type { Extracted } from './extract.ts'
+import { builtinFormat, formatDate, formatNumber } from './cell-format.ts'
 import { SourceError } from './errors.ts'
 import { MAX_ROWS, newBudget, sheetParts, type SheetRows } from './table.ts'
 import { capTables, tablesFromSheet } from './tables.ts'
@@ -21,32 +22,39 @@ const colIndex = (ref: string) => { let n = 0; for (const ch of /^[A-Z]+/.exec(r
 const BUILTIN_DATE = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58])
 const isDateFormat = (code: string) => /[ymdhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]|\\.|_.|\*./g, '')) && !/^0|#/.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) 
 
-function styleKinds(xml: string | undefined): ('date' | 'percent' | 'number')[] {
+interface Style { kind: 'date' | 'percent' | 'number'; /** how the cell shows its number; none = as it is */ code?: string | undefined }
+function styles(xml: string | undefined): Style[] {
   if (!xml) return []
   const custom = new Map<number, string>()
   for (const m of xml.matchAll(/<numFmt\b[^>]*>/g)) { const id = Number(attr(m[0], 'numFmtId')); const code = decodeXml(attr(m[0], 'formatCode') ?? ''); if (id) custom.set(id, code) }
   const cellXfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml)?.[1] ?? ''
   return [...cellXfs.matchAll(/<xf\b[^>]*>/g)].map((m) => {
     const id = Number(attr(m[0], 'numFmtId') ?? 0)
-    if (id === 9 || id === 10) return 'percent'
-    if (BUILTIN_DATE.has(id)) return 'date'
-    const code = custom.get(id)
-    if (code === undefined) return 'number'
-    return code.includes('%') ? 'percent' : isDateFormat(code) ? 'date' : 'number'
+    const code = custom.get(id) ?? builtinFormat(id)
+    if (id === 9 || id === 10) return { kind: 'percent', code }
+    if (BUILTIN_DATE.has(id)) return { kind: 'date', code }
+    if (!custom.has(id) || code === undefined) return { kind: 'number', code }
+    return { kind: code.includes('%') ? 'percent' : isDateFormat(code) ? 'date' : 'number', code }
   })
 }
 
 const num = (v: number) => String(Number(v.toPrecision(12)))
+const dateOf = (serial: number, date1904: boolean) => new Date(Math.round((date1904 ? serial - 24107 : serial >= 61 ? serial - 25569 : serial - 25568) * 86400000))
 function serialToDate(serial: number, date1904: boolean): string {
   if (serial >= 0 && serial < 1) { const mins = Math.round(serial * 1440); return `${String(Math.floor(mins / 60) % 24).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}` } // a time of day on its own
-  const ms = Math.round(((date1904 ? serial - 24107 : serial >= 61 ? serial - 25569 : serial - 25568) * 86400000))
-  const d = new Date(ms)
+  const d = dateOf(serial, date1904)
   if (Number.isNaN(d.getTime())) return String(serial)
   const iso = d.toISOString()
   return serial % 1 === 0 ? iso.slice(0, 10) : `${iso.slice(0, 10)} ${iso.slice(11, 16)}`
 }
 
-export function fromXlsx(bytes: Uint8Array, filename: string): Extracted {
+export interface Workbook { /** the visible sheets, in workbook order */ sheets: SheetRows[]; hidden: number }
+/**
+ * The cells of a workbook. `show: 'values'` gives plain figures (1200000, 2026-03-15), for reading; `show: 'as seen'` gives what the cell shows in Excel ("₹12,00,000",
+ * "15 Mar 2026"), for words that go onto a slide as they are.
+ */
+export function readWorkbook(bytes: Uint8Array, o: { show: 'values' | 'as seen'; maxRows?: number } = { show: 'values' }): Workbook {
+  const maxRows = o.maxRows ?? MAX_ROWS
   const z = readZip(bytes, (n) => WANT.test(n), LIMITS, 'That workbook is too large or unusual to read. Save just the part you need as a smaller file or as CSV.')
   const wbXml = z['xl/workbook.xml']
   if (!wbXml) throw new SourceError('That file is not an Excel (.xlsx) workbook')
@@ -56,7 +64,7 @@ export function fromXlsx(bytes: Uint8Array, filename: string): Extracted {
   if (z['xl/_rels/workbook.xml.rels']) for (const m of utf8(z['xl/_rels/workbook.xml.rels']).matchAll(/<Relationship\b[^>]*>/g)) { const id = attr(m[0], 'Id'), t = attr(m[0], 'Target'); if (id && t) rels.set(id, t.replace(/^\/?(xl\/)?/, '')) }
   const shared: string[] = []
   if (z['xl/sharedStrings.xml']) for (const si of utf8(z['xl/sharedStrings.xml']).matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)) shared.push(decodeXml([...si[1]!.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join('')))
-  const kinds = styleKinds(z['xl/styles.xml'] ? utf8(z['xl/styles.xml']) : undefined)
+  const looks = styles(z['xl/styles.xml'] ? utf8(z['xl/styles.xml']) : undefined)
 
   const sheets: SheetRows[] = []
   let hidden = 0
@@ -72,7 +80,7 @@ export function fromXlsx(bytes: Uint8Array, filename: string): Extracted {
     for (const r of s.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
       const body = r[2]
       if (!body) continue
-      if (rows.length >= MAX_ROWS) { omitted++; continue }
+      if (rows.length >= maxRows) { omitted++; continue }
       const rn = Number(attr(r[1]!, 'r') ?? rows.length + 1)
       const cells: string[] = []
       for (const c of body.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
@@ -91,7 +99,11 @@ export function fromXlsx(bytes: Uint8Array, filename: string): Extracted {
         else {
           const n = Number(v)
           if (!Number.isFinite(n)) out = decodeXml(v)
-          else { const k = kinds[Number(attr(head, 's') ?? 0)]; out = k === 'date' ? serialToDate(n, date1904) : k === 'percent' ? `${num(n * 100)}%` : num(n) }
+          else {
+            const look = looks[Number(attr(head, 's') ?? 0)]
+            const seen = o.show === 'as seen' && look?.code ? (look.kind === 'date' ? formatDate(dateOf(n, date1904), look.code) : formatNumber(n, look.code)) : null
+            out = seen ?? (look?.kind === 'date' ? serialToDate(n, date1904) : look?.kind === 'percent' ? `${num(n * 100)}%` : num(n))
+          }
         }
         while (cells.length < ci) cells.push('')
         cells[ci] = out.trim()
@@ -100,6 +112,11 @@ export function fromXlsx(bytes: Uint8Array, filename: string): Extracted {
     }
     sheets.push({ name, rows, omittedRows: omitted })
   }
+  return { sheets, hidden }
+}
+
+export function fromXlsx(bytes: Uint8Array, filename: string): Extracted {
+  const { sheets, hidden } = readWorkbook(bytes)
   const budget = newBudget()
   const parts = sheets.flatMap((sh) => sheetParts(sh, budget))
   if (parts.length === 0) throw new SourceError(sheets.length === 0 && hidden > 0 ? 'Every sheet in that workbook is hidden, so there is nothing to read' : 'No data found in that spreadsheet (it may be empty, or hold only charts and pictures)')

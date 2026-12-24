@@ -42,7 +42,8 @@ export default async function () {
     if (opt.country) await p.route('**/analytics/start', (r) => r.continue({ headers: { ...r.request().headers(), 'cf-ipcountry': opt.country } }))
     if (opt.block) await p.route('**/analytics/**', (r) => r.abort('failed'))
     const started = opt.dnt || opt.block ? null : p.waitForResponse((r) => /analytics\/start/.test(r.url()), { timeout: 15000 })
-    await p.goto(`${EDITOR}/s/${token}`, { waitUntil: 'networkidle', ...(opt.referer ? { referer: opt.referer } : {}) })
+    // not 'networkidle': time is counted from the moment the slide shows, and a slow font server would start this suite's stopwatch seconds later
+    await p.goto(`${EDITOR}/s/${token}`, { waitUntil: 'commit', ...(opt.referer ? { referer: opt.referer } : {}) })
     if (!opt.noWait) await viewer(p).waitFor({ timeout: 15000 })
     const res = started ? await started.then((r) => r.json()).catch(() => null) : null
     return { ctx, p, sent, res }
@@ -175,7 +176,7 @@ export default async function () {
     })
 
     await s.check('E7 the open dashboard has no serious or critical accessibility violations (axe, WCAG A/AA) and every control has a name', o, async () => {
-      await o.addScriptTag({ content: axeSrc })
+      await o.evaluate(axeSrc)
       const res = await o.evaluate(() => axe.run(document.querySelector('[role="dialog"][aria-label="Link analytics"]'), { runOnly: ['wcag2a', 'wcag2aa'], resultTypes: ['violations'] }))
       const bad = res.violations.filter((v) => ['serious', 'critical'].includes(v.impact)); expect(bad.length === 0, bad.map((v) => `${v.id}(${v.nodes.length}) e.g. ${v.nodes[0].html.slice(0, 90)}`).join(' | '))
     })

@@ -1,3 +1,4 @@
+import { Users } from '@prompttoppt/ui/icons'
 import { useState } from 'react'
 import { describeSlides, parseSlideRange, type ExportFormat } from '@prompttoppt/validation'
 
@@ -14,7 +15,7 @@ type Scope = 'all' | 'current' | 'range'
  * The Export menu: WHICH slides (all, the slide on screen, or a range typed like "1-3, 5"), then the format. A range is read by the same reader as the API and the assistant
  * (packages/validation slide-range.ts) and is checked while it is typed, so a format is never pressed with slides that do not exist.
  */
-export function ExportMenu({ total, current, initial, allowed, onExport }: {
+export function ExportMenu({ total, current, initial, allowed, onExport, onCustomers, customersIncluded }: {
   total: number
   /** the number of the slide on screen (1-based) */
   current: number
@@ -22,6 +23,9 @@ export function ExportMenu({ total, current, initial, allowed, onExport }: {
   /** the formats the plan includes (the others show PRO and open the upgrade from the API) */
   allowed: readonly string[] | null
   onExport: (format: ExportFormat, numbers: number[] | null) => void
+  /** a version of the deck for every customer in a spreadsheet (customers/CustomersDialog) */
+  onCustomers: () => void
+  customersIncluded: boolean
 }) {
   const [scope, setScope] = useState<Scope>(total === 1 ? 'all' : initial)
   const [range, setRange] = useState('')
@@ -56,6 +60,10 @@ export function ExportMenu({ total, current, initial, allowed, onExport }: {
         ))}
       </div>
       {numbers && numbers.length > 0 && numbers.length < total && <p className="px-3 pt-1 text-xs text-slate-500" data-testid="export-what">Downloads {what}, numbered as in the deck.</p>}
+      <button onClick={onCustomers} className="w-full mt-2 pt-2 border-t border-border flex items-center gap-2 text-left px-3 pb-2 text-sm hover:text-primary">
+        <Users aria-hidden size={16} className="shrink-0" /><span className="flex-1 min-w-0"><span className="block font-semibold">One for each customer</span><span className="block text-xs text-slate-600">Filled from an Excel list</span></span>
+        {!customersIncluded && <span className="text-[10px] font-bold text-primary bg-primary/10 rounded-full px-1.5 py-0.5">GOLD</span>}
+      </button>
     </div>
   )
 }

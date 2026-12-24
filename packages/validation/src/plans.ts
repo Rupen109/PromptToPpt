@@ -47,6 +47,8 @@ export const planFeaturesSchema = z.object({
   templateFromFile: z.boolean().default(false),
   /** "Copy a design from a picture" in Edit with AI (Gold and Premium, owner 2026-12-03): one vision read of an attached slide picture, its layout put on the person's slides with their own words (docs/EDIT_WITH_AI_DESIGN_COPY_AND_SLIDE_MODE.md, part B). */
   referenceDesign: z.boolean().default(false),
+  /** "One deck, many customers": how many customers a deck's list may hold (0 = the plan does not have it). Enforced on the server (services/api src/customers). */
+  customersPerList: z.number().int().min(0).default(0),
 })
 export type PlanFeatures = z.infer<typeof planFeaturesSchema>
 

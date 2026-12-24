@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
-import { presentationSchema, slidesFileSuffix } from '@prompttoppt/validation'
+import { presentationSchema, slidesFileSuffix, type Presentation } from '@prompttoppt/validation'
 import { db } from '../db/index.ts'
 import { exportEvent, presentationVersion, type presentation } from '../db/schema.ts'
 import { buildPptx, fetchImageLoader } from './pptx.ts'
@@ -19,11 +19,14 @@ export const attachment = (title: string, ext: string, suffix = '') => {
 
 export type PptxExport = { ok: true; file: Uint8Array<ArrayBuffer>; headers: Record<string, string> } | { ok: false; status: 422 | 500; code: 'EXPORT_FAILED' | 'SLIDES_GONE'; message: string }
 
+/** One customer's version of the deck (src/customers): their words in the gaps, and the name the file gets. */
+export interface CustomerVersion { fill: (doc: Presentation) => Presentation; fileName: (filledTitle: string) => string }
+
 /**
  * The saved deck as a PowerPoint file, recorded in the export log (owner "Exports" section) however it ends. The caller has already checked that the deck
  * may be exported by this person (their deck, their plan): the website's export route and the link an app hands out (src/connector) both end here.
  */
-export async function exportPptx(p: Pick<typeof presentation.$inferSelect, 'id' | 'title' | 'latestVersion'>, userId: string, slideIds?: readonly string[]): Promise<PptxExport> {
+export async function exportPptx(p: Pick<typeof presentation.$inferSelect, 'id' | 'title' | 'latestVersion'>, userId: string, slideIds?: readonly string[], customer?: CustomerVersion): Promise<PptxExport> {
   const eventId = nanoid()
   const t0 = Date.now()
   await db.insert(exportEvent).values({ id: eventId, userId, presentationId: p.id, format: 'pptx', mode: 'server' })
@@ -43,11 +46,12 @@ export async function exportPptx(p: Pick<typeof presentation.$inferSelect, 'id' 
   }
   const total = parsed.data.slides.length
   try {
-    const file = await buildPptx(parsed.data, fetchImageLoader(), { slideIds })
+    const doc = customer ? customer.fill({ ...parsed.data, title: p.title }) : parsed.data
+    const file = await buildPptx(doc, fetchImageLoader(), { slideIds })
     await db.update(exportEvent).set({ status: 'success', bytes: file.length, slideCount: slideIds ? new Set(slideIds).size : total, durationMs: Date.now() - t0 }).where(eq(exportEvent.id, eventId))
     return { ok: true, file: new Uint8Array(file), headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      'Content-Disposition': attachment(p.title, 'pptx', slidesFileSuffix(numbers, total)),
+      'Content-Disposition': attachment(customer ? customer.fileName(doc.title) : p.title, 'pptx', slidesFileSuffix(numbers, total)),
       'Cache-Control': 'no-store',
     } }
   } catch (e) {

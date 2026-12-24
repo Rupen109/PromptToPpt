@@ -234,6 +234,12 @@ export interface ShareAnalyticsFull {
 }
 export type ShareAnalytics = ShareAnalyticsBasic | ShareAnalyticsFull
 export type ShareExpiry = 1 | 7 | 30 | 90 | null
+/** One deck, many customers: the list attached to a deck, with each customer's own link and how often it was opened */
+export interface CustomerLink { url: string; hasPassword: boolean; expiresAt: string | null; views: number; lastViewedAt: string | null }
+export interface CustomerRowView { id: string; /** the cells, in the order of the list's columns */ values: string[]; link: CustomerLink | null }
+export interface CustomerListView { title: string; columns: string[]; /** a gap's column by name, or null = left as written; a gap not in here takes the column with the same name */ mapping: Record<string, string | null>; nameColumn: string; rows: CustomerRowView[] }
+export interface CustomerListAnswer { list: CustomerListView | null; /** customers a list may hold on this plan (0 = not included) */ limit: number }
+export interface CustomerSheet { name: string; columns: string[]; rows: string[][]; more: number }
 export interface PublicDeck { title: string; document: Presentation; watermark: boolean }
 export interface SaveResult {
   revision: number
@@ -650,6 +656,14 @@ type Envelope<T> = { success: true; data: T } | { success: false; error: { code:
 /** A plan gate the server named. The narrowed `code` lets the UI offer the right thing (more credits vs a bigger plan). */
 export const isGateError = (e: unknown): e is ApiError & { code: GateCode } => e instanceof ApiError && (GATE_CODES as readonly string[]).includes(e.code)
 
+const customersPath = (deckId: string, rest = '') => `/api/v1/presentations/${encodeURIComponent(deckId)}/customers${rest}`
+/** the name of a file the server sent: the real one (any language) is in filename*, RFC 6266; filename is only an ASCII fallback */
+function filenameOf(res: Response, fallback: string): string {
+  const cd = res.headers.get('Content-Disposition') ?? ''
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1]
+  return (encoded ? (() => { try { return decodeURIComponent(encoded) } catch { return null } })() : null) ?? /filename="([^"]+)"/.exec(cd)?.[1] ?? fallback
+}
+
 export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutcome }: ApiClientConfig) {
   const base = apiUrl.replace(/\/$/, '')
 
@@ -871,6 +885,24 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     /** Paid plans: set or remove the password (`null` removes), set or clear the expiry (`null` clears). */
     updateShareLink: (id: string, body: { password?: string | null; expiresInDays?: ShareExpiry }) => request<ShareLinkView>(`/api/v1/presentations/${encodeURIComponent(id)}/share`, { method: 'PATCH', body: JSON.stringify(body) }),
     revokeShareLink: (id: string) => request<ShareLinkView>(`/api/v1/presentations/${encodeURIComponent(id)}/share`, { method: 'DELETE' }),
+    getCustomers: (id: string) => request<CustomerListAnswer>(customersPath(id)),
+    /** reads the lists in an Excel or CSV file; nothing is kept until `saveCustomers` */
+    readCustomers: (id: string, file: File) => { const body = new FormData(); body.set('file', file); return request<{ title: string; sheets: CustomerSheet[] }>(customersPath(id, '/read'), { method: 'POST', body }) },
+    /** saves the list in place of the one the deck had; a customer in both keeps their link */
+    saveCustomers: (id: string, list: { title: string; columns: string[]; rows: string[][]; mapping: Record<string, string | null>; nameColumn: string }) => request<CustomerListAnswer & { endedLinks: number }>(customersPath(id), { method: 'PUT', body: JSON.stringify(list) }),
+    setCustomerChoices: (id: string, body: { mapping?: Record<string, string | null>; nameColumn?: string }) => request<CustomerListAnswer>(customersPath(id), { method: 'PATCH', body: JSON.stringify(body) }),
+    deleteCustomers: (id: string) => request<CustomerListAnswer>(customersPath(id), { method: 'DELETE' }),
+    saveCustomer: (id: string, rowId: string, values: string[]) => request<CustomerListAnswer>(customersPath(id, `/rows/${encodeURIComponent(rowId)}`), { method: 'PATCH', body: JSON.stringify({ values }) }),
+    deleteCustomer: (id: string, rowId: string) => request<CustomerListAnswer>(customersPath(id, `/rows/${encodeURIComponent(rowId)}`), { method: 'DELETE' }),
+    /** a link for every customer who has none; the links that are there stay as they are */
+    createCustomerLinks: (id: string, opts: { password?: string; expiresInDays?: ShareExpiry } = {}) => request<CustomerListAnswer & { made: number }>(customersPath(id, '/links'), { method: 'POST', body: JSON.stringify(opts) }),
+    endCustomerLinks: (id: string, rowId?: string) => request<CustomerListAnswer & { ended: number }>(customersPath(id, `/links${rowId ? `?row=${encodeURIComponent(rowId)}` : ''}`), { method: 'DELETE' }),
+    /** one customer's PowerPoint file */
+    async customerPptx(id: string, rowId: string): Promise<{ blob: Blob; filename: string }> {
+      const { res, requestId } = await send(customersPath(id, `/rows/${encodeURIComponent(rowId)}/pptx`), { method: 'POST' }, 'export')
+      if (!res.ok) throw await failure(res, requestId)
+      return { blob: await res.blob(), filename: filenameOf(res, 'presentation.pptx') }
+    },
     listMembers: (id: string) => request<{ members: MemberView[]; limit: number }>(`/api/v1/presentations/${encodeURIComponent(id)}/members`),
     inviteMember: (id: string, email: string, role: 'editor' | 'viewer' = 'editor') => request<MemberView>(`/api/v1/presentations/${encodeURIComponent(id)}/members`, { method: 'POST', body: JSON.stringify({ email, role }) }),
     setMemberRole: (id: string, memberId: string, role: 'editor' | 'viewer') => request<MemberView>(`/api/v1/presentations/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
@@ -1118,11 +1150,7 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
         if (!body || !body.success) throw new ApiError(res.status, body && !body.success ? body.error.code : 'BAD_ANSWER', body && !body.success ? body.error.message : 'The server sent an answer that could not be read.', undefined, requestId)
         return body.data
       }
-      // the real name (any language) is in filename*, RFC 6266; filename is only an ASCII fallback
-      const cd = res.headers.get('Content-Disposition') ?? ''
-      const encoded = /filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1]
-      const filename = (encoded ? (() => { try { return decodeURIComponent(encoded) } catch { return null } })() : null) ?? /filename="([^"]+)"/.exec(cd)?.[1] ?? `presentation.${format}`
-      return { mode: 'file', blob: await res.blob(), filename }
+      return { mode: 'file', blob: await res.blob(), filename: filenameOf(res, `presentation.${format}`) }
     },
     /** Browser-rendered exports report their outcome for the owner's Exports section (best effort). */
     reportExport: (eventId: string, body: { ok: boolean; durationMs?: number; bytes?: number; slideCount?: number; error?: string }) => request<{ updated: boolean }>(`/api/v1/exports/events/${encodeURIComponent(eventId)}`, { method: 'PATCH', body: JSON.stringify(body) }).catch(() => null),
