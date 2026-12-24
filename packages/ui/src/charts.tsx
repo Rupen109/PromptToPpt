@@ -1,4 +1,5 @@
 import { axisTitlePlaces, canGoHorizontal, canStack, canThreeD, shadeHex, chartColor, isHighlighted, chartInk, chartPalette, chartShowsFigures, legendPlace, highlightText, linearFitXY, linearTrend, scatterXs, stackLayout, valueScale, type ChartType, type LegendPlace, type Theme } from '@prompttoppt/validation'
+import { fontStack } from './fonts'
 
 type ChartProps = {
   chartType: ChartType; labels: string[]; series: { name: string; values: number[] }[]; unit?: string | undefined; width: number; height: number; theme: Theme
@@ -51,7 +52,7 @@ export function Chart(props: ChartProps) {
     return (
       <svg width={props.width} height={props.height} data-empty-chart="">
         <rect x={4} y={4} width={Math.max(0, props.width - 8)} height={Math.max(0, props.height - 8)} rx={16} fill="none" stroke={ink} strokeOpacity={0.35} strokeWidth={3} strokeDasharray="14 10" />
-        <text x={props.width / 2} y={props.height / 2 + 10} textAnchor="middle" fontFamily={props.theme.fonts.body} fontSize={Math.max(16, Math.min(30, props.width / 18))} fill={ink} fillOpacity={0.7}>{circular ? 'No figures above zero to show' : 'No data to show'}</text>
+        <text x={props.width / 2} y={props.height / 2 + 10} textAnchor="middle" fontFamily={fontStack(props.theme.fonts.body)} fontSize={Math.max(16, Math.min(30, props.width / 18))} fill={ink} fillOpacity={0.7}>{circular ? 'No figures above zero to show' : 'No data to show'}</text>
       </svg>
     )
   }
@@ -66,7 +67,7 @@ function drawChart({ chartType, labels, series, unit, width: W, height: H, theme
   /** a bar's colour: a highlighted item of a one-series bar chart takes the second colour */
   const barColor = (si: number, i: number) => (isHighlighted({ chartType, series, stack, threeD: asked3D, highlight }, labels[i] ?? '') ? color(1) : color(si))
   const text = chartInk(theme.colors, backdrop)
-  const font = { fontFamily: theme.fonts.body, fontSize: 24, fill: text }
+  const font = { fontFamily: fontStack(theme.fonts.body), fontSize: 24, fill: text }
   const circular = chartType === 'pie' || chartType === 'doughnut'
   const threeD = !!asked3D && canThreeD({ chartType, horizontal, stack })
   const place = legendPlace({ legend, circular, series: series.length })

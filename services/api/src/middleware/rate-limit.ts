@@ -33,25 +33,32 @@ interface Options {
 }
 
 /**
- * Fixed-window in-memory limiter keyed by client IP.
+ * Fixed-window in-memory counter: `take(key)` counts one use and answers 0, or how many seconds to wait when the key is over its limit.
  * Per-instance only — fine for a single API task; swap the store for a shared one
  * (Redis/DynamoDB/WAF) before running multiple instances. Tracked in docs/adr.
  */
-export function rateLimit({ windowMs, max, key, message }: Options): MiddlewareHandler {
+export function windowCounter({ windowMs, max }: { windowMs: number; max: number }): (key: string) => number {
   const hits = new Map<string, { count: number; resetAt: number }>()
   setInterval(() => {
     const now = Date.now()
     for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k)
   }, windowMs).unref()
-
-  return async (c, next) => {
-    const ip = key ? key(c) : clientIp(c)
+  return (key) => {
     const now = Date.now()
-    const entry = hits.get(ip)
-    if (!entry || entry.resetAt <= now) {
-      hits.set(ip, { count: 1, resetAt: now + windowMs })
-    } else if (++entry.count > max) {
-      c.header('Retry-After', String(Math.ceil((entry.resetAt - now) / 1000)))
+    const entry = hits.get(key)
+    if (!entry || entry.resetAt <= now) hits.set(key, { count: 1, resetAt: now + windowMs })
+    else if (++entry.count > max) return Math.ceil((entry.resetAt - now) / 1000)
+    return 0
+  }
+}
+
+/** The counter as a route guard, keyed by client IP unless told otherwise. */
+export function rateLimit({ windowMs, max, key, message }: Options): MiddlewareHandler {
+  const take = windowCounter({ windowMs, max })
+  return async (c, next) => {
+    const wait = take(key ? key(c) : clientIp(c))
+    if (wait) {
+      c.header('Retry-After', String(wait))
       return c.json({ success: false, error: { code: 'RATE_LIMITED', message: message ?? 'Too many requests' } }, 429)
     }
     await next()

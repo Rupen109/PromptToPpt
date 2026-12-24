@@ -1,5 +1,6 @@
 import { current, isDraft, type Draft } from 'immer'
-import { IMAGE_BG_LAYOUTS, MAX_WEIGHT, themeMode, PHOTO_LAYOUTS, applyBrandToTheme, composeDesigned, contentHoldsSlideWords, convertContent as convertWords, layoutChoices, syncTypedWords, slideBase, slideTheme, brandLogoElements, commonSlideBackground, composePlaceholderSlide, composeSlide, contrastRatio, effectiveBackground, standIn, isDark, mix, readableOn, resolveColor, designById, getTheme, makeColors, recolor } from '@prompttoppt/theme'
+import { IMAGE_BG_LAYOUTS, MAX_WEIGHT, themeMode, applyBrandToTheme, contentHoldsSlideWords, convertContent as convertWords, layoutChoices, syncTypedWords, composePlaceholderSlide, composeSlide, standIn, isDark, designById, getTheme, makeColors, recolor } from '@prompttoppt/theme'
+import { addDesignedSlide, baseOf, applyThemeObject, colorKey, designLookOf, findSlide, makeSlideReadable, newId, ownLookOf, photoOf, placeLogo, plain, pruneEffects, reapplyOwnLook, replaceContent, setSlideBackground, slidePhoto, swapElements, deleteSlide, type D, type IdGen } from '@prompttoppt/deck-edit'
 import type { PlaceholderKind } from '@prompttoppt/theme'
 import { composeTemplateScene, getMorphTemplate, pictureSlots } from '@prompttoppt/theme/morph-templates'
 import { CANVAS, EFFECTS, elementSchema, themeStyleSchema, isRunBold, isRunItalic, type AspectRatio, type PhotoCredit, type ElementChange, type Effect, type LayoutId, type Presentation, type Slide, type SlideContent, type SlideElement, type TextElement, type Theme, type Transition, type TransitionSpec } from '@prompttoppt/validation'
@@ -9,24 +10,14 @@ import { moveLayer, placeNextTo, renameElement, setHidden } from './selection-co
 import { frameForCrop, type Rect } from './crop-geometry'
 import { defaultPattern, expandToGroups, type BackgroundOp, type Dataset, type PatternKind } from '@prompttoppt/validation'
 import { EFFECT_INFO } from '@prompttoppt/ui'
-import { applyEffect, clearEffects, copyEffects, moveEffect, effectsForCopies, pruneEffects, remapEffects, snapshotElements, setPathShape, setTrigger, updateEffect } from './effect-commands'
+import { applyEffect, clearEffects, copyEffects, moveEffect, effectsForCopies, setPathShape, setTrigger, updateEffect } from './effect-commands'
 
 /**
- * Document commands: small PURE mutators over an immer draft. The store turns each call into patches + inverse patches,
- * which is what makes undo/redo exact (spec §9: command/diff based, never a reload). IDs are injected for testability.
+ * Document commands: small PURE mutators over an immer draft. The store turns each call into patches + inverse patches, which is what makes undo/redo exact (spec §9:
+ * command/diff based, never a reload). The ones that redraw slides live in packages/deck-edit, because the server changes decks with them too (a connected app's edits).
  */
-export type D = Draft<Presentation>
-export type IdGen = () => string
-export const newId: IdGen = () => globalThis.crypto.randomUUID()
+export { addSlideAt, applyThemeObject, baseOf, cannotDeleteSlide, deleteSlide, findSlide, makeSlideReadable, matchDeckBackground, moveSlide, newId, plain, replaceContent, setSlideBackground, slidePhoto, type D, type IdGen } from '@prompttoppt/deck-edit'
 
-/** a draft (or anything) as a plain copy: structuredClone throws on immer draft proxies, so they are unwrapped first */
-export const plain = <T>(x: T): T => structuredClone(isDraft(x) ? (current(x as Draft<T>) as T) : x)
-/** the theme a slide is composed and its own look worked out in: the deck's, with the slide's own brand on it (theme slide-theme.ts); a plain copy, never a draft */
-export const baseOf = (d: D, s: Draft<Slide> | Slide): Theme => slideBase(plain(d.theme) as Theme, ownInputs(s))
-/** what makes a slide's theme its own before its own look: its own brand and its own light/dark mode (theme slide-theme.ts) */
-const ownInputs = (s: Draft<Slide> | Slide): Pick<Slide, 'brand' | 'mode'> => ({ ...(s.brand ? { brand: plain(s.brand) as Slide['brand'] } : {}), ...(s.mode ? { mode: s.mode } : {}) })
-
-export const findSlide = (d: D, slideId: string) => d.slides.find((s) => s.id === slideId)
 const findEl = (s: Draft<Slide>, elId: string) => s.elements.find((e) => e.id === elId)
 
 /** Build a new element through the schema so every default (opacity, bullet glyph, …) is filled in one place. */
@@ -37,34 +28,6 @@ export const makeElement = (partial: Record<string, unknown>): SlideElement => e
 /** Hand-editing marks the slide `manual`, so later theme/layout swaps preserve the user's work instead of recomposing it. */
 const touch = (s: Draft<Slide>) => {
   s.manual = true
-}
-
-/**
- * A slide's OWN LOOK: the background (colour, gradient or picture) and the text colours that go with it, chosen for THIS slide by a person or by the
- * assistant. It is not "hand-edited" (that is about moved or edited elements, and stops the slide from being laid out again): the slide stays a designed
- * slide, its words and layout can still change, and whenever it is composed again (new words, new layout, new theme) the chosen look is put back on
- * top of the fresh layout. One mechanism for every place a slide is composed again.
- */
-interface OwnLook { background: NonNullable<Slide['background']>; themeOverrides: Slide['themeOverrides'] }
-const ownLookOf = (s: Draft<Slide> | Slide): OwnLook | null => (s.ownLook && s.background ? { background: plain(s.background) as OwnLook['background'], themeOverrides: s.themeOverrides ? plain(s.themeOverrides) : undefined } : null)
-
-/** Puts the chosen look back on a slide that was just composed again. A colour is applied afresh (its text colours are worked out against the theme in force); a gradient or picture is restored as it was. */
-function reapplyOwnLook(d: D, s: Draft<Slide>, look: OwnLook | null, mapColor: (value: string) => string = (v) => v) {
-  if (!look) return
-  if (look.background.type === 'color') { setSlideBackground(d, s.id, mapColor(look.background.value)); return }
-  s.background = look.background as Draft<Slide>['background']
-  if (look.themeOverrides) s.themeOverrides = look.themeOverrides as Draft<Slide>['themeOverrides']
-  else delete s.themeOverrides
-  s.ownLook = true
-  makeSlideReadable(d, s.id)
-}
-
-/** Puts freshly drawn elements on a slide and moves the slide's effects over to the elements that take their objects' places (the rest are removed). */
-function swapElements(s: Draft<Slide>, fresh: Slide['elements']) {
-  const old = snapshotElements(s.elements)
-  s.elements = fresh as Draft<Slide>['elements']
-  remapEffects(s, old)
-  pruneEffects(s)
 }
 
 export function updateElement(d: D, slideId: string, elId: string, patch: Partial<SlideElement>) {
@@ -223,16 +186,6 @@ export function toggleLock(d: D, slideId: string, elId: string) {
   const s = findSlide(d, slideId)
   const e = s && findEl(s, elId)
   if (e) e.locked = !e.locked
-}
-
-/** The slide's picture background URL, if it has one (kept across theme / content re-composition). */
-const photoOf = (s: Draft<Slide> | Slide): string | undefined => (s.background?.type === 'image' ? s.background.value : undefined)
-
-/** The catalogue/generated picture a photo-styled slide shows (kept across theme / content re-composition). */
-export const slidePhoto = (s: Draft<Slide> | Slide) => {
-  if (!(PHOTO_LAYOUTS as readonly string[]).includes(s.layoutId)) return undefined
-  const im = s.elements.find((e) => e.type === 'image' && e.src && !e.decorative) // the company logo is a decorative image: never mistake it for the slide's picture
-  return im && im.type === 'image' && im.src ? { src: im.src, alt: im.alt } : undefined
 }
 
 const topZ = (s: Draft<Slide> | Slide) => s.elements.reduce((m, e) => Math.max(m, e.zIndex), 0)
@@ -446,10 +399,6 @@ export function changeLayout(d: D, slideId: string, kind: PlaceholderKind, idGen
   s.manual = true
 }
 
-export function addSlideAt(d: D, index: number, slide: Slide) {
-  d.slides.splice(Math.max(0, Math.min(index, d.slides.length)), 0, slide as Draft<Slide>)
-}
-
 export function duplicateSlide(d: D, slideId: string, gen: IdGen = newId): string | null {
   const i = d.slides.findIndex((s) => s.id === slideId)
   if (i < 0) return null
@@ -463,110 +412,9 @@ export function duplicateSlide(d: D, slideId: string, gen: IdGen = newId): strin
   return copy.id
 }
 
-/**
- * Why this slide cannot be deleted, or null: a deck always keeps at least one slide, and a locked slide is never deleted (unlock it first). Locking keeps a slide's
- * content and its existence; its place in the deck can still change (moving, and the assistant's reordering), and a copy of it can be made (the copy is unlocked).
- */
-export function cannotDeleteSlide(d: { slides: readonly { id: string; locked?: boolean | undefined }[] }, slideId: string): string | null {
-  const s = d.slides.find((x) => x.id === slideId)
-  if (!s) return null
-  if (s.locked) return 'This slide is locked. Unlock it first to delete it.'
-  if (d.slides.length <= 1) return 'A presentation keeps at least one slide.'
-  return null
-}
-
-export function deleteSlide(d: D, slideId: string) {
-  const i = d.slides.findIndex((s) => s.id === slideId)
-  if (i < 0 || cannotDeleteSlide(d, slideId)) return
-  d.slides.splice(i, 1)
-}
-
-export function moveSlide(d: D, from: number, to: number) {
-  if (from === to || from < 0 || from >= d.slides.length) return
-  const [s] = d.slides.splice(from, 1)
-  d.slides.splice(Math.max(0, Math.min(to, d.slides.length)), 0, s!)
-}
-
 export function setSpeakerNotes(d: D, slideId: string, notes: string) {
   const s = findSlide(d, slideId)
   if (s) s.speakerNotes = notes.slice(0, 5000)
-}
-
-export function setSlideBackground(d: D, slideId: string, value: string) {
-  const s = findSlide(d, slideId)
-  if (!s) return
-  // a pattern stays when the colour changes, re-tinted for the new colour (a faint white on dark, black on light) so it stays as quiet as it was
-  const had = s.background?.type === 'color' ? s.background.pattern : undefined
-  s.background = { type: 'color', value, ...(had && /^#[0-9a-f]{6}$/i.test(value) ? { pattern: { ...defaultPattern(had.kind, value), size: had.size } } : {}) }
-  // text colours are theme tokens: on a hand-picked colour the deck's normal text can vanish (dark text on navy), so this one slide gets readable colours of its own
-  const isHexColour = /^#[0-9a-f]{6}$/i.test(value)
-  const light = isDark(value)
-  const own = baseOf(d, s) // (worked out against the slide's own brand, when it has one)
-  const overrides: Record<string, string> = { ...s.themeOverrides }
-  const setOrClear = (key: string, fix: string | null) => { if (fix) overrides[key] = fix; else delete overrides[key] }
-  for (const [key, fallback] of [['textPrimary', light ? '#FFFFFF' : '#111827'], ['textSecondary', light ? '#D6D6E0' : '#4B5563']] as const) {
-    setOrClear(key, isHexColour && contrastRatio(own.colors[key], value) < 4.5 ? fallback : null)
-  }
-  // brand colours also draw text (kickers, numbers) and panels: move them toward white/black only as far as needed, and keep the text ON them readable
-  let moved = false
-  for (const key of ['primary', 'accent'] as const) {
-    const base = own.colors[key]
-    let fix: string | null = null
-    if (isHexColour && contrastRatio(base, value) < 3) {
-      const toward = light ? '#FFFFFF' : '#000000'
-      for (let t = 0.1; t <= 1.001 && !fix; t += 0.1) { const c = mix(base, toward, t); if (contrastRatio(c, value) >= 3.5) fix = c }
-    }
-    setOrClear(key, fix); if (fix && key === 'primary') moved = true
-  }
-  setOrClear('onPrimary', moved ? readableOn(overrides['primary']!, ['#FFFFFF', '#111827']) : null)
-  if (Object.keys(overrides).length) s.themeOverrides = overrides as typeof s.themeOverrides
-  else delete s.themeOverrides
-  makeSlideReadable(d, slideId)
-  s.ownLook = true // the slide's own look, not hand-editing: its words and layout can still be changed (see OwnLook)
-}
-
-/**
- * Makes every piece of text on a slide readable on what is ACTUALLY behind it (the slide's background and any panel or card under the text). Slides such as a cover or a
- * thank-you page set their text to fixed colours chosen for their own background, so moving the background (a hand-picked colour, "same as the other slides") can leave
- * dark text on dark: theme tokens cannot fix that. Text that already reads is left exactly as it was; text that does not gets the closest colour that does.
- * Returns how many text boxes it recoloured.
- */
-export function makeSlideReadable(d: D, slideId: string): number {
-  const s = findSlide(d, slideId)
-  if (!s) return 0
-  const theme = plain(d.theme) as Theme
-  const colors = slideTheme(theme, plain(s) as Slide).colors // (the slide's own brand and own look)
-  let fixed = 0
-  for (const e of s.elements) {
-    if (e.type !== 'text' || e.decorative) continue
-    const t = e as TextElement
-    const bg = effectiveBackground(s as Slide, theme, t)
-    const fg = resolveColor(t.color, theme, s as Slide)
-    const need = t.fontSize >= 32 || ((t.weight ?? 400) >= 700 && t.fontSize >= 24) ? 3 : 4.5
-    if (fg && contrastRatio(fg, bg) >= need) continue
-    // the closest readable choice: the deck's own text colours first (so the slide still looks like the deck), then plain white / near-black
-    const soft = t.role === 'subtitle' || t.role === 'caption'
-    const fix = readableOn(bg, soft ? [colors.textSecondary, colors.textPrimary, '#FFFFFF', '#111827'] : [colors.textPrimary, '#FFFFFF', '#111827'], Math.max(need, 4.5))
-    if (fix && fix.toLowerCase() !== (fg ?? '').toLowerCase()) { t.color = fix as TextElement['color']; fixed++ }
-  }
-  // words with a colour of their own (a blue "Classical Physics" in a title): moved toward white / black only as far as needed, so they keep their colour and their
-  // emphasis and stay readable on the new background (a highlighted word sits on its own marker and is left as it is)
-  for (const e of s.elements) {
-    if (e.type !== 'text' || e.decorative) continue
-    const t = e as TextElement
-    const bg = effectiveBackground(s as Slide, theme, t)
-    const need = t.fontSize >= 32 || ((t.weight ?? 400) >= 700 && t.fontSize >= 24) ? 3 : 4.5
-    const toward = isDark(bg) ? '#FFFFFF' : '#000000'
-    for (const p of t.paragraphs) for (const r of p.runs) {
-      if (!r.color || r.highlight) continue
-      const fg = resolveColor(r.color, theme, s as Slide)
-      if (!fg || contrastRatio(fg, bg) >= need) continue
-      let fix: string | null = null
-      for (let k = 0.1; k <= 1.001 && !fix; k += 0.1) { const c = mix(fg, toward, k); if (contrastRatio(c, bg) >= need) fix = c }
-      if (fix) { r.color = fix.toUpperCase() as typeof r.color; fixed++ }
-    }
-  }
-  return fixed
 }
 
 export function setSlideLocked(d: D, slideId: string, locked: boolean) {
@@ -586,8 +434,6 @@ export function setTitle(d: D, title: string) {
 }
 
 // ─── design: theme, layout swap, typography, AI replacement ─────────────────────
-
-const colorKey = (theme: Theme, value: string) => (Object.entries(theme.colors).find(([, v]) => v.toLowerCase() === value.toLowerCase())?.[0] as keyof Theme['colors'] | undefined)
 
 /**
  * Switch theme. Untouched slides are re-composed from their stored semantic content (full redesign, nothing lost);
@@ -615,54 +461,6 @@ export function applyDesign(d: D, designId: string) {
 /** New colour palette on the current design (any palette works on any design). */
 export function applyPalette(d: D, seed: { primary: string; accent: string }) {
   applyThemeObject(d, recolor(d.theme as Theme, seed))
-}
-
-/** A hand-edited slide is never redrawn from its content, so its logo is swapped directly: the old one (and its plate) out, the theme's logo in. */
-function placeLogo(s: Draft<Slide>, theme: Theme, aspect: Presentation['aspectRatio']) {
-  s.elements = s.elements.filter((e) => !e.brand) as Draft<Slide>['elements']
-  if (!theme.brand?.logo) return
-  const top = s.elements.reduce((m, e) => Math.max(m, e.zIndex), 0)
-  const dark = s.background?.type === 'image' || isDark((s.background?.value as string | undefined) ?? theme.colors.background)
-  brandLogoElements(theme, aspect, dark, newId).forEach((e, i) => s.elements.push({ ...e, zIndex: top + 1 + i } as Draft<Slide>['elements'][number]))
-}
-
-/**
- * Swaps the deck's whole design (colours, fonts, style kit, motion) and re-composes every slide that wasn't hand-edited.
- * The company brand (logo) belongs to the deck, not to a template, so it stays unless `keepBrand` is false.
- */
-export function applyThemeObject(d: D, incoming: Theme, opts: { keepBrand?: boolean } = {}) {
-  const old = d.theme as Theme
-  const next: Theme = opts.keepBrand !== false && old.brand && !incoming.brand ? { ...incoming, brand: old.brand } : { ...incoming }
-  // a slide given a mode of its own needs the design's own light/dark ground to be drawn in it (theme.look): kept up to date with the design in force
-  if (d.slides.some((s) => s.mode)) { const look = designLookOf(next); if (look) next.look = look; else if (next.look && next.templateId !== old.templateId) delete next.look }
-  d.theme = next as Draft<Theme>
-  const aspect = d.aspectRatio
-  const themeOf = (s: Draft<Slide>) => slideBase(next, ownInputs(s)) // (a slide with its own brand or its own light/dark mode keeps it)
-  const oldOf = (s: Draft<Slide>) => slideBase(old, ownInputs(s))
-  // Every designed slide is drawn again by the deck engine (packages/theme layout/designed.ts): the new design's own layout for each slide type, bullet slides rotating
-  // through their looks, one type size per kind of text across the deck. These are the slides the new template builds from the same words; the pictures they show stay.
-  const designed = d.slides.filter((s) => !s.manual && s.content)
-  const fresh = composeDesigned(designed.map((s) => ({ content: plain(s.content) as SlideContent, theme: themeOf(s), opts: { backgroundImage: photoOf(s), photo: slidePhoto(s), keepPhoto: true } })), aspect)
-  designed.forEach((s, i) => {
-    const f = fresh[i]!
-    const look = ownLookOf(s)
-    swapElements(s, f.elements)
-    s.background = f.background
-    if (!s.transition?.own) s.transition = f.transition as Draft<Slide>['transition'] // a transition a person chose stays
-    // a colour chosen from the old palette (the deck's own background, its primary…) follows the new palette; any other colour stays
-    reapplyOwnLook(d, s, look, (value) => { const k = colorKey(oldOf(s), value); return k ? themeOf(s).colors[k] : value })
-  })
-  // A slide arranged by hand keeps its objects where the person put them: it takes the new colours (its background maps to the same colour role, text uses theme tokens) and fonts.
-  for (const s of d.slides) {
-    if (!s.manual && s.content) continue
-    if (s.background?.type === 'color') {
-      const k = colorKey(oldOf(s), s.background.value)
-      if (k) s.background = { type: 'color', value: themeOf(s).colors[k] }
-    }
-    // A hand-edited slide is never redrawn from its content, so its logo is swapped directly: the old one (and plate) out, the new one in.
-    placeLogo(s, themeOf(s), aspect)
-    pruneEffects(s)
-  }
 }
 
 /**
@@ -748,13 +546,6 @@ export function removeSlideBrand(d: D, slideIds: string[]): number {
     n++
   }
   return n
-}
-
-/** the design's own light/dark look (its mode and ground), from the catalogue: what a slide in that mode is drawn on (Theme.look) */
-function designLookOf(t: Theme): Theme['look'] {
-  const des = t.templateId ? designById(t.templateId) : undefined
-  if (!des) return t.look
-  return { mode: des.look.mode, ...(des.look.bg ? { bg: des.look.bg } : {}), ...(des.look.ground ? { ground: des.look.ground } : {}) }
 }
 
 /**
@@ -902,9 +693,7 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
   ;(r.datasets ?? []).forEach((ds, i) => add(`dataset:${i}`, (d) => upsertDataset(d, ds)))
   ;(r.additions ?? []).forEach((a, i) => add(`addition:${i}`, (d) => {
     const at = a.atStart ? 0 : a.afterSlideId ? d.slides.findIndex((s) => s.id === a.afterSlideId) + 1 : d.slides.length
-    const slide: Slide = { locked: false, validation: { status: 'pending', issues: [] }, ...composeSlide(a.content, d.theme as Theme, d.aspectRatio, newId), id: a.id ?? newId() }
-    addSlideAt(d, at > 0 || a.atStart ? at : d.slides.length, slide)
-    matchDeckBackground(d, slide.id)
+    addDesignedSlide(d, at > 0 || a.atStart ? at : d.slides.length, a.content, a.id ?? newId())
   }))
   ;(r.duplicates ?? []).forEach((x, i) => add(`duplicate:${i}`, (d) => { let first = true; duplicateSlide(d, x.slideId, () => (first ? ((first = false), x.newId) : newId())) }))
   r.edits.forEach((e, i) => add(`edit:${i}`, (d) => replaceContent(d, e.slideId, e.content, true))) // the server already checked that a layout change was asked for
@@ -1134,14 +923,6 @@ export function clearPictures(d: D, slideId: string) {
   if (!s || s.locked || s.writing) return
   if (s.background?.type === 'image') { if (!s.manual && s.content) clearImageBackground(d, slideId); else { setSlideBackground(d, slideId, baseOf(d, findSlide(d, slideId)!).colors.background); delete s.themeOverrides } }
   if (s.manual || !s.content) s.elements = s.elements.filter((e) => e.type !== 'image' || e.decorative || e.locked) as typeof s.elements
-}
-
-/** A slide the assistant adds takes the background colour most of the other slides share (a deck whose slides carry their own colour should not get a plain-theme page at the end). */
-export function matchDeckBackground(d: D, slideId: string) {
-  const s = findSlide(d, slideId)
-  if (!s || s.background?.type !== 'color') return
-  const shared = commonSlideBackground(d.slides, slideId)
-  if (shared && shared !== s.background.value.toUpperCase()) setSlideBackground(d, slideId, shared)
 }
 
 /**
@@ -1375,22 +1156,6 @@ export function relayout(d: D, slideId: string, to: LayoutId) {
   s.content = fresh.content
   swapElements(s, fresh.elements)
   s.background = fresh.background
-  s.manual = false
-  reapplyOwnLook(d, s, look)
-}
-
-/** Apply AI-edited content (already validated server-side) through the layout engine. */
-export function replaceContent(d: D, slideId: string, content: SlideContent, allowLayoutChange = false) {
-  const s = findSlide(d, slideId)
-  if (!s || s.locked || (content.layout !== s.layoutId && !allowLayoutChange)) return
-  const look = ownLookOf(s)
-  const fresh = composeSlide(content, baseOf(d, s), d.aspectRatio, undefined, { backgroundImage: photoOf(s), photo: slidePhoto(s), keepPhoto: true })
-  s.layoutId = fresh.layoutId
-  s.content = fresh.content
-  swapElements(s, fresh.elements)
-  s.background = fresh.background
-  if (!s.transition?.own) s.transition = fresh.transition as Draft<Slide>['transition']
-  if (content.speakerNotes) s.speakerNotes = content.speakerNotes
   s.manual = false
   reapplyOwnLook(d, s, look)
 }

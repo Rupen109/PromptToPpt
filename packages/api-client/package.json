@@ -15,7 +15,7 @@
     "clean": "rimraf dist"
   },
   "dependencies": {
-    "better-auth": "^1.7.25",
+    "better-auth": "^1.7.31",
     "@prompttoppt/validation": "workspace:*"
   },
   "peerDependencies": {

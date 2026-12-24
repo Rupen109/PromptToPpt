@@ -7,6 +7,7 @@ import { collaboratorLimit, presentationSchema, type Presentation } from '@promp
 import { GateError } from '../billing/errors.ts'
 import { assertLivePreview, getEntitlements, livePlanFor } from '../billing/entitlements.ts'
 import { kickUser, publishAccess } from '../live/bus.ts'
+import { endLink, expired, linkView, liveLink, makeLink, protectLink, shareUrl } from '../decks/share.ts'
 import { db } from '../db/index.ts'
 import { presentation, presentationMember, presentationVersion, shareLink, shareView, user } from '../db/schema.ts'
 import { env } from '../env.ts'
@@ -21,7 +22,6 @@ import { checkShareAccess, hashSharePassword, issueShareAccess, verifySharePassw
 
 const notFound = (c: any) => c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Not found' } }, 404)
 const INVITE_TTL_MS = 14 * 24 * 3600_000
-const shareUrl = (token: string) => `${env.EDITOR_URL.replace(/\/+$/, '')}/s/${token}`
 const inviteUrl = (token: string) => `${env.EDITOR_URL.replace(/\/+$/, '')}/invite/${token}`
 
 /** Owner-only: the deck must be this user's own (collaborators cannot share or invite). */
@@ -32,14 +32,6 @@ export const sharing = new Hono<AppEnv>()
 sharing.use('*', requireAuth)
 
 const EXPIRY_DAYS = z.union([z.literal(1), z.literal(7), z.literal(30), z.literal(90)]).nullable()
-const linkView = (l: typeof shareLink.$inferSelect | undefined) => ({ url: l ? shareUrl(l.token) : null, hasPassword: !!l?.passwordHash, expiresAt: l?.expiresAt ? l.expiresAt.toISOString() : null })
-const liveLink = async (id: string) => (await db.select().from(shareLink).where(and(eq(shareLink.presentationId, id), isNull(shareLink.revokedAt))))[0]
-
-/** Password and expiry are Pro / Gold features (`advancedSharing`); a plain view-only link is on every plan. */
-async function assertAdvancedSharing(userId: string) {
-  const ent = await getEntitlements(userId)
-  if (!ent.features.advancedSharing) throw new GateError('UPGRADE_REQUIRED', 'Password-protected and expiring links are available on Pro, Gold and Premium.', 403, { feature: 'advancedSharing' })
-}
 
 sharing.get('/:id/share', async (c) => {
   const userId = c.get('session')!.user.id
@@ -56,18 +48,8 @@ sharing.post('/:id/share', rateLimit({ windowMs: 60_000, max: 20, key: byUser('s
   if (!(await ownDeck(id, userId))) return notFound(c)
   const parsed = createBody.safeParse(await c.req.json().catch(() => undefined))
   if (!parsed.success) return c.json({ success: false, error: { code: 'INVALID_REQUEST', message: 'Password must be 6–72 characters; expiry 1, 7, 30 or 90 days.' } }, 400)
-  const live = await liveLink(id)
-  if (live) return c.json({ success: true, data: linkView(live) })
-  assertLivePreview(await getEntitlements(userId)) // a plan without live preview cannot make a new link
-  const opts = parsed.data ?? {}
-  if (opts.password || opts.expiresInDays) await assertAdvancedSharing(userId)
-  const [made] = await db.insert(shareLink).values({
-    id: nanoid(), presentationId: id, createdBy: userId, token: nanoid(32),
-    ...(opts.password ? { passwordHash: hashSharePassword(opts.password) } : {}),
-    ...(opts.expiresInDays ? { expiresAt: new Date(Date.now() + opts.expiresInDays * 86_400_000) } : {}),
-  }).onConflictDoNothing().returning()
-  void audit(userId, 'share.created', { presentationId: id, protected: !!opts.password, expires: !!opts.expiresInDays }, ipOf(c.req.raw.headers))
-  return c.json({ success: true, data: linkView(made ?? (await liveLink(id))) }, 201)
+  const { link, made } = await makeLink(id, userId, parsed.data, ipOf(c.req.raw.headers))
+  return c.json({ success: true, data: linkView(link) }, made ? 201 : 200)
 })
 
 /** Change the live link's protection: set / remove the password, set / clear the expiry. (The address stays the same.) */
@@ -75,18 +57,8 @@ sharing.patch('/:id/share', rateLimit({ windowMs: 60_000, max: 30, key: byUser('
   const userId = c.get('session')!.user.id
   const id = c.req.param('id')
   if (!(await ownDeck(id, userId))) return notFound(c)
-  const live = await liveLink(id)
-  if (!live) return notFound(c)
-  const b = c.req.valid('json')
-  // turning protection ON needs the plan; turning it OFF never does (a downgraded owner must be able to open their own link up)
-  if (typeof b.password === 'string' || typeof b.expiresInDays === 'number') await assertAdvancedSharing(userId)
-  const set: Partial<typeof shareLink.$inferInsert> = {}
-  if (b.password !== undefined) set.passwordHash = b.password === null ? null : hashSharePassword(b.password)
-  if (b.expiresInDays !== undefined) set.expiresAt = b.expiresInDays === null ? null : new Date(Date.now() + b.expiresInDays * 86_400_000)
-  if (Object.keys(set).length === 0) return c.json({ success: true, data: linkView(live) })
-  const [row] = await db.update(shareLink).set(set).where(eq(shareLink.id, live.id)).returning()
-  void audit(userId, 'share.updated', { presentationId: id, password: b.password === undefined ? 'unchanged' : b.password === null ? 'removed' : 'set', expiry: b.expiresInDays === undefined ? 'unchanged' : b.expiresInDays }, ipOf(c.req.raw.headers))
-  return c.json({ success: true, data: linkView(row) })
+  const link = await protectLink(id, userId, c.req.valid('json'), ipOf(c.req.raw.headers))
+  return link ? c.json({ success: true, data: linkView(link) }) : notFound(c)
 })
 
 /** Most e-mails one person can send with "Email this link" in a day (it mails strangers, so it is capped like sign-up mail). */
@@ -127,8 +99,7 @@ sharing.delete('/:id/share', async (c) => {
   const userId = c.get('session')!.user.id
   const id = c.req.param('id')
   if (!(await ownDeck(id, userId))) return notFound(c)
-  await db.update(shareLink).set({ revokedAt: new Date() }).where(and(eq(shareLink.presentationId, id), isNull(shareLink.revokedAt)))
-  void audit(userId, 'share.revoked', { presentationId: id }, ipOf(c.req.raw.headers))
+  await endLink(id, userId, ipOf(c.req.raw.headers))
   return c.json({ success: true, data: linkView(undefined) })
 })
 
@@ -286,7 +257,6 @@ export async function findLink(token: string) {
     .where(and(eq(shareLink.token, token), isNull(shareLink.revokedAt), isNull(presentation.deletedAt)))
   return row ?? null
 }
-export const expired = (l: { expiresAt: Date | null }) => !!l.expiresAt && l.expiresAt.getTime() <= Date.now()
 const PW_FAILS_PER_LINK = 10, PW_FAILS_PER_IP = 30, PW_WINDOW = 15 * 60_000
 
 publicShare.post('/share/:token/unlock', rateLimit({ windowMs: 60_000, max: 20 }), zValidator('json', z.object({ password: z.string().max(200) })), async (c) => {

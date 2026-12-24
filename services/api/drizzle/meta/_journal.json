@@ -540,6 +540,27 @@
       "when": 1797798937895,
       "tag": "0076_free_tool_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798068437318,
+      "tag": "0077_connector_sign_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798096315072,
+      "tag": "0078_connector_use",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798098735939,
+      "tag": "0079_flag_admins_only",
+      "breakpoints": true
     }
   ]
 }

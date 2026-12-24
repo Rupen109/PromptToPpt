@@ -65,12 +65,15 @@ const btn = 'rounded-md border-2 border-foreground px-4 py-2 font-heading text-s
 const bannerBtn = 'flex-1 sm:flex-none rounded-md border-2 border-foreground px-3 py-2 font-heading text-xs font-bold sm:px-4 sm:text-sm'
 
 /** The pages where someone is in the middle of signing in or up: the banner stays away from them (it sat on top of the form on small screens, and these pages use only the essential cookies). They get it on any other page. */
-export const NO_BANNER_PATHS = /^\/(login|signup|forgot-password|reset-password|verify-email)(\/|$)/
+export const NO_BANNER_PATHS = /^\/(login|signup|forgot-password|reset-password|verify-email|connect)(\/|$)/
+
+/** Pages whose address itself is private: a password-reset token, or another app's sign-in request. Analytics records the page's address, so it is not loaded there (every one of them is opened by a full page load, so it cannot already be running). */
+const privateAddress = (path: string, search: string) => /^\/(reset-password|verify-email|connect)(\/|$)/.test(path) || (new URLSearchParams(search).get('next') ?? '').includes('/connect?')
 
 export function CookieConsent() {
   const [choice, ready] = useChoice()
   const path = usePathname() ?? ''
-  useEffect(() => { if (choice === 'granted') loadAnalytics() }, [choice])
+  useEffect(() => { if (choice === 'granted' && !privateAddress(path, window.location.search)) loadAnalytics() }, [choice, path])
   if (!GA_MEASUREMENT_ID || !ready || choice || NO_BANNER_PATHS.test(path)) return null
   return (
     // slim on a phone (about 13% of the screen; it used to cover the hero prompt box, the first plan card and the main buttons), roomier from the sm breakpoint up

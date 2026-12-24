@@ -1,0 +1,23 @@
+{
+  "name": "@prompttoppt/deck-edit",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Changes to a saved deck that redraw slides (new words, a new design, slides added, moved or removed): the same code for the editor and the server, so a deck changes the same way everywhere",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@prompttoppt/theme": "workspace:*",
+    "@prompttoppt/validation": "workspace:*",
+    "immer": "^11.1.18"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0",
+    "vitest": "^5.0.3"
+  }
+}

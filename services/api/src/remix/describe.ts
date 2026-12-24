@@ -41,26 +41,28 @@ function visibleText(elements: El[]): string[] {
 
 export interface RemixText { parts: { locator: string; text: string }[]; skipped: number; chars: number }
 
+/** Every slide with something readable on it, in full except for its speaker notes, which are cut at `noteChars` (left out: all of them). Hand-edited slides are read as they look now. */
+export function readSlides(doc: Pick<Presentation, 'slides'>, noteChars = Infinity): RemixText {
+  const parts: RemixText['parts'] = []
+  let skipped = 0
+  doc.slides.forEach((s, i) => {
+    // hand-edited (or content-less) slides: read what is on the slide now; other slides: the stored content is exactly what is shown
+    const c = (s.content ?? {}) as Record<string, unknown>
+    const body = s.manual || !s.content ? visibleText((s.elements ?? []) as unknown as El[]) : Object.entries(c).flatMap(([k, v]) => (SKIP.has(k) ? [] : lines(v, k, 0)))
+    if (body.length === 0) { skipped++; return } // nothing readable on it (only pictures or shapes)
+    // the notes box edits the slide's own notes, so those win over the copy stored with the original content
+    const note = typeof s.speakerNotes === 'string' && s.speakerNotes.trim() ? s.speakerNotes : typeof c['speakerNotes'] === 'string' ? (c['speakerNotes'] as string) : ''
+    const notes = note && noteChars > 0 ? [`notes: ${note.slice(0, noteChars)}`] : []
+    parts.push({ locator: `slide ${i + 1}`, text: [`Slide ${i + 1} (${s.layoutId})`, ...body, ...notes].join('\n') })
+  })
+  return { parts, skipped, chars: parts.reduce((n, p) => n + p.text.length, 0) }
+}
+
 /**
- * The deck as plain text the generator can read, one part per slide ("slide 3"). Hand-edited slides are read as they look now; slides with
- * nothing readable (only pictures or shapes) are skipped and counted. Speaker notes are kept short and dropped first when the deck is long.
+ * The deck as plain text the generator can read, one part per slide ("slide 3"). Slides with nothing readable (only pictures or shapes) are
+ * skipped and counted. Speaker notes are kept short and dropped first when the deck is long.
  */
 export function describeDeck(doc: Pick<Presentation, 'slides'>, limitChars = 36_000): RemixText {
-  const build = (noteChars: number): RemixText => {
-    const parts: RemixText['parts'] = []
-    let skipped = 0
-    doc.slides.forEach((s, i) => {
-      // hand-edited (or content-less) slides: read what is on the slide now; other slides: the stored content is exactly what is shown
-      const c = (s.content ?? {}) as Record<string, unknown>
-      const body = s.manual || !s.content ? visibleText((s.elements ?? []) as unknown as El[]) : Object.entries(c).flatMap(([k, v]) => (SKIP.has(k) ? [] : lines(v, k, 0)))
-      if (body.length === 0) { skipped++; return } // nothing readable on it (only pictures or shapes)
-      // the notes box edits the slide's own notes, so those win over the copy stored with the original content
-      const note = typeof s.speakerNotes === 'string' && s.speakerNotes.trim() ? s.speakerNotes : typeof c['speakerNotes'] === 'string' ? (c['speakerNotes'] as string) : ''
-      const notes = note && noteChars > 0 ? [`notes: ${note.slice(0, noteChars)}`] : []
-      parts.push({ locator: `slide ${i + 1}`, text: [`Slide ${i + 1} (${s.layoutId})`, ...body, ...notes].join('\n') })
-    })
-    return { parts, skipped, chars: parts.reduce((n, p) => n + p.text.length, 0) }
-  }
-  for (const notes of [400, 120, 0]) { const r = build(notes); if (r.chars <= limitChars) return r }
-  return build(0)
+  for (const notes of [400, 120]) { const r = readSlides(doc, notes); if (r.chars <= limitChars) return r }
+  return readSlides(doc, 0)
 }

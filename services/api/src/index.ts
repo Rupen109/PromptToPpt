@@ -1,3 +1,4 @@
+import { purgeConnectorKeys } from './connector/purge.ts'
 import { serve } from '@hono/node-server'
 import { app } from './app.ts'
 import { env } from './env.ts'
@@ -39,6 +40,8 @@ const stopNewsDesk = env.RUN_WORKER && env.NEWS_DESK ? startNewsDesk() : () => {
 const stopPlanReminders = env.RUN_WORKER ? startPlanReminders() : () => {}
 const purgeViews = setInterval(() => void purgeOldShareViews().catch((e) => console.error('[purge views]', e)), 6 * 3600_000)
 purgeViews.unref()
+const purgeKeys = setInterval(() => void purgeConnectorKeys().catch((e) => console.error('[purge connector keys]', e)), 6 * 3600_000)
+purgeKeys.unref()
 
 // A failure inside an outbound request to a site a user pointed us at (bad encoding, reset socket, ...) must never take the API down
 // for everyone else. Those are logged and survived; anything else is a real bug in our own state, so exit and let the platform restart us.

@@ -48,6 +48,8 @@ import { freeTemplates } from './routes/free-templates.ts'
 import { originCheck } from './middleware/origin-check.ts'
 import { MARKER, markerFor } from './security/signed-in-marker.ts'
 import { authGuard } from './security/auth-guard.ts'
+import { connectedApps } from './connector/connected-apps.ts'
+import { connector, connectorFlood, connectorOn, connectorSignInPaths } from './connector/routes.ts'
 import { bodyLimit } from 'hono/body-limit'
 
 export const app = new Hono<AppEnv>()
@@ -116,7 +118,13 @@ const noNul: MiddlewareHandler = async (c, next) => {
 }
 app.use('/api/auth/*', noNul)
 app.use('/api/auth/*', originCheck)
-app.use('/api/auth/*', (c, next) => (new URL(c.req.url).pathname === '/api/auth/get-session' ? sessionBucket(c, next) : authBucket(c, next)))
+app.use('/api/auth/oauth2/*', connectorOn, connectorSignInPaths) // sign-in for Claude and ChatGPT (src/connector)
+/** Claude and ChatGPT fetch and renew tokens from their own servers, one address for very many people: the per-address limit for browsers would lock them all out together. */
+const APP_SERVER_CALLS = new Set(['/api/auth/oauth2/token', '/api/auth/oauth2/revoke'])
+app.use('/api/auth/*', (c, next) => {
+  const path = new URL(c.req.url).pathname
+  return (path === '/api/auth/get-session' ? sessionBucket : APP_SERVER_CALLS.has(path) ? connectorFlood : authBucket)(c, next)
+})
 app.use('/api/auth/*', authGuard)
 /**
  * The session token lives in the HttpOnly cookie, where page scripts cannot read it. The auth library also repeats it in its JSON answers (sign-in, sign-up,
@@ -148,6 +156,8 @@ app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
   headers.delete('content-length')
   try { return new Response(JSON.stringify(withoutTokens(JSON.parse(text))), { status: res.status, headers }) } catch { return new Response(text, { status: res.status, headers }) }
 })
+
+app.route('/', connector) // /mcp and its discovery documents: token only, outside /api/v1 (no login cookie is read there)
 
 // Every JSON body is small except these (they carry their own, larger, explicit limits): a global ceiling stops multi-megabyte junk before any parsing.
 // (every route with its own bodyLimit must be listed: app-body-limit.test.ts sends a real-sized file to each and fails when the 256 KB ceiling catches it)
@@ -204,6 +214,7 @@ app.route('/api/v1', editorMedia)
 app.route('/api/v1/exports', exportsRoute)
 app.route('/api/v1/models', models)
 app.route('/api/v1/flags', flagsPublic)
+app.route('/api/v1/connected-apps', connectedApps)
 app.route('/api/v1/reviews', reviews)
 app.route('/api/v1/content', content)
 app.route('/api/v1/support', support)

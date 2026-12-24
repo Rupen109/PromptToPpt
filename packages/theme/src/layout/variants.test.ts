@@ -105,3 +105,17 @@ describe('layout variants', () => {
     expect(initialsOf('42')).toBe('?')
   })
 })
+
+describe('a cover that sets one word of its title very large', () => {
+  it('keeps an article with the word it belongs to', () => {
+    const theme = DESIGNS.find((d) => d.name === 'Fieldwork')!.theme
+    const big = (title: string) => {
+      const { elements } = composeSlide({ layout: 'title', title, subtitle: 'Plan for the council', speakerNotes: '', sources: [] }, theme, '16:9')
+      const texts = elements.flatMap((e) => (e.type === 'text' ? [{ size: e.fontSize, text: e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ') }] : []))
+      return texts.sort((a, b) => b.size - a.size)[0]!.text
+    }
+    expect(big('A greener town centre')).toBe('A greener')
+    expect(big('Coastal survey plan')).toBe('Coastal')
+    expect(big('The')).toBe('The')
+  })
+})

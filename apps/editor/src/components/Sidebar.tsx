@@ -1,4 +1,4 @@
-import { ChevronDown, CreditCard, Folder, Home, LayoutTemplate, LifeBuoy, LogOut, Menu, MonitorPlay, PencilRuler, Plus, RefreshCw, ShieldCheck, Star, Users, X } from '@prompttoppt/ui/icons'
+import { Blocks, ChevronDown, CreditCard, Folder, Home, LayoutTemplate, LifeBuoy, LogOut, Menu, MonitorPlay, PencilRuler, Plus, RefreshCw, ShieldCheck, Star, Users, X } from '@prompttoppt/ui/icons'
 import { Portal } from '@/components/Portal'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
@@ -6,6 +6,7 @@ import { ApiError, isGateError } from '@prompttoppt/api-client'
 import { useEntitlements } from '@/lib/entitlements'
 import { useProjects } from '@/lib/projects'
 import { WEB_URL } from '@/lib/env'
+import { useFlag } from '@/lib/flags'
 import { endSession, useUser } from '@/lib/session'
 import { useDialog } from '@/lib/useDialog'
 import { Logo } from '@prompttoppt/ui/logo'
@@ -78,6 +79,7 @@ export function Sidebar() {
   const { busy: signingOut, signOut } = useSignOut(endSession, reload)
   const { ent, upgrade, refresh } = useEntitlements()
   const { projects, loaded, load } = useProjects()
+  const connects = useFlag('mcp_connector')
   const [newProject, setNewProject] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   const [accountMenu, setAccountMenu] = useState(false)
@@ -116,6 +118,7 @@ export function Sidebar() {
           <>
             <div className="fixed inset-0 z-10" onClick={() => setAccountMenu(false)} />
             <div role="menu" aria-label="Account" className="absolute left-0 right-0 top-full z-20 mt-1 rounded-xl border border-border bg-white p-1 shadow-lg">
+              {connects && <Link role="menuitem" to="/connected-apps" onClick={() => setAccountMenu(false)} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm hover:bg-black/5"><Blocks size={18} strokeWidth={1.8} aria-hidden className="text-slate-500" />Connected apps</Link>}
               <a role="menuitem" href={`${WEB_URL}/support`} target="_blank" rel="noreferrer" onClick={() => setAccountMenu(false)} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm hover:bg-black/5"><LifeBuoy size={18} strokeWidth={1.8} aria-hidden className="text-slate-500" />Support</a>
               <button
                 role="menuitem"

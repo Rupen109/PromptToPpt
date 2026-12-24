@@ -7,7 +7,7 @@ import { api } from '@/lib/api'
 import { useDialog } from '@/lib/useDialog'
 import { SlideLoader } from '../SlideLoader'
 
-const WHO: Record<VersionSummary['createdBy'], string> = { generation: 'As generated', user: 'Your edits', restore: 'Restored copy', ai_edit: 'AI edit' }
+const WHO: Record<VersionSummary['createdBy'], string> = { generation: 'As generated', user: 'Your edits', restore: 'Restored copy', ai_edit: 'AI edit', app: 'Changed by a connected app' }
 
 /** Version history (spec: "version recovery"). Restoring adds a NEW latest version — history is never rewritten. */
 export function VersionsDialog({ id, revision, onRestored, onClose }: { id: string; revision: number; onRestored: (doc: Presentation, revision: number) => void; onClose: () => void }) {

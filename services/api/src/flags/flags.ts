@@ -4,13 +4,13 @@ import type { Context } from 'hono'
 import { refuseIfOverBudget } from '../ai/budget.ts'
 import { livePlanFor } from '../billing/entitlements.ts'
 import { db } from '../db/index.ts'
-import { featureFlag } from '../db/schema.ts'
+import { featureFlag, user } from '../db/schema.ts'
 import { env } from '../env.ts'
 import { activeBackgroundProvider } from '../media/bg-providers.ts'
 import { FLAGS, FLAG_KEYS, type FlagKey } from './registry.ts'
 
 export type FlagRow = typeof featureFlag.$inferSelect
-export interface FlagCtx { userId?: string | undefined; planId?: string | undefined }
+export interface FlagCtx { userId?: string | undefined; planId?: string | undefined; isAdmin?: boolean | undefined }
 
 const TTL_MS = 15_000
 let cache: { at: number; rows: Map<string, FlagRow> } | null = null
@@ -41,11 +41,12 @@ export function bucketOf(userId: string, key: string): number {
 /** Background removal needs a provider that may run in this environment: in production only one in the approved allow-list (media/bg-providers.ts), whatever the flag or the environment says. */
 export const backgroundRemovalBlocked = (nodeEnv: string, selectedProvider: string | undefined) => activeBackgroundProvider(nodeEnv, selectedProvider) === null
 
-/** Pure resolution: state → rollout → plan restriction. */
+/** Pure resolution: state → owner accounts only → rollout → plan restriction. */
 export function resolveFlag(key: FlagKey, row: FlagRow | undefined, ctx: FlagCtx = {}): boolean {
   let on = row ? row.enabled : FLAGS[key].default
   if (!on) return false
-  if (row) {
+  if (row?.adminsOnly) on = ctx.isAdmin === true
+  else if (row) {
     const pct = row.rolloutPercent
     if (pct < 100) on = ctx.userId ? bucketOf(ctx.userId, key) < pct : false
     if (!on) return false
@@ -61,15 +62,28 @@ export function resolveFlag(key: FlagKey, row: FlagRow | undefined, ctx: FlagCtx
 
 export async function isFlagOn(key: FlagKey, ctx: FlagCtx = {}): Promise<boolean> {
   const row = (await loadFlagRows()).get(key)
-  if (row && (row.plans ?? []).length > 0 && ctx.userId && !ctx.planId) ctx = { ...ctx, planId: (await livePlanFor(ctx.userId)).plan.id }
-  return resolveFlag(key, row, ctx)
+  return resolveFlag(key, row, await known(ctx, row ? [row] : []))
+}
+/** What the rules of these flags need to know about the person, looked up only when a rule asks for it. */
+async function known(ctx: FlagCtx, rows: FlagRow[]): Promise<FlagCtx> {
+  const { userId } = ctx
+  if (!userId) return ctx
+  const out = { ...ctx }
+  if (out.planId === undefined && rows.some((r) => (r.plans ?? []).length > 0)) out.planId = (await livePlanFor(userId)).plan.id
+  if (out.isAdmin === undefined && rows.some((r) => r.adminsOnly)) out.isAdmin = (await db.select({ role: user.role }).from(user).where(eq(user.id, userId)))[0]?.role === 'admin'
+  return out
+}
+
+/** On for at least some people: for addresses that are asked before anyone is known (sign-in discovery). The person's own answer is still `isFlagOn` with their id. */
+export async function isFlagOnForAnyone(key: FlagKey): Promise<boolean> {
+  const row = (await loadFlagRows()).get(key)
+  return row ? row.enabled && (row.adminsOnly || row.rolloutPercent > 0) : FLAGS[key].default
 }
 
 /** Effective value of every known flag for one user (what GET /api/v1/flags returns). */
 export async function effectiveFlags(ctx: FlagCtx): Promise<Record<FlagKey, boolean>> {
   const rows = await loadFlagRows()
-  const needsPlan = ctx.userId && !ctx.planId && [...rows.values()].some((r) => (r.plans ?? []).length > 0)
-  const c = needsPlan ? { ...ctx, planId: (await livePlanFor(ctx.userId!)).plan.id } : ctx
+  const c = await known(ctx, [...rows.values()])
   return Object.fromEntries(FLAG_KEYS.map((k) => [k, resolveFlag(k, rows.get(k), c)])) as Record<FlagKey, boolean>
 }
 
@@ -78,6 +92,7 @@ const MESSAGES: Record<FlagKey, { status: 403 | 503; code: string; message: stri
   ai_assistant: { status: 403, code: 'FEATURE_DISABLED', message: 'The AI assistant is switched off right now.' },
   assistant_v2: { status: 403, code: 'FEATURE_DISABLED', message: 'The AI assistant is switched off right now.' },
   image_generation: { status: 403, code: 'FEATURE_DISABLED', message: 'Image generation is switched off right now.' },
+  mcp_connector: { status: 403, code: 'FEATURE_DISABLED', message: 'Connecting other apps is not available yet.' },
   exports: { status: 403, code: 'FEATURE_DISABLED', message: 'Exporting is switched off right now.' },
   credit_rollover: { status: 403, code: 'FEATURE_DISABLED', message: 'Credit rollover is not on.' },
   background_removal: { status: 403, code: 'FEATURE_DISABLED', message: 'Background removal is not available yet.' },

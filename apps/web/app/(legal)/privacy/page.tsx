@@ -40,6 +40,7 @@ export default function Page() {
         <li><strong>Use of the service.</strong> A ledger of credits and AI use (which model, how much work, the cost to us), generation jobs, and plan limits.</li>
         <li><strong>Payments.</strong> Your plan, amounts, currency, payment and subscription ids and status from Razorpay. Plans are charged in Indian rupees today; when we also sell in US dollars, the currency will follow the country your request appears to come from. We do not store card or UPI details.</li>
         <li><strong>Support.</strong> Messages and attachments you send us, with your e-mail and, if you were signed in, your account.</li>
+        <li><strong>Apps you connect.</strong> If you connect an app such as Claude or ChatGPT to your account, we keep which app it is, what you allowed it to do, when you connected it and when it last renewed its access, and the keys that let it act for you. The slides and changes it sends us become part of your presentations, like anything you write yourself. We count which actions such apps ask for and whether they worked, without your name or your words, and our server logs hold the action, its result and how long it took. We never receive your conversation with the app, only what it sends to do what you asked.</li>
         <li><strong>Technical data.</strong> Your IP address and browser details are used to limit abuse (rate limits, sign-up and sign-in attempt limits, admin audit records, support messages) and appear in server logs. Your IP address is also used to work out your country for pricing (Indian rupees in India; US dollars elsewhere once we sell in dollars): the country is looked up on our own server in a copy of DB-IP&apos;s database, and the address is not sent anywhere for this.</li>
         <li><strong>Viewers of shared presentations.</strong> If you share a link, we count visits to it for you (see section 6). We do not store viewers’ IP addresses or browser text.</li>
         <li><strong>Free tool counts.</strong> When a free tool gives a result, or you download, copy or open that result, we add one to a counter for that tool and that day. The counter holds no IP address, cookie, account, file name or text, so it works whether or not you accept analytics cookies.</li>
@@ -73,6 +74,8 @@ export default function Page() {
           </tbody>
         </table>
       </div>
+      <h3 id="apps">Apps you connect yourself</h3>
+      <p>An app such as Claude or ChatGPT can reach your account only after you log in with us and press Allow, and only for what that page lists. It can then see the titles, words, figures, speaker notes and slides of your presentations and your brand kits, and, if you allowed changes, create, change, copy and share presentations. We send it what it asks for while it is connected, because you told us to; we do not send it your password, your payment details or your e-mail address. What the app does with what it receives is covered by its own terms and privacy policy, not ours. You can end it at any time under Connected apps in your account: its access stops at once, and the presentations it made stay yours.</p>
       <p>People you invite or share with can see the presentation you give them access to. Other users cannot see your account data, decks or sources.</p>
 
       <h2 id="share">6. Share-link statistics</h2>
@@ -87,6 +90,7 @@ export default function Page() {
             <tr><th scope="row">Account, presentations, sources, pictures, chats</th><td>While your account is open. Deleting a presentation removes it from your account at once; it is permanently erased when you ask us to delete your account or the presentation.</td></tr>
             <tr><th scope="row">Anonymous draft and files from the free tools or the home page before you sign up</th><td>About 1 hour, then deleted automatically.</td></tr>
             <tr><th scope="row">Share-link statistics</th><td>Up to 400 days.</td></tr>
+            <tr><th scope="row">Apps you connected (the permission and its keys)</th><td>Until you disconnect the app or delete your account. Keys that have run out are deleted about a week later; without use, an app’s access ends after 60 days.</td></tr>
             <tr><th scope="row">Payment and invoice records</th><td>As long as tax, accounting and other laws require, even after account deletion.</td></tr>
             <tr><th scope="row">Security records (sign-in attempts, abuse limits, audit records)</th><td>As long as needed to keep the service safe.</td></tr>
             <tr><th scope="row">Backups</th><td>Database backups are kept for 14 days and disk snapshots for about a week at most; an encrypted copy is also kept for about 30 days. Data deleted from the live service can remain in these backups until they expire, and is not used for anything else.</td></tr>
@@ -97,7 +101,7 @@ export default function Page() {
       <h2 id="rights">8. Your choices: access, export and deletion</h2>
       <p>Depending on where you live, laws such as India’s Digital Personal Data Protection Act, 2023 and the EU and UK GDPR give you rights to access your data, correct it, have it erased, withdraw consent, nominate someone to act for you and complain. We act on these requests wherever you live.</p>
       <ul>
-        <li><strong>In the product.</strong> You can open, edit, duplicate and delete your presentations and sources, remove people you invited, clear share-link statistics, delete uploaded designs, cancel your plan, and (on plans that include export) download your presentations as PowerPoint, PDF and pictures.</li>
+        <li><strong>In the product.</strong> You can open, edit, duplicate and delete your presentations and sources, remove people you invited, disconnect apps, clear share-link statistics, delete uploaded designs, cancel your plan, and (on plans that include export) download your presentations as PowerPoint, PDF and pictures.</li>
         <li><strong>Delete your account and data.</strong> Write to <Owner k="dataProtectionEmail" /> from the e-mail address of your account. We confirm that it is you, then delete your account and the content linked to it within {LEGAL.dataRequestDays} days, except records we must keep by law (section 7). Remaining copies in backups expire as described above.</li>
         <li><strong>Get a copy of your data.</strong> Write to the same address. We send you your account details, your presentations and your sources in a common file format within {LEGAL.dataRequestDays} days.</li>
         <li><strong>Cookies and analytics.</strong> Change your choice any time (see the <Link href="/cookies">Cookie notice</Link>).</li>

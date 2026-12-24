@@ -86,6 +86,7 @@ export function EditorPage() {
   const [shareEmail, setShareEmail] = useState<string | undefined>(undefined)
   const [shareRole, setShareRole] = useState<'editor' | 'viewer'>('editor')
   const [searchParams, setSearchParams] = useSearchParams()
+  const pdfAsked = useRef(false)
   // `?new=1` (just created from a template) opens the "tell me what to put in your slides" dialog once; the assistant can also request a full rewrite
   const [rewrite, setRewrite] = useState<{ brief?: string; picturesOnly?: boolean; resumeJobId?: string } | null>(() => (searchParams.get('new') === '1' ? {} : null))
   const [exporting, setExporting] = useState<string | null>(null)
@@ -192,10 +193,11 @@ export function EditorPage() {
       // a slide that holds its content but was drawn blank (a page left open across an update could not draw its kind, and saved it so) is drawn again from its content
       const blank = p.role === 'viewer' ? [] : p.document.slides.filter((s) => s.content && undrawn(s))
       if (blank.length) useDoc.getState().apply('Redraw slides', (d) => { for (const s of blank) C.replaceContent(d, s.id, s.content as SlideContent, true) })
-      // ?open=share / ?open=export: the slideshow's Share and Download buttons land here with that window open (the owner's only, like the buttons themselves)
+      // ?open=share / ?open=export: the slideshow's Share and Download buttons land here with that window open (the owner's only, like the buttons themselves);
+      // ?open=pdf: a PDF link given in a chat (services/api/src/connector) makes the PDF at once
       const open = new URLSearchParams(window.location.search).get('open')
-      if ((p.role ?? 'owner') === 'owner' && (open === 'share' || open === 'export')) {
-        if (open === 'share') setShareOpen(true); else useUi.getState().openExport('all')
+      if ((p.role ?? 'owner') === 'owner' && (open === 'share' || open === 'export' || open === 'pdf')) {
+        if (open === 'share') setShareOpen(true); else if (open === 'pdf') pdfAsked.current = true; else useUi.getState().openExport('all')
         const u = new URL(window.location.href); u.searchParams.delete('open'); window.history.replaceState(window.history.state, '', u)
       }
       // a viewer's copy refuses every change (the server refuses their saves too); they look, present and comment
@@ -337,6 +339,13 @@ export function EditorPage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [load, saveVersion, requireAdvanced, select, edit, setActiveSlide])
+
+  // a PDF asked for by the address the page was opened with: made once the deck is here
+  useEffect(() => {
+    if (load !== 'ready' || !pdfAsked.current) return
+    pdfAsked.current = false
+    void doExport('pdf')
+  }, [load]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (load === 'loading') return <SlideLoader fullScreen size="lg" label="Opening your presentation" />
   if (load !== 'ready' || !doc || !slide) {

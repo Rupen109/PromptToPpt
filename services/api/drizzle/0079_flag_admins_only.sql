@@ -1,0 +1,1 @@
+ALTER TABLE "feature_flag" ADD COLUMN "admins_only" boolean DEFAULT false NOT NULL;

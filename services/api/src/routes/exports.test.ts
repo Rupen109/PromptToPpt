@@ -7,7 +7,7 @@ import type { Presentation } from '@prompttoppt/validation'
 import { db } from '../db/index.ts'
 import { presentation, presentationVersion } from '../db/schema.ts'
 import { api, setPlan, signUp } from '../test-utils.ts'
-import { attachment } from './exports.ts'
+import { attachment } from '../export/export-deck.ts'
 
 /** a deck in an animated template design (the default test theme has no motion) */
 async function animatedDeck(userId: string, slides = 4) {

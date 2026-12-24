@@ -4,6 +4,7 @@ import type { MetadataRoute } from 'next'
 import { DESIGNS } from '@prompttoppt/theme'
 import { SITE_URL } from '@/lib/env'
 import { BASE_PATH, MIN_BLOG_POSTS_LISTED, type Kind, fetchContent } from '@/lib/content'
+import { claudeIsOn } from '@/lib/connector'
 import { LANDINGS } from '@/lib/template-landing'
 import { COMPETITORS } from '@/lib/competitors'
 import { TOPIC_LISTS } from '@/lib/ppt-topic-lists'
@@ -36,6 +37,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...TOPIC_LISTS.map((l) => `/ppt-topics/${l.slug}`),
     '/free-tools',
     ...FREE_TOOLS.map((t) => t.href),
+    ...((await claudeIsOn()) ? ['/claude'] : []),
     '/support',
     '/about',
     '/faq',

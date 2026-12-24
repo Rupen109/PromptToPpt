@@ -1,0 +1,29 @@
+{
+  "name": "@prompttoppt/deck-card",
+  "version": "0.0.1",
+  "private": true,
+  "description": "The preview card connected apps (Claude, ChatGPT) show in the chat: one self-contained page that draws a presentation with the editor's own slide renderer",
+  "type": "module",
+  "exports": { ".": "./build.mjs" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/core": "^2.6.0",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
+    "@prompttoppt/ui": "workspace:*",
+    "@prompttoppt/validation": "workspace:*",
+    "esbuild": "^0.28.2",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5.5.0",
+    "vitest": "^5.0.3"
+  }
+}

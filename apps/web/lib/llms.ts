@@ -1,6 +1,7 @@
 import { SITE_URL } from '@/lib/env'
 import { BASE_PATH, type Kind, fetchContent } from '@/lib/content'
 import { GENERAL_FAQS, PRICING_FAQS } from '@/lib/faq'
+import { claudeIsOn } from '@/lib/connector'
 import { LANDINGS } from '@/lib/template-landing'
 import { FREE_TOOLS } from '@/lib/free-tool-list'
 import { EDITOR_URL } from '@/lib/env'
@@ -9,6 +10,7 @@ import { AI_POLICY_LINES } from '@/lib/ai-policy'
 
 /** the short guide (/llms.txt), or with full=true the long one (/llms-full.txt): every feature, pricing answers and every guide and article, for assistants that read one file */
 export async function llms(full: boolean) {
+  const inClaude = (await claudeIsOn()) ? `\n- [SlidesDone in Claude](${SITE_URL}/claude): connect SlidesDone to Claude and make, change and share presentations in a chat` : ''
   const posts = await fetchContent<{ kind: Kind; slug: string; title?: string; updatedAt: string }[]>('/index', 300)
   const guides = posts.ok ? posts.data.filter((p) => p.kind === 'guide').slice(0, full ? 500 : 20) : []
   const articles = posts.ok ? posts.data.filter((p) => p.kind === 'blog').slice(0, full ? 500 : 20) : []
@@ -33,7 +35,7 @@ Use by AI: ${AI_POLICY_LINES.join(' ')} The same choice is in ${SITE_URL}/robots
 - [AI se PPT kaise banaye](${SITE_URL}/ai-se-ppt-kaise-banaye): a step-by-step guide in Hinglish (Hindi in the Latin alphabet) to making a PPT with AI, on a phone or a laptop
 - [AI pitch deck generator](${SITE_URL}/ai-pitch-deck-generator): make an investor pitch deck with AI: the story investors expect, what the AI will not invent, pitch templates
 - [Alternatives](${SITE_URL}/alternatives): SlidesDone compared with MagicSlides, Presentations.ai, Gamma, Beautiful.ai, Plus AI, SlideSpeak, SlidesAI, Visme and more, using only each tool's own published facts
-- [Pricing](${SITE_URL}/pricing): the free plan and the paid plans, with current prices
+- [Pricing](${SITE_URL}/pricing): the free plan and the paid plans, with current prices${inClaude}
 - [Pricing in India](${SITE_URL}/pricing/india): the plans and prices in Indian rupees, refunds and how payment works
 - [Templates](${SITE_URL}/templates): designer-made presentation templates (free PPT templates and slide templates), edited in the browser
 - [Free PPT templates to download](${SITE_URL}/free-ppt-templates): presentation templates anyone can download as an editable PowerPoint (.pptx) file, with no account

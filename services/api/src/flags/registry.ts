@@ -10,6 +10,7 @@ export const FLAGS = {
   ai_assistant: { description: 'AI assistant and AI slide edits inside the editor.', default: true },
   assistant_v2: { description: 'The AI assistant runs the v2 pipeline (understand, resolve, do, check). Off = the old single-prompt assistant (fallback until v2 is signed off).', default: true },
   image_generation: { description: 'AI picture generation (also needs IMAGES_ENABLED in the server environment).', default: true },
+  mcp_connector: { description: 'Claude and ChatGPT can connect to a SlidesDone account (sign-in for other apps and the /mcp address). Off = both answer "not found".', default: false },
   exports: { description: 'Exporting presentations (PPTX, PDF, images, HTML).', default: true },
   credit_rollover: { description: 'Unused plan credits carry over to the next month of the same plan, up to two months of credits (owner 2026-12-18). Off until the 2027-01-01 re-pricing; bought credits never expire either way.', default: false },
   /** DEVELOPMENT ONLY: on by default outside production, off in production (and kept off there until a provider is APPROVED in code, media/bg-providers.ts, even if this is turned on) until a commercially approved model or provider is chosen. */

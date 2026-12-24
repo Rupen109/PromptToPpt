@@ -30,6 +30,37 @@ export const INTERRUPTED = { success: false, error: { code: 'AI_INTERRUPTED', me
  * therefore never made twice when the browser asks again.
  */
 export type OperationKind = 'assist' | 'create' | 'duplicate'
+/** Records the request as running, or finds the one already recorded under this id. */
+async function claim(o: { actorId: string; requestId: string; kind: OperationKind; presentationId: string | null; ownerId: string }) {
+  const [mine] = await db.insert(aiOperation).values({ id: nanoid(), ...o }).onConflictDoNothing().returning({ id: aiOperation.id })
+  const [row] = mine ? [] : await db.select().from(aiOperation).where(and(eq(aiOperation.actorId, o.actorId), eq(aiOperation.requestId, o.requestId)))
+  return { mine, row }
+}
+
+/**
+ * The same promise for work that is not a website route (an app's tool call, src/connector): `work` runs once per id, and asking again gives the first answer. Only a
+ * finished answer is kept: work that failed can be asked for again under the same id. `usable` says whether a kept answer still holds (the deck it made was not deleted since).
+ */
+export async function onceFor<T extends object>(actorId: string, requestId: string, work: () => Promise<T>, usable: (answer: T) => Promise<boolean>): Promise<{ state: 'running' } | { state: 'done'; answer: T }> {
+  const o = { actorId, requestId, kind: 'create' as const, presentationId: null, ownerId: actorId }
+  let { mine, row } = await claim(o)
+  if (row?.status === 'running') return { state: 'running' }
+  if (row?.httpStatus === 200 && (await usable(row.response as T))) return { state: 'done', answer: row.response as T }
+  if (row) {
+    await db.delete(aiOperation).where(and(eq(aiOperation.id, row.id), eq(aiOperation.status, 'done')))
+    ;({ mine } = await claim(o))
+  }
+  if (!mine) return { state: 'running' } // another copy of the same request got there first
+  try {
+    const answer = await work()
+    await db.update(aiOperation).set({ status: 'done', httpStatus: 200, response: answer, finishedAt: new Date() }).where(eq(aiOperation.id, mine.id))
+    return { state: 'done', answer }
+  } catch (e) {
+    await db.delete(aiOperation).where(eq(aiOperation.id, mine.id)).catch(() => {}) // (the reason the work failed is the one to report)
+    throw e
+  }
+}
+
 /** the request id from the route's validated JSON, or (a route whose body is optional, e.g. duplicate) from the raw body; anything malformed counts as none */
 async function requestIdOf(c: Parameters<MiddlewareHandler<AppEnv>>[0]): Promise<string | undefined> {
   let v: unknown
@@ -48,9 +79,8 @@ export const recordsOperation = (kind: OperationKind): MiddlewareHandler<AppEnv>
     if (!access) return next()
     ownerId = access.ownerId
   }
-  const [mine] = await db.insert(aiOperation).values({ id: nanoid(), actorId, requestId, kind, presentationId: deckId, ownerId }).onConflictDoNothing().returning({ id: aiOperation.id })
+  const { mine, row } = await claim({ actorId, requestId, kind, presentationId: deckId, ownerId })
   if (!mine) {
-    const [row] = await db.select().from(aiOperation).where(and(eq(aiOperation.actorId, actorId), eq(aiOperation.requestId, requestId)))
     if (!row || row.kind !== kind || row.presentationId !== deckId) return c.json({ success: false, error: { code: 'DUPLICATE_REQUEST', message: 'This request was already used. Send it again as a new message.' } }, 409)
     if (row.status === 'running') { c.header('Retry-After', '3'); return c.json({ success: false, error: { code: 'IN_PROGRESS', message: 'This request is still being worked on.' } }, 409) }
     c.header('X-Replayed', '1')

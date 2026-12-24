@@ -5,7 +5,7 @@ import { resolveColor, slideBase, slideTheme } from '@prompttoppt/theme/render'
 import { MOTION_CSS } from './animations.css'
 import { RenderGuard } from './RenderGuard'
 import { Chart } from './charts'
-import { ensureFonts } from './fonts'
+import { ensureFonts, fontStack } from './fonts'
 import { PhotoCreditLabel } from './PhotoCredit'
 import { hiddenAtStart } from './motion'
 import { easingCss } from './motion/keyframes'
@@ -224,7 +224,7 @@ export function ElementDrawing({ el: given, theme, slide, play = false, credit =
       if (!el.src) {
         // Unresolved image: clearly a placeholder, never a broken image
         return wrap(
-          <div role="img" aria-label={el.alt} style={{ ...base, borderRadius: theme.radius, background: `linear-gradient(135deg, ${colors['surface']}, ${colors['secondary']}33)`, border: `3px dashed ${colors['textSecondary']}55`, display: 'grid', placeItems: 'center', padding: 40, textAlign: 'center', color: colors['textSecondary'], fontFamily: st.fonts.body, fontSize: 28 }}>
+          <div role="img" aria-label={el.alt} style={{ ...base, borderRadius: theme.radius, background: `linear-gradient(135deg, ${colors['surface']}, ${colors['secondary']}33)`, border: `3px dashed ${colors['textSecondary']}55`, display: 'grid', placeItems: 'center', padding: 40, textAlign: 'center', color: colors['textSecondary'], fontFamily: fontStack(st.fonts.body), fontSize: 28 }}>
             <div>🖼<div style={{ marginTop: 12 }}>{el.alt}</div></div>
           </div>
         )
@@ -253,7 +253,7 @@ export function ElementDrawing({ el: given, theme, slide, play = false, credit =
           {outline && el.border && <svg aria-hidden data-pt-border="" viewBox={`0 0 ${el.width} ${el.height}`} preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 1 }}>{createElement(outline.tag, { ...outline.attrs, fill: 'none', stroke: resolveColor(el.border.color, theme, slide), strokeWidth: el.border.width * 2 })}</svg>}
           {el.overlay && <div aria-hidden style={{ position: 'absolute', inset: 0, background: `linear-gradient(${el.overlay.angle}deg, ${el.overlay.from}, ${el.overlay.to})`, opacity: el.overlay.opacity }} />}
           {/* the credit of a stock photo ("Photo by … on Unsplash", both linked) is stored with the picture and drawn on it (Unsplash API terms) */}
-          {credit && el.attribution && <PhotoCreditLabel credit={el.attribution} fontFamily={st.fonts.body} where={el.clip === 'circle' || el.clip === 'hex' ? 'centre' : 'corner'} boxWidth={el.width} />}
+          {credit && el.attribution && <PhotoCreditLabel credit={el.attribution} fontFamily={fontStack(st.fonts.body)} where={el.clip === 'circle' || el.clip === 'hex' ? 'centre' : 'corner'} boxWidth={el.width} />}
         </div>
       ))
     }
@@ -268,7 +268,7 @@ export function ElementDrawing({ el: given, theme, slide, play = false, credit =
       const rowBg = (ri: number) => { const f = ri % 2 ? el.altRowFill ?? 'transparent' : el.rowFill ?? colors['surface']; return f === 'none' ? 'transparent' : f }
       const spanAttrs = (sp: { rows: number; columns: number }) => ({ ...(sp.rows > 1 ? { rowSpan: sp.rows } : {}), ...(sp.columns > 1 ? { colSpan: sp.columns } : {}) })
       return wrap(
-        <div data-table={el.id} {...(el.animation && play ? { 'data-pt-anim': '' } : {})} style={{ ...base, fontFamily: st.fonts.body, fontSize: el.fontSize ?? 30, ...a() }}>
+        <div data-table={el.id} {...(el.animation && play ? { 'data-pt-anim': '' } : {})} style={{ ...base, fontFamily: fontStack(st.fonts.body), fontSize: el.fontSize ?? 30, ...a() }}>
           {/* a long word or address breaks inside its cell instead of pushing the table past its box (the editor grows the box to the rows: EditorCanvas useTableFit) */}
           <table style={{ width: '100%', borderCollapse: 'collapse', overflowWrap: 'anywhere', lineHeight: TABLE_LINE_HEIGHT, color: el.textColor ?? colors['textPrimary'], ...(el.columnWidths ? { tableLayout: 'fixed' as const } : {}) }}>
             {el.columnWidths && <colgroup>{columnShares(el).map((w, i) => <col key={i} style={{ width: `${w * 100}%` }} />)}</colgroup>}
@@ -355,7 +355,7 @@ export function Footer({ info, theme, slide, W, H, M }: { info: FooterInfo; them
   const bg = slide.background?.type === 'color' ? slide.background.value : st.colors.background
   const dark = parseInt(bg.slice(1, 3), 16) * 0.299 + parseInt(bg.slice(3, 5), 16) * 0.587 + parseInt(bg.slice(5, 7), 16) * 0.114 < 128
   const color = dark ? 'rgba(255,255,255,0.7)' : st.colors.textSecondary
-  const common: CSSProperties = { position: 'absolute', top: H - M * 0.55 - 14, fontFamily: st.fonts.body, fontSize: 22, color, letterSpacing: 1, zIndex: 9000 }
+  const common: CSSProperties = { position: 'absolute', top: H - M * 0.55 - 14, fontFamily: fontStack(st.fonts.body), fontSize: 22, color, letterSpacing: 1, zIndex: 9000 }
   return (
     <div aria-hidden>
       {mode === 'brand' && <div style={{ ...common, left: M, maxWidth: W * 0.6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{theme.style?.footerText || info.title}</div>}
@@ -446,7 +446,7 @@ export function SlideCanvas({ slide, theme, aspect, width, watermark = false, fo
         })}
         {footer && <Footer info={footer} theme={theme} slide={slide} W={W} H={H} M={M} />}
         {/* a stock photo used as the slide's background carries its credit at the foot of the slide */}
-        {width >= 360 && slide.background?.type === 'image' && slide.background.attribution && <PhotoCreditLabel credit={slide.background.attribution} fontFamily={own.fonts.body} />}
+        {width >= 360 && slide.background?.type === 'image' && slide.background.attribution && <PhotoCreditLabel credit={slide.background.attribution} fontFamily={fontStack(own.fonts.body)} />}
         {/* View-time overlay driven by the plan, NOT stored in the document: upgrading removes it everywhere instantly. */}
         {watermark && <Watermark />}
       </div>

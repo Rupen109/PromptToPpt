@@ -11,7 +11,7 @@ import { AI_CRAWLERS, AI_POLICY_LINES, CONTENT_SIGNAL } from '@/lib/ai-policy'
  * Each named crawler gets its own group because a named group does not inherit the "*" rules. /_next/static is NOT blocked: Google needs our scripts and styles to render.
  * To keep a crawler out later, give its group `Disallow: /`.
  */
-const PRIVATE = ['/api/', '/login', '/signup', '/forgot-password', '/reset-password', '/editor/']
+const PRIVATE = ['/api/', '/login', '/signup', '/forgot-password', '/reset-password', '/connect', '/editor/']
 
 const group = (agents: string[]) => [...agents.map((a) => `User-agent: ${a}`), `Content-Signal: ${CONTENT_SIGNAL}`, 'Allow: /', ...PRIVATE.map((p) => `Disallow: ${p}`)].join('\n')
 

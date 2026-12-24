@@ -35,6 +35,7 @@ const CreatedPage = lazy(() => import('@/pages/CreatedPage').then((m) => ({ defa
 const TemplatesPage = lazy(() => import('@/pages/TemplatesPage').then((m) => ({ default: m.TemplatesPage })))
 const InvitePage = lazy(() => import('@/pages/InvitePage').then((m) => ({ default: m.InvitePage })))
 const SharedPage = lazy(() => import('@/pages/SharedPage').then((m) => ({ default: m.SharedPage })))
+const ConnectedAppsPage = lazy(() => import('@/pages/ConnectedAppsPage').then((m) => ({ default: m.ConnectedAppsPage })))
 const SharedViewPage = lazy(() => import('@/pages/SharedViewPage').then((m) => ({ default: m.SharedViewPage })))
 
 // Owner dashboard is its own chunk: regular users never download it (the API enforces admin-only regardless).
@@ -73,6 +74,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/projects/:projectId" element={<CreatedPage />} />
           <Route path="/templates" element={<TemplatesPage />} />
           <Route path="/shared" element={<SharedPage />} />
+          <Route path="/connected-apps" element={<ConnectedAppsPage />} />
           <Route path="/invite/:token" element={<InvitePage />} />
           <Route path="/present/:id" element={<PresentPage />} />
           <Route path="/admin" element={<Suspense fallback={<SlideLoader fullScreen size="lg" label="Loading" />}><AdminLayout /></Suspense>}>

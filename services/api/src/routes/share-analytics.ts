@@ -11,7 +11,8 @@ import { env } from '../env.ts'
 import { rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
 import { checkShareAccess } from '../security/passwords.ts'
-import { expired, findLink } from './sharing.ts'
+import { expired } from '../decks/share.ts'
+import { findLink } from './sharing.ts'
 
 /**
  * Share-link analytics (C7). Two halves:

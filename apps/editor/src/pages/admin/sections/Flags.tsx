@@ -4,14 +4,14 @@ import { Badge, ErrorBox, SectionPage, dateTime } from '../ui'
 
 interface Flag {
   key: string; description: string; default: boolean; enabled: boolean; effective: boolean; custom: boolean
-  rolloutPercent: number; plans: string[]; note: string | null; updatedBy: string | null; updatedAt: string | null
+  rolloutPercent: number; plans: string[]; adminsOnly: boolean; note: string | null; updatedBy: string | null; updatedAt: string | null
 }
-type Draft = Pick<Flag, 'enabled' | 'rolloutPercent' | 'plans' | 'note'>
+type Draft = Pick<Flag, 'enabled' | 'rolloutPercent' | 'plans' | 'adminsOnly' | 'note'>
 const PLANS = ['starter', 'pro', 'gold', 'premium'] as const
 
-const draftOf = (f: Flag): Draft => ({ enabled: f.enabled, rolloutPercent: f.rolloutPercent, plans: f.plans, note: f.note })
-const same = (a: Draft, b: Draft) => a.enabled === b.enabled && a.rolloutPercent === b.rolloutPercent && (a.note ?? '') === (b.note ?? '') && a.plans.join() === b.plans.join()
-const stateOf = (f: Pick<Flag, 'enabled' | 'rolloutPercent' | 'plans'>) => (!f.enabled ? 'OFF' : f.rolloutPercent < 100 || f.plans.length ? 'PARTIAL' : 'ON')
+const draftOf = (f: Flag): Draft => ({ enabled: f.enabled, rolloutPercent: f.rolloutPercent, plans: f.plans, adminsOnly: f.adminsOnly, note: f.note })
+const same = (a: Draft, b: Draft) => a.enabled === b.enabled && a.adminsOnly === b.adminsOnly && a.rolloutPercent === b.rolloutPercent && (a.note ?? '') === (b.note ?? '') && a.plans.join() === b.plans.join()
+const stateOf = (f: Pick<Flag, 'enabled' | 'rolloutPercent' | 'plans' | 'adminsOnly'>) => (!f.enabled ? 'OFF' : f.adminsOnly || f.rolloutPercent < 100 || f.plans.length ? 'PARTIAL' : 'ON')
 
 export default function Flags() {
   const [flags, setFlags] = useState<Flag[] | null>(null)
@@ -27,7 +27,7 @@ export default function Flags() {
     <SectionPage title="Feature flags" subtitle="Switch features on or off without a deploy. Changes apply within seconds and are written to the audit log." noRange error={error} loading={!flags && !error}>
       {maintenance?.enabled && (
         <div role="alert" className="mb-5 rounded-lg border border-amber-400 bg-amber-50 text-amber-900 px-4 py-3 text-sm font-semibold">
-          Maintenance mode is ON{maintenance.rolloutPercent < 100 || maintenance.plans.length ? ' (partial)' : ''}: new AI generation and AI assistant/edit requests are being refused.
+          Maintenance mode is ON{maintenance.adminsOnly || maintenance.rolloutPercent < 100 || maintenance.plans.length ? ' (partial)' : ''}: new AI generation and AI assistant/edit requests are being refused.
         </div>
       )}
       <div className="grid gap-4">{flags?.map((f) => <FlagCard key={f.key} flag={f} onChange={replace} />)}</div>
@@ -66,7 +66,7 @@ function FlagCard({ flag, onChange }: { flag: Flag; onChange: (f: Flag) => void 
   }
   function reset() {
     if (!confirm(`Reset "${flag.key}" to its code default (${flag.default ? 'ON' : 'OFF'})?`)) return
-    void run(() => api.admin.send<Flag>('DELETE', `/flags/${flag.key}`), { ...flag, enabled: flag.default, rolloutPercent: 100, plans: [], note: null, custom: false })
+    void run(() => api.admin.send<Flag>('DELETE', `/flags/${flag.key}`), { ...flag, enabled: flag.default, rolloutPercent: 100, plans: [], adminsOnly: false, note: null, custom: false })
   }
 
   const state = stateOf(flag)
@@ -76,7 +76,7 @@ function FlagCard({ flag, onChange }: { flag: Flag; onChange: (f: Flag) => void 
         <div className="min-w-0">
           <h2 id={`${id}-name`} className="font-semibold font-mono text-sm flex items-center gap-2">
             {flag.key}
-            <Badge tone={state === 'ON' ? 'green' : state === 'OFF' ? 'red' : 'amber'}>{state === 'PARTIAL' ? `PARTIAL ${flag.rolloutPercent}%${flag.plans.length ? ` · ${flag.plans.join('/')}` : ''}` : state}</Badge>
+            <Badge tone={state === 'ON' ? 'green' : state === 'OFF' ? 'red' : 'amber'}>{state === 'PARTIAL' ? flag.adminsOnly ? 'OWNER ONLY' : `PARTIAL ${flag.rolloutPercent}%${flag.plans.length ? ` · ${flag.plans.join('/')}` : ''}` : state}</Badge>
             {!flag.custom && <Badge>default</Badge>}
           </h2>
           <p className="text-sm text-slate-600 mt-1 max-w-[640px]">{flag.description}</p>
@@ -87,6 +87,10 @@ function FlagCard({ flag, onChange }: { flag: Flag; onChange: (f: Flag) => void 
         </button>
       </div>
 
+      <label className="mt-4 flex w-fit items-center gap-2 text-sm">
+        <input type="checkbox" disabled={busy} checked={draft.adminsOnly} onChange={(e) => setDraft({ ...draft, adminsOnly: e.target.checked })} />
+        Only owner accounts (to try it on the live site; percentage and plans do not count)
+      </label>
       <div className="grid gap-4 md:grid-cols-3 mt-4">
         <div>
           <label htmlFor={`${id}-pct`} className="text-xs font-semibold text-slate-600">Rollout: {draft.rolloutPercent}% of users</label>

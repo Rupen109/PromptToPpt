@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@prompttoppt/api-client": "workspace:*",
+    "@prompttoppt/deck-edit": "workspace:*",
     "@prompttoppt/icons": "workspace:*",
     "@prompttoppt/theme": "workspace:*",
     "@prompttoppt/ui": "workspace:*",

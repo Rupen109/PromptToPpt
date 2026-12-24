@@ -14,6 +14,7 @@ import { gateway } from '../ai/gateway.ts'
 import { analyzePrompt, asDeckParts, criticPrompt, deckPartsPrompt, morphPlanPrompt, outlinePrompt, slidesPrompt, templateFillPrompt } from '../ai/prompts.ts'
 import { INSTRUCTIONS_VERSION } from '../ai/instructions/index.ts'
 import { openPictureSession, type PictureRequest, type PictureSession } from '../pictures/pick.ts'
+import { pictureRequests } from './picture-requests.ts'
 import { themeForAnalysis } from './theming.ts'
 import { getKit } from '../brand/kits.ts'
 import { getBrandTheme } from '../brand/themes.ts'
@@ -99,24 +100,6 @@ async function stage(jobId: string, status: JobStatus, progress: number) {
   if (rows.length === 0) throw new JobCancelled()
 }
 const saveCheckpoint = (jobId: string, cp: Checkpoint) => db.update(generationJob).set({ checkpoint: cp as Record<string, unknown> }).where(eq(generationJob.id, jobId))
-
-/**
- * The picture each slide needs (if any). `nth` counts layouts in slide order and decides the alternating shape of big-number slides, so a request for slide N is the same
- * whether it is built from the first N slides (while later ones are still being written) or from the whole deck.
- */
-function pictureRequests(contents: SlideContent[], outline: Outline, analysis: PromptAnalysis): { index: number; req: PictureRequest }[] {
-  const wanted: { index: number; req: PictureRequest }[] = []
-  const nthOf: Record<string, number> = {}
-  contents.forEach((c, index) => {
-    const nth = (nthOf[c.layout] = (nthOf[c.layout] ?? -1) + 1)
-    const aspect = c.layout === 'quote' ? 'tall' : c.layout === 'big-number' ? (nth % 2 === 0 ? 'square' : null) : c.layout === 'split-image-text' ? 'standard' : ['title', 'thank-you', 'section-divider'].includes(c.layout) ? 'wide' : null
-    if (!aspect) return
-    const entry = outline.slides[index]
-    const intent = entry?.imageIntent || (c.layout === 'split-image-text' ? c.imagePrompt : '') || ('title' in c && c.title ? c.title : analysis.topic)
-    wanted.push({ index, req: { slideIndex: index, layout: c.layout, title: ('title' in c && c.title) || analysis.topic, text: textOf(c).join(' ').slice(0, 600), intent: String(intent).slice(0, 200), topic: analysis.topic, category: analysis.category ?? 'strategy', aspect, ...(entry?.imageQuery ? { query: entry.imageQuery } : {}) } })
-  })
-  return wanted
-}
 
 /** A real quotation in what the user supplied (a quote scene is never invented). */
 const hasQuotation = (texts: string[]) => /["“][^"”\n]{12,}["”]/.test(texts.join('\n'))

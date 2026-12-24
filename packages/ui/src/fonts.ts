@@ -13,6 +13,9 @@ const FAMILY_WEIGHTS: Record<string, number[]> = {
   'Nunito Sans': [400, 500, 600, 700, 800, 900], 'IBM Plex Sans': [400, 500, 600, 700], Merriweather: [400, 700, 900], 'Source Serif 4': [400, 500, 600, 700, 800, 900],
   'Bebas Neue': [400], Oswald: [400, 500, 600, 700], 'Space Mono': [400, 700], 'Archivo Narrow': [400, 500, 600, 700], 'JetBrains Mono': [400, 500, 700],
 }
+/** A family name as CSS reads it: always in quotes, because a name with a part that starts with a digit ("Source Serif 4") is not valid without them and the browser would fall back to Times. */
+export const fontStack = (family: string) => `'${family}', system-ui, sans-serif`
+
 const loaded = new Set<string>()
 
 /** Google Fonts stylesheet URL for the given families (null if they are all system fonts). Shared by the live app and the HTML export. */

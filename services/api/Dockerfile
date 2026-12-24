@@ -47,7 +47,7 @@ COPY --from=build /out .
 # Build-time proof (the build fails instead of the first deploy): Node is new enough, sharp loads on this libc, every package dist imports resolves.
 COPY services/api/scripts/docker-check.mjs ./docker-check.mjs
 RUN node docker-check.mjs && rm docker-check.mjs \
- && test -f dist/index.js -a -f dist/worker.js -a -f dist/parse-worker.js -a -f dist/migrate.js -a -f dist/review-account.js -a -f dist/render-server.js -a -x /usr/bin/chromium -a -f drizzle/meta/_journal.json -a -f data/dbip-country-lite.mmdb
+ && test -f dist/index.js -a -f dist/worker.js -a -f dist/parse-worker.js -a -f dist/migrate.js -a -f dist/review-account.js -a -f dist/render-server.js -a -s dist/deck-card.html -a -x /usr/bin/chromium -a -f drizzle/meta/_journal.json -a -f data/dbip-country-lite.mmdb
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s CMD wget -qO- http://127.0.0.1:4000/health || exit 1

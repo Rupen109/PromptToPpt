@@ -6,6 +6,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { db } from './db/index.ts'
 import * as schema from './db/schema.ts'
 import { env, isProd } from './env.ts'
+import { connectorSignIn } from './connector/sign-in.ts'
 import { applyPendingGrant, hasPendingGrant } from './billing/grants.ts'
 import { visitorCountry } from './lib/country.ts'
 import * as mail from './lib/email-templates.ts'
@@ -137,7 +138,11 @@ export const auth = betterAuth({
     },
   },
   // known-breached passwords are refused (k-anonymity lookup: only a hash prefix leaves the server). Production only: it needs the network.
-  plugins: isProd ? [haveIBeenPwned({ customPasswordCompromisedMessage: 'That password appears in known data breaches. Please choose a different one.' })] : [],
+  plugins: [
+    ...connectorSignIn(), // Claude and ChatGPT ask a person for access to their decks (src/connector)
+    ...(isProd ? [haveIBeenPwned({ customPasswordCompromisedMessage: 'That password appears in known data breaches. Please choose a different one.' })] : []),
+  ],
+  disabledPaths: ['/token'], // the token plugin's own "give this browser a token" address: nothing uses it, and a login must never turn into a token without the person allowing an app
   session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
   advanced: {
     // E-mails (confirmation, reset, welcome) go out in the background: the person is signed in / redirected as soon as the account work is done, not after the mail provider has answered (a slow provider delayed every sign-up and Google sign-in). A failure is logged by Better Auth.

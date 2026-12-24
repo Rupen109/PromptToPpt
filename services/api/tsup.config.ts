@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises'
+import { buildCard } from '@prompttoppt/deck-card'
 import { defineConfig } from 'tsup'
 
 export default defineConfig({
@@ -12,4 +14,6 @@ export default defineConfig({
   sourcemap: true,
   // Workspace packages ship TS source, so they must be bundled; third-party deps stay external.
   noExternal: [/^@prompttoppt\//],
+  // the preview card connected apps show (src/connector/card.ts reads it from beside the bundle)
+  onSuccess: async () => { await writeFile('dist/deck-card.html', await buildCard()) },
 })

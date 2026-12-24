@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { CreditCard, LayoutGrid, LifeBuoy, LogOut } from '@prompttoppt/ui/icons'
+import { Blocks, CreditCard, LayoutGrid, LifeBuoy, LogOut } from '@prompttoppt/ui/icons'
 import { SigningOut, useSignOut } from '@prompttoppt/ui/sign-out'
 import { useEntitlements } from '@/lib/entitlements'
 import { WEB_URL } from '@/lib/env'
+import { useFlag } from '@/lib/flags'
 import { endSession, useUser } from '@/lib/session'
 
 const reload = () => window.location.reload()
@@ -15,6 +16,7 @@ const reload = () => window.location.reload()
 export function AccountButton() {
   const user = useUser()
   const { ent } = useEntitlements()
+  const connects = useFlag('mcp_connector')
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const { busy, signOut } = useSignOut(endSession, reload)
@@ -43,6 +45,7 @@ export function AccountButton() {
           </div>
           <Link role="menuitem" to="/" onClick={() => setOpen(false)} className={item}><LayoutGrid aria-hidden size={16} className="text-slate-500" />My presentations</Link>
           <Link role="menuitem" to="/billing" onClick={() => setOpen(false)} className={item}><CreditCard aria-hidden size={16} className="text-slate-500" />Plan &amp; billing</Link>
+          {connects && <Link role="menuitem" to="/connected-apps" onClick={() => setOpen(false)} className={item}><Blocks aria-hidden size={16} className="text-slate-500" />Connected apps</Link>}
           <a role="menuitem" href={`${WEB_URL}/support`} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={item}><LifeBuoy aria-hidden size={16} className="text-slate-500" />Help &amp; support</a>
           <button role="menuitem" type="button" disabled={busy} onClick={() => void signOut()} className={item}><LogOut aria-hidden size={16} className="text-slate-500" />Sign out</button>
         </div>

@@ -67,6 +67,7 @@ function frameOf(c: Ctx, x: number, y: number, w: number, h: number, radius: num
   else shape(c, mix(tile(c), c.bodyBg, 0.5), x, y, w, h, { radius })
 }
 
+const ARTICLE = /^(a|an|the|our|your|my|un|una|une|el|la|le|les|los|las|il|der|die|das|ein|eine|o|os|as|um|uma)$/i
 /** Title and closing: a mid-green tile bleeding off the top right corner (the first words of the subtitle on it), a wide rounded picture beside it, the first word of the title very large across the
  *  slide, the rest bold under it; at the foot a filled pill and an outlined pill carry the last parts of the subtitle. */
 function coverMain(c: Ctx, s: Cover) {
@@ -78,7 +79,9 @@ function coverMain(c: Ctx, s: Cover) {
   if (who) text(c, 'caption', [para(who)], tx + 64, 100, c.W - tx - 64 - c.M, 56, 22, { weight: 500, valign: 'middle', min: 20, animate: false, color: onTile(c) })
   frameOf(c, c.M, 188, tx - c.M - 64, th - 188, 64)
   const words = s.title.trim().split(/\s+/)
-  const first = words[0] ?? s.title, rest = words.slice(1).join(' ')
+  // an article alone says nothing at this size: it stays with the word it belongs to ("A greener | town centre")
+  const big = words.length > 1 && ARTICLE.test(words[0]!) ? 2 : 1
+  const first = words.slice(0, big).join(' '), rest = words.slice(big).join(' ')
   text(c, 'metric', [para(first)], c.M - 6, 520, inner(c) + 12, 350, 360, { weight: 400, uppercase: true, tracking: -8, lineHeight: 0.9, valign: 'middle', min: 120 })
   if (rest) text(c, 'title', [para(rest)], c.M, 876, 620, 108, 64, { weight: 700, uppercase: true, tracking: -1, lineHeight: 1, valign: 'top', min: 36 })
   const tag = ps[2], extra = ps[3]

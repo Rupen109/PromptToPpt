@@ -1,3 +1,4 @@
+import type { ConnectedApp } from './connect'
 import { createAuthClient } from 'better-auth/react'
 import { ASSIST_LIMITS, GATE_CODES } from '@prompttoppt/validation'
 import type { PhotoCredit, BackgroundOp, GateCode, Persona, QuickEditId, AspectRatio, Direction, ElementChange, Entitlements, Expectation, MorphDecision, ExportFormat, PaidPlanId, PlanId, PlanView, Presentation, PromptAnalysis, Restructure, Slide, SlideContent, SubscriptionSummary, Theme, TopUpOffer } from '@prompttoppt/validation'
@@ -241,7 +242,7 @@ export interface SaveResult {
 export interface VersionSummary {
   version: number
   createdAt: string
-  createdBy: 'generation' | 'user' | 'restore' | 'ai_edit'
+  createdBy: 'generation' | 'user' | 'restore' | 'ai_edit' | 'app'
   slides: number
 }
 export type AiEditCommand = 'rewrite' | 'shorten' | 'expand' | 'change_tone' | 'translate' | 'improve' | 'custom'
@@ -724,6 +725,23 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
       }
     },
 
+    /** Another app (Claude, ChatGPT) asking for access: what it calls itself. */
+    async connectingApp(clientId: string): Promise<{ name: string }> {
+      const { res, requestId } = await send(`/api/auth/oauth2/public-client?client_id=${encodeURIComponent(clientId)}`, {}, 'read')
+      if (!res.ok) throw await failure(res, requestId)
+      const name = ((await res.json()) as { client_name?: string }).client_name
+      if (!name) throw new ApiError(res.status, 'BAD_ANSWER', 'The app did not give its name.', undefined, requestId)
+      return { name }
+    },
+    /** The person's answer to that app, for the signed request the page was opened with (signedRequest). Returns where the browser goes next: back to the app. */
+    async answerConnectingApp(oauthQuery: string, accept: boolean): Promise<string> {
+      const { res, requestId } = await send('/api/auth/oauth2/consent', { method: 'POST', body: JSON.stringify({ accept, oauth_query: oauthQuery }) }, 'write')
+      if (!res.ok) throw await failure(res, requestId)
+      const url = ((await res.json()) as { url?: string }).url ?? ''
+      if (!URL.canParse(url) || /^(javascript|data|vbscript|blob|file):/i.test(url)) throw new ApiError(res.status, 'BAD_ANSWER', 'The app did not say where to go back to.', undefined, requestId)
+      return url
+    },
+
     /** Saves the answer to "Which of these best describes you?" on the signed-in person's account. */
     setPersona: (persona: Persona) => request<{ persona: Persona }>('/api/v1/me/persona', { method: 'PUT', body: JSON.stringify({ persona }) }),
 
@@ -1086,6 +1104,9 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     plans: () => request<PlansResponse>('/api/v1/plans'),
     entitlements: () => request<Entitlements>('/api/v1/me/entitlements'),
     flags: () => request<Record<string, boolean>>('/api/v1/flags'),
+    /** The apps (Claude, ChatGPT) this person let into their account, and the way to end one: it stops working at once */
+    connectedApps: () => request<ConnectedApp[]>('/api/v1/connected-apps'),
+    disconnectApp: (clientId: string) => request<null>(`/api/v1/connected-apps?clientId=${encodeURIComponent(clientId)}`, { method: 'DELETE' }),
     /** Server-gated: Starter gets UPGRADE_REQUIRED. Real export arrives in the export phase. */
     /** PPTX comes back as a file (`{ blob, filename }`); the other formats are rendered in the browser after the server authorises them (`{ mode: 'client' }`). */
     /** `slideIds`: only these slides (in deck order); absent = the whole deck */
@@ -1183,3 +1204,4 @@ export function safeRedirect(next: string | null | undefined, allowedOrigins: st
   return fallback
 }
 export * from './plans'
+export * from './connect'

@@ -24,7 +24,7 @@ afterAll(async () => {
   invalidateFlags()
 })
 
-const row = (o: Partial<FlagRow> = {}): FlagRow => ({ key: 'ai_assistant', enabled: true, rolloutPercent: 100, plans: [], note: null, updatedBy: null, updatedAt: new Date(), ...o })
+const row = (o: Partial<FlagRow> = {}): FlagRow => ({ key: 'ai_assistant', enabled: true, rolloutPercent: 100, plans: [], adminsOnly: false, note: null, updatedBy: null, updatedAt: new Date(), ...o })
 
 describe('non-admin and anonymous access', () => {
   it('401 anonymous / 403 normal user on every admin audit + flags route', async () => {
@@ -160,6 +160,10 @@ describe('flag resolution', () => {
     expect(resolveFlag('ai_assistant', row({ rolloutPercent: 0 }), { userId: 'x' })).toBe(false)
     expect(resolveFlag('ai_assistant', r30)).toBe(false)
     expect(resolveFlag('ai_assistant', row({ rolloutPercent: 100 }))).toBe(true)
+    // a try-out: owner accounts only, whatever the percentage and plans say
+    const own = row({ adminsOnly: true, rolloutPercent: 0, plans: ['gold'] })
+    expect([resolveFlag('ai_assistant', own, { userId: 'x', isAdmin: true }), resolveFlag('ai_assistant', own, { userId: 'x' }), resolveFlag('ai_assistant', own)]).toEqual([true, false, false])
+    expect(resolveFlag('ai_assistant', row({ adminsOnly: true, enabled: false }), { userId: 'x', isAdmin: true })).toBe(false)
   })
 
   it('plan restriction: only listed plans', () => {

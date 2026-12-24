@@ -9,6 +9,7 @@ import { salesRoutes } from '../admin/routes/sales.ts'
 import { subscriptionsRoutes } from '../admin/routes/subscriptions.ts'
 import { imagesRoutes } from '../admin/routes/images.ts'
 import { morphRoutes } from '../admin/routes/morph.ts'
+import { connectedAppsRoutes } from '../admin/routes/connected-apps.ts'
 import { freeToolsRoutes } from '../admin/routes/free-tools.ts'
 import { marginRoutes } from '../admin/routes/margin.ts'
 import { presentationsRoutes } from '../admin/routes/presentations.ts'
@@ -69,6 +70,7 @@ admin.route('/subscriptions', subscriptionsRoutes)
 admin.route('/images', imagesRoutes)
 admin.route('/morph', morphRoutes)
 admin.route('/free-tools', freeToolsRoutes)
+admin.route('/connected-apps', connectedAppsRoutes)
 admin.route('/margin', marginRoutes)
 admin.route('/presentations', presentationsRoutes)
 admin.route('/exports', exportsRoutes)
