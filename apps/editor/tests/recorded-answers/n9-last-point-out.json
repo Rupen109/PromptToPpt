@@ -1,0 +1,41 @@
+[
+ {
+  "key": "8acebb1a0cc00fa7f260553da8986a3ecb38086e9a0be7d6b8ca59a577d63e57",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Remove the last point on slide 3.\",\n  \"relation\": \"follow_up\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"Remove the last point on slide 3\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1454,
+   "cachedTokens": 0,
+   "outputTokens": 76,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "250eb6e2ceed7fca42d0d31cd73b9cef5022473d976cf10bbbf7ece8005ce112",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"text\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 3\n        }\n      ],\n      \"values\": {\n        \"request\": \"remove the last point\",\n        \"addPoints\": -1\n      },\n      \"phrase\": \"the last point on slide 3 is wrong take it out\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5160,
+   "cachedTokens": 2008,
+   "outputTokens": 155,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "3df0ff4351fca2ef11d69f16485bb80228e65109f3eac58b03c3187770e9662b",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"text\",\"targets\":[{\"by\":\"number\",\"n\":3}],\"values\":{\"request\":\"remove the last point\",\"totalPoints\":2},\"phrase\":\"the last point on slide 3 is wrong take it out\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5212,
+   "cachedTokens": 2009,
+   "outputTokens": 77,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

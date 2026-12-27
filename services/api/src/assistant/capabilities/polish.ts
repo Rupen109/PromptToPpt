@@ -1,5 +1,5 @@
 import { planHierarchy, planPolish, polishLeftovers, slideAttention } from '@prompttoppt/theme'
-import type { ElementChange } from '@prompttoppt/validation'
+import type { ElementChange, Presentation, Slide, Theme } from '@prompttoppt/validation'
 import { lockedSlides } from './preflight.ts'
 import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
@@ -14,12 +14,16 @@ import type { z } from 'zod'
  * What it cannot fix for certain (boxes on top of each other) is said, and the WORDS are offered as the next step (a separate, priced writing task the person chooses).
  */
 /** words that say the person does not like how the slide looks, without saying what to change */
-const NOT_HAPPY = /\b(better|boring|dull|plain|bland|lifeless|meh|uninspiring|ugly|not (good|nice|great)|nicer|prettier|more (interesting|exciting|attractive|appealing)|spice\b.*\bup|jazz\b.*\bup|stand out more)\b/i
+const ONLY_TIDY = /\b(tid(?:y|ied|ier)|clean(?:ed)?(?:\s+up)?|neat(?:en|er)?|align(?:ed|ment)?|line\s+up|spacing|straighten)\b/i // (asked only to tidy: "already tidy" is the whole answer; any other wish about how a slide looks is not answered by it)
 const LEFTOVER: Record<string, string> = {
   overlap: 'two boxes sit on top of each other (move one, or ask for a new layout)',
   picture_shape: 'a picture is squeezed out of shape',
   empty_slide: 'the slide is empty',
 }
+
+/** a slide tidying would change nothing on (its design laid it out, or its boxes already line up), and that reads well */
+export const nothingToTidy = (s: Slide, theme: Theme, aspect: Presentation['aspectRatio']): boolean =>
+  !planPolish(s, theme, aspect).changes.length && !slideAttention(s, theme, aspect).some((a) => a.code === 'contrast' && a.fix === 'readable')
 
 export const polish: Capability<z.infer<typeof VALUES.polish>> = {
   family: 'polish', values: VALUES.polish, scope: 'slides', cost: 'action',
@@ -67,7 +71,7 @@ export const polish: Capability<z.infer<typeof VALUES.polish>> = {
     }
     // "make it better", "it looks boring" on ONE slide its design laid out: tidying finds nothing, but the person is not happy with it. "Nothing needed changing" would
     // dismiss them (suite 177 V1/V2, 2026-12-24): the ways that DO change it are offered as a question (free), each a message they can send with one click.
-    if (!elementChanges.length && !ops.length && !refused.length && ids.length === 1 && already.length === 1 && NOT_HAPPY.test(ctx.instruction) && ctx.instruction.length <= 80) {
+    if (!elementChanges.length && !ops.length && !refused.length && ids.length === 1 && already.length === 1 && !ctx.chosen && !ONLY_TIDY.test(ctx.instruction) && ctx.instruction.length <= 80) {
       const s = ctx.virtual.slides.find((x) => x.id === ids[0])
       const n = numberOf(ctx.state, ids[0]!)
       if (s && n && s.layoutId !== 'morph-template') {

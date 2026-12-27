@@ -34,6 +34,10 @@ describe('step 2: only the assistant\'s own words are repaired', () => {
   ]
   for (const [typed, want] of fixes) it(`"${typed}"`, () => expect(repairMessage(typed)).toBe(want))
 
+  it('a word of the vocabulary with its normal ending is a real word: "I deleted it" is not "delete it"', () => {
+    for (const s of ['i deleted the team slide by mistake get it back', 'i removed the title and moved the chart', 'the slide i duplicated is translated already', 'deleting and rewriting slides']) expect(repairMessage(s)).toBe(s)
+  })
+
   it('never touches a topic, a name, a number, a colour, an address, quoted text or a real word', () => {
     for (const s of [
       'add a slide about margetting funnels for Acme Corp',

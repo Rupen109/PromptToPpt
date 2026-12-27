@@ -12,5 +12,5 @@ const SPIN = 'h-3.5 w-3.5 animate-spin rounded-full border-2 border-current bord
 export function LinkBusy({ arrow }: { arrow: boolean }) {
   const { pending } = useLinkStatus()
   if (pending) return <span aria-hidden data-testid="link-busy" className={SPIN} />
-  return arrow ? <span aria-hidden className="relative inline-block transition-transform duration-200 motion-safe:group-hover:translate-x-1"><ArrowRight size={16} strokeWidth={2.5} /></span> : null
+  return arrow ? <span aria-hidden className="relative inline-block transition-transform duration-200 motion-safe:group-hover:translate-x-1 rtl:motion-safe:group-hover:-translate-x-1"><ArrowRight size={16} strokeWidth={2.5} /></span> : null
 }

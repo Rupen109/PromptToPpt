@@ -35,7 +35,7 @@ export function WordTool() {
 
   const meta = out && `${out.sections} section${out.sections === 1 ? '' : 's'} · ${out.words.toLocaleString('en-US')} words${out.tables ? ` · ${out.tables} table${out.tables === 1 ? '' : 's'}` : ''}`
   return (
-    <div className="flex flex-col gap-6 text-left">
+    <div className="flex flex-col gap-6 text-start">
       <Card tone="white" radius="3xl" shadow="md" border hover={false} className="p-5 md:p-7" wrapperClassName="h-auto">
         <button type="button" disabled={busy} onClick={() => input.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void pick(e.dataTransfer.files[0]) }}
           className="w-full rounded-2xl border-2 border-dashed border-foreground bg-[#f8f9fc] px-6 py-10 text-center hover:bg-[#f0f4f8] focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60">

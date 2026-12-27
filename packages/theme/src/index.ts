@@ -13,6 +13,7 @@ export * from './palettes'
 export * from './brand'
 export { brandTheme } from './brand-theme'
 export * from './slide-theme'
+export * from './footer'
 export * from './background-state'
 export * from './deck'
 

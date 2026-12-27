@@ -419,3 +419,84 @@ Checks I corrected (the assistant was right): Q5 "make the title on slide 2 fly 
 Model notes from the ledger: reading and planning answer on gemini-3.1-flash-lite (the plan model by design), writing on 3.6-flash. On the free keys: some reads and writes timed out or met "high demand" and were retried (C3 read, earlier G1 and V3 writer), and a few planning answers failed the schema once and were repaired (C5 empty values; earlier Q4, G4). X2 and X4 writer answers fell back to Flash-Lite after a 3.6-flash answer; both still passed. None of the final failures was a timeout.
 Unit tests: "suite 177 rules" in `assistant.test.ts`, the text-fill test in `element-ops.test.ts`.
 Open: nothing from this list. Seen, not changed: the editor sends the undo list as summaries only, so a moved change is rebuilt from the earlier message, not from the exact change; if the editor sent the last change's object and operation with `recent`, the move could be exact.
+
+## 18. Ninth list: 50 prompts proved in code, no model call (2026-12-24)
+
+The free Gemini quota runs out fast and the paid key is not for tests, so this list is proved **offline**. `services/api/src/assistant/scenarios-ninth.ts` holds 50 new prompts, each with the perfect understanding and one to three understandings a fast model can give instead (`misread`: 88 in all). All 138 cases go through the real pipeline, the real editor commands, the verifier and the message composer (`apps/editor/tests/assist-scenarios.test.ts`), and are judged on the deck itself. The right outcome is the change asked for, or an honest question or refusal that names the reason. `misread` is part of the scenario format, so any older scenario can get misreadings too.
+
+None repeats an earlier prompt: compared by script with the 872 prompts of suites 167, 168, 170, 171, 174-177 and `scenarios.ts` (757 different ones), and the closest read by hand.
+
+| | Perfect understanding | Misreadings |
+|---|---|---|
+| Before the fixes | 21 of 50 | 1 of 88 (by luck, on a weak deck) |
+| After | 50 of 50 | 88 of 88 |
+
+Many of the 29 first failures were a bare "I can't do that yet" with no reason and no way on, not a wrong change. The misreadings are the worse half: there the answer was usually a wrong change and "Done".
+
+**What was fixed (causes, not prompts; the understand prompt is unchanged):**
+
+| Cause | Fix |
+|---|---|
+| A fast model loses exact things the sentence states: the slide number, before / after, "keep only", how many copies, which row, half, ten PERCENT | `said.ts`: ordered readers that hold the plan to what the words and the deck settle; when the words do not settle it, the plan stays the model's |
+| Requests the app answers elsewhere (password, PDF with notes, loop, file size, own template, live rate…) became the nearest slide change | `app-requests.ts`: one table, a row for each request: the plain answer and the button that helps. A new product limit is a new row |
+| Arithmetic was the model's, and the no-made-up-figures guard rightly refused the result | operations code works out from the deck: `table_math`, `table_total`, `chart_math`; also `table_row_move`, `table_row_highlight` (`packages/theme/src/assist/element-ops.ts`) |
+| No operation for: blank slides, several copies, reverse order, a point removed / swapped / moved, clearing notes, taking out a word, exchanging two photos, colours from a photo | added in `capabilities/{slides,writing,look,elements}.ts`; none of them asks the model to write |
+| "i deleted the slide" was repaired to "i delete the slide" | `message/clean.ts`: a vocabulary word with a normal ending is a real word, not a typo |
+| Removed speaker notes stayed in the slide's content and came back | `setSpeakerNotes` (editor `commands.ts`) empties both copies |
+| The chat's sentence was not true: "Wrote the speaker notes" after removing them, "your uploaded picture" after exchanging two photos, "slide 6 was already there" after moving a block | `claims.ts`, `expectations.ts` |
+
+The readers were then tried on messages written to fool them ("add a point about password policy", "make the continuous improvement slide shorter", "make all slides light, keep only slide 3 dark"): 17 of the first 25 were caught wrongly by `app-requests.ts`, and the patterns were tightened. Those messages are now tests (`said.test.ts`).
+
+**Still to run on the real model:** `e2e/suites/179-edit-with-ai-ninth-list.mjs`, the same 50 prompts. It has NOT been run. Its checks were tried on the engine's offline answers: 49 of 50 agree, and none accepts an empty "Done" (`outline` needs real writing, the mock types placeholder text). To save quota start with the ten that depend most on the model:
+`ONLY=outline,references,questions,astable,kwame,changedmind,reds,nophoto,sign,secondicon`
+
+**What offline cannot prove:** which understanding the real model gives (a misreading nobody listed can still go wrong), the quality of what it writes, and the server's own steps (photo search, reading a photo's colours, credits). The word readers cover Latin script only, so the same requests in Hindi or Gujarati letters depend on the model.
+Open: "change the icon of the second step" is answered with "select the one to change", not done.
+
+**Then on the real model, free keys only (2026-12-24).** `apps/editor/tests/assist-recorded.test.ts` asks the real model once, keeps its answers and replays them for free; the same deck, pipeline and checks as the offline scenarios.
+- The 50 prompts: 39 passed, 0 failed, 11 not asked yet (the day's free quota ran out). They are SKIPPED, not passed, until `RECORD=1` finishes them.
+- Prompts nobody had tried before, five rounds, 105 in all. The last round: 14 of the 18 answered were right (78%). Every fault found was fixed at its cause and retried. There has been no fresh round since those fixes, so 78% is the last honest score; the bar for production is 90% on unseen prompts, with no wrong change and no false "Done".
+
+## 19. The check step: the answer compared with the message before "Done" (2026-12-25, free Gemini keys)
+
+**What it is.** After the plan and the writing, and before anything is applied, one fast-tier call compares the person's message with a description of the answer **made by code** (`services/api/src/assistant/check.ts`, `describePlan`): every change with its slide, words before and after, where new boxes land ("directly under the title", "at the bottom, 6% high"), what is said as not done or already so. The model never describes its own work.
+- Matches → delivered as it is.
+- Mismatch → planned once more with the reason (`pipeline.ts`, `checked()`; the reading is reused, credits never exceed the first plan's). The second answer is checked again.
+- Still wrong → parts only left out are said as not done and the rest is delivered; anything else changes nothing, and the person is told in their own words ("I did not change anything: what I planned for "…" did not match what you asked").
+- An answer that only refuses keeps its own reason. A check that fails or is slow (10 s) never blocks: the answer goes out as it would without the check.
+- Flag `assistant_check`, **off by default**. Each run is logged as `assist_check` (result, problems).
+- Cost: about 780 input and 16 output tokens a message on the fast tier, ≈ $0.0001 (well under 0.1 credit). A second plan, when one is needed, costs what a normal plan does.
+
+**Rounds on the real model (free keys, `apps/editor/tests` harness, CHECK=1):**
+
+| Round | Prompts measured | Check false alarms | Wrong answers stopped by the check |
+|---|---|---|---|
+| 1 (36 prompts) | 33 | 8, all from gaps in the code-made description (no slide words, no speaker notes, text boxes measured instead of their words) | 2 |
+| 2 (same 36, description fixed) | 35 | 0 | 2 (invented timeline items rewritten; a refusal) |
+| 3 (24 unseen prompts) | 23 | 1 (a true "already bold" doubted) | 2 |
+| 3 again (final code) | 24 | 0 | 2 (metrics "reversed" by duplicating one; the wrong titles turned green) |
+| 4 (24 unseen) | 23 | 1 (a right swap of Q1 and Q2) | 0 |
+| 5 (24 unseen + 4 again) | 21 | 1 (the footer's own "not on the first slide" note) | 0 |
+| 6 (24 unseen + 5 again) | 18 (8 never answered: free keys overloaded) | 4 (blank slide place, icons, a bold header, a small move: all gaps in the description) | 0 |
+| 7 (16 unseen + 14 again) | 24 (6 never answered) | 2 (icons, a slide already in place) | 0 |
+| 8 (18 unseen + 12 again) | 30 (all answered) | 1 ("no photos on the team slide": right, the slide has initial circles; the answer stayed) | 0 |
+
+**Unseen prompts, right first time:** round 3 18/24 (75%), round 4 21/23 (91%), round 5 18/21 (86%), round 6 13/18 (72%), round 7 13/16 (81%), round 8 27/30 (90%: 17 of 18 unseen, 10 of 12 again). Rounds 4 to 8 together: 92 of 108 (85%). Round 8 alone reached the 90% bar; the running total is below it. Of the 13 misses, 8 were the check doubting a right answer because the code-made description left something out; each such gap is now described (see below). 2 were wrong answers delivered as "Done" (round 7: one of four step headings left out; the founders' "photos" read as every shape). Both are fixed at the cause and proved by scenarios. 3 were honest refusals or open gaps. Rounds 6 and 7 ran on 2026-12-25, when the free keys were overloaded: 14 prompts never got an answer and are not counted.
+
+**Fixed at the cause along the way:** "already so" notes name the state ("is already bold", "already has a soft shadow") and the objects by their words ("The headings "Open", "Sell" and "Snap" on slide 4"), and the check is told that state is measured by code; places are measured against where every object ends up; a merged slide keeps every figure (`exact`); an emptied field gets a plain message instead of the raw validation text; "make this slide dark" on a slide that already looks dark is "already dark", not a recolour; not-done notes quote the person's words, never a line of the answer. Scenarios: `element-already-named-headings`, `slide-mode-dark-already-looks`, `merge-keeps-every-item`; unit tests: `check.test.ts`.
+
+**Fixed after rounds 4 to 7 (code reads the words; scenarios in `scenarios-ninth.ts` FRESH3_LIST and `scenarios.ts`):**
+- Words under a big number go into the layout's own label (`figureOnly`, `stackUnder`); "put the metrics in reverse order" is exact moves on the slide's own list (`itemsReverse`); "launch moves to Q4" sets the label and keeps time order, swapping with an item that already has it (`itemToWhen`); "put Close before Snap" is about items on the slide on screen, not slides (`itemBeforeItem`); "add a point to the Larkspur side" finds the group by its heading (`pointToGroup`); a comparison's third side is an honest "turn it into a table" (`comparison_third`).
+- Charts: a series or an item renamed, its figures kept (`chart_rename`, said.ts `chartRename`).
+- Objects: "photos" are pictures (a plan that reaches for every shape is held to pictures, `picturesAsSaid`); a plural kind ("the step headings") is the whole kind when the plan listed some by words the person never typed (`kindAsSaid`); a text named by its exact words is that object only (`resolveElements` `wholeObjects`).
+- "Already so" says where and what: "Slide 7 is already right before slide 8"; "The headings "Open", "Sell" and "Snap" on slide 4 are already bold"; "Slide 12 is already dark".
+- What the check reads now also has: where a blank slide goes, the icons on a slide's points, table cell styles, how far an object moved, every setting of a design part the deck did not have yet, and the objects of the same kind left unchanged on a slide.
+
+**Fixed after round 8 (2026-12-25):**
+- A quote typed in single marks ('I finally close on time' - a trader in Leeds) is kept as typed with who said it; before, only double marks were read and the author became a blank. An apostrophe inside the words never ends the quote, and who said it runs past "in" (`grounding.ts` `quotedIn`, `asTyped`; said.test.ts).
+- "Add an icon to each step" on steps named in one word ("Open", "Snap") picks each icon from the step's name and what it says ("Photograph receipts"), so four steps get four fitting icons, not four ticks (`itemWords`); the icon list knows photograph, receipt, sell, total. When the design puts the icons where the step numbers were, the answer says so and how to get the numbers back (icons.test.ts, scenario `step-icons-by-meaning`).
+- "Add a second line to the chart for Paying traders: …" on a bar chart adds the series as a line over the bars (combo charts, docs/AI_DATA_VISUALS.md §9); before, it added a fourth bar.
+
+**Footer on the title slide (owner, 2026-12-25).** Theme style `footerOnTitle` (default off: a cover has no page number). Design tab: Footer > Title slide > "Show it there too". Edit with AI reads it from the person's own words (`capabilities/footer.ts` `coverSaid`): "on every slide", "including the cover" or "on the cover too" put it on the cover; "not on the cover" or "take the numbers off the cover" take it off the cover only, never off every slide; a message about the logo says nothing about it. When the footer is put on and the cover is not mentioned, the answer says it is not on the title slide and how to add it. One shared module (`packages/theme/src/footer.ts`) tells the editor, the PowerPoint export and the layout engine where the footer goes, on which slides, and its colour, read from what is under it (a dark panel on a cover gets light words). A cover that shows the footer keeps the footer strip clear: measured on all 263 cover designs, 0 put words there (2 did before). Tests: `footer.test.ts`, `pptx-footer.test.ts`, scenarios `footer-every-slide-cover`, `footer-cover-too`, `footer-cover-already`, `footer-off-cover-only`, `footer-cover-no-footer`.
+
+**Still open:** "put the picture on slide 2 on the left" on a big-number slide is an honest refusal (it would cover the number). "Add a takeaway under the chart" replaces the chart slide's one takeaway and says "Changed the takeaway to …", rather than adding a second one.

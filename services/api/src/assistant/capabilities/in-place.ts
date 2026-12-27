@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { describeElement } from '@prompttoppt/theme'
+import { describeElement, standOf } from '@prompttoppt/theme'
 import { lengthTarget, lengthProblem, textLength, type TextGoal } from '@prompttoppt/validation'
 import type { ElementChange, Slide, SlideElement, TextElement } from '@prompttoppt/validation'
 import { figuresOf } from '../../generation/policy.ts'
@@ -76,6 +76,8 @@ const cap = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`
  * Rewrites the words of `items` (text boxes; others are said and skipped) for `request`, in ONE writing call (and one more for a slide whose goal was missed), or
  * writes `exact` (the person's own typed words) into them by code. `goal` (a slide's words: shorter, longer, N points) is checked over all the boxes together.
  */
+/** the message names this kind of text */
+const namedIn = (t: string, role: string): boolean => ({ title: /\b(?:titles?|headings?|headlines?)\b/i, subtitle: /\bsub-?\s?(?:titles?|headings?)\b/i, heading: /\b(?:headings?|headlines?|cards?)\b/i, body: /\b(?:bod(?:y|ies)|bullets?|points?|paragraphs?|lists?|text)\b/i, caption: /\bcaptions?\b/i } as Record<string, RegExp>)[role]?.test(t) ?? true
 export async function rewriteInPlace(ctx: RunCtx, items: InPlaceItem[], request: string, opts: { exact?: string[] | null; goal?: TextGoal; useSources?: boolean; /** the whole slide's words were asked for (not boxes the person named): a box may stay as it is */ slideLevel?: boolean } = {}): Promise<InPlaceResult> {
   const out: InPlaceResult = { elementChanges: [], refused: [], already: [], written: 0 }
   const texts = items.filter((i) => i.element.type === 'text' && !i.element.locked && !ctx.virtual.slides.find((s) => s.id === i.slideId)?.locked)
@@ -134,8 +136,11 @@ export async function rewriteInPlace(ctx: RunCtx, items: InPlaceItem[], request:
     const lost = edited ? [] : figuresOf(was.join(' ')).filter((f) => !nowFigs.includes(f))
     if (exact && lines.join('\n') === was.join('\n')) { out.already.push(`${cap(describeElement(el))} already says that.`); continue }
     const why = !lines.length ? 'it came back empty' : lines.join('\n') === was.join('\n') ? 'it came back with the same words' : lost.length ? `it dropped the figure${lost.length === 1 ? '' : 's'} ${lost.slice(0, 5).join(', ')}` : !exact && !bounds && !wantLines && lines.join(' ').length > Math.max(400, was.join(' ').length * 3) ? 'it came back far longer than the box can hold' : ''
+    // (a box the message never names, sent along and rightly left as it was, is no part not done: "cut the last bullet to five words" was "partly done" for its title, 2026-12-24)
+    if (texts.length > 1 && lines.length && lines.join('\n') === was.join('\n') && !namedIn(ctx.instruction, el.role)) continue
     if (why) { out.refused.push(`I couldn't rewrite ${describeElement(el)} (${why}), so I left it exactly as it was.`); continue }
-    out.elementChanges.push({ slideId: i.slideId, elementId: el.id, patch: { paragraphs: rebuiltParagraphs(el.paragraphs, lines) }, verb: exact ? 'Changed the words of {}' : 'Rewrote the words of {}', desc: describeElement(el) })
+    const slide = ctx.state.doc.slides.find((s) => s.id === i.slideId), stand = slide && standOf(slide, el) // (another task of the same answer may draw the slide again: the words then go to the box that took its place)
+    out.elementChanges.push({ slideId: i.slideId, elementId: el.id, ...(stand ? { stand } : {}), patch: { paragraphs: rebuiltParagraphs(el.paragraphs, lines) }, verb: exact ? 'Changed the words of {}' : 'Rewrote the words of {}', desc: describeElement(el) })
     slides.add(i.slideId)
   }
   if (!exact) out.written = slides.size

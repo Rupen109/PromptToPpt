@@ -690,7 +690,7 @@ export function drawVariant(c: Ctx, s: SlideContent): boolean {
   const v = want ? set[want] : undefined
   let pick = v && (!v.fits || v.fits(c, s as never)) ? v : set['default']!
   // ONE RULE FOR EVERY COMPOSITION: drawn first on a scratch copy; if any of its text boxes cannot hold these words even at its smallest size (the validator's own
-  // overflow measure), or its table runs off the slide, the slide type's default draws them instead. A template's look gives way on that one slide; words are never cut or spilled
+  // overflow measure), or its table runs off the slide, or the composition cannot be drawn with this few items, the slide type's default draws them instead. A template's look gives way on that one slide; words are never cut or spilled
   if (pick !== set['default'] && overflows(c, s, pick)) pick = set['default']!
   pick.draw(c, s as never)
   return true
@@ -698,7 +698,9 @@ export function drawVariant(c: Ctx, s: SlideContent): boolean {
 
 function overflows(c: Ctx, s: SlideContent, v: Variant<never>): boolean {
   const probe: Ctx = { ...c, els: [], id: () => 'probe', ...(c.effects ? { effects: [...c.effects] } : {}) }
-  v.draw(probe, s as never)
+  // a composition made for more items than this slide has (a podium for one figure, a spine between one person) draws nothing usable: it does not fit either
+  try { v.draw(probe, s as never) } catch { return true }
+  if (probe.els.some((e) => ![e.x, e.y, e.width, e.height].every(Number.isFinite) || e.width <= 0 || e.height <= 0)) return true
   // a table's box is its REAL height (layout/table-fit.ts): one that runs past the slide's bottom edge at its smallest size does not fit this composition either
   return probe.els.some((e) => (e.type === 'text' && estimateTextHeight(e.paragraphs, e.fontSize, e.width, metricOptsFor(e, c.theme)) > e.height * 1.02) || (e.type === 'table' && e.y + e.height > c.H + 1))
 }

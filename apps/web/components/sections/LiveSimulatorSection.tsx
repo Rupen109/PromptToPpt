@@ -29,7 +29,7 @@ export function LiveSimulatorSection() {
           subtitle="Drop in a report, a spreadsheet or a web page. The AI reads it, picks out the numbers and points that matter, and designs the slide for you."
         />
 
-        <figure aria-label="Example: a dense report becomes a clear slide" className="mt-10 md:mt-14 bg-white rounded-[32px] p-5 md:p-12 shadow-[0_20px_40px_rgba(0,0,0,0.05)] border border-border text-left relative">
+        <figure aria-label="Example: a dense report becomes a clear slide" className="mt-10 md:mt-14 bg-white rounded-[32px] p-5 md:p-12 shadow-[0_20px_40px_rgba(0,0,0,0.05)] border border-border text-start relative">
           <div className="flex flex-col lg:flex-row gap-10 lg:gap-24 items-stretch relative max-lg:max-w-xl max-lg:mx-auto">
             {/* Before: the source, with the figures the slide will use marked */}
             <div className="flex-1 min-w-0 bg-white border-2 border-dashed border-border-strong rounded-3xl p-4 sm:p-7 flex flex-col gap-4">
@@ -37,18 +37,18 @@ export function LiveSimulatorSection() {
               <div className="flex items-center gap-2 rounded-md border border-border bg-slate-100 px-3 py-2 font-heading text-xs font-bold text-slate-600">
                 <FileText aria-hidden size={14} className="shrink-0 text-red-500" />
                 <span className="min-w-0 truncate">Q3_board_report.pdf</span>
-                <span className="ml-auto shrink-0 font-sans font-medium text-slate-600">example</span>
+                <span className="ms-auto shrink-0 font-sans font-medium text-slate-600">example</span>
               </div>
               <p className="font-sans text-[13px] leading-6 text-slate-600 [overflow-wrap:anywhere]">
                 …the quarter closed strongly. Net revenue retention reached <mark className={MARK}>142%</mark> in the enterprise cohort, up from <mark className={MARK}>128%</mark> in Q2, while logo churn fell to <mark className={MARK}>2.1%</mark>. Expansion came mainly from seat growth at accounts with more than 500 employees (table 7). The hiring plan adds 14 roles, mostly in sales and support…
               </p>
               <div className="mt-auto overflow-hidden rounded-md border border-border font-sans text-xs text-slate-600" role="table" aria-label="Table 7 from the report">
                 <div role="row" className="grid grid-cols-[1fr_3.5rem_3.5rem] gap-x-2 bg-slate-100 px-3 py-1.5 font-heading font-bold text-slate-600">
-                  <span role="columnheader">Table 7</span><span role="columnheader" className="text-right">Q2</span><span role="columnheader" className="text-right">Q3</span>
+                  <span role="columnheader">Table 7</span><span role="columnheader" className="text-end">Q2</span><span role="columnheader" className="text-end">Q3</span>
                 </div>
                 {TABLE.map(([name, q2, q3]) => (
                   <div key={name} role="row" className="grid grid-cols-[1fr_3.5rem_3.5rem] gap-x-2 border-t border-border px-3 py-1.5 tabular-nums">
-                    <span role="cell" className="min-w-0 truncate">{name}</span><span role="cell" className="text-right">{q2}</span><span role="cell" className="text-right font-semibold text-foreground">{q3}</span>
+                    <span role="cell" className="min-w-0 truncate">{name}</span><span role="cell" className="text-end">{q2}</span><span role="cell" className="text-end font-semibold text-foreground">{q3}</span>
                   </div>
                 ))}
               </div>

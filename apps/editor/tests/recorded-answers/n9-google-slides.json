@@ -1,0 +1,28 @@
+[
+ {
+  "key": "b1284c29223a08e472f2598a356b6c135804034f27adb971e5f144c8ba8057f6",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"request\":\"Export this presentation to Google Slides.\",\"relation\":\"new\",\"assumptions\":[],\"parts\":[\"Export this presentation to Google Slides.\"],\"remember\":[],\"forget\":[],\"language\":\"en\"}",
+  "usage": {
+   "inputTokens": 1447,
+   "cachedTokens": 0,
+   "outputTokens": 39,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "642a90c061dda9faf9188ab13cb4573927660b078e3102073e549182aa646b40",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": [\n    \"other_app\"\n  ]\n}",
+  "usage": {
+   "inputTokens": 5162,
+   "cachedTokens": 2008,
+   "outputTokens": 71,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

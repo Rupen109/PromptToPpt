@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alignCells, alignOf, cellSpans, describeArea, insertColumn, insertRow, mergeCells, removeColumn, removeRow, reorderRows, unmergeCells, validMerges, type TableGrid } from '@prompttoppt/validation'
+import { alignCells, alignOf, cellSpans, describeArea, insertColumn, insertRow, mergeCells, removeColumn, removeRow, reorderColumns, reorderRows, unmergeCells, validMerges, type TableGrid } from '@prompttoppt/validation'
 
 /** the one rule for merged table cells (packages/validation table-merge.ts): editor, screen, PowerPoint file, import and assistant all use it */
 const table = (o: Partial<TableGrid> = {}): TableGrid => ({
@@ -97,6 +97,13 @@ describe('merges follow their cells when the grid changes', () => {
     expect(r.ok && r.parts.merges).toEqual([{ row: 2, column: 1, rows: 1, columns: 2 }])
     expect(r.ok && r.parts.highlights).toEqual([{ row: 2, column: 0, fill: '#FF0000' }])
     expect(r.ok && r.parts.rows[2]![0]).toBe('Basic')
+  })
+
+  it('columns change places: highlights, cell formats and merges down a column travel with it; a merge across columns refuses the move', () => {
+    const r = reorderColumns({ ...table(), merges: [{ row: 0, column: 1, rows: 2, columns: 1 }], highlights: [{ row: 0, column: 1, fill: '#FF0000' }], aligns: [{ row: 1, column: 3, h: 'right' }] }, [0, 2, 3, 1])
+    expect(r.ok && r.parts).toMatchObject({ header: ['Plan', 'Q2', 'Q3', 'Q1'], merges: [{ row: 0, column: 3, rows: 2, columns: 1 }], highlights: [{ row: 0, column: 3, fill: '#FF0000' }], aligns: [{ row: 1, column: 2, h: 'right' }] })
+    expect(r.ok && r.parts.rows[0]).toEqual(['Basic', '12', '14', '10'])
+    expect(reorderColumns({ ...table(), merges: [{ row: -1, column: 1, rows: 1, columns: 2 }] }, [1, 0, 2, 3])).toMatchObject({ ok: false, why: expect.stringMatching(/merged across columns/) })
   })
 
   it('areas are named the way people count', () => {

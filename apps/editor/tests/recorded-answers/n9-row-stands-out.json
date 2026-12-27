@@ -1,0 +1,28 @@
+[
+ {
+  "key": "866b9adf25b4bbe1d83accc425057ecef402cd755ff82633f81ccd0e4a94be13",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Highlight the \\\"pro plan\\\" row in the table on slide 11.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"highlight by changing the background color of the row\"\n  ],\n  \"parts\": [\n    \"highlight the \\\"pro plan\\\" row in the table on slide 11\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1455,
+   "cachedTokens": 0,
+   "outputTokens": 104,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "1683904e3b933503b6e5e51b94f7df9d0710b40eeb64ee60cf6d153e0fca5f1b",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"element\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 11\n        }\n      ],\n      \"values\": {\n        \"highlight\": \"pro plan row\"\n      },\n      \"phrase\": \"make that row stand out\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5267,
+   "cachedTokens": 2009,
+   "outputTokens": 140,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

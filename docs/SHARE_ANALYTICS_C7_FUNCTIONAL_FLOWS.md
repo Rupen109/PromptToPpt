@@ -13,7 +13,9 @@ When an owner shares a deck with a **view-only link**, they can see **how it is 
 * **time** on each slide — counted only while the page is visible and the person is active (a tab in the background, or no activity for 2 minutes, stops the clock); **slides reached**; **completed** = reached the last slide;
 * coarse **device** (phone / tablet / computer), the **website they came from** (host only) and **country** (only when the hosting network provides it).
 
-**What is never recorded:** IP addresses, names, e-mail addresses, the browser's user-agent string, cookies. The visitor id is stored only as a one-way hash that cannot be linked across presentations. Visitors with "Do Not Track" switched on are not measured. The viewer page says so in one plain line. The owner can clear a deck's analytics at any time; data older than 400 days is deleted.
+**What is never recorded:** IP addresses, names, the browser's user-agent string, cookies. The visitor id is stored only as a one-way hash that cannot be linked across presentations. Visitors with "Do Not Track" switched on are not measured. The viewer page says so in one plain line. The owner can clear a deck's analytics at any time; data older than 400 days is deleted.
+
+**E-mail addresses (added 2026-12-24):** kept only when the owner switched on "Ask for an email address" for the link, and only after the viewer typed it on a page that says who will see it (section G). An address goes with the visit: "Clear analytics", deleting the deck and the 400-day clean-up delete it too.
 
 **Not counted:** views by the deck's owner or its collaborators (they are checking their own work), search-engine and link-preview robots, a visit that never gets past the password screen.
 
@@ -95,6 +97,19 @@ Status values: ✅ passed in the real run · ❌ failed.
 | F4 | Two reports at once for the same visit | Totals are the sum, no lost updates | API | ✅ unit |
 | F5 | Tracking adds no noticeable delay | Slide changes and loading are as fast as before | real timing | ✅ not measured separately — the report runs off the main path and failures are swallowed |
 
+## G. Asking for an email address (added 2026-12-24)
+An owner on a plan with advanced sharing can ask everyone who opens the link for an e-mail address first. The address is what the viewer typed: it is not checked for being real, and the dashboard says so.
+
+| ID | Flow | Must be true | Proven by | Status |
+|---|---|---|---|---|
+| G1 | The owner switches it on in Share; a plan without it is offered the upgrade | Saved; the plan is checked by the API | real browser + API | ✅ suite 181 + unit |
+| G2 | A viewer opens the link | One form; the deck is not sent before an address is given; the notice says the owner will see it; Enter works | real browser + API | ✅ suite 181 + unit |
+| G3 | An address that is not one | Refused in plain words | real browser + API | ✅ suite 181 + unit |
+| G4 | Email and password together, on a phone | One form for both; a wrong password says so and keeps the address | real browser | ✅ suite 181 |
+| G5 | The owner's list of viewers | Address, last visit, times opened, time, slides; downloads as a list | real browser | ✅ suite 181 |
+| G6 | The owner and collaborators open the link | Not asked and not counted | API | ✅ unit |
+| G7 | "Clear analytics" | The addresses go too | API | ✅ unit |
+
 ## Found by the real run (all fixed, each covered by a test)
 1. **The last report of a visit was lost when the tab closed.** The data showed it: a visitor who read slide 1 for 1.5 s was stored as 0 ms, and the last 2 s on slide 4 never arrived. The report used an ordinary request with custom headers, which needs a permission round-trip a closing tab cannot finish. It now goes by `navigator.sendBeacon` with a plain-text body (the one thing browsers reliably deliver while a tab closes); the server accepts that, and a password link's proof travels inside the body. Unit tests cover the plain-text body and the proof; the browser suite checks five visits × three runs.
 2. **The time-counting rules are the heart of accuracy, so they were pulled out into a small class and tested on their own** (hidden page, two minutes idle, a stalled timer cannot add minutes, slides only passed through still count as reached).
@@ -109,5 +124,5 @@ Status values: ✅ passed in the real run · ❌ failed.
 - **Countries** only appear when the hosting network adds a country header (CloudFront / Cloudflare / Vercel). Behind a plain load balancer there are none — see the release checklist.
 - **Robot filtering is a list of known robot names**; an unknown automated browser that runs the page is counted (headless Chrome is deliberately not blocked, so QA works).
 - The viewer-page notice is the only disclosure today: the Privacy Policy page must say the same (a legal step, listed in the release checklist).
-- Not built: an email when someone opens the link, asking visitors for an e-mail address first, per-person identities, exports of the data.
+- Not built: an email when someone opens the link, checking that a typed address is real.
 - Plan gating is an assumption: every plan sees the total, Pro and Gold the dashboard (the existing `advancedSharing` flag; one line to change).

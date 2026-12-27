@@ -56,7 +56,7 @@ export function MergePdfTool() {
           {items.map((it, i) => (
             <li key={it.id} draggable onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()} onDrop={() => { if (drag !== null) move(drag, i); setDrag(null) }}
               className="flex items-center gap-3 rounded-xl border-2 border-[#cbd5e1] bg-white px-3 py-2 cursor-grab">
-              <span className="font-heading font-extrabold text-sm text-primary w-6 text-right">{i + 1}</span>
+              <span className="font-heading font-extrabold text-sm text-primary w-6 text-end">{i + 1}</span>
               <span className="flex-1 min-w-0">
                 <span className="block truncate font-bold text-sm text-foreground">{it.name}</span>
                 <span className="block text-xs font-medium text-[#64748b]">{it.pages} {it.pages === 1 ? 'page' : 'pages'} · {mb(it.size)}</span>

@@ -50,7 +50,7 @@ function HoverMenu({ label, href, children, width, align = 'center' }: { label: 
     <div ref={box} className={align === 'page' ? '' : 'relative'} onMouseEnter={show} onMouseLeave={hideSoon} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false) }}>
       <div className={`${TRIGGER} ${open ? 'bg-[#f1f5f9] text-primary' : 'text-[#475569] hover:bg-[#f1f5f9] hover:text-primary'}`}>
         <Link href={href} onClick={() => setOpen(false)} className="text-inherit focus:outline-none focus-visible:underline">{label}</Link>
-        <button type="button" aria-label={`${label} menu`} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="!bg-transparent !border-0 grid h-6 w-6 place-items-center -mr-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <button type="button" aria-label={`${label} menu`} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="!bg-transparent !border-0 grid h-6 w-6 place-items-center -me-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
           <ChevronDown aria-hidden size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
       </div>
@@ -120,7 +120,7 @@ export function TemplatesMenu({ items, free }: { items: TemplateCollection[]; fr
             </Link>
             </div>
             <p className="shrink-0 px-3 pt-3 pb-1 font-heading font-extrabold text-[11px] uppercase tracking-wide text-[#64748b]">Popular collections</p>
-            <ul className="grid min-h-0 flex-1 grid-cols-2 content-start gap-x-2 overflow-y-auto overscroll-contain pr-1">
+            <ul className="grid min-h-0 flex-1 grid-cols-2 content-start gap-x-2 overflow-y-auto overscroll-contain pe-1">
               {items.map((i) => <li key={i.href} className="list-none"><Link href={i.href} onClick={close} {...row(i.href)} className={`block rounded-lg px-3 py-2 font-heading font-bold text-sm hover:bg-[#f1f5f9] hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${on(i.href)}`}>{i.label}</Link></li>)}
             </ul>
             <div className="mt-2 shrink-0 border-t border-[#e2e8f0] px-1 pt-3">

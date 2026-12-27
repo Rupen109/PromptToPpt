@@ -1,0 +1,41 @@
+[
+ {
+  "key": "adb1c2150d430c9751538ebe692eb367227b52c4f0b77e61f7f46b5da59a85ed",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"On slide 11, make the header row teal. On slide 1, change the subtitle to all capital letters.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"make the header row on slide 11 teal\",\n    \"change the subtitle on slide 1 to capital letters\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1467,
+   "cachedTokens": 0,
+   "outputTokens": 106,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "08504606882d45e41a786fcf79f82d4226d0e1deee2c24a48a4b4f64e85241de",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"element\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 11\n        }\n      ],\n      \"values\": {\n        \"color\": \"#008080\"\n      },\n      \"phrase\": \"make the header row teal\"\n    },\n    {\n      \"family\": \"element\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 1\n        }\n      ],\n      \"values\": {\n        \"text\": \"uppercase\"\n      },\n      \"phrase\": \"put the subtitle in capitals\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5307,
+   "cachedTokens": 2009,
+   "outputTokens": 216,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "2622d15691668a73d316be152b02da445d8e55bfb9d5afaff47b5086fee47356",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"tasks\": [\n    {\n      \"index\": 0,\n      \"elements\": [\n        {\n          \"by\": \"type\",\n          \"type\": \"table\"\n        }\n      ],\n      \"ops\": [\n        {\n          \"op\": \"table_style\",\n          \"headerFill\": \"#008080\"\n        }\n      ]\n    },\n    {\n      \"index\": 1,\n      \"elements\": [\n        {\n          \"by\": \"role\",\n          \"role\": \"subtitle\"\n        }\n      ],\n      \"ops\": [\n        {\n          \"op\": \"text_style\",\n          \"textCase\": \"upper\"\n        }\n      ]\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 5384,
+   "cachedTokens": 2010,
+   "outputTokens": 175,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

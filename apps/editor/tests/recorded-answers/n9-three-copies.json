@@ -1,0 +1,28 @@
+[
+ {
+  "key": "e2d2a01d6395d783434e921010f7d682e3e377647fe0f3a69c726a622575fe33",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Duplicate slide 9 three times and update each copy to represent a different city.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"add at the end\"\n  ],\n  \"parts\": [\n    \"duplicate slide 9 three times\",\n    \"label each copy with a different city\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1454,
+   "cachedTokens": 0,
+   "outputTokens": 102,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "3efbb0171d74aaac552fbea0f9ef45550b35c2b6d9a370110155c1bff4673599",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"duplicate_slide\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 9\n        }\n      ],\n      \"values\": {\n        \"count\": 3\n      },\n      \"phrase\": \"make 3 copies of slide 9\"\n    },\n    {\n      \"family\": \"text\",\n      \"targets\": [\n        {\n          \"by\": \"added_by_task\",\n          \"task\": 0\n        }\n      ],\n      \"values\": {\n        \"request\": \"Update the title or content of each slide to represent a different city.\"\n      },\n      \"phrase\": \"one for each city\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5210,
+   "cachedTokens": 2009,
+   "outputTokens": 229,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

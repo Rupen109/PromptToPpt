@@ -45,7 +45,7 @@ describe('applyAssistVerified: one transaction, verified on the real document', 
     expect(r.composed.outcome).toBe('done')
     expect(r.checks.map((c) => c.status)).toEqual(['done', 'done', 'done', 'done', 'done'])
     expect(r.composed.applied.join(' | ')).toMatch(/Changed the colours/)
-    expect(r.composed.applied.join(' | ')).toMatch(/Rewrote the text on slide 2/)
+    expect(r.composed.applied.join(' | ')).toMatch(/Changed the title to "A better title" on slide 2/)
     expect(r.composed.applied.join(' | ')).toMatch(/Locked slide 3/)
     expect(r.changed).toBe(true)
     expect(past()).toBe(h + 1) // one history entry for the whole request
@@ -62,7 +62,7 @@ describe('applyAssistVerified: one transaction, verified on the real document', 
     const r = applyAssistVerified(a)
     expect(r.composed.outcome).toBe('partial')
     expect(r.composed.reply).toBe('Partly done — 1 of 2 changes applied. See the notes below.')
-    expect(r.composed.applied).toEqual(['Rewrote the text on slide 4'])
+    expect(r.composed.applied).toEqual(['Changed the title to "Free one" on slide 4'])
     expect(r.composed.notes.join(' ')).toMatch(/slide 2 is locked, so I left it/i)
     expect(doc().slides[1]!.content).toMatchObject({ title: 'Body' }) // untouched
   })
@@ -87,7 +87,7 @@ describe('applyAssistVerified: one transaction, verified on the real document', 
     expect((doc().slides[0]!.elements.find((e) => e.id === 'pic') as { src: string }).src).toBe('https://x.test/a.png')
     expect(r.composed.outcome).toBe('nothing')
     expect(r.composed.applied).toEqual([])
-    expect(r.composed.notes.join(' ')).toMatch(/slide 1 is locked/)
+    expect(r.composed.notes.join(' ')).toMatch(/Slide 1 is locked/)
   })
 
   it('a successful cut-out: the right element holds the new picture, and it says the new picture is transparent', () => {
@@ -144,7 +144,7 @@ describe('applyAssistVerified: one transaction, verified on the real document', 
     expect(doc().slides.map((s) => s.id)).toEqual(['s0', 's2', 's3', 'copy'])
     expect(r.composed.outcome).toBe('partial')
     expect(r.composed.applied).toEqual(expect.arrayContaining(['Deleted slide 2', 'Duplicated slide 4 (the copy is slide 4)']))
-    expect(r.composed.notes.join(' ')).toMatch(/slide 3 is locked, so I left it/)
+    expect(r.composed.notes.join(' ')).toMatch(/Slide 3 is locked, so I left it/)
   })
 })
 
@@ -327,6 +327,17 @@ describe('hand edits made while the request ran are kept (base = the deck the se
     const r2 = applyAssistVerified(answerOf({ speakerNotes: [{ slideId: 's3', text: 'AI notes' }] }), { base })
     expect(doc().slides[3]!.speakerNotes).toBe('mine')
     expect(r2.checks[0]!.reason).toBe('changed_meanwhile')
+  })
+
+  it('speaker notes removed stay removed: the copy in the slide\'s content is emptied too, and the chat Undo puts the notes back without laying the slide out again', () => {
+    useDoc.getState().apply('Hand edit', (d) => { const s = d.slides[1]!; s.manual = true; s.speakerNotes = 'old notes'; s.content = { ...s.content!, speakerNotes: 'old notes' } })
+    const before = doc()
+    const r = applyAssistVerified(answerOf({ speakerNotes: [{ slideId: 's1', text: '' }] }))
+    expect(r.composed.applied).toEqual(['Removed the speaker notes of slide 2'])
+    expect([doc().slides[1]!.speakerNotes, doc().slides[1]!.content!.speakerNotes]).toEqual(['', ''])
+    const undo = snapshotAssist(before, doc(), false, [])
+    useDoc.getState().apply('Undo AI', (d) => revertAssist(d, undo, 'all'))
+    expect(json(doc())).toBe(json(before))
   })
 
   it('a slide arranged by hand given a new layout (the person agreed): applied, and the chat Undo puts their own placement back exactly (pass B)', () => {

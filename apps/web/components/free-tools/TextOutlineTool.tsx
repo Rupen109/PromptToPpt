@@ -59,12 +59,12 @@ export function TextOutlineTool({ from, label, placeholder, example, button, bus
   }
 
   return (
-    <div className="flex flex-col gap-6 text-left">
+    <div className="flex flex-col gap-6 text-start">
       <Card tone="white" radius="3xl" shadow="md" border hover={false} className="p-5 md:p-7" wrapperClassName="h-auto">
         <form onSubmit={run} className="flex flex-col gap-4">
           {photo && (
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" variant="white" size="md" disabled={reading || busy} onClick={() => pic.current?.click()}><Camera aria-hidden size={16} className="mr-2" />{reading ? 'Reading your photo…' : 'Read a photo of my notes'}</Button>
+              <Button type="button" variant="white" size="md" disabled={reading || busy} onClick={() => pic.current?.click()}><Camera aria-hidden size={16} className="me-2" />{reading ? 'Reading your photo…' : 'Read a photo of my notes'}</Button>
               <input ref={pic} type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" className="sr-only" aria-label="Choose a photo of your notes" onChange={(e) => { void readPhoto(e.target.files?.[0]); e.target.value = '' }} />
               <span className="text-xs font-medium text-[#64748b]">{viewer ? 'Uses a few credits per photo.' : 'Handwriting too: 3 photos a day free, no sign-up.'}</span>
             </div>

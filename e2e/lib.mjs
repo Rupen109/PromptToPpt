@@ -114,7 +114,7 @@ export async function signUpAndEnter(p, { name = 'QA Tester', email, password = 
   await p.locator('input[name=name]').fill(name); await p.locator('input[name=email]').fill(email); await p.locator('input[name=password]').fill(password)
   await p.getByRole('button', { name: 'Sign up free' }).click()
   const landed = await Promise.race([
-    p.waitForURL(/localhost:3001/, { timeout: 20000 }).then(() => 'editor'),
+    p.waitForURL((u) => u.origin === new URL(EDITOR).origin, { timeout: 20000 }).then(() => 'editor'),
     p.getByRole('heading', { name: 'Check your email' }).waitFor({ timeout: 20000 }).then(() => 'confirm'),
   ])
   if (landed === 'editor') return 'signed-in'
@@ -122,6 +122,6 @@ export async function signUpAndEnter(p, { name = 'QA Tester', email, password = 
   await p.goto(WEB + '/login' + (next ? `?next=${encodeURIComponent(next)}` : ''), { waitUntil: 'networkidle' })
   await p.locator('input[name=email]').fill(email); await p.locator('input[name=password]').fill(password)
   await p.getByRole('button', { name: 'Log in' }).click()
-  await p.waitForURL(/localhost:3001/, { timeout: 20000 })
+  await p.waitForURL((u) => u.origin === new URL(EDITOR).origin, { timeout: 20000 })
   return 'confirmed'
 }

@@ -9,6 +9,7 @@ export const FLAGS = {
   maintenance_mode: { description: 'Maintenance mode: new AI generation jobs and AI assistant/edit calls are refused with a friendly message. Everything else keeps working.', default: false },
   ai_assistant: { description: 'AI assistant and AI slide edits inside the editor.', default: true },
   assistant_v2: { description: 'The AI assistant runs the v2 pipeline (understand, resolve, do, check). Off = the old single-prompt assistant (fallback until v2 is signed off).', default: true },
+  assistant_check: { description: 'Edit with AI checks its answer against the message before it is delivered (one cheap model call; a mismatch is planned once more). Off = delivered unchecked.', default: false },
   image_generation: { description: 'AI picture generation (also needs IMAGES_ENABLED in the server environment).', default: true },
   mcp_connector: { description: 'Claude and ChatGPT can connect to a SlidesDone account (sign-in for other apps and the /mcp address). Off = both answer "not found".', default: false },
   exports: { description: 'Exporting presentations (PPTX, PDF, images, HTML).', default: true },

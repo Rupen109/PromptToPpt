@@ -27,6 +27,13 @@ const DEFAULT_SLIDE = 'basis-[84%] sm:basis-[44%]'
 
 const MAX_DOTS = 6
 
+const isRtl = (el: Element) => getComputedStyle(el).direction === 'rtl'
+/** how far the track has to scroll to bring a card to its reading-start edge (left; right on a right-to-left page): 0 = it is there */
+function toStart(track: HTMLElement, card: Element): number {
+  const t = track.getBoundingClientRect(), c = card.getBoundingClientRect(), css = getComputedStyle(track)
+  return css.direction === 'rtl' ? c.right - t.right + (parseFloat(css.paddingRight) || 0) : c.left - t.left - (parseFloat(css.paddingLeft) || 0)
+}
+
 export function CardCarousel({ children, label, from, gridClassName = '', className, slideClassName = DEFAULT_SLIDE, centered = false }: {
   children: ReactNode
   /** names the group for screen readers, e.g. "Pricing plans" */
@@ -52,16 +59,16 @@ export function CardCarousel({ children, label, from, gridClassName = '', classN
   const update = useCallback(() => {
     const el = track.current
     if (!el) return
-    const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0
     const max = el.scrollWidth - el.clientWidth
-    const end = el.scrollLeft >= max - 2
+    const at = Math.abs(el.scrollLeft) // (a right-to-left page counts from 0 down)
+    const end = at >= max - 2
     setScrollable(max > 4)
-    setAtStart(el.scrollLeft <= 2)
+    setAtStart(at <= 2)
     setAtEnd(end)
     let best = 0
     let bestDistance = Infinity
     Array.from(el.children).forEach((s, i) => {
-      const d = Math.abs((s as HTMLElement).offsetLeft - pad - el.scrollLeft)
+      const d = Math.abs(toStart(el, s))
       if (d < bestDistance) { bestDistance = d; best = i }
     })
     setActive(end ? items.length - 1 : best)
@@ -83,13 +90,13 @@ export function CardCarousel({ children, label, from, gridClassName = '', classN
     const el = track.current
     const slide = el?.children[Math.max(0, Math.min(items.length - 1, i))] as HTMLElement | undefined
     if (!el || !slide) return
-    const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    el.scrollTo({ left: slide.offsetLeft - pad, behavior: calm ? 'auto' : 'smooth' })
+    el.scrollTo({ left: el.scrollLeft + toStart(el, slide), behavior: calm ? 'auto' : 'smooth' })
   }
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!scrollable) return
-    const next = e.key === 'ArrowRight' ? active + 1 : e.key === 'ArrowLeft' ? active - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : null
+    const [forward, back] = isRtl(e.currentTarget) ? ['ArrowLeft', 'ArrowRight'] : ['ArrowRight', 'ArrowLeft']
+    const next = e.key === forward ? active + 1 : e.key === back ? active - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : null
     if (next === null) return
     e.preventDefault()
     go(next)
@@ -106,7 +113,7 @@ export function CardCarousel({ children, label, from, gridClassName = '', classN
           // the track bleeds to the screen edges (it cancels the section's side padding) so cards slide in from the edge, and its padding keeps the first card on the page grid
           'relative flex gap-4 sm:gap-6 overflow-x-auto overscroll-x-contain snap-x snap-mandatory -mx-5 px-5 md:-mx-10 md:px-10 scroll-px-5 md:scroll-px-10 pt-8 pb-6',
           '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-primary',
-          centered && '[&>:first-child]:ml-auto [&>:last-child]:mr-auto',
+          centered && '[&>:first-child]:ms-auto [&>:last-child]:me-auto',
           f.track, gridClassName,
         )}
       >

@@ -23,6 +23,15 @@ describe('PowerPoint export of a chart\'s style choices', () => {
     expect(await chartXml({ legend: 'right' })).toMatch(/<c:legendPos val="r"/)
     expect(await chartXml({ chartType: 'pie', labels: ['A', 'B'], series: [{ name: 'S', values: [1, 2] }], legend: 'none' })).not.toContain('<c:legend>')
   })
+  it('a combo chart: the bar series as PowerPoint bars and the line series as a PowerPoint line in the same chart; sideways bars draw every series as bars', async () => {
+    const combo = { series: [{ name: 'Signups', values: [120, 150, 210] }, { name: 'Paying', values: [20, 45, 80], as: 'line' }] }
+    const x = await chartXml(combo)
+    expect(x).toMatch(/<c:barChart>[\s\S]*Signups[\s\S]*<\/c:barChart>/)
+    expect(x).toMatch(/<c:lineChart>[\s\S]*Paying[\s\S]*<\/c:lineChart>/)
+    expect(x).not.toMatch(/<c:barChart>[\s\S]*Paying[\s\S]*<\/c:barChart>/)
+    const side = await chartXml({ ...combo, horizontal: true })
+    expect(side).not.toContain('<c:lineChart>')
+  })
   it('a trend line is a dashed line series fitted to the figures, on a bar chart and on a line chart', async () => {
     for (const chartType of ['bar', 'line']) {
       const x = await chartXml({ chartType, trendline: true })

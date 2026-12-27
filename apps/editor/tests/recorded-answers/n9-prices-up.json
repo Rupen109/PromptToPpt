@@ -1,0 +1,28 @@
+[
+ {
+  "key": "c5883a839c2e5eef52c212e58cc6edecc8122b9289a0369e6cadbc0b5e318042",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Increase all the prices in the table on slide 11 by 10%.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"slide 11\"\n  ],\n  \"parts\": [\n    \"increase all the prices in the table on slide 11 by 10%\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1455,
+   "cachedTokens": 0,
+   "outputTokens": 102,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "d9774ea2a7fed38eae12b4a61c866be4f44f818009cf703ea7b032231dba0c2b",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"element\",\"targets\":[{\"by\":\"number\",\"n\":11}],\"values\":{},\"phrase\":\"increase all the prices in the table by 10%\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5298,
+   "cachedTokens": 2009,
+   "outputTokens": 68,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

@@ -1,0 +1,28 @@
+[
+ {
+  "key": "d6b69947c569d6ac9aa4af24695f38bc0ed1c98e5a10f45b48f87387612ef76e",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Add a reply to Rohit's comment on slide 9 stating that the amount is final.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"Add a reply to Rohit's comment on slide 9 stating that the amount is final.\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1455,
+   "cachedTokens": 0,
+   "outputTokens": 94,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "422cd1970efb890a82fafa28748772dc65d9ec82e71871df533297c201183f5c",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"comment\",\"targets\":[{\"by\":\"number\",\"n\":9}],\"values\":{\"action\":\"add\",\"text\":\"The amount is final.\",\"on\":\"Rohit's comment\"},\"phrase\":\"reply to rohit comment on slide 9 that amount is final\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[\"comment_reply\"]}",
+  "usage": {
+   "inputTokens": 5290,
+   "cachedTokens": 2009,
+   "outputTokens": 90,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

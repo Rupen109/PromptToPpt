@@ -67,7 +67,7 @@ export default async function TopicListPage({ params }: { params: Promise<{ slug
 
             <section lang={l.lang} className="rounded-2xl border-2 border-foreground bg-white p-6 md:p-8">
               <h2 className="font-heading font-extrabold text-2xl text-foreground">{l.tips.title}</h2>
-              <ul className="mt-4 list-disc pl-5 space-y-2 text-[#475569] leading-7">{l.tips.points.map((p) => <li key={p}>{p}</li>)}</ul>
+              <ul className="mt-4 list-disc ps-5 space-y-2 text-[#475569] leading-7">{l.tips.points.map((p) => <li key={p}>{p}</li>)}</ul>
             </section>
 
             <section aria-labelledby="more-lists">

@@ -1,0 +1,54 @@
+[
+ {
+  "key": "d44428d4453ebdfdf6d7c7028fb64d82c70a2656bc0d407a4821242b09c152f9",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Extract the colors from the image on slide 3 and apply them as the theme for the entire presentation.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"apply primary color to backgrounds and secondary to accents\"\n  ],\n  \"parts\": [\n    \"extract colors from the image on slide 3\",\n    \"apply those colors to the whole presentation\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1458,
+   "cachedTokens": 0,
+   "outputTokens": 114,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "a2a98283ce97a14eed4dc82f2f9986840be248e44bccb401334a70c2411a2edd",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"palette\",\n      \"targets\": [\n        {\n          \"by\": \"all\"\n        }\n      ],\n      \"values\": {\n        \"mode\": \"light\"\n      },\n      \"phrase\": \"pick the colours from the photo on slide 3 and use them in whole ppt\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5267,
+   "cachedTokens": 0,
+   "outputTokens": 141,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "f1a89bd4cf978f1952b0333561a6b71a1889225c203f57f113e1d662d1a4bced",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"element\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 3\n        }\n      ],\n      \"values\": {\n        \"action\": \"extract_palette\"\n      },\n      \"phrase\": \"pick the colours from the photo on slide 3\"\n    },\n    {\n      \"family\": \"palette\",\n      \"targets\": [],\n      \"values\": {\n        \"primary\": \"from_last_task\",\n        \"accent\": \"from_last_task\"\n      },\n      \"phrase\": \"use them in whole ppt\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5352,
+   "cachedTokens": 2010,
+   "outputTokens": 209,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "178183bfb815d27172eee20c5dbce5e83dc3994b37efeeaf41f885612a1c2c19",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"picture\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 3\n        }\n      ],\n      \"values\": {\n        \"subject\": \"extract colors\"\n      },\n      \"phrase\": \"pick the colours from the photo on slide 3\"\n    },\n    {\n      \"family\": \"palette\",\n      \"targets\": [\n        {\n          \"by\": \"all\"\n        }\n      ],\n      \"values\": {\n        \"primary\": \"#0B3DD0\",\n        \"accent\": \"#FF5722\"\n      },\n      \"phrase\": \"use them in whole ppt\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5459,
+   "cachedTokens": 2010,
+   "outputTokens": 225,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

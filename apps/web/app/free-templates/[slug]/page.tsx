@@ -138,7 +138,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
             <div className="max-w-[1000px] mx-auto">
               <h2 id="meet-h" className="font-heading font-extrabold text-2xl md:text-3xl text-foreground text-center">Which {l.noun.toLowerCase()} template for which meeting</h2>
               <div className="mt-8 overflow-x-auto rounded-2xl border-2 border-foreground bg-white">
-                <table className="w-full min-w-[620px] text-left text-sm">
+                <table className="w-full min-w-[620px] text-start text-sm">
                   <thead><tr className="border-b-2 border-foreground bg-[#f8f9fc]"><th scope="col" className="p-4 font-heading font-extrabold">Meeting</th><th scope="col" className="p-4 font-heading font-extrabold">Template</th><th scope="col" className="p-4 font-heading font-extrabold">Why it fits</th></tr></thead>
                   <tbody>{meetings.map((m) => <tr key={m.id} className="border-b border-[#e2e8f0] last:border-0"><th scope="row" className="p-4 font-bold text-foreground align-top">{m.meeting}</th><td className="p-4 align-top"><Link href={`/templates/${m.id}`} className="font-semibold text-primary underline underline-offset-2">{m.name}</Link></td><td className="p-4 text-[#475569] align-top">{m.why}</td></tr>)}</tbody>
                 </table>

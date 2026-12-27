@@ -1,0 +1,28 @@
+[
+ {
+  "key": "1855b996f743b6d72473760a9922ff98098a6c9b92e97efccf6bb1a1d378e70f",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Add a total row at the end of the table on slide 11.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"add a total row at the end of the table on slide 11\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1453,
+   "cachedTokens": 0,
+   "outputTokens": 88,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "3176e76ba3dfb7c655b3e4c1195a38b61b28681d02c66904cf571ee34e0ec2d3",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"element\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 11\n        }\n      ],\n      \"values\": {\n        \"operation\": \"add_row\",\n        \"position\": \"end\",\n        \"content\": \"total\"\n      },\n      \"phrase\": \"add a total row at the end of the table\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5286,
+   "cachedTokens": 2009,
+   "outputTokens": 161,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

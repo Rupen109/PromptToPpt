@@ -220,7 +220,7 @@ export interface MemberView { id: string; email: string; status: 'pending' | 'ac
 export interface InvitePreview { title: string; from: string; status: 'pending' | 'active'; forThisAccount: boolean; presentationId: string | null }
 export interface SharedDeck { id: string; title: string; updatedAt: string; aspectRatio: string; owner: string }
 export interface LivePeer { clientId: string; userId: string; name: string; color: string; slideId: string | null; selection: string[]; editing: string | null; cursor: { x: number; y: number } | null; at: number }
-export interface ShareLinkView { url: string | null; hasPassword: boolean; expiresAt: string | null; /** all-time visits recorded for the deck (every plan) and when the last one was */ views?: number; lastViewedAt?: string | null }
+export interface ShareLinkView { url: string | null; hasPassword: boolean; expiresAt: string | null; /** visitors must type their email address before the deck opens */ asksEmail: boolean; /** all-time visits recorded for the deck (every plan) and when the last one was */ views?: number; lastViewedAt?: string | null }
 /** Share-link analytics (C7). `detail: false` = a plan without the dashboard: only the total. */
 export interface ShareAnalyticsBasic { detail: false; totalViews: number; lastViewedAt: string | null }
 export interface ShareAnalyticsFull {
@@ -230,9 +230,13 @@ export interface ShareAnalyticsFull {
   slides: { slideId: string; index: number; reachPct: number; avgSeconds: number; leftHerePct: number; views: number }[]
   removedSlidesSeconds: number
   devices: { name: string; views: number; pct: number }[]; sources: { name: string; views: number; pct: number }[]; countries: { name: string; views: number; pct: number }[]
-  recent: { at: string; device: 'phone' | 'tablet' | 'computer'; country: string | null; source: string; seconds: number; slidesReached: number; slideCount: number; completed: boolean }[]
+  /** the people who gave their email address (a link that asks for it), the latest first; nobody checked that the address is theirs */
+  people: { email: string; firstAt: string; lastAt: string; opens: number; seconds: number; slidesReached: number; completed: boolean }[]
+  recent: { at: string; email: string | null; device: 'phone' | 'tablet' | 'computer'; country: string | null; source: string; seconds: number; slidesReached: number; slideCount: number; completed: boolean }[]
 }
 export type ShareAnalytics = ShareAnalyticsBasic | ShareAnalyticsFull
+/** what a protected link wants before it opens (sent with PASSWORD_REQUIRED / EMAIL_REQUIRED as `details.asks`) */
+export interface ShareAsks { password: boolean; email: boolean }
 export type ShareExpiry = 1 | 7 | 30 | 90 | null
 /** One deck, many customers: the list attached to a deck, with each customer's own link and how often it was opened */
 export interface CustomerLink { url: string; hasPassword: boolean; expiresAt: string | null; views: number; lastViewedAt: string | null }
@@ -240,7 +244,7 @@ export interface CustomerRowView { id: string; /** the cells, in the order of th
 export interface CustomerListView { title: string; columns: string[]; /** a gap's column by name, or null = left as written; a gap not in here takes the column with the same name */ mapping: Record<string, string | null>; nameColumn: string; rows: CustomerRowView[] }
 export interface CustomerListAnswer { list: CustomerListView | null; /** customers a list may hold on this plan (0 = not included) */ limit: number }
 export interface CustomerSheet { name: string; columns: string[]; rows: string[][]; more: number }
-export interface PublicDeck { title: string; document: Presentation; watermark: boolean }
+export interface PublicDeck { title: string; document: Presentation; watermark: boolean; /** the visitor had to type their email address to get in */ asksEmail: boolean }
 export interface SaveResult {
   revision: number
   version: number
@@ -290,6 +294,8 @@ export interface AiAssistResult {
   transitions?: { slideId: string; to: { type: 'none' | 'fade' | 'slide' | 'zoom' | 'push' | 'wipe' | 'morph'; duration?: number; direction?: 'left' | 'right' | 'up' | 'down'; advanceAfter?: number } }[]
   /** speaker notes of slides arranged by hand or imported, written as they are */
   speakerNotes?: { slideId: string; text: string }[]
+  /** empty slides for the person to fill in (afterSlideId null = before the first slide) */
+  blanks?: { afterSlideId: string | null; newId: string }[]
   /** two-colour gradient backgrounds for single slides */
   gradients?: { slideId: string; from: string; to: string; kind?: 'radial'; angle?: number }[]
   blurs?: { slideId: string; blur: number }[]
@@ -301,7 +307,7 @@ export interface AiAssistResult {
   /** slides whose pictures go: the background picture and the photos placed on them */
   clearPictures?: string[]
   /** pictures whose background was cut out: put the new picture where the old one was (on every slide it is on when it belongs to a Morph template) */
-  pictureSwaps?: { slideId: string; elementId: string; url: string; alt: string; /** share of the new picture that is see-through, measured by the server when it made it */ transparentShare?: number; /** the person's own uploaded picture put in place (not a cut-out) */ replaced?: boolean; /** where the replacing picture came from: a free stock photo (absent = the person's own upload) */ source?: 'photo' | undefined }[]
+  pictureSwaps?: { slideId: string; elementId: string; url: string; alt: string; /** how the picture fills its frame (absent = shown whole) */ fit?: 'cover' | 'contain'; /** share of the new picture that is see-through, measured by the server when it made it */ transparentShare?: number; /** the person's own uploaded picture put in place (not a cut-out) */ replaced?: boolean; /** where the replacing picture came from: a free stock photo (absent = the person's own upload) */ source?: 'photo' | 'exchange' | undefined }[]
   /** objects changed in size, place, text or existence, as absolute values (the editor applies them with its own commands) */
   elementChanges?: ElementChange[]
   /** new background colours for single slides (applied with the editor's setSlideBackground, so the text stays readable) */
@@ -880,10 +886,10 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
       try { return typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function' && navigator.sendBeacon(`${base}/api/v1/public/share/${encodeURIComponent(token)}/analytics/ping`, new Blob([JSON.stringify(body)], { type: 'text/plain;charset=UTF-8' })) } catch { return false }
     },
     getShareLink: (id: string) => request<ShareLinkView>(`/api/v1/presentations/${encodeURIComponent(id)}/share`),
-    createShareLink: (id: string, opts: { password?: string; expiresInDays?: ShareExpiry } = {}) => request<ShareLinkView>(`/api/v1/presentations/${encodeURIComponent(id)}/share`, { method: 'POST', body: JSON.stringify(opts) }),
+    createShareLink: (id: string, opts: { password?: string; expiresInDays?: ShareExpiry; asksEmail?: boolean } = {}) => request<ShareLinkView>(`/api/v1/presentations/${encodeURIComponent(id)}/share`, { method: 'POST', body: JSON.stringify(opts) }),
     emailShareLink: (id: string, emails: string[], message?: string) => request<{ sent: number; failed: number }>(`/api/v1/presentations/${encodeURIComponent(id)}/share/email`, { method: 'POST', body: JSON.stringify({ emails, ...(message ? { message } : {}) }) }),
     /** Paid plans: set or remove the password (`null` removes), set or clear the expiry (`null` clears). */
-    updateShareLink: (id: string, body: { password?: string | null; expiresInDays?: ShareExpiry }) => request<ShareLinkView>(`/api/v1/presentations/${encodeURIComponent(id)}/share`, { method: 'PATCH', body: JSON.stringify(body) }),
+    updateShareLink: (id: string, body: { password?: string | null; expiresInDays?: ShareExpiry; asksEmail?: boolean }) => request<ShareLinkView>(`/api/v1/presentations/${encodeURIComponent(id)}/share`, { method: 'PATCH', body: JSON.stringify(body) }),
     revokeShareLink: (id: string) => request<ShareLinkView>(`/api/v1/presentations/${encodeURIComponent(id)}/share`, { method: 'DELETE' }),
     getCustomers: (id: string) => request<CustomerListAnswer>(customersPath(id)),
     /** reads the lists in an Excel or CSV file; nothing is kept until `saveCustomers` */
@@ -913,7 +919,7 @@ export function createApiClient({ apiUrl, sessionUser, onSessionChanged, onOutco
     listShared: () => request<SharedDeck[]>('/api/v1/shared'),
     /** Public (no login): what a share link shows. */
     getPublicDeck: (token: string, access?: string) => request<PublicDeck>(`/api/v1/public/share/${encodeURIComponent(token)}`, access ? { headers: { 'X-Share-Access': access } } : {}),
-    unlockPublicDeck: (token: string, password: string) => request<{ access: string | null }>(`/api/v1/public/share/${encodeURIComponent(token)}/unlock`, { method: 'POST', body: JSON.stringify({ password }) }),
+    unlockPublicDeck: (token: string, given: { password?: string; email?: string }) => request<{ access: string | null }>(`/api/v1/public/share/${encodeURIComponent(token)}/unlock`, { method: 'POST', body: JSON.stringify(given) }),
     getPresentation: (id: string) => request<LoadedPresentation>(`/api/v1/presentations/${encodeURIComponent(id)}`),
     /** the deck only if it is newer than `since` (a revision number); otherwise `{ unchanged: true }` without reading the document */
     getPresentationIfChanged: (id: string, since: number) => request<LoadedPresentation | { unchanged: true; revision: number }>(`/api/v1/presentations/${encodeURIComponent(id)}?since=${since}`),

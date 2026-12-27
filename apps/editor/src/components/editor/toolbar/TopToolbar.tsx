@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { uploadPicture } from '@/lib/source-upload'
-import { AreaChart, BarChart3, ChevronDown, Copy, Layers, ScatterChart, Droplet, Eraser, Film, Grid3x3, History, Wand2, ImagePlus, Images, LineChart, PaintBucket, PieChart, Pencil, Redo2, Shapes, Sparkles, Sticker, Table2, Type, Undo2, Upload } from '@prompttoppt/ui/icons'
+import { BarChart3, Box, ChartArea, ChartBar, ChartBarBig, ChartBarStacked, ChartColumn, ChartColumnBig, ChartColumnStacked, ChartLine, ChartNoAxesCombined, ChartPie, ChartScatter, ChartSpline, ChevronDown, Copy, Cylinder, Donut, Layers, Droplet, Eraser, Film, Grid3x3, History, Wand2, ImagePlus, Images, PaintBucket, Pencil, Redo2, Shapes, Sparkles, Sticker, Table2, Type, Undo2, Upload, type LucideIcon } from '@prompttoppt/ui/icons'
+import { CHART_GROUPS, CHART_PRESETS, type ChartPreset } from '@/editor/chart-presets'
 import { ApiError, isGateError } from '@prompttoppt/api-client'
 import { PATTERN_KINDS, SHAPE_GROUP_LABEL, SHAPE_LIBRARY, defaultPattern, describeSlides, isSectionStart, patternSvg, sectionSlides, type Presentation, type ShapeGroup, type Slide } from '@prompttoppt/validation'
 import { slideTheme } from '@prompttoppt/theme'
@@ -51,6 +52,14 @@ function Dropdown({ label, icon, testId, width = 288, open, onOpen, onClose, chi
 const MenuRow = ({ icon, children, onClick, testId }: { icon: ReactNode; children: ReactNode; onClick: () => void; testId?: string }) => (
   <button type="button" role="menuitem" data-testid={testId} onClick={onClick} className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left hover:bg-slate-100 rounded-lg">{icon}{children}</button>
 )
+
+/** the picture on each chart of the Chart menu's gallery */
+const CHART_ICON: Record<string, LucideIcon> = {
+  'column': ChartColumn, 'column-clustered': ChartColumnBig, 'column-stacked': ChartColumnStacked, 'column-percent': ChartColumnStacked, 'column-3d': Box, 'column-3d-clustered': Box,
+  'bar': ChartBar, 'bar-clustered': ChartBarBig, 'bar-stacked': ChartBarStacked, 'bar-percent': ChartBarStacked,
+  'line': ChartLine, 'line-multi': ChartSpline, 'area': ChartArea, 'area-multi': ChartArea,
+  'pie': ChartPie, 'pie-3d': Cylinder, 'doughnut': Donut, 'scatter': ChartScatter, 'combo': ChartNoAxesCombined, 'combo-stacked': ChartNoAxesCombined,
+}
 
 type Which = null | 'shapes' | 'table' | 'media' | 'icons' | 'chart' | 'background' | 'grid'
 
@@ -103,7 +112,7 @@ export function TopToolbar({ doc, slide, presentationId, requireAdvanced, onHist
   const addShape = (shape: string) => { close(); let id: string | null = null; apply('Add shape', (d) => { id = T.addShape(d, sid, shape) }); placed(id) }
   const addTable = (rows: number, cols: number) => { close(); let id: string | null = null; apply('Add table', (d) => { id = T.addTable(d, sid, rows, cols) }); placed(id) }
   const addIconHere = (p: IconPick) => { close(); let id: string | null = null; apply(p.kind === 'sticker' ? 'Add sticker' : 'Add icon', (d) => { id = addIcon(d, sid, p) }); placed(id) }
-  const addChart = (kind: T.ChartKind) => { close(); let id: string | null = null; apply('Add chart', (d) => { id = T.addChart(d, sid, kind) }); placed(id) }
+  const addChart = (p: ChartPreset) => { close(); let id: string | null = null; apply(`Add ${p.label.toLowerCase()} chart`, (d) => { id = T.addChart(d, sid, p.chartType, undefined, p.start) }); placed(id) }
 
   function placePicture(m: PickedMedia) {
     let id: string | null = null
@@ -177,14 +186,26 @@ export function TopToolbar({ doc, slide, presentationId, requireAdvanced, onHist
           </Suspense>
         </Dropdown>
 
-        <Dropdown label="Chart" icon={<BarChart3 aria-hidden size={16} />} testId="tb-chart" width={220} open={open === 'chart'} onOpen={() => setOpen('chart')} onClose={close} onBeforeOpen={guard}>
-          <div className="p-1.5" role="menu">
-            <MenuRow testId="chart-bar" icon={<BarChart3 aria-hidden size={16} />} onClick={() => addChart('bar')}>Bar chart</MenuRow>
-            <MenuRow testId="chart-line" icon={<LineChart aria-hidden size={16} />} onClick={() => addChart('line')}>Line chart</MenuRow>
-            <MenuRow testId="chart-area" icon={<AreaChart aria-hidden size={16} />} onClick={() => addChart('area')}>Area chart</MenuRow>
-            <MenuRow testId="chart-scatter" icon={<ScatterChart aria-hidden size={16} />} onClick={() => addChart('scatter')}>Scatter chart</MenuRow>
-            <MenuRow testId="chart-pie" icon={<PieChart aria-hidden size={16} />} onClick={() => addChart('pie')}>Pie chart</MenuRow>
-            <MenuRow testId="chart-doughnut" icon={<PieChart aria-hidden size={16} />} onClick={() => addChart('doughnut')}>Doughnut chart</MenuRow>
+        <Dropdown label="Chart" icon={<BarChart3 aria-hidden size={16} />} testId="tb-chart" width={480} open={open === 'chart'} onOpen={() => setOpen('chart')} onClose={close} onBeforeOpen={guard}>
+          {/* a gallery in groups, as PowerPoint's Insert Chart: every chart here can be changed later (double-click it: data, series as bars or a line, stacked, 3D, sideways) */}
+          <div className="p-2 max-h-[78vh] overflow-y-auto" role="menu" aria-label="Charts" data-testid="chart-gallery">
+            {CHART_GROUPS.map((g) => (
+              <div key={g} className="mb-1.5 last:mb-0" role="group" aria-label={g}>
+                <div className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{g}</div>
+                <div className="grid grid-cols-5 gap-1">
+                  {CHART_PRESETS.filter((p) => p.group === g).map((p) => {
+                    const Icon = CHART_ICON[p.id] ?? BarChart3
+                    return (
+                      <button key={p.id} type="button" role="menuitem" data-testid={p.testId} onClick={() => addChart(p)} title={`${p.label} (${g.toLowerCase()} chart)`}
+                        className="flex flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-center text-xs leading-tight text-slate-700 hover:bg-slate-100 focus-visible:bg-slate-100">
+                        <Icon aria-hidden size={20} />
+                        <span>{p.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </Dropdown>
 

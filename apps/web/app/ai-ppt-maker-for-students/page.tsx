@@ -72,7 +72,7 @@ export default async function StudentsPage() {
             <p className="mt-5 text-lg leading-7 font-medium text-[#475569] max-w-[720px] mx-auto">
               SlidesDone is a free AI PPT maker that students can use for class presentations, seminars and project reviews. Type your topic or upload your notes, and the AI writes the slides, picks a design and lays out text, pictures and charts. You edit every slide in your browser, on a laptop or a phone.
             </p>
-            {freeLine && <p data-testid="free-plan-line" className="mt-5 inline-flex items-start gap-2 rounded-xl border-2 border-foreground bg-white px-4 py-2 text-sm font-bold text-slate-700 text-left"><Sparkles aria-hidden size={16} className="mt-0.5 shrink-0 text-primary" />{freeLine}</p>}
+            {freeLine && <p data-testid="free-plan-line" className="mt-5 inline-flex items-start gap-2 rounded-xl border-2 border-foreground bg-white px-4 py-2 text-sm font-bold text-slate-700 text-start"><Sparkles aria-hidden size={16} className="mt-0.5 shrink-0 text-primary" />{freeLine}</p>}
             <div className="mt-8 flex flex-wrap justify-center gap-3">
               <Link href="/signup" className="inline-flex items-center gap-2 bg-primary text-white font-heading font-extrabold px-6 py-3 rounded-lg border-2 border-foreground shadow-solid">Make a free presentation <ArrowRight aria-hidden size={18} /></Link>
               <Link href="/free-templates/education-presentation-templates" className="inline-flex items-center gap-2 bg-white text-foreground font-heading font-extrabold px-6 py-3 rounded-lg border-2 border-foreground">Education templates</Link>

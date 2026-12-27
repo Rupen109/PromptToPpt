@@ -37,7 +37,7 @@ export function ScriptTool() {
   const run = (e: FormEvent) => { e.preventDefault(); void generate() }
 
   return (
-    <div className="flex flex-col gap-6 text-left">
+    <div className="flex flex-col gap-6 text-start">
       <Card tone="white" radius="3xl" shadow="md" border hover={false} className="p-5 md:p-7" wrapperClassName="h-auto">
         <form onSubmit={run} className="flex flex-col gap-4">
           <label className="flex flex-col gap-2 text-xs font-heading font-extrabold uppercase text-foreground">Your script

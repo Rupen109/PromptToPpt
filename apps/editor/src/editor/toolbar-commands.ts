@@ -87,9 +87,9 @@ function setGrid(t: TableEl, g: GridParts) {
   if (g.aligns) t.aligns = g.aligns; else delete t.aligns
 }
 /** Aligns the words of a block of cells (row -1 = the header): across (left / center / right) and up and down (top / middle / bottom); one undo step. */
-export function alignTableCells(d: D, slideId: string, elId: string, area: CellArea, set: { h?: 'left' | 'center' | 'right'; v?: 'top' | 'middle' | 'bottom' }): boolean {
+export function alignTableCells(d: D, slideId: string, elId: string, area: CellArea, set: { h?: 'left' | 'center' | 'right'; v?: 'top' | 'middle' | 'bottom'; bold?: boolean }): boolean {
   const f = tableOf(d, slideId, elId)
-  if (!f || (!set.h && !set.v)) return false
+  if (!f || (!set.h && !set.v && set.bold === undefined)) return false
   setGrid(f.t, alignCells(plain(f.t), area, set))
   f.s.manual = true
   return true
@@ -142,15 +142,28 @@ export function unmergeTableCells(d: D, slideId: string, elId: string, area?: Ce
 }
 
 export type ChartKind = ChartType
-export function addChart(d: D, slideId: string, chartType: ChartKind, gen: IdGen = newId): string | null {
+/** how a new chart starts beyond its type (the Chart menu's gallery, editor/chart-presets.ts): several series, stacked or 100% bars, sideways, 3D, or the last series as a line over the bars */
+export interface ChartStart { series?: number; stack?: 'stacked' | 'percent'; horizontal?: boolean; threeD?: boolean; combo?: boolean }
+/** sample figures for each series of a new chart (four quarters), different enough that the series read apart */
+const SAMPLE_SERIES = [[12, 19, 15, 24], [9, 14, 18, 20], [6, 8, 11, 13]]
+export function addChart(d: D, slideId: string, chartType: ChartKind, gen: IdGen = newId, start: ChartStart = {}): string | null {
   const s = findSlide(d, slideId)
   if (!s || s.locked) return null
   const { width: W, height: H } = CANVAS[d.aspectRatio]
   const id = gen()
   const pie = chartType === 'pie' || chartType === 'doughnut'
   // a scatter starts with numbers as its labels (its x values: chart-style.ts scatterXs); the others with four quarters
-  const start = chartType === 'scatter' ? { labels: ['1', '2', '3', '4', '5'], values: [3, 5, 4, 7, 8] } : { labels: ['Q1', 'Q2', 'Q3', 'Q4'], values: pie ? [40, 25, 20, 15] : [12, 19, 15, 24] }
-  addElement(d, slideId, makeElement({ ...base(id), type: 'chart', ...place(d, s, Math.round(W * 0.6), Math.round(H * 0.6)), chartType, labels: start.labels, series: [{ name: 'Series 1', values: start.values }] }))
+  const labels = chartType === 'scatter' ? ['1', '2', '3', '4', '5'] : ['Q1', 'Q2', 'Q3', 'Q4']
+  const count = pie ? 1 : Math.max(1, Math.min(CHART_MAX_SERIES, start.series ?? (start.combo ? 2 : 1)))
+  const series = chartType === 'scatter' ? [{ name: 'Series 1', values: [3, 5, 4, 7, 8] }]
+    : pie ? [{ name: 'Series 1', values: [40, 25, 20, 15] }]
+    : Array.from({ length: count }, (_, i) => ({ name: `Series ${i + 1}`, values: [...SAMPLE_SERIES[i % SAMPLE_SERIES.length]!], ...(start.combo && count > 1 && i === count - 1 ? { as: 'line' as const } : {}) }))
+  const el = makeElement({ ...base(id), type: 'chart', ...place(d, s, Math.round(W * 0.6), Math.round(H * 0.6)), chartType, labels, series }) as ChartEl
+  // the start is only what this chart can show (chart-style.ts): stacking needs two series, 3D upright columns or a pie, sideways a bar chart
+  if (start.stack && canStack(el)) el.stack = start.stack
+  if (start.horizontal && canGoHorizontal(el)) el.horizontal = true
+  if (start.threeD && canThreeD(el)) el.threeD = true
+  addElement(d, slideId, el)
   return id
 }
 
@@ -202,6 +215,24 @@ export function addChartSeries(d: D, slideId: string, elId: string) {
   const c = chartOf(d, slideId, elId)
   if (!c || c.series.length >= CHART_MAX_SERIES || c.chartType === 'pie' || c.chartType === 'doughnut') return
   c.series.push({ name: `Series ${c.series.length + 1}`, values: c.labels.map(() => 0) })
+}
+/**
+ * Series `si` of a bar chart drawn as a line over the bars, or as bars again (a combo chart: chart-style.ts lineSeries). Returns why not: a pie has no series to change, and at least one
+ * series stays bars (a bar chart of only lines is a line chart: change the chart's type instead).
+ */
+export function setChartSeriesAs(d: D, slideId: string, elId: string, si: number, as: 'bar' | 'line'): string | null {
+  const c = chartOf(d, slideId, elId)
+  if (!c) return 'the chart is locked'
+  const s = c.series[si]
+  if (!s) return 'there is no such series'
+  if (as === 'bar') { delete s.as; return null }
+  if (c.chartType !== 'bar') return 'only a bar chart can show a series as a line over its bars'
+  if (c.series.every((x, i) => i === si || x.as === 'line')) return 'at least one series stays as bars (for lines only, make it a line chart)'
+  s.as = 'line'
+  if (c.stack === 'percent') delete c.stack // (a line of figures cannot sit on an axis of shares)
+  delete c.threeD // (lines are drawn over flat columns)
+  delete c.horizontal
+  return null
 }
 export function removeChartSeries(d: D, slideId: string, elId: string, si: number) {
   const c = chartOf(d, slideId, elId)

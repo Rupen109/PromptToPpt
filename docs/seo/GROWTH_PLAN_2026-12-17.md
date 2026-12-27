@@ -10,7 +10,7 @@ For the owner. Evidence:
 
 | Company | How it gets search traffic (estimates, Nov 2026) |
 |---|---|
-| **MagicSlides** (Indian, Accel-backed) | Says SEO brings about **80% of new users**. It runs 19 free "X to PPT" tools in ~14 languages, many "N topics for X" blog posts, public decks at /presentation/…, and comparison pages, written by 4+ full-time writers. |
+| **MagicSlides** (Indian, bootstrapped; Accel backs Presentations.AI) | Says SEO brings about **80% of new users**. It runs 19 free "X to PPT" tools in ~14 languages, many "N topics for X" blog posts, public decks at /presentation/…, and comparison pages, written by 4+ full-time writers. |
 | **Plus AI** | **29 free tools**, each in ~5 languages (YouTube, Word, Wikipedia, URL to PPT, speaker notes, summariser, idea generator, compressor). ~46% of its traffic is Google organic. |
 | **Presentations.ai** | 13 "/tools/X-to-ppt" pages in ~8 languages. **India is its #2 country (18%).** |
 | **Gamma** | 22M visits a month, India #2 (9.8%). A huge "/explore" guides hub in ~20 languages, written for AI-assistant answers. |

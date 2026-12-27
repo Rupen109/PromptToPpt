@@ -1,0 +1,28 @@
+[
+ {
+  "key": "cb01a8e32d4b875088ac008002b8fd4b5082ee3a546e7991ac7d4857b32cd200",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Move the \\\"pro plan\\\" row to the top of the table on slide 11.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"Move the \\\"pro plan\\\" row to the top of the table on slide 11.\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1454,
+   "cachedTokens": 0,
+   "outputTokens": 94,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "641cc8d4a47be62aa023bdbfaeb16d4d84a19bc980d9238fa38c9b3b4c7214dc",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"element\",\"targets\":[{\"by\":\"number\",\"n\":11}],\"values\":{},\"phrase\":\"bring the pro plan row to the top of the table\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5177,
+   "cachedTokens": 2008,
+   "outputTokens": 67,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

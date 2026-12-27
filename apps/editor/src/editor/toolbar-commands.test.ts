@@ -3,6 +3,8 @@ import { composeSlide, contrastRatio, getTheme, resolveColor } from '@prompttopp
 import { SHAPE_LIBRARY, presentationSchema, type Presentation } from '@prompttoppt/validation'
 import * as C from './commands'
 import * as T from './toolbar-commands'
+import { CHART_PRESETS } from './chart-presets'
+import { lineSeries } from '@prompttoppt/validation'
 import { useDoc } from './store'
 
 const mk = (aspect: '16:9' | '4:3' | '1:1' = '16:9'): Presentation => {
@@ -27,6 +29,36 @@ describe('toolbar commands: objects', () => {
     const W = 1920, H = 1080
     for (const e of els()) { expect(e.x).toBeGreaterThanOrEqual(0); expect(e.y).toBeGreaterThanOrEqual(0); expect(e.x + e.width).toBeLessThanOrEqual(W + 1); expect(e.y + e.height).toBeLessThanOrEqual(H + 1) }
     expect(doc().slides[0]!.manual).toBe(true)
+  })
+
+  it('every chart of the Chart menu gallery starts as it says (series, stacked, 100%, sideways, 3D, a line over columns) and the document still validates', () => {
+    type Ch = Extract<ReturnType<typeof els>[number], { type: 'chart' }>
+    const made = new Map<string, Ch>()
+    for (const p of CHART_PRESETS) apply('c', (d) => { const id = T.addChart(d, 's0', p.chartType, undefined, p.start); made.set(p.id, d.slides[0]!.elements.find((e) => e.id === id) as Ch) })
+    expect(presentationSchema.safeParse(doc()).success).toBe(true)
+    const c = (id: string) => els().find((e) => e === made.get(id) || (e.type === 'chart' && e.id === made.get(id)!.id)) as Ch
+    expect(c('column-stacked')).toMatchObject({ chartType: 'bar', stack: 'stacked' }); expect(c('column-stacked').series).toHaveLength(3)
+    expect(c('column-percent').stack).toBe('percent')
+    expect(c('column-3d').threeD).toBe(true); expect(c('pie-3d')).toMatchObject({ chartType: 'pie', threeD: true })
+    expect(c('bar-stacked')).toMatchObject({ horizontal: true, stack: 'stacked' })
+    expect(c('line-multi').series).toHaveLength(3)
+    expect(lineSeries(c('combo'))).toEqual([false, true])
+    expect(lineSeries(c('combo-stacked'))).toEqual([false, false, true]); expect(c('combo-stacked').stack).toBe('stacked')
+    expect(new Set(CHART_PRESETS.map((p) => p.testId)).size).toBe(CHART_PRESETS.length)
+  })
+  it('a series as a line over the bars and back; one series always stays bars; a line takes 3D, sideways and 100% off', () => {
+    let id = ''
+    apply('c', (d) => { id = T.addChart(d, 's0', 'bar', undefined, { series: 2, threeD: true })! })
+    const ch = () => els().find((e) => e.id === id) as Extract<ReturnType<typeof els>[number], { type: 'chart' }>
+    let why: string | null = null
+    apply('as', (d) => { why = T.setChartSeriesAs(d, 's0', id, 1, 'line') })
+    expect(why).toBeNull(); expect(ch().series[1]!.as).toBe('line'); expect(ch().threeD).toBeUndefined()
+    apply('as', (d) => { why = T.setChartSeriesAs(d, 's0', id, 0, 'line') })
+    expect(why).toMatch(/stays as bars/); expect(ch().series[0]!.as).toBeUndefined()
+    apply('as', (d) => { why = T.setChartSeriesAs(d, 's0', id, 1, 'bar') })
+    expect(ch().series[1]!.as).toBeUndefined()
+    useDoc.getState().undo()
+    expect(ch().series[1]!.as).toBe('line')
   })
 
   const overlapArea = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))

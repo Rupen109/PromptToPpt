@@ -1,0 +1,28 @@
+[
+ {
+  "key": "6131d56b616aaf2b6cc29fd952c73e27c1f3ac63499bd04b4602b74db662cc15",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Change the icon of the second step on slide 4 to a phone.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"change the icon of the second step on slide 4 to a phone\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1456,
+   "cachedTokens": 0,
+   "outputTokens": 86,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "f3ed1ecedb09d1d6727ebb023b86f08a65ab673376d9bc448c83e22fbd81f57c",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"icons\",\"targets\":[{\"by\":\"number\",\"n\":4}],\"values\":{\"action\":\"change\",\"subject\":\"phone\",\"at\":\"second step\"},\"phrase\":\"change the icon of the second step on slide 4 to a phone\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5213,
+   "cachedTokens": 0,
+   "outputTokens": 81,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

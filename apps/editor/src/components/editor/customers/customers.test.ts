@@ -2,7 +2,8 @@ import { unzipSync } from 'fflate'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@prompttoppt/api-client'
 import { inZips, makeFiles, uniqueNames, zipOf } from './batch'
-import { csvOf, nameColumnOf, sampleList } from './list'
+import { csvOf } from '@/lib/csv'
+import { nameColumnOf, sampleList } from './list'
 
 const file = (n: string) => ({ blob: new Blob([n]), filename: `${n}.pptx` })
 const run = (ids: string[], get: (id: string) => Promise<ReturnType<typeof file>>, more: Partial<Parameters<typeof makeFiles>[2]> = {}) => makeFiles(ids, get, { signal: new AbortController().signal, onDone: () => {}, waitMs: 1, ...more })

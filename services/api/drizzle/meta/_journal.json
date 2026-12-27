@@ -568,6 +568,20 @@
       "when": 1798100337606,
       "tag": "0080_customer_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798110262872,
+      "tag": "0081_share_viewers",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798397383949,
+      "tag": "0082_user_internal",
+      "breakpoints": true
     }
   ]
 }

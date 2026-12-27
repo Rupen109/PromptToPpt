@@ -53,6 +53,8 @@ export function mockRespond(req: TextRequest): string {
     const strings: string[] = JSON.parse(req.prompt.match(/<strings>([\s\S]*?)<\/strings>/)?.[1] ?? '[]')
     return JSON.stringify({ t: strings.map((s) => `[${p['language']}] ${s}`) })
   }
+  // the Edit with AI check step (assistant/check.ts): the answer matches, unless the message asks the mock to disagree
+  if (task === 'assist_check') return JSON.stringify(/<message>\n[^<]*mock_mismatch/.test(req.prompt) ? { verdict: 'mismatch', problems: [{ kind: 'wrong', part: 'mock_mismatch', why: 'the mock was asked to disagree.' }] } : { verdict: 'matches', problems: [] })
   if (task === 'news_verify') {
     if (req.prompt.includes('FAIL_VERIFY')) throw new Error('mock model failure')
     return JSON.stringify({ unsupported: req.prompt.includes('UNSUPPORTED_PLEASE') ? ['it claims something the story does not say'] : [] })

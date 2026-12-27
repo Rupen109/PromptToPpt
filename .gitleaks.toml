@@ -24,4 +24,7 @@ paths = [
   '''^apps/web/lib/template-thumbs\.generated\.json$''',
   # the IndexNow key: PUBLIC by design (the protocol serves it at https://slidesdone.app/<key>.txt to prove we own the site); it unlocks nothing. Checked 2026-12-11.
   '''^packages/validation/src/indexnow\.ts$''',
+  # recorded model answers replayed by the editor's assistant tests (packages/ai/src/recorder.ts): "key" is the SHA-256 of the request, a cache
+  # fingerprint, not a credential; the files hold no keys (recording never stores headers). All 127 matches checked as 64-hex hashes 2026-12-28.
+  '''^apps/editor/tests/recorded-answers/[^/]+\.json$''',
 ]

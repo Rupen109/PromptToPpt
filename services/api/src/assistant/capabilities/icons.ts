@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { bestSpot, composeSlide, itemAnchors, placeItemIcons } from '@prompttoppt/theme'
+import { bestSpot, composeSlide, itemAnchors, itemWords, placeItemIcons } from '@prompttoppt/theme'
 import { slideTheme } from '@prompttoppt/theme/render'
 import { iconFields, iconTitle, pickIcon, sameSubject, type IconKind, type Look3d } from '@prompttoppt/icons'
 import { CANVAS, type ContentIcon, type ElementChange, type Slide, type SlideContent, type SlideElement, type TextElement } from '@prompttoppt/validation'
@@ -116,12 +116,15 @@ export const icons: Capability<V> = {
 
       if (v.action === 'each') {
         const points = pointsOf(s)
+        const whole = s.content && itemAnchors(s.content).length === points.length ? itemWords(s.content) : points
         if (points.length < 2) { refused.push(`Slide ${n(s)} has no list of points to put icons on. I can add one icon at a place instead ("add a rocket icon top right").`); continue }
         const avoid = new Set<string>()
         const c = colour(v.color)
         const items = points.map((p, i) => {
           const meaning = v.subjects?.length === points.length ? `${v.subjects[i]} ${p}` : p
-          const got = choose(meaning, kind, avoid, look) ?? choose('check', kind, avoid, look)
+          // the point's name first, then the point in full (its name and what the slide says about it), and a tick only when neither says anything an icon shows
+          const full = whole[i] && whole[i] !== p ? whole[i]! : null
+          const got = choose(meaning, kind, avoid, look) ?? (full ? choose(full, kind, avoid, look) : null) ?? choose('check', kind, avoid, look)
           if (got?.note) notes.push(got.note)
           return got ? { ...got.fields, ...(c && got.fields.kind === 'line' ? { color: c } : {}) } : null
         })
@@ -132,6 +135,9 @@ export const icons: Capability<V> = {
           const drawn = composeSlide(content, slideTheme(doc.theme, s), doc.aspectRatio, ctx.newId, s.layoutId === 'title-body' ? { variant: prior } : {})
           if (drawn.elements.filter((e) => e.type === 'icon').length < items.filter(Boolean).length) { refused.push(`Slide ${n(s)}: this design has no room for an icon on every point, so I left it as it is. A layout with cards or a list (Layout…) has room.`); continue }
           ops.push({ op: 'set_icons', slideId: s.id, icons: { items: items.map(slim) } })
+          // the design puts each icon where its point's number was ("01" in a step): said, so the numbers going is never a surprise, with the way back
+          const numbers = (els: Slide['elements']) => els.filter((e) => e.type === 'text' && !e.hidden && /^\s*(?:step\s+)?0?\d{1,2}\.?\s*$/i.test(e.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' '))).length
+          if (numbers(drawn.elements) < numbers(s.elements)) notes.push(`Slide ${n(s)}: each icon sits where its point's number was. Say "take the icons off slide ${n(s)}" to bring the numbers back.`)
         } else {
           const r = placeItemIcons(s.elements, points, items, { theme: slideTheme(doc.theme, s), aspect: doc.aspectRatio, idGen: ctx.newId })
           if (!r.placed.length) { refused.push(`Slide ${n(s)}: ${r.missed.some((x) => x.why === 'not-found') ? 'I could not find its points as separate lines or cards' : 'there is no room beside its points'}, so I left it as it is. I can add one icon at a place instead.`); continue }

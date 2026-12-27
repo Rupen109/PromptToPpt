@@ -52,7 +52,7 @@ export default async function MorphTemplatesPage() {
             <h1 className="mt-3 font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground">Free Morph PowerPoint Templates: Morph Animation Templates for Presentations</h1>
             {/* the answer first: what it is, in plain words (also what an AI assistant will quote) */}
             <p className="mt-5 text-lg leading-7 font-medium text-[#475569] max-w-[720px] mx-auto">
-              A Morph animation template is a presentation design where every slide change is one smooth movement: the same picture, product or headline grows, shrinks and glides from slide to slide instead of cutting. {SITE_NAME} has Morph templates for different topics, and the AI writes your slides into the one that fits.
+              {`A Morph animation template is a presentation design where every slide change is one smooth movement: the same picture, product or headline grows, shrinks and glides from slide to slide instead of cutting. ${SITE_NAME} has Morph templates for different topics, and the AI writes your slides into the one that fits.`}
             </p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
               <Link href="#templates" className="inline-flex items-center gap-2 bg-primary text-white font-heading font-extrabold px-6 py-3 rounded-lg border-2 border-foreground shadow-solid">Watch the templates <ArrowRight aria-hidden size={18} /></Link>
@@ -69,11 +69,9 @@ export default async function MorphTemplatesPage() {
           <div className="max-w-[820px] mx-auto rounded-2xl border-2 border-foreground bg-white p-6 md:p-8">
             <h2 id="ai-h" className="font-heading font-extrabold text-2xl md:text-3xl text-foreground">Can AI make a PowerPoint Morph presentation?</h2>
             <p className="mt-4 text-base md:text-lg leading-7 text-[#475569]">
-              Yes. {SITE_NAME}&apos;s AI builds a Morph presentation from your topic or a document: describe what it is about, switch on Morph animation, and the AI writes your
-              slides into one of {MORPH_TEMPLATES.length} designed Morph templates in {MORPH_CATEGORIES.length} families, choosing the one that fits your subject, or builds a
-              custom Morph deck. Every slide change then plays as one smooth movement, in the presenter view and in shared links. Exported to PowerPoint, the Morph is written
-              as PowerPoint&apos;s own Morph transition, which plays in PowerPoint 2019 and Microsoft 365.{' '}
-              {morphPlans ? <>Morph decks are part of {morphPlans}.</> : <>Morph decks are part of the plans shown on the <Link href="/pricing" className="text-primary font-semibold underline">pricing page</Link>.</>}{' '}
+              {/* (one string: words cut up by {values} reach the translator in pieces) */}
+              {`Yes. ${SITE_NAME}'s AI builds a Morph presentation from your topic or a document: describe what it is about, switch on Morph animation, and the AI writes your slides into one of ${MORPH_TEMPLATES.length} designed Morph templates in ${MORPH_CATEGORIES.length} families, choosing the one that fits your subject, or builds a custom Morph deck. Every slide change then plays as one smooth movement, in the presenter view and in shared links. Exported to PowerPoint, the Morph is written as PowerPoint's own Morph transition, which plays in PowerPoint 2019 and Microsoft 365.`}{' '}
+              {morphPlans ? `Morph decks are part of ${morphPlans}.` : <>Morph decks are part of the plans shown on the <Link href="/pricing" className="text-primary font-semibold underline">pricing page</Link>.</>}{' '}
               The designed templates use fonts for languages written in the Latin alphabet, such as English, Spanish or French; for other languages, such as Hindi or Arabic,
               the AI builds a custom Morph deck in fonts made for that script.
             </p>
@@ -83,7 +81,7 @@ export default async function MorphTemplatesPage() {
         <section id="templates" aria-labelledby="t-h" className="px-5 md:px-10 py-14 md:py-20 scroll-mt-24">
           <div className="max-w-[1100px] mx-auto">
             <h2 id="t-h" className="font-heading font-extrabold text-2xl md:text-3xl text-foreground text-center">Morph animation templates by family</h2>
-            <p className="mt-3 text-center text-[#475569] max-w-[680px] mx-auto">{MORPH_TEMPLATES.length} templates in six families. Open a family to watch each template play, scene after scene.</p>
+            <p className="mt-3 text-center text-[#475569] max-w-[680px] mx-auto">{`${MORPH_TEMPLATES.length} templates in six families. Open a family to watch each template play, scene after scene.`}</p>
             <ul className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {MORPH_CATEGORIES.map((c) => {
                 const list = newestMorphFirst(MORPH_TEMPLATES.filter((t) => t.category === c.id))
@@ -103,7 +101,7 @@ export default async function MorphTemplatesPage() {
                       <h3 className="mt-4 font-heading font-extrabold text-xl text-foreground">{c.name}</h3>
                       <p className="mt-1 text-[#475569] leading-6">{c.short}</p>
                       <p className="mt-3 text-sm font-semibold text-foreground">{list.map((t) => t.name).join(' · ')}</p>
-                      <span className="mt-4 inline-flex items-center gap-2 font-heading font-extrabold text-primary">Watch {list.length} templates <ArrowRight aria-hidden size={16} className="transition-transform group-hover:translate-x-1" /></span>
+                      <span className="mt-4 inline-flex items-center gap-2 font-heading font-extrabold text-primary">{`Watch ${list.length} templates`} <ArrowRight aria-hidden size={16} className="transition-transform group-hover:translate-x-1" /></span>
                     </Link>
                   </li>
                 )

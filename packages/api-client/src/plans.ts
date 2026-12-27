@@ -78,7 +78,7 @@ export function planHighlights(plan: PlanView, previous?: PlanView): { lead: str
   items.push(f.watermark ? 'Watermark on presentations' : 'No watermark')
   items.push(f.exportFormats.length ? `Export in ${f.exportFormats.map((x) => FORMATS[x] ?? x).join(', ')}` : 'No export — upgrade to export')
   items.push(f.advancedSharing ? `Edit together: invite up to ${collaboratorLimit(plan.id, f)} people per presentation` : f.livePreview ? 'Share view-only links' : 'No share links')
-  if (f.advancedSharing) items.push('Password-protected & expiring share links')
+  if (f.advancedSharing) items.push('Share links with a password, an end date or an email question')
   if (f.advancedEditor) items.push('Advanced editor')
   if (f.aiEdits) items.push('AI edits')
   items.push('Object animations and slide transitions')

@@ -18,8 +18,14 @@ const HEAVY: Partial<Record<string, SlideContent>> = {
   chart: { layout: 'chart', title: at(90), chartType: 'bar', labels: Array.from({ length: 12 }, (_, i) => `Month ${i + 1} of the plan year`), series: [1, 2, 3, 4].map((k) => ({ name: `Series ${k}: a long series name here`, values: Array.from({ length: 12 }, (_, i) => (i + 1) * k * 137) })), unit: 'thousand', takeaway: at(200), speakerNotes: '', sources: [] },
   table: { layout: 'table', title: at(90), header: [at(40), at(40), at(40), at(40), at(40)], rows: Array.from({ length: 8 }, () => [at(80), at(80), at(80), at(80), at(80)]), speakerNotes: '', sources: [] },
 }
-const problems = (theme: Theme, layout: string, variant: string, key = layout, photo?: typeof PHOTO, heavy = false) => {
-  const sample = heavy ? HEAVY[layout]! : [...SAMPLES, DATA_SAMPLE].find((s) => s.layout === layout)!
+/** the list of each slide type that can be edited down, and how few items it may be left with (a founder leaves a team of two, a step goes from three) */
+const FEWEST: Record<string, [list: string, items: number]> = { metrics: ['metrics', 1], process: ['steps', 2], timeline: ['steps', 2], pillars: ['pillars', 2], roadmap: ['phases', 2], agenda: ['items', 2], team: ['people', 1], funnel: ['stages', 2], pricing: ['tiers', 1] }
+const fewest = (layout: string): SlideContent => {
+  const [list, n] = FEWEST[layout]!, { icons: _none, ...c } = SAMPLES.find((s) => s.layout === layout)! as unknown as Record<string, unknown[]>
+  return { ...c, [list]: c[list]!.slice(0, n) } as unknown as SlideContent
+}
+const problems = (theme: Theme, layout: string, variant: string, key = layout, photo?: typeof PHOTO, use?: SlideContent) => {
+  const sample = use ?? [...SAMPLES, DATA_SAMPLE].find((s) => s.layout === layout)!
   const out: string[] = []
   for (const aspect of ASPECT_RATIOS) {
     const t: Theme = { ...theme, style: { ...(theme.style as object), layouts: { [key]: variant } } as Theme['style'] }
@@ -52,10 +58,17 @@ describe('layout variants', () => {
     for (const variant of Object.keys(set)) {
       it(`${layout} / ${variant}: clean in the base themes and all ${DESIGNS.length} designs, every aspect`, () => {
         const withPhoto = layout === 'quote' || layout === 'big-number'
-        const bad = [...THEMES, ...DESIGNS.map((d) => d.theme)].flatMap((t) => [...problems(t, layout, variant), ...(withPhoto ? problems(t, layout, variant, layout, PHOTO) : []), ...(HEAVY[layout] ? problems(t, layout, variant, layout, undefined, true) : [])].map((p) => `${t.id} ${p}`))
+        const bad = [...THEMES, ...DESIGNS.map((d) => d.theme)].flatMap((t) => [...problems(t, layout, variant), ...(withPhoto ? problems(t, layout, variant, layout, PHOTO) : []), ...(HEAVY[layout] ? problems(t, layout, variant, layout, undefined, HEAVY[layout]) : [])].map((p) => `${t.id} ${p}`))
         expect(bad.slice(0, 5)).toEqual([])
       }, 60_000) // every design × every aspect: seconds, not milliseconds
     }
+  }
+  // (every sixth design: how few items a composition can draw does not depend on the colours)
+  for (const layout of Object.keys(FEWEST)) {
+    it(`${layout}: every composition is clean with the fewest items an edit may leave`, () => {
+      const themes = [...THEMES, ...DESIGNS.filter((_, i) => i % 6 === 0).map((d) => d.theme)]
+      expect(VARIANT_NAMES[layout]!.flatMap((v) => themes.flatMap((t) => problems(t, layout, v, layout, undefined, fewest(layout)).map((p) => `${v}: ${p}`))).slice(0, 5)).toEqual([])
+    }, 120_000)
   }
   for (const cover of Object.keys(COVERS)) {
     it(`cover ${cover}: title, section and closing slides clean in every design and aspect, with and without a picture`, () => {

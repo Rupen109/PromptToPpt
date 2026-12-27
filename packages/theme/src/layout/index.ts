@@ -14,6 +14,8 @@ import { MORPH_TRANSITION, morphSlide, named } from './morph'
 import { IMAGE_BG_LAYOUTS, photoSlide } from './photo'
 import { PHOTO_LAYOUTS, groundOf, photoNumber, photoQuote, photoTitle, type Photo } from './photoKit'
 import { titleSlide } from './title'
+import { footerBoxes } from '../footer'
+import { estimateTextHeight, metricOptsFor } from '../text-metrics'
 import { drawVariant, variantFits } from './variants'
 import { ALL_COVERS as COVERS } from './rounds'
 
@@ -54,10 +56,29 @@ function bodyBackground(c: Ctx, layout: string): Slide['background'] {
 }
 
 export function composeSlide(content: SlideContent, theme: Theme, aspect: AspectRatio, idGen: IdGen = defaultId, opts: ComposeOptions = {}): Composed {
-  const out = composeDesign(content, theme, aspect, idGen, opts)
+  const drawn = composeDesign(content, theme, aspect, idGen, opts)
+  const out = content.layout === 'title' && theme.style?.footerOnTitle && (theme.style.footer ?? 'none') !== 'none' ? { ...drawn, elements: clearOfFooter(drawn.elements, theme, aspect) } : drawn
   // an icon on each point (docs/ICONS.md): kept in the content, so a new theme, layout or words draw them again on their points
   if (!content.icons?.items.some(Boolean) || content.layout === 'morph' || content.layout === 'morph-template') return out
   return { ...out, elements: placeItemIcons(out.elements, itemAnchors(content), content.icons.items, { theme, aspect, idGen }).elements }
+}
+
+/**
+ * A title slide that shows the footer (style.footerOnTitle) keeps the footer's strip free: words that run into it are lifted just above it. The cover compositions were drawn for a slide with
+ * no footer, and two of 263 put words where the number goes (measured 2026-12-25); content slides keep the room already (primitives.ts `bottom`).
+ */
+function clearOfFooter(els: Composed['elements'], theme: Theme, aspect: AspectRatio): Composed['elements'] {
+  const { width: W, height: H } = CANVAS[aspect], b = footerBoxes(W, H)
+  const parts = theme.style?.footer === 'brand' ? [b.number, b.brand] : [b.number]
+  const top = b.number.y - 8
+  return els.map((e) => {
+    if (e.type !== 'text' || e.decorative || !parts.some((p) => e.x < p.x + p.width && e.x + e.width > p.x)) return e
+    const tall = Math.min(e.height, estimateTextHeight(e.paragraphs, e.fontSize, e.width, metricOptsFor(e, theme)))
+    const wordsTop = e.valign === 'bottom' ? e.y + e.height - tall : e.valign === 'middle' ? e.y + (e.height - tall) / 2 : e.y
+    const bottom = wordsTop + tall
+    if (bottom <= top || wordsTop >= b.number.y + b.number.height) return e
+    return { ...e, y: Math.max(0, Math.round(e.y - (bottom - top))) }
+  })
 }
 
 function composeDesign(content: SlideContent, theme: Theme, aspect: AspectRatio, idGen: IdGen, opts: ComposeOptions): Composed {
@@ -177,4 +198,4 @@ export { brandLogoElements } from './brand'
 export { CANVAS, header, rect, text, para, IMAGE_BG_LAYOUTS }
 export { VARIANTS, VARIANT_NAMES, type VariantLayout } from './variants'
 export { ALL_COVERS as COVERS } from './rounds'
-export { carryIcons, itemAnchors, placeItemIcons, type ItemIconsResult } from './item-icons'
+export { carryIcons, itemAnchors, itemWords, placeItemIcons, type ItemIconsResult } from './item-icons'

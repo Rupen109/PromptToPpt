@@ -1,0 +1,41 @@
+[
+ {
+  "key": "1b89b7506655304b8fef6287bbb9c1f2f53755f0c4e89c3b570a0a9959beea07",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Reduce the font size of the text on slide 6 by 4 points.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"reduce the font size of the text on slide 6 by 4 points\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1459,
+   "cachedTokens": 0,
+   "outputTokens": 88,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "13201948020c9540d62cfacee2af2bb07bb5d25ce2214f552d5a91ed612b48d9",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"element\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 6\n        }\n      ],\n      \"values\": {\n        \"text\": \"reduce size by 4 points\"\n      },\n      \"phrase\": \"reduce it by 4 points\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5203,
+   "cachedTokens": 2009,
+   "outputTokens": 143,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "6d5d62e090f728bc1b4fb647c01dd298ccf2d8a4d49172e558e28d76f10fc504",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"tasks\": [\n    {\n      \"index\": 0,\n      \"elements\": [\n        {\n          \"by\": \"all_text\"\n        }\n      ],\n      \"ops\": [\n        {\n          \"op\": \"font_size\",\n          \"delta\": -4\n        }\n      ]\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 5312,
+   "cachedTokens": 0,
+   "outputTokens": 83,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

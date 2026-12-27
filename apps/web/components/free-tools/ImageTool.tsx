@@ -97,7 +97,7 @@ export function ImageTool() {
   const reading = pics.some((p) => p.state === 'waiting' || p.state === 'reading')
   const words = picturesText(pics).length
   return (
-    <div className="flex flex-col gap-6 text-left">
+    <div className="flex flex-col gap-6 text-start">
       <Card tone="white" radius="3xl" shadow="md" border hover={false} className="p-5 md:p-7" wrapperClassName="h-auto">
         <button type="button" onClick={() => input.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); add(e.dataTransfer.files) }}
           className="w-full rounded-2xl border-2 border-dashed border-foreground bg-[#f8f9fc] px-6 py-10 text-center hover:bg-[#f0f4f8] focus:outline-none focus:ring-2 focus:ring-primary">
@@ -133,7 +133,7 @@ export function ImageTool() {
                     {p.state === 'reading' && <span role="status" className="text-xs font-bold text-[#475569]">Reading… {Math.round(p.progress * 100)}%</span>}
                     {p.state === 'waiting' && <span className="text-xs font-medium text-[#64748b]">Waiting</span>}
                     {viewer && (p.state === 'read' || p.state === 'failed') && <button type="button" onClick={() => void readWithAi(p)} className="inline-flex items-center gap-1 font-heading font-extrabold text-xs text-primary hover:underline"><Sparkles aria-hidden size={13} />Read with AI</button>}
-                    <button type="button" onClick={() => remove(p)} aria-label={`Remove picture ${i + 1}`} className="ml-auto rounded-lg p-1 hover:bg-[#fee2e2]"><Trash2 aria-hidden size={15} /></button>
+                    <button type="button" onClick={() => remove(p)} aria-label={`Remove picture ${i + 1}`} className="ms-auto rounded-lg p-1 hover:bg-[#fee2e2]"><Trash2 aria-hidden size={15} /></button>
                   </div>
                   {p.note && <p className="mt-1 text-xs font-bold text-[#92400e]">{p.note}</p>}
                   <textarea value={p.text} onChange={(e) => patch(p.id, { text: e.target.value })} disabled={p.state === 'waiting' || p.state === 'reading'} rows={5} aria-label={`Text read from picture ${i + 1}`} className="mt-2 w-full rounded-lg border-2 border-[#cbd5e1] bg-white px-3 py-2 text-sm font-medium leading-6 text-foreground focus:border-foreground focus:outline-none" />

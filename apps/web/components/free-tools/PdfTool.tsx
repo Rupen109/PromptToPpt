@@ -48,7 +48,7 @@ export function PdfTool() {
     finally { setBusy(false) }
   }
   return (
-    <div className="flex flex-col gap-6 text-left">
+    <div className="flex flex-col gap-6 text-start">
       <Card tone="white" radius="3xl" shadow="md" border hover={false} className="p-5 md:p-7" wrapperClassName="h-auto">
         <button type="button" onClick={() => input.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files[0]) }}
           className="w-full rounded-2xl border-2 border-dashed border-foreground bg-[#f8f9fc] px-6 py-10 text-center hover:bg-[#f0f4f8] focus:outline-none focus:ring-2 focus:ring-primary">
@@ -80,7 +80,7 @@ export function PdfTool() {
             <p className="mt-1 text-xs font-medium text-[#64748b]">{out.pages} page{out.pages === 1 ? '' : 's'} read{out.truncated ? ' (long document: the first part was used)' : ''}</p>
             <p className="mt-4 text-sm leading-6 font-medium text-[#334155]">{out.summary}</p>
             <h3 className="mt-5 font-heading font-extrabold text-sm uppercase text-foreground">Key points</h3>
-            <ul className="mt-2 list-disc pl-5 text-sm leading-6 font-medium text-[#475569]">{out.keyPoints.map((k, i) => <li key={i}>{k}</li>)}</ul>
+            <ul className="mt-2 list-disc ps-5 text-sm leading-6 font-medium text-[#475569]">{out.keyPoints.map((k, i) => <li key={i}>{k}</li>)}</ul>
             <h3 className="mt-5 font-heading font-extrabold text-sm uppercase text-foreground">Slide outline</h3>
           </>} />
       )}

@@ -2,7 +2,7 @@
 
 import { useState, type InputHTMLAttributes } from 'react'
 
-const FIELD = 'w-full border-2 border-foreground rounded-md pl-4 pr-12 py-3 bg-white font-sans text-base focus:outline-none focus:ring-2 focus:ring-primary'
+const FIELD = 'w-full border-2 border-foreground rounded-md ps-4 pe-12 py-3 bg-white font-sans text-base focus:outline-none focus:ring-2 focus:ring-primary'
 
 /** the lucide "eye" / "eye-off" shapes, drawn inline (the website has no icon library of its own) */
 const Icon = ({ off }: { off: boolean }) => (
@@ -34,7 +34,7 @@ export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>,
         onClick={() => setShown((s) => !s)}
         aria-label={shown ? 'Hide password' : 'Show password'}
         aria-pressed={shown}
-        className="absolute inset-y-0 right-0 w-12 flex items-center justify-center text-slate-600 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-r-md"
+        className="absolute inset-y-0 end-0 w-12 flex items-center justify-center text-slate-600 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-e-md"
       >
         <Icon off={shown} />
       </button>

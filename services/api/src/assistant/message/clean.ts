@@ -14,6 +14,8 @@ import { VOCABULARY } from './vocabulary.ts'
  * Text in quotes is never touched. A message that is not in Latin letters (Hindi, Arabic, Chinese…) only gets step 1.
  */
 const VOCAB = new Set<string>(VOCABULARY)
+/** a vocabulary word with a normal English ending is a real word, not a typo: "i deleted the slide by mistake" was read as "delete the slide" (ninth list, 2026-12-24) */
+const INFLECTED = new Set(VOCABULARY.flatMap((v) => (v.endsWith('e') ? [`${v}d`, `${v}s`, `${v.slice(0, -1)}ing`] : /[^aeiou]y$/.test(v) ? [`${v.slice(0, -1)}ied`, `${v.slice(0, -1)}ies`, `${v}ing`] : [`${v}ed`, `${v}s`, `${v}ing`])))
 const latin = (t: string) => !/[^\p{Script=Latin}\P{L}]/u.test(t)
 
 export function cleanMessage(raw: string): string {
@@ -39,7 +41,7 @@ const withCase = (original: string, fixed: string) => (original === original.toU
 
 /** the one vocabulary word a typo stands for, or null (two candidates, a real word, or no vocabulary word near it all mean "leave it") */
 function closest(lower: string): string | null {
-  if (VOCAB.has(lower) || REAL_WORDS_NEAR_VOCABULARY.has(lower) || lower.length < 4) return null
+  if (VOCAB.has(lower) || INFLECTED.has(lower) || REAL_WORDS_NEAR_VOCABULARY.has(lower) || lower.length < 4) return null
   const hits = VOCABULARY.filter((v) => near(lower, v))
   if (hits.length <= 1) return hits[0] ?? null
   // "bakground" is one letter from "background" and two from "backgrounds": the nearest one, when it is the only nearest

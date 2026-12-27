@@ -46,7 +46,7 @@ export const sharePresentation = tool({
   title: 'Share with a link',
   description: "Gives a view-only link to one of the person's presentations, and makes it when there is none yet. ANYONE who has the link can see the presentation, without signing in; nobody can change it. Use it only when the person asked to share it. It works until it is turned off with stop_sharing.",
   input: z.object({ presentationId: deckId, expiresInDays: days.optional().describe('Only when the person wants the link to end by itself; also changes when an existing link ends') }),
-  output: z.object({ title: z.string(), shareUrl: z.string(), expiresAt: z.string().nullable(), needsPassword: z.boolean().describe('The person set a password in SlidesDone; they must give it to viewers themselves') }),
+  output: z.object({ title: z.string(), shareUrl: z.string(), expiresAt: z.string().nullable(), needsPassword: z.boolean().describe('The person set a password in SlidesDone; they must give it to viewers themselves'), asksEmail: z.boolean().describe('Visitors must type their email address before it opens; the person sees the addresses in SlidesDone (Share, See analytics)') }),
   changes: 'adds', repeatable: true, public: true,
   run: async ({ presentationId, expiresInDays }, { userId }) => {
     const { doc } = await openDeck(presentationId, userId)
@@ -54,7 +54,7 @@ export const sharePresentation = tool({
     const now = !made && expiresInDays ? ((await protectLink(presentationId, userId, { expiresInDays: expiresInDays as ExpiryDays })) ?? link) : link
     if (expired(now)) throw new ToolRefusal('This presentation has a share link whose time is over. Ask the person: either stop_sharing and then share_presentation makes a new address, or they can extend the old one in SlidesDone (Share).')
     const v = linkView(now)
-    return { title: doc.title, shareUrl: v.url!, expiresAt: v.expiresAt, needsPassword: v.hasPassword }
+    return { title: doc.title, shareUrl: v.url!, expiresAt: v.expiresAt, needsPassword: v.hasPassword, asksEmail: v.asksEmail }
   },
 })
 

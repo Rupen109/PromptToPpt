@@ -86,7 +86,7 @@ export function OutlineResult({ out, onChange, toDeck, deckLabel, note, onAgain,
               </div>
             ) : (
               <div><h3 className="font-heading font-extrabold text-base text-foreground">{s.title}</h3>
-                <ul className="mt-1 list-disc pl-5 text-sm leading-6 font-medium text-[#475569]">{s.points.map((p, j) => <li key={j}>{p}</li>)}</ul></div>
+                <ul className="mt-1 list-disc ps-5 text-sm leading-6 font-medium text-[#475569]">{s.points.map((p, j) => <li key={j}>{p}</li>)}</ul></div>
             )}
           </li>
         ))}

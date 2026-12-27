@@ -64,15 +64,15 @@ export default async function () {
       await p.setViewportSize({ width: 1440, height: 900 })
     })
 
-    await s.check('B1 Language: only the 14 offered languages, English first and by default; the choice shows in the header AND the prompt box, stays in sync, and the editor hand-off carries it', p, async () => {
+    await s.check('B1 Language: only the languages the site is released in, English first and by default; the choice shows in the header AND the prompt box, stays in sync, and the editor hand-off carries it', p, async () => {
       const send = async (text) => { await p.locator('main textarea').first().fill(text); await p.locator('main button:has(svg.lucide-send)').click(); await p.waitForTimeout(3000) } // (labels may be translated)
       const English = () => p.waitForFunction(() => /Turn Messy Documents/.test(document.querySelector('h1')?.innerText ?? ''), null, { timeout: 25000 })
       await p.goto(WEB + '/', { waitUntil: 'networkidle' })
-      const chip = p.locator('main label', { hasText: 'Language:' }).first(); await chip.waitFor({ timeout: 8000 })
+      const chip = p.locator('main label:has(select)').first(); await chip.waitFor({ timeout: 8000 })
       expect((await chip.innerText()).includes('English'), `the default is not English: ${await chip.innerText()}`)
       expect((await header().innerText()).includes('EN'), 'the header does not show English by default')
       const opts = await chip.getByLabel('Presentation language').locator('option').allInnerTexts()
-      expect(opts.join('|') === 'English|العربية|Deutsch|Español|Français|हिन्दी|Bahasa Indonesia|Italiano|中文|Polski|Português|Tiếng Việt|Magyar|Svenska' /* OFFERED_LANGUAGE_CODES, packages/validation/src/languages.ts (Arabic added in 254ad23) */, `languages offered: ${opts.join('|')}`)
+      expect(opts.join('|') === 'English|العربية|Deutsch|Español|Français|हिन्दी' /* SITE_LANGUAGE_CODES, packages/validation/src/languages.ts */, `languages offered: ${opts.join('|')}`)
       expect(!opts.some((o) => /auto/i.test(o)), 'Auto-detect is still offered')
       await chip.getByLabel('Presentation language').selectOption('hi'); await p.waitForTimeout(300)
       expect((await chip.innerText()).includes('हिन्दी'), `prompt box does not show Hindi: ${await chip.innerText()}`)

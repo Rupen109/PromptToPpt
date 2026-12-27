@@ -1,0 +1,28 @@
+[
+ {
+  "key": "902e64281c15fcecfeec55149c9e8aa12706846285f937fed382fcbc11ccc315",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Restore the deleted team slide.\",\n  \"relation\": \"undo\",\n  \"assumptions\": [\n    \"restore to original position\"\n  ],\n  \"parts\": [\n    \"restore the deleted team slide\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1437,
+   "cachedTokens": 0,
+   "outputTokens": 79,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "30e552795c4b87b4d489a1e0f19bcc7ae8497a28cf4c9bbc4f33bc4666c4e34d",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"undo\",\n      \"targets\": [],\n      \"values\": {\n        \"change\": 0,\n        \"part\": \"all\"\n      },\n      \"phrase\": \"i deleted the team slide by mistake get it back\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5176,
+   "cachedTokens": 2008,
+   "outputTokens": 126,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

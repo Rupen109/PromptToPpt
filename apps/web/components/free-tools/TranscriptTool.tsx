@@ -39,9 +39,9 @@ export function TranscriptTool() {
     finally { setBusy(false) }
   }
   return (
-    <div className="flex flex-col gap-6 text-left">
+    <div className="flex flex-col gap-6 text-start">
       <Card tone="white" radius="3xl" shadow="md" border hover={false} className="p-5 md:p-7" wrapperClassName="h-auto">
-        <ol className="rounded-2xl border-2 border-foreground bg-[#f8f9fc] px-5 py-4 text-sm font-medium text-[#334155] list-decimal pl-9 space-y-1">
+        <ol className="rounded-2xl border-2 border-foreground bg-[#f8f9fc] px-5 py-4 text-sm font-medium text-[#334155] list-decimal ps-9 space-y-1">
           <li>Open the video on YouTube and click <strong>…more</strong> under the title to open the description.</li>
           <li>Scroll to the bottom of the description and click <strong>Show transcript</strong>. Click inside the panel, press Ctrl+A (⌘A on Mac) and copy. On a phone, tap the description, then <strong>Show transcript</strong>. No button means the video has no captions.</li>
           <li>Paste it below. We keep the time stamps and clean the rest.</li>

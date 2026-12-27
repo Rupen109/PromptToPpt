@@ -1,24 +1,25 @@
 import { createHmac } from 'node:crypto'
 import { Hono } from 'hono'
 import { zValidator } from '../lib/validate.ts'
-import { and, count, desc, eq, gte, lt, max, sql } from 'drizzle-orm'
+import { and, count, desc, eq, gte, isNull, lt, max, sql } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { getEntitlements } from '../billing/entitlements.ts'
 import { db } from '../db/index.ts'
-import { presentation, presentationMember, presentationVersion, shareView } from '../db/schema.ts'
+import { presentation, presentationVersion, shareView, shareViewer } from '../db/schema.ts'
 import { env } from '../env.ts'
 import { rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
-import { checkShareAccess } from '../security/passwords.ts'
 import { expired } from '../decks/share.ts'
+import { MAX_VIEWERS_PER_DECK, entered, forgetViewers, isInsider, purgeViewersBefore } from '../decks/share-gate.ts'
 import { findLink } from './sharing.ts'
 
 /**
  * Share-link analytics (C7). Two halves:
  *  · public: the viewer page reports that it was opened (`start`) and how long each slide was on screen (`ping`);
  *  · owner: the dashboard numbers (`GET /presentations/:id/analytics`) and "clear" (`DELETE`).
- * Nothing personal is stored (see the `share_view` table): no IP, no user-agent text, no cookie.
+ * Nothing personal is stored (see the `share_view` table): no IP, no user-agent text, no cookie. The one exception is said to the visitor first: a link that ASKS for an email address keeps the
+ * address they typed (`share_viewer`), and their visits carry it.
  */
 export const SAME_VISIT_MS = 30 * 60_000
 export const MAX_VIEWS_PER_DECK = 20_000
@@ -66,25 +67,17 @@ export const publicAnalytics = new Hono<AppEnv>()
 const fine = (c: any, data: unknown) => { c.header('Cache-Control', 'no-store'); return c.json({ success: true, data }) }
 const gone = (c: any) => c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Not found' } }, 404)
 
-/** The owner and the people who edit the deck are looking at their own work: those visits are not counted. */
-async function isInsider(userId: string | undefined, presentationId: string, ownerId: string): Promise<boolean> {
-  if (!userId) return false
-  if (userId === ownerId) return true
-  const [m] = await db.select({ id: presentationMember.id }).from(presentationMember).where(and(eq(presentationMember.presentationId, presentationId), eq(presentationMember.userId, userId), eq(presentationMember.status, 'active')))
-  return !!m
-}
-
 async function deckSlideIds(presentationId: string, version: number): Promise<string[]> {
   const [row] = await db.select({ slides: sql<{ id?: string }[]>`${presentationVersion.document}->'slides'` }).from(presentationVersion).where(and(eq(presentationVersion.presentationId, presentationId), eq(presentationVersion.version, version)))
   return (row?.slides ?? []).map((s) => s.id).filter((x): x is string => !!x)
 }
 
-/** a visit that may be recorded: the link works (not off, not expired, password proven) */
+/** a visit that may be recorded: the link works (not off, not expired) and the visitor is in (decks/share-gate.ts) */
 async function usableLink(c: any, token: string, accessFromBody?: string) {
   const found = await findLink(token)
   if (!found || expired(found.link)) return null
-  if (found.link.passwordHash && !checkShareAccess(c.req.header('x-share-access') ?? accessFromBody, token, found.link.passwordHash)) return null
-  return found
+  const visitor = entered(found.link, c.req.header('x-share-access') ?? accessFromBody)
+  return visitor && { ...found, viewerId: visitor.viewerId }
 }
 
 publicAnalytics.post('/share/:token/analytics/start', rateLimit({ windowMs: 60_000, max: 60 }), zValidator('json', z.object({ vid: VID, referrer: z.string().max(500).optional(), vw: z.number().int().min(0).max(20_000).optional() })), async (c) => {
@@ -97,14 +90,16 @@ publicAnalytics.post('/share/:token/analytics/start', rateLimit({ windowMs: 60_0
   const { vid, referrer, vw } = c.req.valid('json')
   const vh = visitorHash(found.p.id, vid)
   const now = new Date()
-  const [again] = await db.select().from(shareView).where(and(eq(shareView.linkId, found.link.id), eq(shareView.visitorHash, vh), gte(shareView.lastSeenAt, new Date(now.getTime() - SAME_VISIT_MS)))).orderBy(desc(shareView.lastSeenAt)).limit(1)
+  // (their address may have been cleared by the owner since they came in: the visit is then counted without it)
+  const viewerId = found.viewerId ? (await db.select({ id: shareViewer.id }).from(shareViewer).where(and(eq(shareViewer.id, found.viewerId), eq(shareViewer.linkId, found.link.id))))[0]?.id ?? null : null
+  const [again] = await db.select().from(shareView).where(and(eq(shareView.linkId, found.link.id), eq(shareView.visitorHash, vh), viewerId ? eq(shareView.viewerId, viewerId) : isNull(shareView.viewerId), gte(shareView.lastSeenAt, new Date(now.getTime() - SAME_VISIT_MS)))).orderBy(desc(shareView.lastSeenAt)).limit(1)
   if (again) { await db.update(shareView).set({ lastSeenAt: now }).where(eq(shareView.id, again.id)); return fine(c, { viewId: again.id }) }
   const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(shareView).where(eq(shareView.presentationId, found.p.id))
   if (n >= MAX_VIEWS_PER_DECK) return fine(c, { viewId: null, ignored: 'limit' })
   const slideIds = await deckSlideIds(found.p.id, found.p.latestVersion)
   const id = nanoid(24)
-  await db.insert(shareView).values({ id, presentationId: found.p.id, linkId: found.link.id, visitorHash: vh, startedAt: now, lastSeenAt: now, slideCount: slideIds.length, device: deviceOf(c.req.header('user-agent') ?? '', vw), country: countryOf((n2) => c.req.header(n2)), referrerHost: referrerHost(referrer) })
-  if (Math.random() < 0.02) void db.delete(shareView).where(lt(shareView.lastSeenAt, new Date(Date.now() - RETENTION_DAYS * 86_400_000))).catch(() => {})
+  await db.insert(shareView).values({ id, presentationId: found.p.id, linkId: found.link.id, visitorHash: vh, viewerId, startedAt: now, lastSeenAt: now, slideCount: slideIds.length, device: deviceOf(c.req.header('user-agent') ?? '', vw), country: countryOf((n2) => c.req.header(n2)), referrerHost: referrerHost(referrer) })
+  if (Math.random() < 0.02) void purgeOldShareViews().catch(() => {})
   return fine(c, { viewId: id })
 })
 
@@ -176,6 +171,13 @@ shareAnalytics.get('/:id/analytics', rateLimit({ windowMs: 60_000, max: 60 }), a
   const timed = rows.filter((r) => r.durationMs > 0)
   const completed = rows.filter((r) => r.completed).length
 
+  // the people who gave their email address, the latest first, with what they looked at (all their visits, whatever the time range)
+  const people = await db.select({
+    id: shareViewer.id, email: shareViewer.email, firstAt: shareViewer.firstAt, lastAt: shareViewer.lastAt, opens: shareViewer.opens,
+    ms: sql<number>`coalesce(sum(${shareView.durationMs}), 0)::int`, reached: sql<number>`coalesce(max(${shareView.maxSlide}) + 1, 0)::int`, finished: sql<boolean>`coalesce(bool_or(${shareView.completed}), false)`,
+  }).from(shareViewer).leftJoin(shareView, eq(shareView.viewerId, shareViewer.id)).where(eq(shareViewer.presentationId, deck.id)).groupBy(shareViewer.id).orderBy(desc(shareViewer.lastAt)).limit(MAX_VIEWERS_PER_DECK)
+  const emailOf = new Map(people.map((p) => [p.id, p.email]))
+
   const dayKey = (d: Date) => d.toISOString().slice(0, 10)
   const daily = new Map<string, { views: number; v: Set<string> }>()
   for (let i = days - 1; i >= 0; i--) daily.set(dayKey(new Date(Date.now() - i * DAY)), { views: 0, v: new Set() })
@@ -198,17 +200,23 @@ shareAnalytics.get('/:id/analytics', rateLimit({ windowMs: 60_000, max: 60 }), a
     daily: [...daily].map(([date, e]) => ({ date, views: e.views, visitors: e.v.size })),
     slides: perSlide, removedSlidesSeconds: Math.round(removedMs / 100) / 10,
     devices: tally((r) => r.device), sources: tally((r) => r.referrerHost ?? 'Direct'), countries: tally((r) => r.country),
-    recent: rows.slice(0, 50).map((r) => ({ at: r.startedAt.toISOString(), device: r.device, country: r.country, source: r.referrerHost ?? 'Direct', seconds: Math.round(r.durationMs / 100) / 10, slidesReached: r.maxSlide + 1, slideCount: r.slideCount, completed: r.completed })),
+    people: people.map((p) => ({ email: p.email, firstAt: p.firstAt.toISOString(), lastAt: p.lastAt.toISOString(), opens: p.opens, seconds: Math.round(p.ms / 100) / 10, slidesReached: p.reached, completed: p.finished })),
+    recent: rows.slice(0, 50).map((r) => ({ at: r.startedAt.toISOString(), email: (r.viewerId && emailOf.get(r.viewerId)) || null, device: r.device, country: r.country, source: r.referrerHost ?? 'Direct', seconds: Math.round(r.durationMs / 100) / 10, slidesReached: r.maxSlide + 1, slideCount: r.slideCount, completed: r.completed })),
     capped: (all?.n ?? 0) >= MAX_VIEWS_PER_DECK,
   } })
 })
 
-/** "Clear analytics": every recorded visit of this deck, gone at once. */
+/** "Clear analytics": every recorded visit of this deck and every address visitors gave, gone at once. */
 shareAnalytics.delete('/:id/analytics', rateLimit({ windowMs: 60_000, max: 10 }), async (c) => {
   const deck = await ownDeck(c.req.param('id'), c.get('session')!.user.id)
   if (!deck) return notFound(c)
   const gone2 = await db.delete(shareView).where(eq(shareView.presentationId, deck.id)).returning({ id: shareView.id })
+  await forgetViewers(deck.id)
   return c.json({ success: true, data: { cleared: gone2.length } })
 })
 
-export const purgeOldShareViews = () => db.delete(shareView).where(lt(shareView.lastSeenAt, new Date(Date.now() - RETENTION_DAYS * DAY)))
+export async function purgeOldShareViews() {
+  const before = new Date(Date.now() - RETENTION_DAYS * DAY)
+  await db.delete(shareView).where(lt(shareView.lastSeenAt, before))
+  await purgeViewersBefore(before)
+}

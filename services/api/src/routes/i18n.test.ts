@@ -5,20 +5,43 @@ import { db } from '../db/index.ts'
 import { aiUsageEvent, uiTranslation, user } from '../db/schema.ts'
 import { resetFreeToolsCache, setFreeToolsCap } from '../free-tools/limits.ts'
 import { api, json, rid, signUp } from '../test-utils.ts'
-import { addsAddress } from './i18n.ts'
+import { queueTranslation, resetTranslationRest, translationsIdle } from '../i18n/queue.ts'
+import { addsAddress, keepsTheFacts } from '../i18n/rules.ts'
 
 /** The website's text in the visitor's language: answered from the table, the model only for what is new (routes/i18n.ts). The mock model prefixes "[<language>] ". */
 const LANG = 'hi'
 const sources: string[] = []
 const fresh = (n: number) => Array.from({ length: n }, (_, i) => { const s = `Test sentence ${rid()} number ${i}`; sources.push(s); return s })
-beforeEach(() => { resetFreeToolsCache(); setFreeToolsCap() })
+beforeEach(() => { resetFreeToolsCache(); setFreeToolsCap(); resetTranslationRest() })
 afterAll(async () => {
   if (sources.length) await db.delete(uiTranslation).where(inArray(uiTranslation.source, sources)).catch(() => {})
 })
-const post = (b: unknown) => app.request('/api/v1/i18n/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
+const ask = (b: unknown) => app.request('/api/v1/i18n/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
+/** asks, lets the translations behind the request finish, and asks again: what the page ends up with */
+const post = async (b: unknown) => { const r = await ask(b); await translationsIdle(); return r.ok ? ask(b) : r }
 const modelCalls = async () => (await db.select({ t: aiUsageEvent.requestType }).from(aiUsageEvent).where(eq(aiUsageEvent.requestType, 'free_translate'))).length
 
 describe('site translation', () => {
+  it('answers at once: what is known is sent, a new sentence is named as pending and is there the next time', async () => {
+    const [known, unknown] = fresh(2)
+    await post({ lang: LANG, strings: [known] })
+    const first = (await json(await ask({ lang: LANG, strings: [known, unknown] }))).data
+    expect(first).toEqual({ t: [`[Hindi] ${known}`, unknown], pending: [1], partial: true })
+    await translationsIdle()
+    expect((await json(await ask({ lang: LANG, strings: [known, unknown] }))).data).toEqual({ t: [`[Hindi] ${known}`, `[Hindi] ${unknown}`], pending: [], partial: false })
+  })
+
+  it('a sentence two visitors need at the same time is translated once', async () => {
+    const strings = fresh(2)
+    const before = await modelCalls()
+    const both = await Promise.all([ask({ lang: LANG, strings }), ask({ lang: LANG, strings })])
+    for (const r of both) expect(r.status).toBe(200)
+    await translationsIdle()
+    expect(await modelCalls()).toBe(before + 2)
+    expect(queueTranslation(LANG, 'Hindi', strings[0]!)).toBe(true)
+    await translationsIdle()
+  })
+
   it('translates new sentences once, in the request order, and answers the same sentences again from the table with no model call', async () => {
     const strings = fresh(3)
     const before = await modelCalls()
@@ -68,13 +91,23 @@ describe('site translation', () => {
     expect(addsAddress('Make a deck in minutes', 'मिनटों में डेक बनाएं')).toBe(false)
   })
 
+  it('a translation for the shipped catalogue keeps every figure and our name', () => {
+    expect(keepsTheFacts('1,300 credits / month', '1.300 Credits / Monat')).toBe(true)
+    expect(keepsTheFacts('5 decks of up to 10 slides', '10 स्लाइड तक के 5 डेक')).toBe(true)
+    expect(keepsTheFacts('1,300 credits / month', '13 Credits / Monat')).toBe(false)
+    // Arabic names a quarter in words: the same quarter passes, another one does not
+    expect(keepsTheFacts('from $3.1M in Q2', 'من 3.1 مليون دولار في الربع الثاني')).toBe(true)
+    expect(keepsTheFacts('from $3.1M in Q2', 'من 3.1 مليون دولار في الربع الثالث')).toBe(false)
+    expect(keepsTheFacts('Why SlidesDone?', 'Warum FolienFertig?')).toBe(false)
+    expect(keepsTheFacts('Pricing', ' ')).toBe(false)
+  })
+
   it('when the public AI budget is spent, cached sentences are still answered and new ones stay as written (partial), never an error', async () => {
     const [known, unknown] = fresh(2)
     await post({ lang: LANG, strings: [known] })
     setFreeToolsCap(0) // (the budget is spent)
     const r = await json(await post({ lang: LANG, strings: [known, unknown] }))
-    expect(r.data.t).toEqual([`[Hindi] ${known}`, unknown])
-    expect(r.data.partial).toBe(true)
+    expect(r.data).toEqual({ t: [`[Hindi] ${known}`, unknown], pending: [], partial: true }) // (nothing pending: the page does not keep asking)
   })
 
   it('the owner sees the saved languages and can clear one (it is translated afresh); nobody else can', async () => {

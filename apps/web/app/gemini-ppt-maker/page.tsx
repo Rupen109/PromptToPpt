@@ -90,7 +90,7 @@ export default async function GeminiPptMakerPage() {
             <h2 className="font-heading font-extrabold text-2xl md:text-3xl text-foreground text-center">Which Gemini PPT start is right for you?</h2>
             <p className="mt-4 text-center text-[#475569] leading-7 max-w-[760px] mx-auto">Every route ends in the same editor and the same designs. Pick the one that matches what you already have.</p>
             <div tabIndex={0} role="region" aria-label="Comparison table, scrolls sideways on a small screen" className="mt-8 overflow-x-auto rounded-2xl border-2 border-foreground bg-white focus-visible:outline-2 focus-visible:outline-primary">
-              <table className="w-full min-w-[560px] text-left text-sm">
+              <table className="w-full min-w-[560px] text-start text-sm">
                 <thead><tr className="border-b-2 border-foreground bg-[#f8f9fc]"><th scope="col" className="p-4 font-heading font-extrabold">You have</th><th scope="col" className="p-4 font-heading font-extrabold">Do this</th><th scope="col" className="p-4 font-heading font-extrabold">You get</th></tr></thead>
                 <tbody>{START_ROWS.map(([have, doThis, get]) => <tr key={have} className="border-b border-[#e2e8f0] last:border-0"><th scope="row" className="p-4 font-bold text-foreground align-top">{have}</th><td className="p-4 text-[#475569] align-top">{doThis}</td><td className="p-4 text-[#475569] align-top">{get}</td></tr>)}</tbody>
               </table>

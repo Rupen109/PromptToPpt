@@ -1,0 +1,28 @@
+[
+ {
+  "key": "5b4c79d1b461bfb57fc5c95f13cae533455596fa8b5bbe7da12bbc589623090a",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Insert two blank slides after slide 3.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"blank layout\"\n  ],\n  \"parts\": [\n    \"insert two blank slides after slide 3\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1456,
+   "cachedTokens": 0,
+   "outputTokens": 83,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "7ef2585656730c4b5890d2139adad2cdf94b4b76d494ce91235eb1231de9d692",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"add_slide\",\n      \"targets\": [],\n      \"values\": {\n        \"count\": 2,\n        \"where\": \"after\",\n        \"after\": {\n          \"by\": \"number\",\n          \"n\": 3\n        }\n      },\n      \"phrase\": \"put 2 blank slides after slide 3\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5245,
+   "cachedTokens": 2009,
+   "outputTokens": 151,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

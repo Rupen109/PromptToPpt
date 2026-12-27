@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { themeMode } from '@prompttoppt/theme'
+import { isDark, themeMode } from '@prompttoppt/theme'
+import type { Slide } from '@prompttoppt/validation'
 import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
 import type { Capability } from './types.ts'
@@ -10,6 +11,16 @@ import type { Capability } from './types.ts'
  * slide asked to be light stays light when the deck goes dark, in the same message or later. "deck" = follow the deck's mode again.
  * Runs after the deck's own design changes of the same message (PHASE), so the reply describes the deck as it will be.
  */
+/** how the slide looks now: its own colour or gradient decides (both ends for a gradient), else its pinned mode, else the deck's; a photo background: not known */
+const HEX = /^#[0-9a-f]{6}$/i
+function shownMode(s: Slide, deck: 'light' | 'dark'): 'light' | 'dark' | null {
+  const b = s.background
+  const tone = (hex: string) => (isDark(hex) ? 'dark' : 'light')
+  if (b?.type === 'color') return HEX.test(b.value) ? tone(b.value) : null
+  if (b?.type === 'gradient') return b.gradient && HEX.test(b.gradient.from) && HEX.test(b.gradient.to) && tone(b.gradient.from) === tone(b.gradient.to) ? tone(b.gradient.from) : null
+  if (b?.type === 'image') return null
+  return s.mode ?? deck
+}
 const list = (ns: number[]) => (ns.length === 1 ? `slide ${ns[0]}` : `slides ${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`)
 
 export const slideMode: Capability<z.infer<typeof VALUES.slide_mode>> = {
@@ -24,6 +35,9 @@ export const slideMode: Capability<z.infer<typeof VALUES.slide_mode>> = {
       const n = numberOf(ctx.state, id)
       if (s.locked) { refused.push(`Slide ${n} is locked, so it keeps its look. Unlock it first if you want it ${want ?? "to follow the deck's mode"}.`); continue }
       if ((s.mode ?? null) === want) { already.push(n); continue }
+      // "make this slide dark" on a slide that already looks dark (a coloured closing slide in a light deck): it is so already, and redrawing it would only lose its own colour.
+      // (asking for the DECK's mode still pins it: "keep slide 3 light" = stays light when the deck goes dark)
+      if (want && want !== deck && !s.mode && shownMode(s, deck) === want) { already.push(n); continue }
       if (s.ownLook && s.background && s.background.type !== 'image') ownColour.push(n)
       change.push(id)
     }

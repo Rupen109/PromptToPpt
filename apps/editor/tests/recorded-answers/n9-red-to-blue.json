@@ -1,0 +1,41 @@
+[
+ {
+  "key": "b55d23e90284306ee979e03791ba883e409be00512fafd2962f2c0f110bb8d58",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"request\":\"Change all red elements to blue throughout the deck.\",\"relation\":\"new\",\"assumptions\":[\"all slides\"],\"parts\":[\"change all red elements to blue\"],\"remember\":[{\"text\":\"no red\",\"kind\":\"rule\",\"scope\":\"deck\"}],\"forget\":[],\"language\":\"en\"}",
+  "usage": {
+   "inputTokens": 1452,
+   "cachedTokens": 0,
+   "outputTokens": 56,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "4ef3e45279843847d67df55ac523fe466585ee718eea0e0dfde1d6d184178498",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"element\",\n      \"targets\": [\n        {\n          \"by\": \"all\"\n        }\n      ],\n      \"values\": {\n        \"color\": \"#0B3DD0\"\n      },\n      \"phrase\": \"change whatever is red to blue\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5179,
+   "cachedTokens": 0,
+   "outputTokens": 135,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "634b99f40e3932bd59b6affca5dc67a92231be54c8652f297b7e7b2ee871f84c",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"tasks\": [\n    {\n      \"index\": 0,\n      \"elements\": [\n        {\n          \"by\": \"color\",\n          \"color\": \"#FF0000\"\n        }\n      ],\n      \"ops\": [\n        {\n          \"op\": \"shape_style\",\n          \"fill\": \"#0000FF\",\n          \"stroke\": \"#0000FF\"\n        },\n        {\n          \"op\": \"text_style\",\n          \"color\": \"#0000FF\"\n        }\n      ]\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 5148,
+   "cachedTokens": 0,
+   "outputTokens": 138,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

@@ -82,7 +82,7 @@ export function Button(props: AsLink | AsButton) {
       <span className="relative inline-flex items-center gap-2">{children}</span>
     </>
   )
-  const arrowEl = arrow && <span aria-hidden className="relative inline-block transition-transform duration-200 motion-safe:group-hover:translate-x-1"><ArrowRight size={16} strokeWidth={2.5} /></span>
+  const arrowEl = arrow && <span aria-hidden className="relative inline-block transition-transform duration-200 motion-safe:group-hover:translate-x-1 rtl:motion-safe:group-hover:-translate-x-1"><ArrowRight size={16} strokeWidth={2.5} /></span>
   const inner = <>{content}{arrowEl}</>
   if ('href' in props && props.href !== undefined) {
     const { href, ...a } = rest as AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }

@@ -71,7 +71,7 @@ export function PostCard({ p, big = false }: { p: Card; big?: boolean }) {
   return (
     <Link href={hrefOf(p)} aria-label={p.title} className="block h-full rounded-3xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
       <UiCard as="article" tone="white" radius="3xl" shadow="md" border reveal={false} className={`h-full overflow-hidden flex ${big ? 'md:flex-row flex-col' : 'flex-col'}`} wrapperClassName="h-full">
-        {img && <Pic src={img} alt={p.coverAlt ?? ''} className={`object-cover bg-[#f1f5f9] ${big ? 'md:w-1/2 w-full aspect-[16/9] md:aspect-auto' : 'w-full aspect-[16/9]'} border-b-2 md:border-b-0 border-foreground ${big ? 'md:border-r-2' : ''}`} />}
+        {img && <Pic src={img} alt={p.coverAlt ?? ''} className={`object-cover bg-[#f1f5f9] ${big ? 'md:w-1/2 w-full aspect-[16/9] md:aspect-auto' : 'w-full aspect-[16/9]'} border-b-2 md:border-b-0 border-foreground ${big ? 'md:border-e-2' : ''}`} />}
         <div className="p-6 flex flex-col gap-3 flex-1">
           <TagRow tags={p.tags} />
           <h2 className={`font-heading font-extrabold text-foreground leading-tight ${big ? 'text-2xl md:text-3xl' : 'text-xl'}`}>{p.title}</h2>

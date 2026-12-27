@@ -1,0 +1,28 @@
+[
+ {
+  "key": "4068ac008b8f75f4146864058764c33c489e6305ba4155902242311a5372aab4",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"request\":\"Unlock slide 9 to allow editing.\",\"relation\":\"new\",\"assumptions\":[],\"parts\":[\"unlock slide 9\"],\"remember\":[],\"forget\":[],\"language\":\"en\"}",
+  "usage": {
+   "inputTokens": 1458,
+   "cachedTokens": 0,
+   "outputTokens": 37,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "49c6b236908475f60525092f3533279797169e6ecef815e5e207fd16623467fe",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"lock_slide\",\"targets\":[{\"by\":\"number\",\"n\":9}],\"values\":{\"locked\":false},\"phrase\":\"open it\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5262,
+   "cachedTokens": 2009,
+   "outputTokens": 61,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

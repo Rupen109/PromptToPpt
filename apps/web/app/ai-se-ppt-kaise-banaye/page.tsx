@@ -161,7 +161,7 @@ export default async function AiSePptPage() {
             <p className="mt-4 text-[#475569] leading-7">Dusre tools se SlidesDone ka milaan dekhna hai? Har tool ki apni site se padhe gaye tathya <Link href="/alternatives" className="text-primary font-semibold underline" lang="en">alternatives pages</Link> par hain.</p>
             <h3 className="mt-10 font-heading font-extrabold text-xl text-foreground">Haath se PPT ya AI se PPT: kya fark hai</h3>
             <div tabIndex={0} role="region" aria-label="Table, scrolls sideways on a small screen" className="mt-4 overflow-x-auto rounded-2xl border-2 border-foreground bg-white focus-visible:outline-2 focus-visible:outline-primary">
-              <table className="w-full min-w-[520px] text-left text-sm">
+              <table className="w-full min-w-[520px] text-start text-sm">
                 <thead><tr className="border-b-2 border-foreground bg-[#f8f9fc]"><th scope="col" className="p-4 font-heading font-extrabold"><span className="sr-only">Baat</span></th><th scope="col" className="p-4 font-heading font-extrabold">Haath se</th><th scope="col" className="p-4 font-heading font-extrabold">AI se</th></tr></thead>
                 <tbody>{COMPARE.map(([k, a, b]) => <tr key={k} className="border-b border-[#e2e8f0] last:border-0"><th scope="row" className="p-4 font-bold text-foreground align-top">{k}</th><td className="p-4 text-[#475569] align-top">{a}</td><td className="p-4 text-[#475569] align-top">{b}</td></tr>)}</tbody>
               </table>
@@ -204,7 +204,7 @@ export default async function AiSePptPage() {
           <div className="max-w-[860px] mx-auto">
             <h2 id="deva-h" className="font-heading font-extrabold text-2xl md:text-3xl text-foreground">AI से PPT कैसे बनाएं: हिंदी में आसान गाइड</h2>
             <p className="mt-4 text-[#475569] leading-8">AI से PPT बनाने के लिए SlidesDone खोलें, अपना टॉपिक लिखें (या PDF, Word फ़ाइल, नोट्स जोड़ें) और Create दबाएं। AI हर स्लाइड लिखता है, डिज़ाइन चुनता है और एडिट होने वाली PPT बना देता है।</p>
-            <ol className="mt-6 list-decimal pl-6 space-y-3 text-[#475569] leading-8">
+            <ol className="mt-6 list-decimal ps-6 space-y-3 text-[#475569] leading-8">
               <li>slidesdone.app खोलें और फ्री अकाउंट बनाएं। फ़ोन या लैपटॉप, दोनों पर चलता है, कोई ऐप नहीं चाहिए।</li>
               <li>PPT किस बारे में है, किसके लिए है और कितनी स्लाइड चाहिए, यह एक-दो लाइन में लिखें।</li>
               <li>चाहें तो PDF, Word, Excel या PowerPoint फ़ाइल, वेबसाइट लिंक या नोट्स जोड़ें। AI उसी से स्लाइड बनाता है।</li>

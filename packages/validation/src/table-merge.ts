@@ -171,6 +171,18 @@ export function reorderRows(t: TableGrid, order: number[]): { ok: true; parts: G
   return { ok: true, parts: parts(t, { rows, merges, highlights, aligns }) }
 }
 
+/**
+ * The columns put in a new order (`order[i]` = the old index of the column that goes to place i): highlights, cell formats and the columns' own widths travel with their column.
+ * An area merged across columns cannot be moved through, so that is refused with the reason.
+ */
+export function reorderColumns(t: TableGrid, order: number[]): { ok: true; parts: GridParts } | { ok: false; why: string } {
+  const wide = validMerges(t).find((a) => a.columns > 1)
+  if (wide) return { ok: false, why: `cells are merged across columns (${describeArea(wide)}): unmerge them first` }
+  const place = new Map(order.map((old, i) => [old, i]))
+  const to = <T extends { column: number }>(x: T): T => ({ ...x, column: place.get(x.column) ?? x.column })
+  return { ok: true, parts: parts(t, { header: order.map((o) => t.header[o] ?? ''), rows: t.rows.map((r) => order.map((o) => r[o] ?? '')), merges: validMerges(t).map(to), highlights: t.highlights?.map(to), aligns: t.aligns?.map(to) }) }
+}
+
 // ── alignment inside cells ──
 
 /**

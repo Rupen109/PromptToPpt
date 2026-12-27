@@ -1,4 +1,4 @@
-import { same, withoutIcons, type Presentation, type Slide, type Theme } from '@prompttoppt/validation'
+import { themeStyleSchema, contentDifferences, same, withoutIcons, type Presentation, type Slide, type Theme } from '@prompttoppt/validation'
 import { contrastRatio, isDark } from '../color'
 import { effectiveBackground, resolveColor } from '../validate'
 import { backgroundOpHolds, backgroundPrint, backgroundState, backgroundTone } from '../background-state'
@@ -28,9 +28,9 @@ export function themeParts(before: Theme, to: Theme): ThemePart[] {
   if (!same(before.colors, to.colors)) parts.push('colours')
   if (!same(before.fonts, to.fonts)) parts.push('fonts')
   // the footer (slide numbers, its words) is said as the footer, not as "the design style"; any other style change is the design style
-  const footerKeys = ['footer', 'footerText'] as const
-  const bare = (t: Theme) => { const st = { ...(t.style ?? {}) } as Record<string, unknown>; for (const k of footerKeys) delete st[k]; return Object.keys(st).length ? st : null }
-  if ((before.style?.footer ?? 'none') !== (to.style?.footer ?? 'none') || (before.style?.footerText ?? '') !== (to.style?.footerText ?? '')) parts.push('footer')
+  const footerKeys = ['footer', 'footerText', 'footerOnTitle'] as const
+  const bare = (t: Theme) => { const st = { ...themeStyleSchema.parse(t.style ?? {}) } as Record<string, unknown> /* (a deck with no style of its own draws the defaults: writing them down is no change) */; for (const k of footerKeys) delete st[k]; return Object.keys(st).length ? st : null }
+  if ((before.style?.footer ?? 'none') !== (to.style?.footer ?? 'none') || (before.style?.footerText ?? '') !== (to.style?.footerText ?? '') || !!before.style?.footerOnTitle !== !!to.style?.footerOnTitle) parts.push('footer')
   if (!same(bare(before), bare(to))) parts.push('style')
   if (before.radius !== to.radius) parts.push('corners')
   if (!same(before.motion ?? null, to.motion ?? null)) parts.push('motion')
@@ -51,8 +51,9 @@ export function expectationsFromChanges(before: Presentation, r: AnswerChanges):
   const add = (e: Expectation) => out.push(e)
   if (r.theme) add({ key: 'theme', kind: 'theme', to: r.theme, parts: themeParts(before.theme, r.theme), mode: isDark(r.theme.colors.background) ? 'dark' : 'light' })
   ;(r.additions ?? []).forEach((a, i) => { if (a.id) add({ key: `addition:${i}`, kind: 'addition', id: a.id, layout: a.content.layout }) })
+  ;(r.blanks ?? []).forEach((b, i) => add({ key: `blank:${i}`, kind: 'addition', id: b.newId, layout: 'blank' }))
   ;(r.duplicates ?? []).forEach((d, i) => { const at = before.slides.findIndex((s) => s.id === d.slideId); add({ key: `duplicate:${i}`, kind: 'duplicate', slideId: d.slideId, newId: d.newId, ...(at >= 0 ? { from: at + 1 } : {}) }) })
-  r.edits.forEach((e, i) => { const s = slideOf(before, e.slideId); add({ key: `edit:${i}`, kind: 'edit', slideId: e.slideId, content: e.content, change: s && s.layoutId !== e.content.layout ? (hasPictureSlot(s.content) && !hasPictureSlot(e.content) ? 'picture_off' : 'layout') : s?.content && onlyIconsDiffer(s.content, e.content) ? 'icons' : s?.content && onlyNotesDiffer(s.content, e.content) ? 'notes' : 'text' }) })
+  r.edits.forEach((e, i) => { const s = slideOf(before, e.slideId); add({ key: `edit:${i}`, kind: 'edit', slideId: e.slideId, content: e.content, change: s && s.layoutId !== e.content.layout ? (hasPictureSlot(s.content) && !hasPictureSlot(e.content) ? 'picture_off' : 'layout') : s?.content && onlyIconsDiffer(s.content, e.content) ? 'icons' : s?.content && onlyNotesDiffer(s.content, e.content) ? 'notes' : 'text', ...(s?.content && contentDifferences(s.content, e.content) ? { said: contentDifferences(s.content, e.content)! } : {}) }) })
   ;(r.backgrounds ?? []).forEach((b, i) => { const s = slideOf(before, b.slideId); add({ key: `background:${i}`, kind: 'background', slideId: b.slideId, color: b.color, was: s?.background?.type === 'color' ? s.background.value : null }) })
   ;(r.patterns ?? []).forEach((g, i) => add({ key: `pattern:${i}`, kind: 'background_pattern', slideId: g.slideId, pattern: g.kind }))
   ;(r.backgroundCopies ?? []).forEach((g, i) => g.slideIds.forEach((id, j) => add({ key: `background_copy:${i}:${j}`, kind: 'background_copy', slideId: id, fromSlideId: g.fromSlideId })))
@@ -74,10 +75,14 @@ export function expectationsFromChanges(before: Presentation, r: AnswerChanges):
   })
   ;(r.readability ?? []).forEach((id, i) => { const s = slideOf(before, id); add({ key: `readability:${i}`, kind: 'readability', slideId: id, hadIssues: s ? unreadableTexts(s, before.theme) > 0 : true }) })
   ;(r.pictures ?? []).forEach((p, i) => add({ key: `photo:${i}`, kind: 'photo', slideId: p.slideId, url: p.url, placement: p.placement ?? 'background' }))
+  // a slide put behind one that moves in the same answer moves with it ("put slides 9 and 10 before slide 5"): it was "already there" only when the slide before it stays
+  const moved = new Set<string>()
   ;(r.moves ?? []).forEach((m, i) => {
     const idx = before.slides.findIndex((s) => s.id === m.slideId)
     const anchor = m.afterSlideId ? before.slides.findIndex((s) => s.id === m.afterSlideId) : -1
-    add({ key: `move:${i}`, kind: 'move', slideId: m.slideId, afterSlideId: m.afterSlideId, inPlace: idx >= 0 && (m.afterSlideId ? anchor >= 0 && idx === anchor + 1 : idx === 0), ...(idx >= 0 ? { from: idx + 1 } : {}) })
+    const inPlace = idx >= 0 && (m.afterSlideId ? anchor >= 0 && idx === anchor + 1 && !moved.has(m.afterSlideId) : idx === 0)
+    if (!inPlace) moved.add(m.slideId)
+    add({ key: `move:${i}`, kind: 'move', slideId: m.slideId, afterSlideId: m.afterSlideId, inPlace, ...(idx >= 0 ? { from: idx + 1 } : {}) })
   })
   ;(r.elementChanges ?? []).forEach((c, i) => { const el = slideOf(before, c.slideId)?.elements.find((x) => x.id === c.elementId); add({ key: `element:${i}`, kind: 'element', change: c, already: c.effect ? effectAlready(slideOf(before, c.slideId), c) : c.group ? groupAlready(c.group, slideOf(before, c.slideId)) : c.layer ? layerAlready(slideOf(before, c.slideId), c) : !!el && alreadyAsked(el, c) }) })
   ;(r.transitions ?? []).forEach((t, i) => add({ key: `transition:${i}`, kind: 'transition', slideId: t.slideId, to: t.to, already: transitionMatches(slideOf(before, t.slideId)?.transition, t.to) }))

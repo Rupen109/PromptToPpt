@@ -50,10 +50,15 @@ export const DECK_LANGUAGES: readonly DeckLanguage[] = [
 const BY_CODE = new Map(DECK_LANGUAGES.map((l) => [l.code.toLowerCase(), l]))
 
 /**
- * The languages the product OFFERS in its pickers (same as the website's header picker, `SITE_LANGUAGES` in apps/web/lib/language.ts).
+ * The languages the product offers for a DECK (the editor's picker, the connector).
  * The AI and the API still accept every language in DECK_LANGUAGES, so older decks and API callers keep working.
  */
 export const OFFERED_LANGUAGE_CODES = ['en', 'ar', 'de', 'es', 'fr', 'hi', 'id', 'it', 'zh', 'pl', 'pt', 'vi', 'hu', 'sv'] as const
+/**
+ * The languages the WEBSITE itself is released in, and so what its picker offers. A language is added here only when its file of translated sentences is complete
+ * (`pnpm i18n:sync <code>`; until then the file waits in apps/web/i18n/unreleased and is not shipped). apps/web/lib/site-catalogue.test.mjs holds the two together.
+ */
+export const SITE_LANGUAGE_CODES = ['en', 'ar', 'de', 'es', 'fr', 'hi'] as const satisfies readonly (typeof OFFERED_LANGUAGE_CODES)[number][]
 export const OFFERED_DECK_LANGUAGES: readonly DeckLanguage[] = OFFERED_LANGUAGE_CODES.map((c) => DECK_LANGUAGES.find((l) => l.code === c)!)
 
 /** Accepts "pt-BR", "EN", "zh-tw": exact code first, then the part before the dash. Unknown → undefined. */

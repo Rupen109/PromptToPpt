@@ -36,6 +36,22 @@ export function itemAnchors(content: SlideContent): string[] {
 }
 
 /**
+ * Each point's words in full: its name first, then what the slide says about it ("Snap Photograph receipts"), so an icon is picked from what the point is about, not only from a
+ * one-word name ("Snap", "Close" matched nothing and four steps got the same tick: round 8, 2026-12-25). A point that is not an item of a list keeps its name.
+ */
+export function itemWords(content: SlideContent): string[] {
+  const anchors = itemAnchors(content)
+  const all = (x: unknown): string => (typeof x === 'string' ? x : Array.isArray(x) ? x.map(all).join(' ') : x && typeof x === 'object' ? Object.entries(x).filter(([k]) => k !== 'icon').map(([, v]) => all(v)).join(' ') : '')
+  const lists = Object.values(content).filter((v): v is unknown[] => Array.isArray(v))
+  const list = lists.find((l) => l.length === anchors.length && l.every((x, i) => !!x && typeof x === 'object' && Object.values(x).includes(anchors[i])))
+  return anchors.map((a, i) => {
+    if (!list) return a
+    const rest = all(list[i]).replace(a, '').replace(/\s+/g, ' ').trim()
+    return rest ? `${a} ${rest}` : a
+  })
+}
+
+/**
  * The icons of a slide's points carried to its new content (another slide type, rewritten words, points added or taken out): each icon stays on its point, found by the
  * point's words (or its head, before a ":"); only when every point was reworded, by place (as many points as before). An icon whose point is gone goes with it.
  */

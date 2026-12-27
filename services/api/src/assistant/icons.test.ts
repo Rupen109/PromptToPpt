@@ -45,6 +45,16 @@ describe('an icon on each point of a designed slide', () => {
     const items = r.compiled.edits[0]!.content.icons!.items
     expect(items.every((x) => x?.kind === '3d' && x.look === 'clay' && /icons3d\/.+-clay\.webp/.test(x.src ?? ''))).toBe(true)
   })
+  it('steps named in one word ("Open", "Snap") get icons from what each step says, each a different one; the numbers giving way to the icons is said (round 8)', async () => {
+    const steps = { layout: 'process', title: "A trader's day", steps: [{ label: 'Open', detail: 'Start the day' }, { label: 'Sell', detail: 'Take card or cash' }, { label: 'Snap', detail: 'Photograph receipts' }, { label: 'Close', detail: 'See the daily total' }], ...n } as SlideContent
+    const doc = deck(); doc.slides[1] = slide('s2', steps) as never
+    const r = done(await ask({ action: 'each' }, { doc, instruction: 'add an icon to each step' }))
+    const names = r.compiled.edits[0]!.content.icons!.items.map((x: { name: string } | null) => x?.name)
+    expect(new Set(names).size).toBe(4)
+    expect(names).not.toContain('circle-check')
+    // the design draws the step numbers ('01'): the icons take their place, and the answer says so
+    expect(r.notes.join(' ')).toMatch(/where its point's number was/)
+  })
   it('a slide with no points (a quote) is said, never forced', async () => {
     const r = done(await ask({ action: 'each' }, { slide: 's4', instruction: 'add icons to each point' }))
     expect(r.compiled.edits).toHaveLength(0)

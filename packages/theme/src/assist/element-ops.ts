@@ -1,6 +1,6 @@
-import { canHighlight, canThreeD, CANVAS, HIGHLIGHTS, chartTypeProblem, type ChartType, TEXT_OUTLINE_MAX, canFlip, canRotate, normAngle, cellNumber, alignCells, describeArea, insertColumn, insertRow, mergeAt, mergeCells, removeColumn, removeRow, reorderRows, unmergeCells, validMerges, type CellArea, type GridParts, isRunBold, isRunItalic, styleWords, textBaseWeight, expandToGroups, formatCell, type ElementChange, type Presentation, type ShapeKind, type Slide, type SlideElement, type TextElement } from '@prompttoppt/validation'
+import { canHighlight, canThreeD, CANVAS, HIGHLIGHTS, chartTypeProblem, type ChartType, TEXT_OUTLINE_MAX, canFlip, canRotate, normAngle, cellNumber, alignCells, describeArea, insertColumn, insertRow, mergeAt, mergeCells, removeColumn, removeRow, reorderColumns, reorderRows, unmergeCells, validMerges, type CellArea, type GridParts, isRunBold, isRunItalic, styleWords, textBaseWeight, expandToGroups, formatCell, type ElementChange, type Presentation, type ShapeKind, type Slide, type SlideElement, type TextElement } from '@prompttoppt/validation'
 import { estimateTextHeight, metricOptsFor } from '../text-metrics'
-import { EFFECTS, axisTitlePlaces, canGoHorizontal, canStack, chartColor, hasAxes, chartLookOn, chartShowsFigures, shapeDef } from '@prompttoppt/validation'
+import { linkFrom, EFFECTS, axisTitlePlaces, canGoHorizontal, canStack, lineSeries, chartColor, hasAxes, chartLookOn, chartShowsFigures, shapeDef } from '@prompttoppt/validation'
 
 /**
  * Element-level editing as a CLOSED set of typed operations ("make it bigger", "move it to the right", "text size 32", "make it bold", "delete it"). `planElementChange` turns one operation on
@@ -8,6 +8,8 @@ import { EFFECTS, axisTitlePlaces, canGoHorizontal, canStack, chartColor, hasAxe
  * the server (which plans) and the tests. No model ever outputs a coordinate.
  */
 export type Edge = 'left' | 'right' | 'top' | 'bottom' | 'center' | 'center_h' | 'center_v'
+/** where a NEW object goes: an edge, a corner, or right under the slide's title */
+export type Spot = Edge | 'top_left' | 'top_right' | 'bottom_left' | 'bottom_right' | 'under_title'
 export type ElementOp =
   | { op: 'move'; to?: Edge | undefined; dx?: number | undefined; dy?: number | undefined; /** the person said to put it ON TOP of what is there ("anyway", "over the text") */ overlap?: boolean | undefined }
   | { op: 'resize'; scale?: number | undefined; width?: number | undefined; height?: number | undefined; overlap?: boolean | undefined; fill?: 'slide' | undefined }
@@ -27,8 +29,18 @@ export type ElementOp =
   | { op: 'chart_type'; to: ChartType }
   | { op: 'chart_order'; order: 'high_to_low' | 'low_to_high' | 'a_to_z' }
   | { op: 'table_order'; column: number | string; order: 'asc' | 'desc' }
-  | { op: 'table_rows'; action: 'add' | 'remove'; at?: 'start' | 'end' | undefined; row?: number | undefined; count?: number | undefined }
-  | { op: 'table_columns'; action: 'add' | 'remove'; at?: 'start' | 'end' | undefined; column?: number | string | undefined }
+  /** `cells`: what the NEW row says, by column (in column order when only the texts are given); without it the row is empty */
+  | { op: 'table_rows'; action: 'add' | 'remove'; at?: 'start' | 'end' | 'above' | 'below' | undefined; row?: number | string | undefined; count?: number | undefined; cells?: (string | { column: number | string; text: string })[] | undefined }
+  // the four below are written by CODE from the person's words (services/api assistant/said.ts), never by a model: the arithmetic and the row are worked out here from the table itself
+  | { op: 'table_math'; column: number | string; /** the rows it is about (from 1); absent = every row */ rows?: number[] | undefined; percent?: number | undefined; add?: number | undefined }
+  | { op: 'table_total' }
+  | { op: 'table_row_move'; row: number | string; to: 'start' | 'end' | 'before' | 'after' | 'swap'; of?: number | string | undefined }
+  /** a column changes places: to the start or the end, next to another column, or two columns swap */
+  | { op: 'table_column_move'; column: number | string; to: 'start' | 'end' | 'before' | 'after' | 'swap'; of?: number | string | undefined }
+  | { op: 'table_row_highlight'; row: number; color?: string | undefined }
+  | { op: 'chart_math'; label: string; percent?: number | undefined; add?: number | undefined }
+  /** `title`: the title of a new column, or the new title of `column` (rename: its cells stay) */
+  | { op: 'table_columns'; action: 'add' | 'remove' | 'rename'; title?: string | undefined; at?: 'start' | 'end' | undefined; column?: number | string | undefined }
   | { op: 'table_style'; headerFill?: string | undefined; headerColor?: string | undefined; rowFill?: string | undefined; altRowFill?: string | undefined; textColor?: string | undefined; borderColor?: string | undefined }
   | { op: 'animate'; effect: string; rewind?: boolean | undefined; start?: 'click' | 'with' | 'after' | undefined; speed?: 'fast' | 'normal' | 'slow' | undefined; seconds?: number | undefined; delay?: number | undefined; repeat?: number | undefined; loop?: boolean | undefined; distance?: 'small' | 'medium' | 'large' | undefined; direction?: 'left' | 'right' | 'up' | 'down' | undefined; by?: 'paragraph' | 'word' | 'letter' | undefined; easing?: 'smooth' | 'slow-start' | 'slow-end' | 'steady' | 'bounce' | undefined; /** which object, when clicked, plays it (the capability finds it on the slide) */ whenClicked?: ({ by: string } & Record<string, unknown>) | undefined }
   | { op: 'picture_style'; overlay?: 'lighter' | 'darker' | 'none' | undefined; clip?: 'none' | 'circle' | 'arch' | 'diagonal' | 'diagonal-flip' | 'hex' | undefined; corners?: 'square' | 'small' | 'medium' | 'large' | undefined; fit?: 'cover' | 'contain' | undefined; zoom?: 'in' | 'out' | 'reset' | number | undefined; view?: 'left' | 'right' | 'up' | 'down' | 'center' | undefined; brightness?: 'brighter' | 'darker' | undefined; contrast?: 'more' | 'less' | undefined; blackAndWhite?: boolean | undefined; /** colour: "more vivid" / "muted" / back to normal */ saturation?: 'more' | 'less' | 'normal' | undefined; /** white balance: warmer (golden) / cooler (bluer) / back to neutral */ warmth?: 'warmer' | 'cooler' | 'normal' | undefined; /** a soft-focus blur (none = sharp again) */ blur?: 'soft' | 'strong' | 'none' | undefined; /** a line round the inside of the frame: a colour (theme word or hex), or none; its width */ border?: string | undefined; borderWidth?: number | undefined; shadow?: 'none' | 'soft' | 'strong' | undefined; resetLook?: boolean | undefined }
@@ -46,7 +58,7 @@ export type ElementOp =
   /** merge (or unmerge) a block of cells: rows "header", counted from 1 below it, or named by their first cell; columns by header name or counted from 1; a missing row = the whole column below the header, a missing column = the whole row; unmerge with neither = every merge */
   | { op: 'table_merge'; action: 'merge' | 'unmerge'; row?: number | string | undefined; toRow?: number | string | undefined; column?: number | string | undefined; toColumn?: number | string | undefined }
   /** align the words of a block of cells (named like table_merge; nothing named = the whole table): across and / or up and down */
-  | { op: 'table_align'; row?: number | string | undefined; toRow?: number | string | undefined; column?: number | string | undefined; toColumn?: number | string | undefined; align?: 'left' | 'center' | 'right' | undefined; valign?: 'top' | 'middle' | 'bottom' | undefined }
+  | { op: 'table_align'; row?: number | string | undefined; toRow?: number | string | undefined; column?: number | string | undefined; toColumn?: number | string | undefined; align?: 'left' | 'center' | 'right' | undefined; valign?: 'top' | 'middle' | 'bottom' | undefined; bold?: boolean | undefined }
   | { op: 'chart_value'; label: number | string; value: number; series?: string | undefined }
   | { op: 'copy_object'; fromSlide: number }
   | { op: 'layer'; to: 'front' | 'back' | 'forward' | 'backward' | 'behind' | 'above'; of?: unknown }
@@ -69,7 +81,11 @@ export type ElementOp =
   /** a chart's look beyond its data: the legend, a trend line, the figures on the marks, one series' (or slice's) colour */
   | { op: 'chart_style'; legend?: 'none' | 'bottom' | 'right' | 'auto' | undefined; trendline?: boolean | undefined; dataLabels?: boolean | undefined; colors?: 'deck' | undefined; seriesColor?: { series: string | number; color: string } | undefined; stack?: 'stacked' | 'percent' | 'none' | undefined; highlight?: string | undefined; highlightColor?: string | undefined; threeD?: boolean | undefined; /** axis titles as the person sees them: x along the bottom, y up the side; '' takes one off, 'auto' = from the chart's own data */ xTitle?: string | undefined; yTitle?: string | undefined }
   /** a new series or category with the PERSON's figures (the capability checks they are in the message) */
-  | { op: 'chart_add'; kind: 'series' | 'category'; name: string; values: number[] }
+  | { op: 'chart_add'; kind: 'series' | 'category'; name: string; values: number[]; /** a series drawn as a line over a bar chart's bars (set by code from the person's words) */ as?: 'line' | undefined }
+  /** one series of a bar chart drawn as a line over the bars, or as bars again (a combo chart: chart-style.ts lineSeries) */
+  | { op: 'chart_series_as'; series: string; as: 'bar' | 'line' }
+  /** a series or an item (a bar, a slice, a point on the axis) of a chart called something else; its figures stay. `kind` when the person said which */
+  | { op: 'chart_rename'; from: string; to: string; kind?: 'series' | 'item' | undefined }
   /** a table's text size */
   | { op: 'table_font'; size?: number | undefined; change?: 'bigger' | 'smaller' | undefined }
   /** a NEW chart on the slide from figures the person typed (placed by the capability in free room) */
@@ -77,8 +93,8 @@ export type ElementOp =
   | { op: 'distribute'; axis: 'horizontal' | 'vertical' }
   | { op: 'chart_from_table'; chartType?: ChartType | undefined }
   | { op: 'shape_style'; fill?: string | undefined; /** two colours (theme words or hex) and an angle: the fill becomes a gradient */ gradient?: { from: string; to: string; angle?: number | undefined; radial?: boolean | undefined } | undefined; stroke?: string | undefined; strokeWidth?: number | undefined; dash?: 'solid' | 'dashed' | 'dotted' | undefined; /** a shadow under the shape (the pictures' presets) */ shadow?: 'none' | 'soft' | 'strong' | undefined; radius?: number | undefined; opacity?: number | undefined }
-  | { op: 'add_text'; /** the person's own words, letter for letter (none = an empty box, as the editor's Text button makes) */ text?: string | undefined; at?: Edge | undefined; size?: 'small' | 'medium' | 'large' | undefined; bold?: boolean | undefined; italic?: boolean | undefined; align?: 'left' | 'center' | 'right' | undefined; color?: string | undefined }
-  | { op: 'add_shape'; shape: ShapeKind; /** several equal shapes in a row ("three equal cards"): placed by code in free room */ count?: number | undefined; around?: boolean | undefined; at?: Edge | undefined; size?: 'small' | 'medium' | 'large' | undefined; fill?: string | undefined; stroke?: string | undefined; strokeWidth?: number | undefined; radius?: number | undefined; opacity?: number | undefined }
+  | { op: 'add_text'; /** the person's own words, letter for letter (none = an empty box, as the editor's Text button makes) */ text?: string | undefined; at?: Spot | undefined; size?: 'small' | 'medium' | 'large' | undefined; bold?: boolean | undefined; italic?: boolean | undefined; align?: 'left' | 'center' | 'right' | undefined; color?: string | undefined }
+  | { op: 'add_shape'; shape: ShapeKind; /** several equal shapes in a row ("three equal cards"): placed by code in free room */ count?: number | undefined; around?: boolean | undefined; at?: Spot | undefined; size?: 'small' | 'medium' | 'large' | undefined; fill?: string | undefined; stroke?: string | undefined; strokeWidth?: number | undefined; radius?: number | undefined; opacity?: number | undefined }
 
 export type Planned = { ok: true; change: ElementChange; /** a change to do FIRST (the table made narrower to leave room for its chart) */ also?: ElementChange; /** objects moved to make room (a picture moved left: the text it would cover takes the picture's old place) */ others?: ElementChange[]; /** what the person should know (made as big as fits, not as big as asked) */ note?: string } | { ok: false; why: string }
 
@@ -340,6 +356,14 @@ function makeRoom(doc: Presentation, slide: Slide, el: SlideElement, change: Ele
   if (hit.some((h) => h.groupId)) return refuse('which is part of a group')
   const after = new Map<string, Box>([[el.id, { x: p.x, y: p.y, width: el.width, height: el.height }]])
   for (const h of hit) after.set(h.id, { x: Math.round(h.x - dx), y: Math.round(h.y - dy), width: h.width, height: h.height })
+  // two of different widths side by side trade SIDES, each against the outer edge the other had (a wide text took the picture's old place by its left edge, and hung off the slide: refused, 2026-12-24)
+  const beside = hit.filter((h) => coveredArea({ x: 0, y: h.y, width: 1, height: h.height }, { x: 0, y: el.y, width: 1, height: el.height }) > 0 && (h.x + h.width <= el.x || el.x + el.width <= h.x))
+  if (Math.abs(dy) < 1 && beside.length === hit.length && ![...after.values()].every((b) => inside(doc, b))) {
+    const l = Math.min(...hit.map((h) => h.x)), r = Math.max(...hit.map((h) => h.x + h.width)), wasLeft = el.x < l
+    after.set(el.id, { x: Math.round(wasLeft ? r - el.width : l), y: el.y, width: el.width, height: el.height })
+    for (const h of hit) after.set(h.id, { x: Math.round(wasLeft ? el.x + (h.x - l) : el.x + el.width - (r - h.x)), y: h.y, width: h.width, height: h.height })
+    change = { ...change, patch: { ...p, x: after.get(el.id)!.x } }
+  }
   if (![...after.values()].every((b) => inside(doc, b))) return refuse('and there is no room to swap them')
   // nothing that was clear before is covered after the swap (the moved objects among themselves and with everything else on the slide)
   const box = (e: SlideElement) => after.get(e.id) ?? e
@@ -361,6 +385,22 @@ export function columnIndex(header: string[], ref: number | string): number | nu
   const part = header.map((h, i) => ({ h: h.toLowerCase(), i })).filter((x) => x.h.includes(want) || (want.length > 2 && want.includes(x.h) && x.h.length > 2))
   return part.length === 1 ? part[0]!.i : null
 }
+/** the first figure of a cell ("$1,200 a month"): what a change by a percentage or an amount works on */
+const FIGURE = /-?\d[\d,]*(?:\.\d+)?/
+type Relative = { percent?: number | undefined; add?: number | undefined }
+const relative = (o: Relative) => (n: number) => (o.percent !== undefined ? n * (1 + o.percent / 100) : n + (o.add ?? 0))
+const bySaid = (o: Relative) => (o.percent !== undefined ? `${o.percent > 0 ? '+' : ''}${o.percent}%` : `${(o.add ?? 0) > 0 ? '+' : ''}${o.add ?? 0}`)
+/** a cell with its figure changed by `f`, everything round it (currency, words, thousands separators) kept as it was written; null = the cell has no figure */
+function withFigure(text: string, f: (n: number) => number): string | null {
+  const m = FIGURE.exec(text)
+  if (!m) return null
+  const v = Math.round(f(Number(m[0].replace(/,/g, ''))) * 100) / 100
+  const had = m[0].split('.')[1]?.length ?? 0
+  const decimals = Number.isInteger(v) ? had : /[$€£₹]|\b(?:rs|usd|inr|eur|gbp)\b/i.test(text) ? 2 : Math.max(had, String(v).split('.')[1]?.length ?? 0)
+  const grouped = m[0].includes(',')
+  const out = grouped ? v.toLocaleString(/,\d{2},\d{3}(?:\.|$)/.test(m[0]) ? 'en-IN' : 'en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : v.toFixed(decimals)
+  return text.slice(0, m.index) + out + text.slice(m.index + m[0].length)
+}
 const headersText = (h: string[]) => h.map((x) => `"${x}"`).join(', ')
 
 type TableEl = Extract<SlideElement, { type: 'table' }>
@@ -370,7 +410,9 @@ const gridPatch = (g: GridParts): NonNullable<ElementChange['patch']> => ({ head
 export function tableRow(t: TableEl, ref: number | string): number | null {
   if (typeof ref === 'number') return ref === 0 ? -1 : ref >= 1 && ref <= t.rows.length ? Math.round(ref) - 1 : null
   if (/^\s*(the\s+)?(header|heading|title)s?(\s+row)?\s*$/i.test(ref)) return -1
-  return columnIndex(t.rows.map((r) => r[0] ?? ''), ref)
+  const named = columnIndex(t.rows.map((r) => r[0] ?? ''), ref)
+  if (named !== null || !t.rows.length) return named
+  return /^\s*(the\s+)?(first|top)(\s+row)?\s*$/i.test(ref) ? 0 : /^\s*(the\s+)?(last|bottom)(\s+row)?\s*$/i.test(ref) ? t.rows.length - 1 : null
 }
 /** the block of cells a table_merge names (see the op), or why it cannot be found */
 function mergeArea(t: TableEl, o: Extract<ElementOp, { op: 'table_merge' }>, desc: string): CellArea | { why: string } {
@@ -411,6 +453,21 @@ export function standIn(slide: Slide, c: Pick<ElementChange, 'elementId' | 'stan
   const own = slide.elements.find((x) => x.id === c.elementId)
   if (own || !c.stand || c.remove || c.add || c.addChart || c.addTable || c.copy || c.addIcon || c.addText) return own
   return sameKind(slide, kindKey(c.stand))[c.stand.nth]
+}
+
+/** THE CARD A TEXT STANDS ON: the smallest shape under its middle that is about as wide as it and is not most of the slide. A border or a shadow asked for the text is this shape's */
+export function cardUnder(doc: Presentation, slide: Slide, t: SlideElement): Extract<SlideElement, { type: 'shape' }> | null {
+  const { width: W, height: H } = CANVAS[doc.aspectRatio], x = t.x + t.width / 2, y = t.y + t.height / 2
+  const under = slide.elements.filter((e): e is Extract<SlideElement, { type: 'shape' }> => e.type === 'shape' && e.shape !== 'line' && !e.hidden && x >= e.x && x <= e.x + e.width && y >= e.y && y <= e.y + e.height && e.width >= t.width * 0.8 && e.width * e.height < W * H * 0.6)
+  return under.sort((p, q) => p.width * p.height - q.width * q.height)[0] ?? null
+}
+/** what is left of a card once the texts on it are gone: the card and the plain shapes drawn on it. Empty when anything that says something still stands there */
+export function emptyCard(doc: Presentation, slide: Slide, gone: SlideElement[]): SlideElement[] {
+  const ids = new Set(gone.map((e) => e.id)), cards = new Map(gone.flatMap((t) => { const c = t.type === 'text' ? cardUnder(doc, slide, t) : null; return c && !ids.has(c.id) && !c.locked ? [[c.id, c] as const] : [] }))
+  return [...cards.values()].flatMap((c) => {
+    const on = slide.elements.filter((e) => { const x = e.x + e.width / 2, y = e.y + e.height / 2; return e.id !== c.id && !ids.has(e.id) && x >= c.x && x <= c.x + c.width && y >= c.y && y <= c.y + c.height })
+    return on.every((e) => e.type === 'shape' && !e.locked && e.width <= c.width && e.height <= c.height) ? [c, ...on] : []
+  })
 }
 
 export function planElementChange(doc: Presentation, slide: Slide, el: SlideElement, o: ElementOp, templateText = false): Planned {
@@ -487,12 +544,12 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       // the WHOLE text of the box given as "the words" is the box itself (GP02, 2026-12-16: "make the title glow" came with the title's full text as words, and was refused as word styling)
       const flatText = (t: string) => t.toLowerCase().replace(/[\s.!?:;,]+/g, ' ').trim()
       const words = o.words?.trim() && flatText(o.words) !== flatText(el.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join(' ')) ? o.words.trim() : undefined
-      // a web link (the typing bar's Link): on the whole text, or on the words named; only a real http(s) address, never a script
-      const linkUrl = o.link === undefined ? undefined : o.link.trim().toLowerCase() === 'none' ? null : /^https?:\/\/[^\s]{3,500}$/i.test(o.link.trim()) ? o.link.trim() : 'bad'
-      if (linkUrl === 'bad') return { ok: false, why: `"${o.link}" is not a web address I can link to (it must start with http:// or https://)` }
+      // a web link (the typing bar's Link): on the whole text, or on the words named; only a real web, e-mail or phone address, never a script
+      const linkUrl = o.link === undefined ? undefined : o.link.trim().toLowerCase() === 'none' ? null : linkFrom(o.link) ?? 'bad'
+      if (linkUrl === 'bad') return { ok: false, why: `"${o.link}" is not a web address, an e-mail address or a phone number, so I can't link to it` }
       if (linkUrl !== undefined && !words) {
         patch.paragraphs = (patch.paragraphs ?? el.paragraphs).map((p) => ({ ...p, runs: p.runs.map((r) => { const q = { ...r }; if (linkUrl === null) delete q.link; else q.link = linkUrl; return q }) }))
-        return { ok: true, change: { ...base, patch, verb: linkUrl === null ? 'Took the link off {}' : `Linked {} to ${linkUrl}` } }
+        return { ok: true, change: { ...base, patch, verb: linkUrl === null ? 'Took the link off {}' : `Linked {} to ${linkUrl.replace(/^(?:mailto|tel):/i, '')}` } }
       }
       if (o.color && !words) patch.color = o.color
       if (o.align) patch.align = o.align
@@ -555,6 +612,11 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       if (el.type === 'icon' && (o.fill !== undefined || o.stroke !== undefined) && o.gradient === undefined && o.radius === undefined && o.dash === undefined && o.shadow === undefined) return iconColour(el, (o.fill ?? o.stroke)!)
       // a text box has no fill: a colour "filled" into words is the words' colour ("make these green" with three numbers selected; suite 177 S4, 2026-12-24: "a number is not a shape")
       if (el.type === 'text' && o.fill !== undefined && /^(#[0-9a-f]{6}|primary|secondary|accent|text)$/i.test(o.fill) && o.gradient === undefined && o.stroke === undefined && o.strokeWidth === undefined && o.radius === undefined && o.dash === undefined && o.shadow === undefined && o.opacity === undefined) return planElementChange(doc, slide, el, { op: 'text_style', color: o.fill } as ElementOp, templateText)
+      // the outline and the shadow of a PICTURE are its border and its shadow ("put a thin border around the picture": done, and also refused as "not a shape", 2026-12-24)
+      if (el.type === 'image' && shapeOnly && o.fill === undefined && o.gradient === undefined && o.radius === undefined && o.dash === undefined && o.opacity === undefined && (o.stroke !== undefined || o.shadow !== undefined || el.border)) {
+        const border = o.strokeWidth === 0 ? 'none' : o.stroke ?? (o.strokeWidth !== undefined ? el.border?.color : undefined)
+        return planElementChange(doc, slide, el, { op: 'picture_style', ...(border !== undefined ? { border } : {}), ...(o.strokeWidth ? { borderWidth: o.strokeWidth } : {}), ...(o.shadow !== undefined ? { shadow: o.shadow } : {}) } as ElementOp, templateText)
+      }
       if (shapeOnly && el.type !== 'shape') return { ok: false, why: `${desc} is not a shape, so it has no fill or outline` }
       if (o.fill !== undefined) patch.fill = o.fill
       if (o.gradient) {
@@ -649,14 +711,18 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       return { ok: false, why: 'a chart from a table is planned with planChartFromTable' }
     case 'table_align': {
       if (el.type !== 'table') return { ok: false, why: `${desc} is not a table` }
-      if (!o.align && !o.valign) return { ok: false, why: 'I was not told how to align the words' }
+      if (!o.align && !o.valign && o.bold === undefined) return { ok: false, why: 'I was not told how to align the words' }
       // the block named like a merge; nothing named = the whole table, header included
       const found = o.row === undefined && o.column === undefined ? { row: -1, column: 0, rows: el.rows.length + 1, columns: el.header.length } : mergeArea(el, o as never, desc)
       if ('why' in found) return { ok: false, why: found.why }
       // a whole column ("right-align the Price column") takes its header along, as it does in PowerPoint (a merge keeps the header apart; alignment does not)
       const area = o.row === undefined && found.row === 0 ? { ...found, row: -1, rows: found.rows + 1 } : found
-      const g = alignCells(el, area, { ...(o.align ? { h: o.align } : {}), ...(o.valign ? { v: o.valign } : {}) })
-      const how = [o.align ? (o.align === 'center' ? 'centred' : `aligned ${o.align}`) : null, o.valign ? (o.valign === 'middle' ? 'in the middle' : `at the ${o.valign}`) : null].filter(Boolean).join(' and ')
+      const g = alignCells(el, area, { ...(o.align ? { h: o.align } : {}), ...(o.valign ? { v: o.valign } : {}), ...(o.bold !== undefined ? { bold: o.bold } : {}) })
+      const how = [o.align ? (o.align === 'center' ? 'centred' : `aligned ${o.align}`) : null, o.valign ? (o.valign === 'middle' ? 'in the middle' : `at the ${o.valign}`) : null, o.bold === undefined ? null : o.bold ? 'in bold' : 'in normal weight'].filter(Boolean).join(' and ')
+      if (o.bold !== undefined && !o.align && !o.valign) {
+        const named = area.columns === 1 && area.rows === el.rows.length + 1 ? `the "${el.header[area.column]}" column` : area.rows === 1 && area.columns === el.header.length ? (area.row < 0 ? 'the header' : `the "${el.rows[area.row]![0] ?? ''}" row`) : area.rows > el.rows.length && area.columns === el.header.length ? 'every cell' : `the cells at ${describeArea(area)}`
+        return { ok: true, change: { ...base, patch: gridPatch(g), verb: `Made ${named} of {} ${o.bold ? 'bold' : 'normal weight'}` } }
+      }
       const where = o.row === undefined && o.column === undefined ? 'every cell' : `the cells at ${describeArea(area)}`
       return { ok: true, change: { ...base, patch: gridPatch(g), verb: `Put the words of ${where} of {} ${how}` } }
     }
@@ -698,6 +764,96 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       const rows = el.rows.map((x) => [...x]); rows[rr]![cc] = text
       return { ok: true, change: { ...base, patch: { rows }, verb: m ? `Changed the merged cell at ${describeArea(m)} in {}` : `Changed the "${el.header[c]}" cell of row ${r + 1} in {}` } }
     }
+    case 'table_math': {
+      if (el.type !== 'table') return { ok: false, why: `${desc} is not a table` }
+      const c = columnIndex(el.header, o.column) ?? -1
+      if (c < 0) return { ok: false, why: `${desc} has no column "${o.column}" (its columns are ${headersText(el.header)})` }
+      const f = relative(o)
+      let changed = 0, left = 0
+      const rows = el.rows.map((r, i) => {
+        if (o.rows && !o.rows.includes(i + 1)) return [...r]
+        const out = withFigure(r[c] ?? '', f)
+        if (out === null) { if ((r[c] ?? '').trim()) left++; return [...r] }
+        if (out !== r[c]) changed++
+        const next = [...r]; next[c] = out
+        return next
+      })
+      if (!changed) return { ok: false, why: `the "${el.header[c]}" column of ${desc} has no figure that would change` }
+      return { ok: true, change: { ...base, patch: { rows }, verb: `Changed ${changed} figure${changed === 1 ? '' : 's'} in the "${el.header[c]}" column of {} by ${bySaid(o)}` }, ...(left ? { note: `${left} cell${left === 1 ? ' is' : 's are'} not numbers, so I left ${left === 1 ? 'it' : 'them'}` } : {}) }
+    }
+    case 'table_total': {
+      if (el.type !== 'table') return { ok: false, why: `${desc} is not a table` }
+      if (el.rows.some((r) => /^\s*(grand\s+)?total\b/i.test(r[0] ?? ''))) return { ok: false, why: `${desc} already has a total row` }
+      if (el.rows.length >= 20) return { ok: false, why: `${desc} can have at most 20 rows` }
+      // a column is added up only when every cell is ONE figure in the same unit; shares (%) do not add up to a total anybody wants
+      const unit = (t: string) => t.replace(FIGURE, '#').trim()
+      const cells = el.header.map((_, c) => {
+        if (c === 0) return 'Total'
+        const col = el.rows.map((r) => (r[c] ?? '').trim())
+        if (!col.length || col.some((t) => cellNumber(t) === null || t.includes('%')) || new Set(col.map(unit)).size !== 1) return ''
+        const sum = Math.round(col.reduce((a, t) => a + cellNumber(t)!, 0) * 100) / 100
+        return withFigure(col[0]!, () => sum) ?? ''
+      })
+      if (cells.slice(1).every((t) => !t)) return { ok: false, why: `${desc} has no column of plain figures to add up` }
+      const blank = el.header.filter((_, c) => c > 0 && !cells[c])
+      const grid = insertRow(el, el.rows.length)
+      grid.rows[grid.rows.length - 1] = cells
+      return { ok: true, change: { ...base, patch: { ...gridPatch(grid), height: Math.round(el.height + 86) }, verb: 'Added a total row to {}, added up from its own figures' }, ...(blank.length ? { note: `I left the total of ${headersText(blank)} empty: ${blank.length === 1 ? 'that column does' : 'those columns do'} not add up` } : {}) }
+    }
+    case 'table_row_move': {
+      if (el.type !== 'table') return { ok: false, why: `${desc} is not a table` }
+      const names = headersText(el.rows.map((x) => x[0] ?? ''))
+      const at = tableRow(el, o.row)
+      if (at === null || at < 0) return { ok: false, why: at === null ? `${desc} has no row "${o.row}" (its rows are ${names})` : `the header of ${desc} stays at the top` }
+      const all = el.rows.map((_, i) => i), rest = all.filter((i) => i !== at)
+      let order = o.to === 'start' ? [at, ...rest] : [...rest, at], how = `to the ${o.to === 'start' ? 'top' : 'bottom'} of {}`
+      if (o.to === 'before' || o.to === 'after' || o.to === 'swap') {
+        const other = o.of === undefined ? null : tableRow(el, o.of)
+        if (other === null || other < 0 || other === at) return { ok: false, why: o.of === undefined ? `I was not told which other row of ${desc} you mean` : `${desc} has no other row "${o.of}" (its rows are ${names})` }
+        const name = `"${el.rows[other]![0] ?? ''}"`
+        order = o.to === 'swap' ? all.map((i) => (i === at ? other : i === other ? at : i)) : rest.flatMap((i) => (i !== other ? [i] : o.to === 'before' ? [at, i] : [i, at]))
+        how = `${o.to} the ${name} row in {}`
+        if (o.to === 'swap') { const swapped = reorderRows(el, order); return swapped.ok ? { ok: true, change: { ...base, patch: gridPatch(swapped.parts), verb: `Swapped the "${el.rows[at]![0] ?? ''}" and ${name} rows of {}` } } : { ok: false, why: `the rows of ${desc} cannot be swapped: ${swapped.why}` } }
+      }
+      const moved = reorderRows(el, order)
+      if (!moved.ok) return { ok: false, why: `the row of ${desc} cannot be moved: ${moved.why}` }
+      return { ok: true, change: { ...base, patch: gridPatch(moved.parts), verb: `Moved the "${el.rows[at]![0] ?? ''}" row ${how}` } }
+    }
+    case 'table_column_move': {
+      if (el.type !== 'table') return { ok: false, why: `${desc} is not a table` }
+      const none = (c: number | string) => ({ ok: false as const, why: `${desc} has no column "${c}" (its columns are ${headersText(el.header)})` })
+      const at = columnIndex(el.header, o.column) ?? -1
+      if (at < 0) return none(o.column)
+      const all = el.header.map((_, i) => i), rest = all.filter((i) => i !== at), name = (i: number) => `"${el.header[i] || `column ${i + 1}`}"`
+      let order = o.to === 'start' ? [at, ...rest] : [...rest, at], verb = `Moved the ${name(at)} column to the ${o.to === 'start' ? 'start' : 'end'} of {}`
+      if (o.to === 'before' || o.to === 'after' || o.to === 'swap') {
+        if (o.of === undefined) return { ok: false, why: `I was not told which other column of ${desc} you mean` }
+        const other = columnIndex(el.header, o.of) ?? -1
+        if (other < 0) return none(o.of)
+        if (other === at) return { ok: false, why: `both names are the same column of ${desc}` }
+        order = o.to === 'swap' ? all.map((i) => (i === at ? other : i === other ? at : i)) : rest.flatMap((i) => (i !== other ? [i] : o.to === 'before' ? [at, i] : [i, at]))
+        verb = o.to === 'swap' ? `Swapped the ${name(at)} and ${name(other)} columns of {}` : `Moved the ${name(at)} column ${o.to} the ${name(other)} column in {}`
+      }
+      const moved = reorderColumns(el, order)
+      if (!moved.ok) return { ok: false, why: `the column of ${desc} cannot be moved: ${moved.why}` }
+      return { ok: true, change: { ...base, patch: { ...gridPatch(moved.parts), ...(el.columnWidths?.length === order.length ? { columnWidths: order.map((i) => el.columnWidths![i]!) } : {}) }, verb } }
+    }
+    case 'table_row_highlight': {
+      if (el.type !== 'table') return { ok: false, why: `${desc} is not a table` }
+      const at = o.row - 1
+      if (at < 0 || at >= el.rows.length) return { ok: false, why: `${desc} has ${el.rows.length} row${el.rows.length === 1 ? '' : 's'} below the header, not ${o.row}` }
+      const k = o.color ?? 'accent'
+      const fill = (/^#[0-9a-f]{6}$/i.test(k) ? k : ((doc.theme.colors as Record<string, string>)[k] ?? doc.theme.colors.accent)).toLowerCase()
+      return { ok: true, change: { ...base, patch: { highlights: [...(el.highlights ?? []).filter((h) => h.row !== at), ...el.header.map((_, column) => ({ row: at, column, fill }))] }, verb: `Highlighted the "${el.rows[at]![0] ?? ''}" row of {}` } }
+    }
+    case 'chart_math': {
+      if (el.type !== 'chart') return { ok: false, why: `${desc} is not a chart` }
+      const i = columnIndex(el.labels, o.label) ?? -1
+      if (i < 0) return { ok: false, why: `${desc} has no item "${o.label}" (its items are ${headersText(el.labels)})` }
+      if (el.series.length !== 1) return { ok: false, why: `${desc} has several series (${headersText(el.series.map((s) => s.name))}): say which one, with its new figure` }
+      const was = el.series[0]!.values[i]!, now = Math.round(relative(o)(was) * 100) / 100
+      return { ok: true, change: { ...base, patch: { series: [{ ...el.series[0]!, values: el.series[0]!.values.map((v, j) => (j === i ? now : v)) }] }, verb: `Set "${el.labels[i]}" to ${now} in {} (${was} and ${bySaid(o)})` } }
+    }
     case 'chart_value': {
       if (el.type !== 'chart') return { ok: false, why: `${desc} is not a chart` }
       const i = columnIndex(el.labels, o.label) ?? -1
@@ -705,7 +861,7 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       const si = o.series !== undefined ? (columnIndex(el.series.map((s) => s.name), o.series) ?? -1) : el.series.length === 1 ? 0 : -1
       if (si < 0) return { ok: false, why: o.series !== undefined ? `${desc} has no series "${o.series}" (its series are ${headersText(el.series.map((s) => s.name))})` : `${desc} has several series (${headersText(el.series.map((s) => s.name))}): say which one` }
       if (!Number.isFinite(o.value)) return { ok: false, why: 'that is not a number' }
-      const series = el.series.map((s, k) => (k === si ? { name: s.name, values: s.values.map((v, j) => (j === i ? o.value : v)) } : { name: s.name, values: [...s.values] }))
+      const series = el.series.map((s, k) => (k === si ? { ...s, values: s.values.map((v, j) => (j === i ? o.value : v)) } : { ...s, values: [...s.values] }))
       return { ok: true, change: { ...base, patch: { series }, verb: `Set "${el.labels[i]}" to ${o.value} in {}` } }
     }
     case 'animate':
@@ -728,6 +884,9 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
     case 'chart_style': {
       if (el.type !== 'chart') return { ok: false, why: `${desc} is not a chart` }
       const circular = el.chartType === 'pie' || el.chartType === 'doughnut'
+      // "make the April bar orange" names an ITEM of the chart, not a series: that bar in a colour of its own is the chart's highlight (2026-12-24: refused, "it has no series April")
+      const bar = o.seriesColor && !circular && typeof o.seriesColor.series === 'string' && columnIndex(el.series.map((x) => x.name), o.seriesColor.series) === null && !/^\s*\d+\s*$/.test(o.seriesColor.series) ? columnIndex(el.labels, o.seriesColor.series.replace(/\s+(?:bar|column)s?$/i, '')) : null
+      if (bar !== null && o.highlight === undefined) return planElementChange(doc, slide, el, { ...o, seriesColor: undefined, highlight: el.labels[bar]!, highlightColor: o.seriesColor!.color }, templateText)
       const patch: NonNullable<ElementChange['patch']> = {}, said: string[] = []
       if (o.legend !== undefined) { patch.legend = o.legend === 'auto' ? null : o.legend; said.push(o.legend === 'none' ? 'hid the legend of {}' : o.legend === 'auto' ? 'let {} place its legend itself' : `put the legend of {} at the ${o.legend}`) }
       // stacked bars (chart-style.ts): a bar chart with two series or more; stacking takes a trend line off, and a trend line is not drawn on stacked bars
@@ -754,10 +913,11 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
         const names = circular ? el.labels : el.series.map((x) => x.name)
         // by name first; a bare number that names none is a position ("series 1": the model writes the count as text)
         const ref = o.seriesColor.series
+        const every = columnIndex(names, ref) === null && /^\s*(all|every|each)\s*$/i.test(String(ref)) // "make the bars green": every series, one colour
         const i = columnIndex(names, ref) ?? (/^\s*\d+\s*$/.test(String(ref)) ? columnIndex(names, Number(ref)) : null) ?? -1
         // a ONE-series bar chart's second colour is its highlight colour (chart-style.ts canHighlight): "blue and purple" there is the bars and the highlight (suite 124 J3, 2026-12-20)
         const second = i < 0 && !circular && String(o.seriesColor.series).trim() === '2' && canHighlight({ chartType: el.chartType, series: el.series, stack: 'stack' in patch ? (patch.stack ?? undefined) : el.stack, threeD: el.threeD })
-        if (i < 0 && !second) return { ok: false, why: `${desc} has no ${circular ? 'slice' : 'series'} "${o.seriesColor.series}" (it has ${headersText(names)})` }
+        if (i < 0 && !second && !every) return { ok: false, why: `${desc} has no ${circular ? 'slice' : 'series'} "${o.seriesColor.series}" (it has ${headersText(names)})` }
         const c = o.seriesColor.color
         const hex = hexOf(c)
         if (!/^#[0-9A-F]{6}$/.test(hex)) return { ok: false, why: `"${c}" is not a colour I can use` }
@@ -766,6 +926,9 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
           while (colors.length < 2) colors.push(chartColor(el.colors, colors.length, deck).toUpperCase())
           colors[1] = hex
           patch.colors = colors; said.push(el.highlight?.length ? 'coloured the highlight of {}' : 'set the highlight colour of {} (no bar is highlighted yet: say which one, the highest, the lowest or its name)')
+        } else if (every) {
+          names.forEach((_, k) => { colors[k] = hex })
+          patch.colors = colors; said.push(`coloured every ${circular ? 'slice' : names.length > 1 ? 'series' : el.chartType === 'bar' ? 'bar' : 'point'} of {}`)
         } else {
           colors[i] = hex
           patch.colors = colors; said.push(`coloured "${names[i]}" in {}`)
@@ -842,12 +1005,45 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
         if (el.series.length >= 6) return { ok: false, why: `${desc} already has 6 series, the most a chart shows` }
         if (el.series.some((x) => x.name.toLowerCase() === name.toLowerCase())) return { ok: false, why: `${desc} already has a series called "${name}"` }
         if (o.values.length !== el.labels.length) return { ok: false, why: `a new series needs one figure for each of the ${el.labels.length} items (${headersText(el.labels)}); I was given ${o.values.length}` }
-        return { ok: true, change: { ...base, patch: { series: [...el.series.map((x) => ({ name: x.name, values: [...x.values] })), { name, values: [...o.values] }] }, verb: `Added the series "${name}" to {}` } }
+        // a series added AS A LINE over the bars ("add a second line for paying traders"): a combo chart (chart-style.ts lineSeries); only a bar chart has bars to draw a line over
+        const line = o.as === 'line' && el.chartType === 'bar'
+        return { ok: true, change: { ...base, patch: { series: [...el.series.map((x) => ({ ...x, values: [...x.values] })), { name, values: [...o.values], ...(line ? { as: 'line' as const } : {}) }], ...(line && (el.threeD || el.horizontal) ? { threeD: false, horizontal: false } : {}), ...(line && el.stack === 'percent' ? { stack: null } : {}) }, verb: line ? `Added the series "${name}" as a line over the bars of {}` : `Added the series "${name}" to {}` } }
       }
       if (el.labels.length >= 24) return { ok: false, why: `${desc} already has 24 items, the most a chart shows` }
       if (el.labels.some((x) => x.toLowerCase() === name.toLowerCase())) return { ok: false, why: `${desc} already has an item called "${name}"` }
       if (o.values.length !== el.series.length) return { ok: false, why: `a new item needs one figure for each of the ${el.series.length} series (${headersText(el.series.map((x) => x.name))}); I was given ${o.values.length}` }
-      return { ok: true, change: { ...base, patch: { labels: [...el.labels, name], series: el.series.map((x, k) => ({ name: x.name, values: [...x.values, o.values[k]!] })) }, verb: `Added "${name}" to {}` } }
+      return { ok: true, change: { ...base, patch: { labels: [...el.labels, name], series: el.series.map((x, k) => ({ ...x, values: [...x.values, o.values[k]!] })) }, verb: `Added "${name}" to {}` } }
+    }
+    case 'chart_series_as': {
+      if (el.type !== 'chart') return { ok: false, why: `${desc} is not a chart` }
+      const names = el.series.map((x) => x.name)
+      const si = columnIndex(names, o.series) ?? (/^\s*\d+\s*$/.test(o.series) && Number(o.series) >= 1 && Number(o.series) <= names.length ? Number(o.series) - 1 : -1)
+      if (si < 0) return { ok: false, why: `${desc} has no series "${o.series}" (its series are ${headersText(names)})` }
+      const name = names[si]!, now = el.series[si]!.as === 'line' && lineSeries(el)[si] ? 'line' : 'bar'
+      if (o.as === 'line') {
+        if (el.chartType !== 'bar') return { ok: false, why: `${desc} is a ${el.chartType} chart: a series is drawn as a line over the bars of a bar chart` }
+        if (el.series.every((x, k) => k === si || x.as === 'line')) return { ok: false, why: `"${name}" is the last series shown as bars on ${desc}, and one stays as bars (for lines only, make it a line chart)` }
+      }
+      if (now === o.as) return { ok: false, why: `"${name}" on ${desc} is already shown as ${o.as === 'line' ? 'a line' : 'bars'}` }
+      const series = el.series.map((x, k) => { if (k !== si) return { ...x, values: [...x.values] }; const { as: _was, ...rest } = x; return o.as === 'line' ? { ...rest, values: [...x.values], as: 'line' as const } : { ...rest, values: [...x.values] } })
+      // a line is drawn over flat, upright bars that are not shares of 100% (chart-style.ts canCombo): those settings come off with it
+      const off = o.as === 'line' ? { ...(el.threeD ? { threeD: false } : {}), ...(el.horizontal ? { horizontal: false } : {}), ...(el.stack === 'percent' ? { stack: null } : {}) } : {}
+      return { ok: true, change: { ...base, patch: { series, ...off }, verb: o.as === 'line' ? `Showed "${name}" as a line over the bars of {}` : `Showed "${name}" as bars again in {}` } }
+    }
+    case 'chart_rename': {
+      if (el.type !== 'chart') return { ok: false, why: `${desc} is not a chart` }
+      const to = o.to.trim().slice(0, 60)
+      if (!to) return { ok: false, why: 'I was not told the new name' }
+      const names = el.series.map((x) => x.name)
+      const si = o.kind !== 'item' ? (columnIndex(names, o.from) ?? -1) : -1
+      const li = o.kind !== 'series' ? (columnIndex(el.labels, o.from) ?? -1) : -1
+      if (si < 0 && li < 0) return { ok: false, why: `${desc} has no ${o.kind === 'series' ? 'series' : o.kind === 'item' ? 'item' : 'series or item'} "${o.from}" (its series are ${headersText(names)}; its items are ${headersText(el.labels)})` }
+      if (si >= 0 && li >= 0) return { ok: false, why: `${desc} has a series and an item both called "${o.from}": say which one to rename` }
+      const list = si >= 0 ? names : el.labels, i = si >= 0 ? si : li, was = list[i]!
+      if (was === to) return { ok: false, why: `the ${si >= 0 ? 'series' : 'item'} is already called "${to}"` }
+      if (list.some((x, k) => k !== i && x.toLowerCase() === to.toLowerCase())) return { ok: false, why: `${desc} already has ${si >= 0 ? 'a series' : 'an item'} called "${to}"` }
+      if (si >= 0) return { ok: true, change: { ...base, patch: { series: el.series.map((x, k) => ({ ...x, name: k === si ? to : x.name, values: [...x.values] })) }, verb: `Renamed the series "${was}" to "${to}" in {}` } }
+      return { ok: true, change: { ...base, patch: { labels: el.labels.map((x, k) => (k === li ? to : x)) }, verb: `Renamed "${was}" to "${to}" in {}` } }
     }
     case 'table_font': {
       if (el.type !== 'table') return { ok: false, why: `${desc} is not a table` }
@@ -867,7 +1063,7 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       const first = el.series[0]!.values
       if (o.order === 'a_to_z') idx.sort((a, b) => el.labels[a]!.localeCompare(el.labels[b]!))
       else idx.sort((a, b) => (o.order === 'high_to_low' ? first[b]! - first[a]! : first[a]! - first[b]!))
-      return { ok: true, change: { ...base, patch: { labels: idx.map((i) => el.labels[i]!), series: el.series.map((s) => ({ name: s.name, values: idx.map((i) => s.values[i]!) })) }, verb: `Sorted {} ${o.order === 'a_to_z' ? 'A to Z' : o.order === 'high_to_low' ? 'from high to low' : 'from low to high'}` } }
+      return { ok: true, change: { ...base, patch: { labels: idx.map((i) => el.labels[i]!), series: el.series.map((s) => ({ ...s, values: idx.map((i) => s.values[i]!) })) }, verb: `Sorted {} ${o.order === 'a_to_z' ? 'A to Z' : o.order === 'high_to_low' ? 'from high to low' : 'from low to high'}` } }
     }
     case 'table_order': {
       if (el.type !== 'table') return { ok: false, why: `${desc} is not a table` }
@@ -902,6 +1098,8 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       if (c < 0) return { ok: false, why: `${desc} has no column "${o.column}" (its columns are ${headersText(el.header)})` }
       const decimals = o.decimals === undefined ? undefined : clamp(Math.round(o.decimals), 0, 4)
       let numeric = 0, left = 0
+      // (another currency's sign goes, and nothing is converted: said, never left to be noticed)
+      const sign = { usd: '$', inr: '₹', eur: '€', gbp: '£' }[o.format as string], otherMoney = !!sign && el.rows.some((r) => /[$₹€£¥]/.test((r[c] ?? '').replaceAll(sign, '')))
       const rows = el.rows.map((r) => {
         const text = r[c] ?? ''
         const out = formatCell(text, o.format, decimals)
@@ -914,19 +1112,39 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       })
       if (!numeric) return { ok: false, why: `the "${el.header[c]}" column of ${desc} has no numbers to format` }
       const what = { thousands: 'thousands separators', percent: 'a percent sign', usd: 'dollar signs', inr: 'rupee signs', eur: 'euro signs', gbp: 'pound signs' }[o.format]
-      return { ok: true, change: { ...base, patch: { rows }, verb: `Put ${what}${decimals !== undefined ? ` and ${decimals} decimals` : ''} on the "${el.header[c]}" column of {}${left ? ` (${left} cell${left === 1 ? ' is' : 's are'} not numbers, so I left ${left === 1 ? 'it' : 'them'})` : ''}` } }
+      return { ok: true, change: { ...base, patch: { rows }, verb: `Put ${what}${decimals !== undefined ? ` and ${decimals} decimals` : ''} on the "${el.header[c]}" column of {}${left ? ` (${left} cell${left === 1 ? ' is' : 's are'} not numbers, so I left ${left === 1 ? 'it' : 'them'})` : ''}` }, ...(otherMoney ? { note: 'only the currency sign changed: the amounts are the same numbers, not converted' } : {}) }
     }
     case 'table_rows': {
       if (el.type !== 'table') return { ok: false, why: `${desc} is not a table` }
       // through the shared rule (table-merge.ts): merged cells and highlights follow their rows
       const n = Math.max(1, Math.min(5, Math.round(o.count ?? 1)))
       if (o.action === 'add') {
+        // next to a row the person named ("below Starter"), else at the top or the bottom
+        const next = o.row !== undefined ? tableRow(el, o.row) : null
+        if (o.row !== undefined && next === null) return { ok: false, why: `${desc} has no row "${o.row}" (its rows are ${headersText(el.rows.map((x) => x[0] ?? ''))})` }
+        const place = next !== null ? Math.max(0, next + (o.at === 'above' ? 0 : 1)) : o.at === 'start' || o.at === 'above' ? 0 : el.rows.length
+        const beside = next !== null && next >= 0 ? `, ${o.at === 'above' ? 'above' : 'below'} "${el.rows[next]![0] ?? ''}"` : ''
         if (el.rows.length + n > 20) return { ok: false, why: `${desc} can have at most 20 rows` }
+        if (o.cells?.length) {
+          // a row WITH its values is one change: the row and its cells together, so a value can never land in another row (or in the column titles)
+          const values = el.header.map(() => '')
+          for (const [i, x] of o.cells.entries()) {
+            const c = typeof x === 'string' ? i : (columnIndex(el.header, x.column) ?? -1)
+            if (c < 0 || c >= values.length) return { ok: false, why: typeof x === 'string' ? `${desc} has ${el.header.length} column${el.header.length === 1 ? '' : 's'}, not ${o.cells.length}` : `${desc} has no column "${x.column}" (its columns are ${headersText(el.header)})` }
+            values[c] = (typeof x === 'string' ? x : x.text).trim().slice(0, 200)
+          }
+          const at = place, grid = insertRow(el, at)
+          grid.rows[at] = values
+          const blank = el.header.filter((_, c) => !values[c])
+          return { ok: true, change: { ...base, patch: { ...gridPatch(grid), height: Math.round(el.height + 86) }, verb: `Added the row "${values.find(Boolean) ?? ''}" to {}${beside}` }, ...(blank.length ? { note: `I left ${headersText(blank)} empty in the new row: tell me what goes there` } : {}) }
+        }
         let g: TableEl = el
-        for (let i = 0; i < n; i++) g = { ...g, ...insertRow(g, o.at === 'start' ? 0 : g.rows.length) }
-        return { ok: true, change: { ...base, patch: { ...gridPatch(g as GridParts), height: Math.round(el.height + 86 * n) }, verb: `Added ${n === 1 ? 'an empty row' : `${n} empty rows`} to {}` } }
+        for (let i = 0; i < n; i++) g = { ...g, ...insertRow(g, place) }
+        return { ok: true, change: { ...base, patch: { ...gridPatch(g as GridParts), height: Math.round(el.height + 86 * n) }, verb: `Added ${n === 1 ? 'an empty row' : `${n} empty rows`} to {}${beside}` } }
       }
-      const at = o.row !== undefined ? Math.round(o.row) - 1 : o.at === 'start' ? 0 : el.rows.length - 1
+      // a row is named by its first cell ("the Pro plan") or counted from 1, like a cell's row
+      const at = typeof o.row === 'string' ? (tableRow(el, o.row) ?? -1) : o.row !== undefined ? Math.round(o.row) - 1 : o.at === 'start' ? 0 : el.rows.length - 1
+      if (at < 0 && typeof o.row === 'string') return { ok: false, why: `${desc} has no row "${o.row}" (its rows are ${headersText(el.rows.map((x) => x[0] ?? ''))})` }
       if (at < 0 || at >= el.rows.length) return { ok: false, why: `${desc} has ${el.rows.length} row${el.rows.length === 1 ? '' : 's'} below the header, not ${at + 1}` }
       if (el.rows.length <= 1) return { ok: false, why: `${desc} needs at least one row` }
       return { ok: true, change: { ...base, patch: { ...gridPatch(removeRow(el, at)), height: Math.max(120, Math.round(el.height - 86)) }, verb: `Removed row ${at + 1} of {}` } }
@@ -936,8 +1154,11 @@ export function planElementChange(doc: Presentation, slide: Slide, el: SlideElem
       // through the shared rule (table-merge.ts): merged cells and highlights follow their columns
       if (o.action === 'add') {
         if (el.header.length >= 8) return { ok: false, why: `${desc} can have at most 8 columns` }
-        return { ok: true, change: { ...base, patch: gridPatch(insertColumn(el, o.at === 'start' ? 0 : el.header.length, `Column ${el.header.length + 1}`)), verb: 'Added an empty column to {}' } }
+        const title = (o.title ?? (typeof o.column === 'string' ? o.column : '')).trim().slice(0, 60)
+        if (title && el.header.some((h) => h.trim().toLowerCase() === title.toLowerCase())) return { ok: false, why: `${desc} already has a column "${title}"` }
+        return { ok: true, change: { ...base, patch: gridPatch(insertColumn(el, o.at === 'start' ? 0 : el.header.length, title || `Column ${el.header.length + 1}`)), verb: title ? `Added the column "${title}" to {}` : 'Added an empty column to {}' } }
       }
+      if (o.action === 'rename') return o.title?.trim() ? planElementChange(doc, slide, el, { op: 'table_cell', row: 'header', column: o.column ?? 1, text: o.title }, templateText) : { ok: false, why: `I need the new title for that column of ${desc}` }
       const i = o.column !== undefined ? columnIndex(el.header, o.column) ?? -1 : o.at === 'start' ? 0 : el.header.length - 1
       if (i < 0) return { ok: false, why: `${desc} has no column "${o.column}" (its columns are ${headersText(el.header)})` }
       if (el.header.length <= 1) return { ok: false, why: `${desc} needs at least one column` }
@@ -1020,6 +1241,26 @@ function pictureLook(doc: Presentation, el: SlideElement, o: Extract<ElementOp, 
 /** Whether the element already is as the change asks (nothing to do). */
 /** axis titles compared by what shows (an empty title is none) */
 const axisKey = (a: { category?: string | undefined; value?: string | undefined } | null | undefined) => JSON.stringify([a?.category?.trim() || '', a?.value?.trim() || ''])
+/**
+ * What an object already is, in a few words, for the "already so" note ("bold", "in capital letters", "24 pt"): only when the words cover EVERY part of the change, else null
+ * (then it is said as "like that"; naming one part of several would claim more than was checked).
+ */
+export function alreadyState(c: ElementChange): string | null {
+  const p = (c.patch ?? {}) as NonNullable<ElementChange['patch']>
+  const said: [boolean, string][] = [
+    [c.bold !== undefined, c.bold ? 'bold' : 'not bold'], [c.italic !== undefined, c.italic ? 'italic' : 'not italic'], [c.underline !== undefined, c.underline ? 'underlined' : 'not underlined'],
+  ]
+  const words: Partial<Record<keyof typeof p, string>> = {
+    uppercase: p.uppercase ? 'in capital letters' : 'not in capital letters', fontSize: `${p.fontSize} pt`, align: p.align === 'center' ? 'centred' : p.align === 'justify' ? 'justified' : `aligned ${p.align}`,
+    color: `coloured ${String(p.color).toUpperCase()}`, fill: `filled ${String(p.fill).toUpperCase()}`, clip: p.clip === 'none' ? 'not cropped to a shape' : `in a ${p.clip} shape`, shadow: p.shadow === 'none' ? 'without a shadow' : `with a ${p.shadow} shadow`,
+    chartType: `a ${p.chartType} chart`, hidden: p.hidden ? 'hidden' : 'shown', locked: p.locked ? 'locked' : 'unlocked', flipH: p.flipH ? 'mirrored' : 'not mirrored', flipV: p.flipV ? 'upside down' : 'not upside down',
+  }
+  const keys = Object.keys(p) as (keyof typeof p)[]
+  if (keys.some((k) => !words[k]) || c.icon || c.crop || c.layer || c.effect || c.group) return null
+  const out = [...said.filter(([set]) => set).map(([, w]) => w), ...keys.map((k) => words[k]!)]
+  return out.length ? out.join(', ') : null
+}
+
 export function alreadyAsked(el: SlideElement, c: ElementChange): boolean {
   if (c.group) return false // (judged on the slide, by groupAlready)
   if (c.remove || c.add || c.addChart || c.addTable || c.copy || c.effect || c.layer || c.addIcon || c.addText) return false
@@ -1035,7 +1276,7 @@ export function alreadyAsked(el: SlideElement, c: ElementChange): boolean {
   const look = (p.fill === undefined || (!!sh && same(sh.fill, p.fill))) && (p.gradient === undefined || (!!sh && !!sh.gradient && same(sh.gradient.from, p.gradient.from) && same(sh.gradient.to, p.gradient.to) && sh.gradient.angle === p.gradient.angle)) && (p.stroke === undefined || (!!sh && same(sh.stroke, p.stroke))) && (p.strokeWidth === undefined || (!!sh && (sh.strokeWidth ?? 0) === p.strokeWidth)) && (p.radius === undefined || (!!sh && sh.radius === p.radius) || (el.type === 'image' && (el.radius ?? -1) === p.radius)) && (p.clip === undefined || (el.type === 'image' && el.clip === p.clip)) && (p.fit === undefined || (el.type === 'image' && el.fit === p.fit)) && (p.opacity === undefined || Math.abs(el.opacity - p.opacity) < 0.01) && pictureLookAlready(el, p)
   const chartLook = el.type === 'chart' ? ('legend' in p ? (p.legend ?? undefined) === el.legend : true) && (p.trendline === undefined || !!el.trendline === p.trendline) && (p.dataLabels === undefined || chartShowsFigures(el) === p.dataLabels) && ('stack' in p ? (p.stack ?? undefined) === el.stack : true) && ('highlight' in p ? JSON.stringify(p.highlight ?? []) === JSON.stringify(el.highlight ?? []) : true) && ('unit' in p ? (p.unit ?? undefined) === el.unit : true) && (p.threeD === undefined || !!el.threeD === p.threeD) && (p.horizontal === undefined || !!el.horizontal === p.horizontal) && (p.datasetId === undefined || el.datasetId === p.datasetId) && ('axisTitles' in p ? axisKey(p.axisTitles) === axisKey(el.axisTitles) : true) && ('colors' in p ? (p.colors === null ? !el.colors : JSON.stringify((el.colors ?? []).map((c) => c.toUpperCase())) === JSON.stringify(p.colors)) : true) : !('legend' in p) && !('stack' in p) && p.trendline === undefined && p.dataLabels === undefined && p.colors === undefined
   const data = chartLook && (el.type === 'chart' ? (p.chartType === undefined || el.chartType === p.chartType) && (p.labels === undefined || JSON.stringify(el.labels) === JSON.stringify(p.labels)) && (p.series === undefined || JSON.stringify(el.series) === JSON.stringify(p.series)) : p.chartType === undefined && p.labels === undefined && p.series === undefined)
-    && (el.type === 'table' ? (p.header === undefined || JSON.stringify(el.header) === JSON.stringify(p.header)) && (p.rows === undefined || JSON.stringify(el.rows) === JSON.stringify(p.rows)) && (['headerFill', 'headerColor', 'rowFill', 'altRowFill', 'textColor', 'borderColor'] as const).every((k) => p[k] === undefined || same(el[k], p[k])) && (p.highlights === undefined || JSON.stringify(el.highlights ?? []) === JSON.stringify(p.highlights)) && (p.merges === undefined || JSON.stringify(validMerges(el)) === JSON.stringify(p.merges ?? [])) && (p.aligns === undefined || JSON.stringify(el.aligns ?? []) === JSON.stringify(p.aligns ?? [])) : p.header === undefined && p.rows === undefined && p.highlights === undefined && p.merges === undefined && p.aligns === undefined && p.headerFill === undefined && p.headerColor === undefined && p.rowFill === undefined && p.altRowFill === undefined && p.textColor === undefined && p.borderColor === undefined)
+    && (el.type === 'table' ? (p.header === undefined || JSON.stringify(el.header) === JSON.stringify(p.header)) && (p.rows === undefined || JSON.stringify(el.rows) === JSON.stringify(p.rows)) && (p.columnWidths === undefined || JSON.stringify(el.columnWidths) === JSON.stringify(p.columnWidths)) && (['headerFill', 'headerColor', 'rowFill', 'altRowFill', 'textColor', 'borderColor'] as const).every((k) => p[k] === undefined || same(el[k], p[k])) && (p.highlights === undefined || JSON.stringify(el.highlights ?? []) === JSON.stringify(p.highlights)) && (p.merges === undefined || JSON.stringify(validMerges(el)) === JSON.stringify(p.merges ?? [])) && (p.aligns === undefined || JSON.stringify(el.aligns ?? []) === JSON.stringify(p.aligns ?? [])) : p.header === undefined && p.rows === undefined && p.highlights === undefined && p.merges === undefined && p.aligns === undefined && p.headerFill === undefined && p.headerColor === undefined && p.rowFill === undefined && p.altRowFill === undefined && p.textColor === undefined && p.borderColor === undefined)
   const cropped = !c.crop || (c.crop.rect === null ? !(el.type === 'image' && el.crop) : el.type === 'image' && !!el.crop && (['x', 'y', 'w', 'h'] as const).every((k) => Math.abs(el.crop![k] - c.crop!.rect![k]) < 0.005))
   const shaped = (p.shape === undefined || (el.type === 'shape' && el.shape === p.shape)) && (p.rotation === undefined || Math.abs((el.rotation ?? 0) - p.rotation) < 0.5)
   const effects = (p.textShadow === undefined || (el.type === 'text' && (el.textShadow ?? null) === p.textShadow)) && (p.textOutline === undefined || (el.type === 'text' && JSON.stringify(el.textOutline ?? null) === JSON.stringify(p.textOutline)))
@@ -1147,13 +1388,79 @@ export function bestSpot(doc: Pick<Presentation, 'aspectRatio'>, slide: Pick<Sli
 }
 
 
+/** the place of a new `w`×`h` object at an edge, in a corner, or under the title: right below its words and in line with them, lower down when something stands there, and the freest spot when nothing is free below it */
+function placeAt(doc: Presentation, slide: Slide, to: Spot, w: number, h: number): { x: number; y: number } {
+  const { width: W, height: H } = CANVAS[doc.aspectRatio], m = edgeMargin(doc)
+  if (to === 'under_title') {
+    const title = slide.elements.find((e): e is Extract<SlideElement, { type: 'text' }> => e.type === 'text' && e.role === 'title' && !e.hidden)
+    if (!title) return bestSpot(doc, slide, w, h)
+    const words = estimateTextHeight(title.paragraphs, title.fontSize, title.width, metricOptsFor(title, doc.theme))
+    const others = slide.elements.filter((e) => e !== title && takesRoom(doc, e)), x = Math.min(title.x, W - m - w)
+    for (let y = Math.round(title.y + Math.min(title.height, words) + 12); y <= H - m - h; y += 16) if (!others.some((e) => coveredArea({ x, y, width: w, height: h }, e) > 0)) return { x, y }
+    return bestSpot(doc, slide, w, h)
+  }
+  return { x: /left$/.test(to) ? m : /right$/.test(to) ? W - m - w : (W - w) / 2, y: /^top/.test(to) ? m : /^bottom/.test(to) ? H - m - h : (H - h) / 2 }
+}
+
+/** the sides of an object something new can stand at ("a thin line under the title", "a note next to the chart"), and how that is said */
+export const SIDES = { top: 'above', bottom: 'under', left: 'to the left of', right: 'to the right of' } as const
+export type Beside = { el: SlideElement; side: keyof typeof SIDES }
+/**
+ * The place of a new `w`×`h` object right beside an object that is there: in line with it, a small gap away (measured from a text's words, not its box). A little further when something
+ * small stands there. Null when that side has no room: the caller says so, it never puts the object somewhere else and calls it done.
+ */
+/** where a text's WORDS are in its box (a title's box is often much taller than its words), as tall as they run; any other object: its box. One place, so what is placed beside a text and what is said about where it went agree. */
+export function wordsBox(doc: Pick<Presentation, 'theme'>, el: SlideElement): Box {
+  if (el.type !== 'text') return { x: el.x, y: el.y, width: el.width, height: el.height }
+  const tall = Math.min(el.height, estimateTextHeight(el.paragraphs, el.fontSize, el.width, metricOptsFor(el, doc.theme as Presentation['theme'])))
+  const top = el.valign === 'bottom' ? el.y + el.height - tall : el.valign === 'middle' ? el.y + (el.height - tall) / 2 : el.y
+  return { x: el.x, y: top, width: el.width, height: tall }
+}
+/**
+ * what a layout stacks straight under an object, top to bottom: the label under a big number, the accent bar and the words under it ("6 hours" → bar → "spent on books every week").
+ * Each next one starts at most a tenth of the slide below the one before and shares at least 40% of the narrower width with the object; words are measured, not their boxes.
+ */
+export function stackUnder(doc: Pick<Presentation, 'theme' | 'aspectRatio'>, slide: Slide, el: SlideElement): SlideElement[] {
+  const H = CANVAS[doc.aspectRatio].height, a = wordsBox(doc, el)
+  const stack: SlideElement[] = []
+  let bottom = a.y + a.height
+  for (;;) {
+    const next = slide.elements.filter((e) => e.id !== el.id && !stack.includes(e) && !e.hidden).map((e) => ({ e, b: wordsBox(doc, e) }))
+      .filter(({ b }) => b.y >= bottom - 2 && b.y - bottom <= H * 0.1 && Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) >= 0.4 * Math.min(a.width, b.width))
+      .sort((p, q) => p.b.y - q.b.y)[0]
+    if (!next) return stack
+    stack.push(next.e); bottom = Math.max(bottom, next.b.y + next.b.height)
+  }
+}
+function placeBeside(doc: Presentation, slide: Slide, { el, side }: Beside, w: number, h: number, underStack = false): { x: number; y: number } | null {
+  const near = placeNextTo(doc, slide, { el, side }, w, h, wordsBox(doc, el))
+  if (near || side !== 'bottom' || !underStack) return near
+  // "under the number" when the layout already stacks its label there: under the whole stack (the number and its words read as one block), never refused for the label's sake
+  const stack = stackUnder(doc, slide, el)
+  if (!stack.length) return null
+  const own = wordsBox(doc, el), end = Math.max(...stack.map((e) => { const b = wordsBox(doc, e); return b.y + b.height }))
+  return placeNextTo(doc, slide, { el, side }, w, h, { ...own, height: end - own.y }, stack)
+}
+function placeNextTo(doc: Presentation, slide: Slide, { el, side }: Beside, w: number, h: number, { y: top, height: tall }: Box, skip: SlideElement[] = []): { x: number; y: number } | null {
+  const { width: W, height: H } = CANVAS[doc.aspectRatio], gap = 12
+  const others = slide.elements.filter((e) => e.id !== el.id && !skip.includes(e) && takesRoom(doc, e))
+  for (let away = gap; away <= gap + 48; away += 12) {
+    const at = side === 'bottom' ? { x: el.x, y: top + tall + away } : side === 'top' ? { x: el.x, y: top - away - h } : side === 'left' ? { x: el.x - away - w, y: top + (tall - h) / 2 } : { x: el.x + el.width + away, y: top + (tall - h) / 2 }
+    const box = { x: Math.round(Math.min(at.x, side === 'top' || side === 'bottom' ? Math.max(0, W - w) : at.x)), y: Math.round(at.y), width: w, height: h }
+    if (box.x < 0 || box.y < 0 || box.x + w > W || box.y + h > H) return null
+    if (!others.some((e) => coveredArea(box, e) > 0)) return { x: box.x, y: box.y }
+  }
+  return null
+}
+const noRoomBeside = (b: Beside): string => `there is no free room ${SIDES[b.side]} ${describeElement(b.el)}`
+
 /** every shape the assistant may draw: the basic kinds and the editor's own shape library (one list, the editor's) */
 export const BASIC_SHAPES = ['rect', 'ellipse', 'line', 'triangle', 'ring', 'chevron'] as const
 export const isShapeKind = (k: string) => (BASIC_SHAPES as readonly string[]).includes(k) || !!shapeDef(k)
 /** "a rectangle", "a heart": the basic words, else the library's own label */
 export const shapeWord = (k: string): string => SHAPE_WORD[k] ?? (shapeDef(k) ? `${/^[aeiou]/i.test(shapeDef(k)!.label) ? 'an' : 'a'} ${shapeDef(k)!.label.toLowerCase()}` : 'a shape')
 const SHAPE_WORD: Record<string, string> = { rect: 'a rectangle', ellipse: 'a circle', line: 'a line', triangle: 'a triangle', ring: 'a ring', chevron: 'a chevron', arrowRight: 'an arrow pointing right', arrowLeft: 'an arrow pointing left', arrowUp: 'an arrow pointing up', arrowDown: 'an arrow pointing down', arrowBoth: 'a double arrow' }
-const SHAPE_SIZE = { small: 0.12, medium: 0.2, large: 0.34 } as const
+const SHAPE_SIZE = { small: 0.08, medium: 0.2, large: 0.34 } as const
 /** how far a shape placed "behind" an object reaches past it */
 const AROUND_PAD = 24
 
@@ -1161,7 +1468,7 @@ const AROUND_PAD = 24
  * Plans ONE new shape for a slide, with every value worked out here: its size (from a named size and the slide, never a number from a model), its place (an edge or the centre of the slide, or
  * around an existing object and BEHIND it), its colours (a theme colour word or a hex). `newId` is the id the editor will give it; the check later looks for exactly that id.
  */
-export function planShapeAdd(doc: Presentation, slide: Slide, o: Extract<ElementOp, { op: 'add_shape' }>, newId: string, around?: SlideElement): Planned {
+export function planShapeAdd(doc: Presentation, slide: Slide, o: Extract<ElementOp, { op: 'add_shape' }>, newId: string, around?: SlideElement, beside?: Beside): Planned {
   const { width: W, height: H } = CANVAS[doc.aspectRatio]
   if (slide.locked) return { ok: false, why: 'its slide is locked' }
   if (slide.layoutId === 'morph' || slide.layoutId === 'morph-template') return { ok: false, why: 'it is part of the template animation: I can change its words and text style, not add to it' }
@@ -1175,13 +1482,14 @@ export function planShapeAdd(doc: Presentation, slide: Slide, o: Extract<Element
     const unit = Math.round(W * SHAPE_SIZE[o.size ?? 'medium'])
     const square = o.shape === 'ellipse' || o.shape === 'ring' || o.shape === 'triangle' || o.shape === 'arrowUp' || o.shape === 'arrowDown' || !!shapeDef(o.shape)?.square
     w = line ? Math.round(W * 0.3) : square ? unit : Math.round(unit * 1.6); h = line ? 8 : unit
-    const m = edgeMargin(doc), to = o.at ?? 'center'
-    x = to === 'left' ? m : to === 'right' ? W - m - w : (W - w) / 2
-    y = to === 'top' ? m : to === 'bottom' ? H - m - h : (H - h) / 2
+    if (beside && line && (beside.side === 'top' || beside.side === 'bottom')) w = Math.min(w, beside.el.width) // (never longer than what it underlines)
+    const at = beside ? placeBeside(doc, slide, beside, w, h) : placeAt(doc, slide, o.at ?? 'center', w, h)
+    if (!at) return { ok: false, why: noRoomBeside(beside!) }
+    ;({ x, y } = at)
   }
   x = Math.round(clamp(x, 0, Math.max(0, W - w))); y = Math.round(clamp(y, 0, Math.max(0, H - h))); w = Math.round(Math.min(w, W)); h = Math.round(Math.min(h, H))
   const add: NonNullable<ElementChange['add']> = { shape: o.shape, x, y, width: w, height: h, fill: line ? (o.fill ?? 'none') : (o.fill ?? 'primary'), ...(line ? { stroke: o.stroke ?? o.fill ?? 'primary', strokeWidth: o.strokeWidth ?? 6 } : o.stroke ? { stroke: o.stroke, strokeWidth: o.strokeWidth ?? 4 } : {}), ...(o.radius !== undefined ? { radius: Math.max(0, Math.round(o.radius)) } : {}), ...(o.opacity !== undefined ? { opacity: clamp(o.opacity, 0, 1) } : {}), ...(zIndex !== undefined ? { zIndex } : {}) }
-  return { ok: true, change: { slideId: slide.id, elementId: newId, add, verb: 'Added {}', desc: shapeWord(o.shape) } }
+  return { ok: true, change: { slideId: slide.id, elementId: newId, add, verb: beside ? `Added {}, ${SIDES[beside.side]} ${describeElement(beside.el)}` : 'Added {}', desc: shapeWord(o.shape) } }
 }
 
 /** the font size of a new text box by the word the person used (the editor's own Text button makes 48) */
@@ -1193,7 +1501,7 @@ const TEXT_BOX_COLOUR: Record<string, string> = { text: 'textPrimary', primary: 
  * size, its height from the words (the same estimate as the editor), its place an edge or the centre when named and otherwise the free spot nearest the middle (never on top of what is there). No
  * words given = an empty box with the editor's prompt, said as such. `newId` is the id the editor will give it; the check later looks for exactly that id.
  */
-export function planTextBox(doc: Presentation, slide: Slide, o: Extract<ElementOp, { op: 'add_text' }>, newId: string): Planned {
+export function planTextBox(doc: Presentation, slide: Slide, o: Extract<ElementOp, { op: 'add_text' }>, newId: string, beside?: Beside): Planned {
   const { width: W, height: H } = CANVAS[doc.aspectRatio]
   if (slide.locked) return { ok: false, why: 'its slide is locked' }
   if (slide.layoutId === 'morph' || slide.layoutId === 'morph-template') return { ok: false, why: 'it is part of the template animation: I can change its words and text style, not add to it' }
@@ -1202,12 +1510,8 @@ export function planTextBox(doc: Presentation, slide: Slide, o: Extract<ElementO
   const w = Math.round(W * (text.length > 160 ? 0.6 : 0.4))
   const paragraphs = text.split(/\n/).map((t) => ({ runs: [{ text: t }] }))
   const h = Math.min(H - 2 * edgeMargin(doc), Math.max(Math.round(fontSize * 1.6), Math.round(estimateTextHeight(paragraphs, fontSize, w, metricOptsFor({ role: 'body' }, doc.theme)) + fontSize * 0.5)))
-  const m = edgeMargin(doc)
-  let box: { x: number; y: number }
-  if (o.at) {
-    const to = o.at
-    box = { x: to === 'left' ? m : to === 'right' ? W - m - w : (W - w) / 2, y: to === 'top' ? m : to === 'bottom' ? H - m - h : (H - h) / 2 }
-  } else box = bestSpot(doc, slide, w, h)
+  const box = beside ? placeBeside(doc, slide, beside, w, h, true) : o.at ? placeAt(doc, slide, o.at, w, h) : bestSpot(doc, slide, w, h)
+  if (!box) return { ok: false, why: noRoomBeside(beside!) }
   const x = Math.round(clamp(box.x, 0, Math.max(0, W - w))), y = Math.round(clamp(box.y, 0, Math.max(0, H - h)))
   const color = o.color ? (TEXT_BOX_COLOUR[o.color] ?? o.color) : 'textPrimary'
   const addText: NonNullable<ElementChange['addText']> = { x, y, width: w, height: h, text, fontSize, color, role: 'body', ...(o.bold ? { bold: true } : {}), ...(o.italic ? { italic: true } : {}), ...(o.align ? { align: o.align } : {}), ...(text ? {} : { empty: true }) }
@@ -1272,6 +1576,53 @@ export function numericColumn(rows: string[][], c: number): { values: number[]; 
 }
 
 /**
+ * The SAME figures shown the other way, in the same place ("show signups as a table instead of a chart", "turn this table into a chart"): the object goes and the new one stands where
+ * it was. Every figure is copied by code. When the place is too small for a readable table nothing is changed, and that is said.
+ */
+export function planShowAs(doc: Presentation, slide: Slide, el: SlideElement, to: 'table' | 'chart', newId: string, chartType?: ChartType): { ok: true; changes: ElementChange[] } | { ok: false; why: string } {
+  const desc = describeElement(el)
+  if (slide.locked) return { ok: false, why: 'its slide is locked' }
+  if (slide.layoutId === 'morph' || slide.layoutId === 'morph-template') return { ok: false, why: 'it is part of the template animation: I can change its words and text style, not swap it' }
+  if (el.locked) return { ok: false, why: `${desc} is locked` }
+  const box = { x: el.x, y: el.y, width: el.width, height: el.height }
+  const gone: ElementChange = { slideId: slide.id, elementId: el.id, desc, remove: true, verb: 'Took off {}' }
+  if (to === 'table') {
+    if (el.type !== 'chart') return { ok: false, why: `${desc} is not a chart` }
+    if (el.series.length > 7) return { ok: false, why: `${desc} has more than 7 series, which is more than a table can show` }
+    if (el.labels.length > 20) return { ok: false, why: `${desc} has more than 20 items, which is more than a table can show` }
+    const unit = el.unit ?? '', before = /^[$€£₹¥]/.test(unit)
+    const shown = (v: number | undefined) => { if (v === undefined) return ''; const n = Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 6 }), s = v < 0 ? '-' : ''; return !unit ? s + n : before ? s + unit + n : s + n + (unit === '%' ? '' : ' ') + unit }
+    const rows = el.labels.map((l, i) => [l, ...el.series.map((s) => shown(s.values[i]))])
+    const fontSize = Math.min(30, Math.floor(box.height / (2.3 * (rows.length + 1))))
+    if (fontSize < 16) return { ok: false, why: `the place of ${desc} is too small for a table of ${rows.length} rows that can be read (make it larger first)` }
+    const height = Math.min(box.height, Math.round(2.3 * fontSize * (rows.length + 1)))
+    return { ok: true, changes: [gone, { slideId: slide.id, elementId: newId, desc: 'a table', verb: 'Added {} with the same figures', addTable: { header: [el.chartType === 'scatter' ? 'X' : itemsHeader(el.labels), ...el.series.map((s) => s.name || 'Value')], rows, ...box, height, fontSize, ...(el.datasetId ? { datasetId: el.datasetId } : {}) } }] }
+  }
+  const figures = figuresOfTable(el, chartType)
+  if ('why' in figures) return { ok: false, why: figures.why }
+  return { ok: true, changes: [gone, { slideId: slide.id, elementId: newId, desc: `a ${figures.chartType} chart`, verb: 'Added {} with the same figures', addChart: { ...figures, ...box, ...(el.type === 'table' && el.datasetId ? { datasetId: el.datasetId } : {}) } }] }
+}
+const MONTH = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?(?:\s+'?\d{2,4})?$/i
+/** what the first column of a table made from a chart is called: said only when every item is plainly that */
+const itemsHeader = (labels: string[]): string => (labels.every((l) => MONTH.test(l.trim())) ? 'Month' : labels.every((l) => /^(?:19|20)\d{2}$/.test(l.trim())) ? 'Year' : labels.every((l) => /^Q[1-4]\b/i.test(l.trim())) ? 'Quarter' : 'Item')
+
+/** a table's own figures as a chart: the first column is the items, every other column of numbers a series; or why it cannot be one */
+function figuresOfTable(el: SlideElement, chartType?: ChartType): { chartType: ChartType; labels: string[]; series: { name: string; values: number[] }[]; unit?: string } | { why: string } {
+  const desc = describeElement(el)
+  if (el.type !== 'table') return { why: `${desc} is not a table` }
+  const cols = el.header.map((h, c) => ({ h, c })).filter(({ c }) => c > 0).map(({ h, c }) => ({ h, n: numericColumn(el.rows, c) })).filter((x): x is { h: string; n: { values: number[]; unit: string } } => !!x.n)
+  if (!cols.length) return { why: `${desc} has no column of numbers to chart (the first column is the labels, the others must be numbers in every row)` }
+  const kind = chartType ?? 'bar'
+  const use = kind === 'pie' || kind === 'doughnut' ? cols.slice(0, 1) : cols.slice(0, 6)
+  // the shared rule (chart-style.ts): a scatter needs the table's first column (the labels) to be numbers, its x values
+  const typeWhy = chartTypeProblem({ labels: el.rows.map((r) => r[0] ?? ''), series: use }, kind)
+  if (typeWhy) return { why: `${desc} cannot become that chart: ${typeWhy}` }
+  if (el.rows.length > 24) return { why: `${desc} has more than 24 rows, which is more than a chart can show` }
+  const unit = use.every((x) => x.n.unit === use[0]!.n.unit) ? use[0]!.n.unit : ''
+  return { chartType: kind, labels: el.rows.map((r) => (r[0] ?? '').slice(0, 60) || '–'), series: use.map((x) => ({ name: x.h.slice(0, 60), values: x.n.values })), ...(unit ? { unit } : {}) }
+}
+
+/**
  * A chart built from a table's OWN numbers: the first column gives the labels, every other column whose cells are all numbers gives a series (the figures are read from the cells, never written by anyone).
  * It is placed in free room beside or below the table; with no room it is refused with the reason.
  */
@@ -1281,16 +1632,8 @@ export function planChartFromTable(doc: Presentation, slide: Slide, el: SlideEle
   if (slide.locked) return { ok: false, why: 'its slide is locked' }
   if (slide.layoutId === 'morph' || slide.layoutId === 'morph-template') return { ok: false, why: 'it is part of the template animation: I can change its words and text style, not add to it' }
   if (el.locked) return { ok: false, why: `${desc} is locked` }
-  if (el.type !== 'table') return { ok: false, why: `${desc} is not a table` }
-  const cols = el.header.map((h, c) => ({ h, c })).filter(({ c }) => c > 0).map(({ h, c }) => ({ h, n: numericColumn(el.rows, c) })).filter((x): x is { h: string; n: { values: number[]; unit: string } } => !!x.n)
-  if (!cols.length) return { ok: false, why: `${desc} has no column of numbers to chart (the first column is the labels, the others must be numbers in every row)` }
-  const kind = o.chartType ?? 'bar'
-  const use = kind === 'pie' || kind === 'doughnut' ? cols.slice(0, 1) : cols.slice(0, 6)
-  // the shared rule (chart-style.ts): a scatter needs the table's first column (the labels) to be numbers, its x values
-  const typeWhy = chartTypeProblem({ labels: el.rows.map((r) => r[0] ?? ''), series: use }, kind)
-  if (typeWhy) return { ok: false, why: `${desc} cannot become that chart: ${typeWhy}` }
-  if (el.rows.length > 24) return { ok: false, why: `${desc} has more than 24 rows, which is more than a chart can show` }
-  const unit = use.every((x) => x.n.unit === use[0]!.n.unit) ? use[0]!.n.unit : ''
+  const figures = figuresOfTable(el, o.chartType)
+  if ('why' in figures) return { ok: false, why: figures.why }
   const w = Math.min(900, Math.round(W * 0.45)), h = Math.min(520, Math.round(H * 0.5))
   const others = slide.elements.filter((e) => e.id !== el.id && e.width * e.height < 0.6 * W * H)
   const hits = (b: { x: number; y: number; width: number; height: number }) => others.some((e) => e.x < b.x + b.width && b.x < e.x + e.width && e.y < b.y + b.height && b.y < e.y + e.height) || (el.x < b.x + b.width && b.x < el.x + el.width && el.y < b.y + b.height && b.y < el.y + el.height)
@@ -1310,7 +1653,8 @@ export function planChartFromTable(doc: Presentation, slide: Slide, el: SlideEle
     }
   }
   if (!place) return { ok: false, why: 'there is no free room on the slide for a chart next to the table (make the table smaller, or put the chart on a new slide)' }
-  const addChart: NonNullable<ElementChange['addChart']> = { chartType: kind, labels: el.rows.map((r) => (r[0] ?? '').slice(0, 60) || '–'), series: use.map((x) => ({ name: x.h.slice(0, 60), values: x.n.values })), ...(unit ? { unit } : {}), ...place, fromTableId: el.id }
+  const kind = figures.chartType
+  const addChart: NonNullable<ElementChange['addChart']> = { ...figures, ...place, fromTableId: el.id }
   return { ok: true, ...(narrow ? { also: narrow } : {}), change: { slideId: slide.id, elementId: newId, addChart, verb: 'Added {} from the table', desc: `a ${kind === 'doughnut' ? 'doughnut' : kind} chart` } }
 }
 
@@ -1576,18 +1920,26 @@ function autoAxisTitle(el: Extract<SlideElement, { type: 'chart' }>, axis: 'cate
 
 /**
  * A SOURCE LINE under a chart or a table ("Source: Annual report 2025"), docs/EDIT_WITH_AI_NEXT_FEATURES.md §2: a small text box right under the object, its left edge and width,
- * the deck's secondary text colour, in the person's own words. No room under it (the slide ends) = said, nothing squeezed. `newId` names the new box.
+ * the deck's secondary text colour, in the person's own words. No chart or table on the slide (`el` null) = the source of the whole slide, along its bottom. No room under it (the slide ends) = said, nothing squeezed. `newId` names the new box.
  */
-export function planSourceLine(doc: Presentation, slide: Slide, el: SlideElement, words: string, newId: string): Planned {
-  const desc = describeElement(el)
+export function planSourceLine(doc: Presentation, slide: Slide, el: SlideElement | null, words: string, newId: string): Planned {
+  const desc = el ? describeElement(el) : 'the slide'
   if (slide.locked) return { ok: false, why: 'its slide is locked' }
-  if (el.type !== 'chart' && el.type !== 'table') return { ok: false, why: `a source line goes under a chart or a table, and ${desc} is neither` }
+  if (slide.layoutId === 'morph' || slide.layoutId === 'morph-template') return { ok: false, why: 'it is part of the template animation: I can change its words and text style, not add to it' }
+  if (el && el.type !== 'chart' && el.type !== 'table') return { ok: false, why: `a source line goes under a chart or a table, and ${desc} is neither` }
   const raw = words.replace(/\s+/g, ' ').trim().replace(/^["“]|["”]$/g, '')
   if (!raw) return { ok: false, why: 'I was not told the source to write' }
   const text = /^source[s]?\s*[:\-]/i.test(raw) ? raw : `Source: ${raw}`
-  const H = doc.aspectRatio ? CANVAS[doc.aspectRatio].height : 1080
+  const { width: W, height: H } = CANVAS[doc.aspectRatio]
   const fontSize = 18, gap = 8, height = Math.round(fontSize * 1.6)
+  const line = (x: number, y: number, width: number, verb: string): Planned => ({ ok: true, change: { slideId: slide.id, elementId: newId, desc: el ? desc : 'a source line', addText: { x: Math.round(x), y: Math.round(y), width: Math.round(width), height, text: text.slice(0, 200), fontSize, color: 'textSecondary', role: 'caption' }, verb } })
+  if (!el) {
+    // the source of a whole slide ("add a source line: Trader survey, June 2026" where no chart or table stands): along the bottom, from the left margin, above a footer that is there
+    const m = edgeMargin(doc), others = slide.elements.filter((e) => takesRoom(doc, e)), left = Math.min(m, ...slide.elements.filter((e) => e.type === 'text' && e.role === 'title').map((e) => Math.max(0, e.x)))
+    for (let y = H - 24 - height; y > H * 0.75; y -= 12) for (const width of [W - left - m, Math.round(W / 2)]) if (!others.some((e) => coveredArea({ x: left, y, width, height }, e) > 0)) return line(left, y, width, `Added {} at the bottom: "${text.slice(0, 80)}"`)
+    return { ok: false, why: 'there is no free room at the bottom of the slide for a source line' }
+  }
   const y = Math.round(el.y + el.height + gap)
   if (y + height > H - 16) return { ok: false, why: `there is no room under ${desc} for a source line (the slide ends there). Make ${desc} a little smaller first, then ask again` }
-  return { ok: true, change: { slideId: slide.id, elementId: newId, desc, addText: { x: Math.round(el.x), y, width: Math.round(el.width), height, text: text.slice(0, 200), fontSize, color: 'textSecondary', role: 'caption' }, verb: `Added a source line under {}: "${text.slice(0, 80)}"` } }
+  return line(el.x, y, el.width, `Added a source line under {}: "${text.slice(0, 80)}"`)
 }

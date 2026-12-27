@@ -91,6 +91,7 @@ const MESSAGES: Record<FlagKey, { status: 403 | 503; code: string; message: stri
   maintenance_mode: { status: 503, code: 'MAINTENANCE', message: "We're doing some quick maintenance, so AI features are paused for a short while. Your work is safe — please try again soon." },
   ai_assistant: { status: 403, code: 'FEATURE_DISABLED', message: 'The AI assistant is switched off right now.' },
   assistant_v2: { status: 403, code: 'FEATURE_DISABLED', message: 'The AI assistant is switched off right now.' },
+  assistant_check: { status: 403, code: 'FEATURE_DISABLED', message: 'The answer check is switched off right now.' },
   image_generation: { status: 403, code: 'FEATURE_DISABLED', message: 'Image generation is switched off right now.' },
   mcp_connector: { status: 403, code: 'FEATURE_DISABLED', message: 'Connecting other apps is not available yet.' },
   exports: { status: 403, code: 'FEATURE_DISABLED', message: 'Exporting is switched off right now.' },

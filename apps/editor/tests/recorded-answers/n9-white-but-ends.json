@@ -1,0 +1,28 @@
+[
+ {
+  "key": "7dc8714c08e35f824c16e97ecdd9a118b4c6bf18db88e1ed3646fe585ad51e99",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Change the background color of slides 2 through 11 to white, keeping the background of slide 1 and slide 12 as they are.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"change background of slides 2-11 to white\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1493,
+   "cachedTokens": 0,
+   "outputTokens": 99,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "d24ae0c7f4e1a6c4ce154d575f37f8a8b45f7ecc2c1d5bc8d996b490e65c5671",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"background\",\n      \"targets\": [\n        {\n          \"by\": \"range\",\n          \"from\": 2,\n          \"to\": 11\n        }\n      ],\n      \"values\": {\n        \"color\": \"#FFFFFF\"\n      },\n      \"phrase\": \"all slides background white only, leave first and last as it is\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5260,
+   "cachedTokens": 2009,
+   "outputTokens": 154,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

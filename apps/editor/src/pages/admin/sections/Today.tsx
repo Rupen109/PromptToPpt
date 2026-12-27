@@ -19,6 +19,8 @@ interface Health { health: { status: 'ok' | 'degraded' | 'down'; reasons: string
 interface Decks { created: number; creators: number }
 interface Sources { answeringFirst: string | null; sources: { id: string; label: string }[] }
 interface Point { t: string; aiCostUsd: number; revenueUsd: number }
+interface SignupDay { total: { accounts: number; madeDeck: number; decks: number; cameBack: number; decksThatDay: number } }
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
 type Tone = 'good' | 'warn' | 'bad' | undefined
 const TONE = { good: 'border-green-200 bg-green-50', warn: 'border-amber-300 bg-amber-50', bad: 'border-red-300 bg-red-50' } as const
@@ -53,6 +55,9 @@ export default function Today() {
   const series = useSection<Point[]>('/margin/timeseries')
   const sources = useAsync(() => api.admin.get<Sources>('/ai-sources'), 'today-sources')
   const usage = useAsync(() => api.admin.summary(filters), `today-usage${JSON.stringify(filters)}`)
+  // today's sign-ups follow the calendar day, not the range buttons (real customers only, like the Sign-ups page)
+  const midnight = new Date(new Date().setHours(0, 0, 0, 0)).toISOString()
+  const signups = useAsync(() => api.admin.get<SignupDay>('/signups/daily', { from: midnight, tz: TZ }), `today-signups-${midnight}`)
 
   const cur = sales.data?.currencies.filter((c) => c.paymentCount > 0 || c.refundsMinor > 0) ?? []
   // the total of rupees and dollars together, in the display currency (the INR / USD switch), with the India / outside-India split
@@ -72,6 +77,12 @@ export default function Today() {
         <Card to="/admin/reviews" title="Reviews to approve" value={reviews ?? dash} sub={reviews ? 'not on the website until approved' : 'nothing waiting'} tone={reviews ? 'warn' : reviews === 0 ? 'good' : undefined} />
         <Card to="/admin/sales" title="Failed payments" value={failed === null ? dash : int(failed)} sub="in this range" tone={failed ? 'bad' : failed === 0 ? 'good' : undefined} />
         <Card to="/admin/health" title="AI health" value={verdict ? verdict[0] : dash} sub={h && h.health.reasons.length ? h.health.reasons[0] : answering ? `answering: ${answering}` : undefined} tone={verdict?.[1]} />
+      </Group>
+
+      <Group title="Today">
+        <Card to="/admin/signups?range=today" title="New accounts today" value={signups.data ? int(signups.data.total.accounts) : dash} sub="real customers (yours and test accounts left out)" />
+        <Card to="/admin/signups?range=today" title="Of them made a presentation" value={signups.data ? int(signups.data.total.madeDeck) : dash} sub={signups.data?.total.accounts ? `of ${int(signups.data.total.accounts)} (${pct(signups.data.total.madeDeck / signups.data.total.accounts)})` : undefined} />
+        <Card to="/admin/signups?range=today" title="Presentations made today" value={signups.data ? int(signups.data.total.decksThatDay) : dash} sub="by all customers, new and old" />
       </Group>
 
       <Group title="Business">

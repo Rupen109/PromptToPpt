@@ -1,0 +1,28 @@
+[
+ {
+  "key": "2e6ab763df9270a32392df182f5bfc086d76c1008981a0ec04105a675e35601e",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"request\":\"Reduce the file size of the presentation to below 5 MB so it can be sent via email.\",\"relation\":\"new\",\"assumptions\":[\"optimizing images and assets\"],\"parts\":[\"reduce file size to below 5 MB\"],\"remember\":[],\"forget\":[],\"language\":\"en\"}",
+  "usage": {
+   "inputTokens": 1455,
+   "cachedTokens": 0,
+   "outputTokens": 58,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "7a6283a66092d02425248cfa04b3d39a9b4a3217b476f6f68a2fcd128baa3578",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[\"file_size\"]}",
+  "usage": {
+   "inputTokens": 5255,
+   "cachedTokens": 2009,
+   "outputTokens": 36,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

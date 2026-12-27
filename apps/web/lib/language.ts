@@ -1,4 +1,4 @@
-import { deckLanguage } from '@prompttoppt/validation/languages' // the language list alone: the package root also holds every Zod schema (about 100 KB) that no page of the website needs
+import { OFFERED_LANGUAGE_CODES, SITE_LANGUAGE_CODES, deckLanguage } from '@prompttoppt/validation/languages' // the language list alone: the package root also holds every Zod schema (about 100 KB) that no page of the website needs
 import { EDITOR_URL } from './env'
 
 /** The language the visitor picked in the site header. It is the language of the decks they create. English until they choose otherwise; 'auto' = detect it from what they type. */
@@ -7,24 +7,9 @@ const EVENT = 'slidesdone:deck-language-changed'
 
 export const DEFAULT_LANGUAGE = 'en'
 
-/** The languages the website offers (its own text is translated into them, and decks are written in them). English first. `label` is how the language names itself. */
-export const SITE_LANGUAGES = [
-  { code: 'en', name: 'English', label: 'English' },
-  { code: 'ar', name: 'Arabic', label: 'العربية' },
-  { code: 'de', name: 'German', label: 'Deutsch' },
-  { code: 'es', name: 'Spanish', label: 'Español' },
-  { code: 'fr', name: 'French', label: 'Français' },
-  { code: 'hi', name: 'Hindi', label: 'हिन्दी' },
-  { code: 'id', name: 'Indonesian', label: 'Bahasa Indonesia' },
-  { code: 'it', name: 'Italian', label: 'Italiano' },
-  { code: 'zh', name: 'Chinese', label: '中文' },
-  { code: 'pl', name: 'Polish', label: 'Polski' },
-  { code: 'pt', name: 'Portuguese', label: 'Português' },
-  { code: 'vi', name: 'Vietnamese', label: 'Tiếng Việt' },
-  { code: 'hu', name: 'Hungarian', label: 'Magyar' },
-  { code: 'sv', name: 'Swedish', label: 'Svenska' },
-] as const
-const OFFERED = new Set<string>(SITE_LANGUAGES.map((l) => l.code))
+/** The languages the website is released in (its own text, and the decks started from it). English first. `label` is how the language names itself. */
+export const SITE_LANGUAGES = SITE_LANGUAGE_CODES.map((code) => ({ code, label: deckLanguage(code)!.native }))
+const OFFERED = new Set<string>(SITE_LANGUAGE_CODES)
 
 /** the language the visitor actually picked in the header, or null when they never picked one (the free tools then write in the language of what was given) */
 export function chosenDeckLanguage(): string | null {
@@ -55,6 +40,6 @@ export const onDeckLanguageChange = (fn: () => void) => { window.addEventListene
 
 /** Where the editor picks up a draft made on this site; the chosen language travels as a plain code (it is not private). */
 export function editorStartUrl(draftId: string, language?: string): string {
-  const lang = language && OFFERED.has(language) ? language : getDeckLanguage() // a page written in one language (the Hindi topic list) says which; otherwise the visitor's header choice
+  const lang = language && (OFFERED_LANGUAGE_CODES as readonly string[]).includes(language) ? language : getDeckLanguage() // a page written in one language (the Hindi topic list) says which; otherwise the visitor's header choice
   return `${EDITOR_URL}/start?draft=${encodeURIComponent(draftId)}&lang=${encodeURIComponent(lang)}`
 }

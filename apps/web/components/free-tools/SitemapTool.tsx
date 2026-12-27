@@ -46,7 +46,7 @@ export function SitemapTool() {
   const host = out ? new URL(out.site).host : ''
 
   return (
-    <div className="flex flex-col gap-6 text-left">
+    <div className="flex flex-col gap-6 text-start">
       <Card tone="white" radius="3xl" shadow="md" border hover={false} className="p-5 md:p-7" wrapperClassName="h-auto">
         <form onSubmit={run} className="flex flex-col gap-5">
           <label className="block">
@@ -111,7 +111,7 @@ export function SitemapTool() {
           </details>
           <div className="mt-6 rounded-2xl border-2 border-foreground bg-[#f8f9fc] p-5">
             <h3 className="font-heading font-extrabold text-lg text-foreground">What to do with it</h3>
-            <ol className="mt-2 list-decimal pl-5 space-y-1 text-sm leading-6 font-medium text-[#475569]">
+            <ol className="mt-2 list-decimal ps-5 space-y-1 text-sm leading-6 font-medium text-[#475569]">
               <li>Upload the file to your website so it opens at <span className="font-bold">{out.site}/sitemap.xml</span>.</li>
               <li>Add this line to your robots.txt: <span className="font-mono text-xs">Sitemap: {out.site}/sitemap.xml</span></li>
               <li>In Google Search Console, open Sitemaps and submit the address.</li>

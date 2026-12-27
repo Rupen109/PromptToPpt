@@ -1,0 +1,28 @@
+[
+ {
+  "key": "609733688937e66c4e67d83a5176bb3e90558328f2a993c71f5ba71882daa626",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Create a new presentation about GST basics for shopkeepers.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"create 5 slides\"\n  ],\n  \"parts\": [\n    \"create a new presentation about GST basics for shopkeepers\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1453,
+   "cachedTokens": 0,
+   "outputTokens": 89,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "6bfb91ff5e8a85527dfaff0e51516868f206499ed16918030b58ae3788210b8c",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"rewrite_deck\",\"targets\":[],\"values\":{\"brief\":\"GST basics for shopkeepers\"},\"phrase\":\"make a new ppt on gst basics for shopkeepers\"},{\"family\":\"add_slide\",\"targets\":[],\"values\":{\"count\":5,\"where\":\"end\",\"about\":\"GST basics for shopkeepers\"},\"phrase\":\"make a new ppt\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5267,
+   "cachedTokens": 2009,
+   "outputTokens": 102,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

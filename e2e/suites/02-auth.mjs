@@ -20,7 +20,7 @@ export default async function () {
   await s.check('protected editor route redirects a signed-out user to login with ?next', p, async () => {
     await p.goto(EDITOR + '/created')
     await p.waitForURL(/\/login\?next=/, { timeout: 15000 })
-    expect(decodeURIComponent(p.url()).includes('localhost:3001/created'), `next lost: ${p.url()}`)
+    expect(decodeURIComponent(p.url()).includes(`${new URL(EDITOR).host}/created`), `next lost: ${p.url()}`)
   })
 
   await s.check('login form validates: empty submit blocked, wrong password shows an error', p, async () => {
@@ -54,7 +54,7 @@ export default async function () {
     // the emailed link confirms the address (the QA script does what the click does); then login lands in the editor
     confirm(email)
     await p.getByRole('button', { name: 'Log in' }).click()
-    await p.waitForURL(/localhost:3001/, { timeout: 20000 })
+    await p.waitForURL((u) => u.origin === new URL(EDITOR).origin, { timeout: 20000 })
     await p.getByRole('navigation', { name: 'Main' }).waitFor({ timeout: 15000 })
     writeFileSync(ACCOUNT, JSON.stringify({ email, password: PASSWORD }))
   })
@@ -129,7 +129,7 @@ export default async function () {
     await q.goto(WEB + '/login?next=' + encodeURIComponent('https://evil.example/phish'), { waitUntil: 'networkidle' })
     await q.locator('input[name=email]').fill(email); await q.locator('input[name=password]').fill(PASSWORD)
     await q.getByRole('button', { name: 'Log in' }).click()
-    await q.waitForURL(/localhost:3001/, { timeout: 20000 })
+    await q.waitForURL((u) => u.origin === new URL(EDITOR).origin, { timeout: 20000 })
     expect(!q.url().includes('evil'), `redirected to ${q.url()}`)
     await c2.close()
   })
@@ -144,7 +144,7 @@ export default async function () {
   await s.check('login with the new account works and returns to the originally requested page', p, async () => {
     await p.locator('input[name=email]').fill(email); await p.locator('input[name=password]').fill(PASSWORD)
     await p.getByRole('button', { name: 'Log in' }).click()
-    await p.waitForURL(/localhost:3001\/created/, { timeout: 20000 })
+    await p.waitForURL((u) => u.href.startsWith(`${EDITOR}/created`), { timeout: 20000 })
     await ctx.storageState({ path: STATE })
   })
 

@@ -78,9 +78,9 @@ export default async function AIPPTMakerPage() {
             <h1 className="mt-3 font-heading font-extrabold text-4xl md:text-5xl leading-[1.05] text-foreground">Free AI PPT Maker: make a PowerPoint presentation in seconds</h1>
             {/* the answer first: what it is, in plain words (also what an AI assistant will quote) */}
             <p className="mt-5 text-lg leading-7 font-medium text-[#475569] max-w-[700px] mx-auto">
-              {SITE_NAME} is a free AI PPT maker and AI slide generator. Describe your topic or add a document, and it writes the slides, picks a design and gives you an editable presentation in your browser. Boardroom-ready presentations, free, with no design skills needed.
+              {`${SITE_NAME} is a free AI PPT maker and AI slide generator. Describe your topic or add a document, and it writes the slides, picks a design and gives you an editable presentation in your browser. Boardroom-ready presentations, free, with no design skills needed.`}
             </p>
-            {freeLine && <p data-testid="free-plan-line" className="mt-5 inline-flex items-start gap-2 rounded-xl border-2 border-foreground bg-white px-4 py-2 text-sm font-bold text-slate-700 text-left"><Sparkles aria-hidden size={16} className="mt-0.5 shrink-0 text-primary" />{freeLine}</p>}
+            {freeLine && <p data-testid="free-plan-line" className="mt-5 inline-flex items-start gap-2 rounded-xl border-2 border-foreground bg-white px-4 py-2 text-sm font-bold text-slate-700 text-start"><Sparkles aria-hidden size={16} className="mt-0.5 shrink-0 text-primary" />{freeLine}</p>}
             <p className="mt-3 text-sm font-medium text-[#475569]">{exportLine(facts)}</p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
               <Link href="/signup" className="inline-flex items-center gap-2 bg-primary text-white font-heading font-extrabold px-6 py-3 rounded-lg border-2 border-foreground shadow-solid">Create a free deck <ArrowRight aria-hidden size={18} /></Link>
@@ -133,7 +133,7 @@ export default async function AIPPTMakerPage() {
             <h2 className="font-heading font-extrabold text-2xl md:text-3xl text-foreground text-center">PPT maker AI or a template: which start is right?</h2>
             <p className="mt-4 text-center text-[#475569] leading-7 max-w-[760px] mx-auto">Both end in the same editor, with the same designs. The difference is who writes the first draft.</p>
             <div className="mt-8 overflow-x-auto rounded-2xl border-2 border-foreground bg-white">
-              <table className="w-full min-w-[560px] text-left text-sm">
+              <table className="w-full min-w-[560px] text-start text-sm">
                 <thead><tr className="border-b-2 border-foreground bg-[#f8f9fc]"><th scope="col" className="p-4 font-heading font-extrabold"><span className="sr-only">Compare</span></th><th scope="col" className="p-4 font-heading font-extrabold">AI slide generator</th><th scope="col" className="p-4 font-heading font-extrabold">Template</th></tr></thead>
                 <tbody>{START_ROWS.map(([k, ai, tpl]) => <tr key={k} className="border-b border-[#e2e8f0] last:border-0"><th scope="row" className="p-4 font-bold text-foreground align-top">{k}</th><td className="p-4 text-[#475569] align-top">{ai}</td><td className="p-4 text-[#475569] align-top">{tpl}</td></tr>)}</tbody>
               </table>

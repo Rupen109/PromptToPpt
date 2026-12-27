@@ -79,7 +79,7 @@ export function ToolShell({ path, title, intro, children, steps, guide, faqs, re
                 <article key={g.title}>
                   <h2 className="font-heading font-extrabold text-2xl md:text-3xl text-foreground">{g.title}</h2>
                   {g.paragraphs?.map((t) => <p key={t} className="mt-4 text-base leading-7 font-medium text-[#475569]">{t}</p>)}
-                  {g.points && <ul className="mt-4 flex flex-col gap-2 list-disc pl-6 text-base leading-7 font-medium text-[#475569]">{g.points.map((t) => <li key={t}>{t}</li>)}</ul>}
+                  {g.points && <ul className="mt-4 flex flex-col gap-2 list-disc ps-6 text-base leading-7 font-medium text-[#475569]">{g.points.map((t) => <li key={t}>{t}</li>)}</ul>}
                   {g.figures?.length ? (
                     <div className="mt-5 grid gap-5 sm:grid-cols-2">
                       {g.figures.map((f) => (
@@ -93,7 +93,7 @@ export function ToolShell({ path, title, intro, children, steps, guide, faqs, re
                   ) : null}
                   {g.table && (
                     <div className="mt-5 overflow-x-auto rounded-2xl border-2 border-foreground">
-                      <table className="w-full text-left text-sm">
+                      <table className="w-full text-start text-sm">
                         <thead className="bg-[#f3f4f9]"><tr>{g.table.head.map((h) => <th key={h} scope="col" className="px-4 py-3 font-heading font-extrabold text-foreground">{h}</th>)}</tr></thead>
                         <tbody>{g.table.rows.map((r) => <tr key={r[0]} className="border-t border-[#e2e8f0]">{r.map((c, i) => (i === 0 ? <th key={i} scope="row" className="px-4 py-3 font-bold text-foreground">{c}</th> : <td key={i} className="px-4 py-3 font-medium text-[#475569]">{c}</td>))}</tr>)}</tbody>
                       </table>

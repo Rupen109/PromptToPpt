@@ -1,0 +1,41 @@
+[
+ {
+  "key": "642bbaaa7fa4dc83c984bf0f4a68e8480381b46ca549e88852bbb71db91befea",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"request\":\"Swap the first and second bullet points on slide 3.\",\"relation\":\"new\",\"assumptions\":[],\"parts\":[\"swap the first and second bullet on slide 3\"],\"remember\":[],\"forget\":[],\"language\":\"en\"}",
+  "usage": {
+   "inputTokens": 1452,
+   "cachedTokens": 0,
+   "outputTokens": 48,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "1d7d22508f816229d6a6b63303337643e55eeb9ac9d7d34b459f962a35b4b5fd",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"element\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 3\n        }\n      ],\n      \"values\": {\n        \"action\": \"swap_bullets\",\n        \"first\": 1,\n        \"second\": 2\n      },\n      \"phrase\": \"swap the first and second bullet on slide 3\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5235,
+   "cachedTokens": 2009,
+   "outputTokens": 160,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "c3c6299daec500bb1b7ad3a6fc8490a8fe60e2a5eb6b39dcadedd59d7521a44c",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"tasks\": [\n    {\n      \"index\": 0,\n      \"elements\": [\n        {\n          \"by\": \"role\",\n          \"role\": \"body\"\n        }\n      ],\n      \"ops\": [\n        {\n          \"op\": \"rewrite_text\",\n          \"request\": \"Swap the first and second bullet points\",\n          \"text\": \"Card and cash sales in one daily total\\nSnap a receipt and it is filed\\nA tax summary re\"\n        }\n      ]\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 5251,
+   "cachedTokens": 2009,
+   "outputTokens": 125,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

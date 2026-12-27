@@ -25,7 +25,7 @@ export function UrlTool() {
     try { setOut(await api.freeUrl({ url: url.trim() })); count('run') } catch (e) { setError(toolError(e, 'Could not read that page. Please try again.')) } finally { setBusy(false) }
   }
   return (
-    <div className="flex flex-col gap-6 text-left">
+    <div className="flex flex-col gap-6 text-start">
       <Card tone="white" radius="3xl" shadow="md" border hover={false} className="p-5 md:p-7" wrapperClassName="h-auto">
         <form onSubmit={(e) => { e.preventDefault(); if (!busy && url.trim()) void run() }}>
           <label className="block text-xs font-heading font-extrabold uppercase text-foreground" htmlFor="page-url">Paste a web page or Wikipedia link</label>

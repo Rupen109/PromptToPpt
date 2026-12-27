@@ -1,7 +1,7 @@
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { CANVAS, TABLE_CELL_PAD, TABLE_LINE_HEIGHT, TEXT_ALIGN_CSS, columnShares, bulletIndent, chartLookOn, patternSvg, gradientCss, canRotate, clipPolygonCss, dashArray, textShadowCss, transformOf, isRunItalic, runWeight, textBaseWeight, cropImgCss, highlightText, cellSpans, alignOf, boldOf, isCropped, pictureColorMatrix, colorMatrixValues, pictureFilterCss, pictureOutline, pictureShadowCss, pictureZoomCss, shapeDef, type Animation, type AspectRatio, type PictureCrop, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
+import { isLinkTarget, CANVAS, TABLE_CELL_PAD, TABLE_LINE_HEIGHT, TEXT_ALIGN_CSS, columnShares, bulletIndent, chartLookOn, patternSvg, gradientCss, canRotate, clipPolygonCss, dashArray, textShadowCss, transformOf, isRunItalic, runWeight, textBaseWeight, cropImgCss, highlightText, cellSpans, alignOf, boldOf, isCropped, pictureColorMatrix, colorMatrixValues, pictureFilterCss, pictureOutline, pictureShadowCss, pictureZoomCss, shapeDef, type Animation, type AspectRatio, type PictureCrop, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
 // the small drawing entry, never the main one: the main entry carries the whole template catalogue (render.test.ts in the theme package guards this)
-import { resolveColor, slideBase, slideTheme } from '@prompttoppt/theme/render'
+import { footerBoxes, footerOnDark, resolveColor, showsFooter, slideBase, slideTheme } from '@prompttoppt/theme/render'
 import { MOTION_CSS } from './animations.css'
 import { RenderGuard } from './RenderGuard'
 import { Chart } from './charts'
@@ -34,8 +34,8 @@ const anim = (a: Animation | undefined, play: boolean, extraDelay = 0): CSSPrope
   return { animation: `pt-${a.type} ${a.duration}ms cubic-bezier(.2,.7,.2,1) ${a.delay + extraDelay}ms both` }
 }
 
-/** Only http(s) (and mailto) links are ever rendered as hrefs — a `javascript:` link in an old or imported deck must be inert. */
-export const safeHref = (u: string | undefined) => (u && /^(https?:\/\/|mailto:)/i.test(u.trim()) ? u : undefined)
+/** Only web, e-mail and phone links are ever rendered as hrefs — a `javascript:` link in an old or imported deck must be inert. */
+export const safeHref = (u: string | undefined) => (u && isLinkTarget(u.trim()) ? u.trim() : undefined)
 const safeBgUrl = (u: string) => (/^https?:\/\//i.test(u.trim()) ? u.replace(/["\\()]/g, '') : '')
 
 const CLIP_PATH = {
@@ -351,15 +351,15 @@ export interface FooterInfo {
 export function Footer({ info, theme, slide, W, H, M }: { info: FooterInfo; theme: Theme; slide: Slide; W: number; H: number; M: number }) {
   const st = slideTheme(theme, slide) // (the slide's own brand fonts and colours)
   const mode = theme.style?.footer ?? 'none'
-  if (mode === 'none' || slide.layoutId === 'title') return null
-  const bg = slide.background?.type === 'color' ? slide.background.value : st.colors.background
-  const dark = parseInt(bg.slice(1, 3), 16) * 0.299 + parseInt(bg.slice(3, 5), 16) * 0.587 + parseInt(bg.slice(5, 7), 16) * 0.114 < 128
-  const color = dark ? 'rgba(255,255,255,0.7)' : st.colors.textSecondary
-  const common: CSSProperties = { position: 'absolute', top: H - M * 0.55 - 14, fontFamily: fontStack(st.fonts.body), fontSize: 22, color, letterSpacing: 1, zIndex: 9000 }
+  if (!showsFooter(theme, slide)) return null
+  // each part reads on what is under it (a cover's dark panel, a band along the bottom), not only on the slide's background (packages/theme footer.ts)
+  const boxes = footerBoxes(W, H)
+  const color = (box: keyof typeof boxes) => (footerOnDark(theme, slide, boxes[box]) ? 'rgba(255,255,255,0.7)' : st.colors.textSecondary)
+  const common: CSSProperties = { position: 'absolute', top: H - M * 0.55 - 14, fontFamily: fontStack(st.fonts.body), fontSize: 22, letterSpacing: 1, zIndex: 9000 }
   return (
     <div aria-hidden>
-      {mode === 'brand' && <div style={{ ...common, left: M, maxWidth: W * 0.6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{theme.style?.footerText || info.title}</div>}
-      <div style={{ ...common, right: M }}>{String(info.index + 1).padStart(2, '0')} <span style={{ opacity: 0.5 }}>/ {String(info.total).padStart(2, '0')}</span></div>
+      {mode === 'brand' && <div style={{ ...common, color: color('brand'), left: M, maxWidth: W * 0.6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{theme.style?.footerText || info.title}</div>}
+      <div style={{ ...common, color: color('number'), right: M }}>{String(info.index + 1).padStart(2, '0')} <span style={{ opacity: 0.5 }}>/ {String(info.total).padStart(2, '0')}</span></div>
     </div>
   )
 }
@@ -435,7 +435,8 @@ export function SlideCanvas({ slide, theme, aspect, width, watermark = false, fo
   const scale = width / W
   const M = Math.round(W * 0.05)
   return (
-    <div style={{ width, height: H * scale, overflow: 'hidden', position: 'relative', isolation: 'isolate', background: backgroundCss(slide, theme), borderRadius: 4 }}>
+    // (a slide is laid out left to right whatever the page around it is; each paragraph still reads in its own direction)
+    <div dir="ltr" style={{ width, height: H * scale, overflow: 'hidden', position: 'relative', isolation: 'isolate', background: backgroundCss(slide, theme), borderRadius: 4 }}>
       <SlideBackground slide={slide} scale={scale} W={W} H={H} />
       <div style={{ width: W, height: H, transform: `scale(${scale})`, transformOrigin: 'top left', position: 'absolute', left: 0, top: 0 }}>
         {slide.writing && <WritingPlaceholder title={slide.writing.title} theme={own} W={W} H={H} />}

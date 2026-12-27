@@ -63,7 +63,7 @@ export const assistOperation = z.discriminatedUnion('op', [
   /** keep every word; choose new, relevant pictures for every picture slide */
   z.object({ op: z.literal('refresh_images') }),
   /** `lists`: the point lists this edit may grow or shrink (paths such as "steps", "left.bullets": the request's goal, set by code, never by a model); every other list keeps its length */
-  z.object({ op: z.literal('edit_slide'), slideId: z.string().max(64), content: slideContentSchema, lists: z.array(z.string().max(80)).max(20).optional() }),
+  z.object({ op: z.literal('edit_slide'), slideId: z.string().max(64), content: slideContentSchema, lists: z.array(z.string().max(80)).max(20).optional(), /** set by CODE only: the content was made from exact changes (validation content-changes.ts), so nothing in it needs putting back */ exact: z.boolean().optional() }),
   /** an icon on each point of a designed slide, or none (capabilities/icons.ts; docs/ICONS.md): only the kind, name, 3D look and colour of each; the icon itself is rebuilt from OUR catalogue here */
   z.object({ op: z.literal('set_icons'), slideId: z.string().max(64), icons: z.object({ items: z.array(z.object({ kind: z.enum(['line', '3d', 'sticker']), name: z.string().max(60), look: z.enum(['color', 'clay', 'gradient', 'premium']).optional(), color: z.string().max(20).optional() }).nullable()).max(12) }).nullable() }),
   /** the same slide in a DIFFERENT layout ("change the format / layout of slides 7-10"): the model re-fits the slide's own words into the new layout's fields, the server validates, the editor lays it out */
@@ -327,7 +327,7 @@ export const photoApplied = (p: Pick<PhotoRequest, 'slideNumber' | 'placement' |
  * Plain bullet lists (bullets, context, approach, results) may grow or shrink — they compose the same way — and so may the lists in `lists` (paths such as "steps" or
  * "left.bullets"): the ones the person asked to have more or fewer points (the request's goal, packages/validation capacity.ts).
  */
-const FREE_LISTS = new Set(['bullets', 'context', 'approach', 'results'])
+export const FREE_LISTS: ReadonlySet<string> = new Set(['bullets', 'context', 'approach', 'results'])
 const LOCKED_KEYS = new Set(['layout', 'chartType', 'imageUrl', 'imageAttribution', 'icons']) // (icons: a slide's icons are not the model's to write; they follow their points: carryIcons)
 const FREE_KEYS = new Set(['speakerNotes', 'sources'])
 export function keepShape<T>(prev: T, next: T, lists: ReadonlySet<string> = new Set(), path = ''): T {
@@ -392,7 +392,8 @@ export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<
   const corpus = figureCorpus(trace.doc ?? doc, [instruction ?? '', trace.words ?? ''].join('\n'), pageTexts)
   // the figures the person typed (this message and the conversation) unlock the numeric layouts, as the deck's own figures do: "a big number slide that shows 85%" (suite 175 E8, 2026-12-22: the figure was in the message, and the slide was turned back into title and bullets while the answer said Done)
   const personsFigures = [instruction ?? '', trace.words ?? ''].join('\n')
-  const untraced = (c: SlideContent, n: number | null): string | null => { const bad = figuresNotInSources(c, corpus); return bad.length ? `${n ? `Slide ${n}: I` : 'I'} did not use that ${n ? 'rewrite' : 'slide'}: its figures (${bad.slice(0, 5).join(', ')}) are not in your message, your deck or your sources, and I never make up numbers. Tell me the figures and I will use them.` : null }
+  /** `was`: the slide before. Its own figures are the person's (a chart's values are not in the deck's words: "change the takeaway" was refused for the bars already there, 2026-12-24); spaced out, or [120,150] reads as one number */
+  const untraced = (c: SlideContent, n: number | null, was?: SlideContent | null): string | null => { const bad = figuresNotInSources(c, was ? `${corpus}\n${JSON.stringify(withoutIcons(was) ?? {}).replace(/,/g, ' , ')}` : corpus); return bad.length ? `${n ? `Slide ${n}: I` : 'I'} did not use that ${n ? 'rewrite' : 'slide'}: its figures (${bad.slice(0, 5).join(', ')}) are not in your message, your deck or your sources, and I never make up numbers. Tell me the figures and I will use them.` : null }
   let theme: Theme = structuredClone(doc.theme)
   let themeChanged = false
   const applied: string[] = []
@@ -570,7 +571,7 @@ export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<
         if (!slide) { refuse('The AI referred to a slide that does not exist; skipped.'); break }
         if (slide.locked) { refuse(`Slide ${n} is locked; skipped.`); break }
         if (slide.manual && !op.overHand) { refuse(`Slide ${n} was edited by hand, so the AI left it alone.`); break }
-        if (op.content.layout === slide.layoutId) { sameAs(`Slide ${n} already uses that layout.`); break }
+        if (op.content.layout === slide.layoutId && !(slide.manual && op.overHand)) { sameAs(`Slide ${n} already uses that layout.`); break }
         if (edits.size >= 20) { refuse('Too many slides in one request; the rest were skipped.'); break }
         const inventedRe = untraced(op.content, n)
         if (inventedRe) { refuse(inventedRe); break }
@@ -600,11 +601,13 @@ export function compileAssist(doc: Presentation, out: AiAssistOutput, ent: Pick<
         if (slide.manual) { refuse(`Slide ${n} was edited by hand, so the AI left it alone.`); break }
         if (op.content.layout !== slide.layoutId) { refuse(`Slide ${n}: the AI tried to change its layout; skipped.`); break }
         if (edits.size >= 20) { refuse('Too many slides in one request; the rest were skipped.'); break }
-        const proposed = slide.content ? keepShape(slide.content as SlideContent, op.content, new Set(op.lists ?? [])) : op.content
-        const inventedEdit = untraced(proposed, n)
+        // (two tasks of one message on the same slide: the second is read against what the first wrote)
+        const was = edits.get(slide.id) ?? (slide.content as SlideContent | null | undefined)
+        const proposed = was && !op.exact ? keepShape(was, op.content, new Set(op.lists ?? [])) : op.content
+        const inventedEdit = untraced(proposed, n, slide.content as SlideContent | null | undefined)
         if (inventedEdit) { refuse(inventedEdit); break }
         const next = sanitizeContent(proposed, known, hasNumbers(personsFigures, [JSON.stringify(withoutIcons(slide.content) ?? {}), ...pageTexts]), slide.content as SlideContent | null | undefined)
-        if (slide.content && !changedMaterially(slide.content as SlideContent, next) && JSON.stringify(textOf(slide.content as SlideContent)) === JSON.stringify(textOf(next))) { refuse(`Slide ${n}: the AI returned the same text, so nothing was changed.`); break }
+        if (slide.content && !op.exact && !changedMaterially(slide.content as SlideContent, next) && JSON.stringify(textOf(slide.content as SlideContent)) === JSON.stringify(textOf(next))) { refuse(`Slide ${n}: the AI returned the same text, so nothing was changed.`); break }
         edits.set(slide.id, next)
         applied.push(`Rewrote slide ${n}`)
         // "add 2 more bullet points": if the lists did not grow by that much, say so plainly instead of a bare "Done" (the model may have only reworded, or the layout is full)

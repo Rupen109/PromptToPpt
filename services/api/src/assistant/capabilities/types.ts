@@ -19,6 +19,8 @@ export interface SlideOps {
   removals: string[]
   moves: { slideId: string; afterSlideId: string | null }[]
   duplicates: { slideId: string; newId: string }[]
+  /** empty slides the person fills in themselves (the editor's own blank slide); afterSlideId null = before the first slide */
+  blanks: { afterSlideId: string | null; newId: string }[]
   locks: { slideId: string; locked: boolean }[]
   /** slides hidden from Present, or shown again */
   hides: { slideId: string; hidden: boolean }[]
@@ -38,7 +40,7 @@ export interface SlideOps {
   /** objects changed in size, place, text or existence (planned into absolute values by packages/theme/src/assist/element-ops.ts) */
   elementChanges: ElementChange[]
   /** the person's own uploaded pictures put where a picture is (no cut-out: nothing to compute) */
-  swaps: { slideId: string; elementId: string; url: string; alt: string; /** where the replacing picture came from: a free stock photo (absent = the person's own upload) */ source?: 'photo' | undefined }[]
+  swaps: { slideId: string; elementId: string; url: string; alt: string; /** how the picture fills its frame (absent = shown whole) */ fit?: 'cover' | 'contain' | undefined; /** where the replacing picture came from: a free stock photo (absent = the person's own upload) */ source?: 'photo' | 'exchange' | undefined }[]
   /** the deck's theme with the person's saved brand applied (at most one) */
   brandThemes: Theme[]
   /** a brand put on SOME slides only, or taken off them (brand null) */
@@ -66,7 +68,7 @@ export const FEATURE_NEEDED = {
 } as const
 export type NeedsFeature = keyof typeof FEATURE_NEEDED
 
-export const emptySlideOps = (): SlideOps => ({ slideBrands: [], slideModes: [], designCopies: [], removals: [], moves: [], duplicates: [], locks: [], hides: [], transitions: [], speakerNotes: [], gradients: [], blurs: [], patterns: [], clearPictures: [], cutouts: [], elementChanges: [], swaps: [], brandThemes: [], select: [], uploads: [], backgroundCopies: [], backgroundOps: [], datasets: [] })
+export const emptySlideOps = (): SlideOps => ({ slideBrands: [], slideModes: [], designCopies: [], removals: [], moves: [], duplicates: [], blanks: [], locks: [], hides: [], transitions: [], speakerNotes: [], gradients: [], blurs: [], patterns: [], clearPictures: [], cutouts: [], elementChanges: [], swaps: [], brandThemes: [], select: [], uploads: [], backgroundCopies: [], backgroundOps: [], datasets: [] })
 
 /** present / export / share, prepared by the assistant and done only when the person presses the button the chat shows */
 export type UiAction = { kind: 'present'; fromSlide: number } | { kind: 'export'; format: 'pptx' | 'pdf' | 'png' | 'jpg' | 'html'; /** only these slides (ids), and their numbers when the answer was made (for the button) */ slideIds?: string[]; slides?: number[] } | { kind: 'share'; email?: string | undefined; /** invite them to view and comment only */ role?: 'viewer' | undefined }
@@ -142,6 +144,8 @@ export interface RunCtx {
   state: DeckState
   /** the deck plus slides added by earlier tasks of the same message (validation and targets see them) */
   virtual: Presentation
+  /** slides whose words an earlier task of this message wrote: their content now */
+  writtenNow?: ReadonlyMap<string, import('@prompttoppt/validation').SlideContent> | undefined
   ent: Pick<Entitlements, 'features'>
   instruction: string
   /** stage 4b: one focused writing call (the planner adds the ledger, budget and model) */
@@ -165,6 +169,8 @@ export interface RunCtx {
   /** what this person told the assistant earlier (memory/, docs/ASSISTANT_MEMORY.md): code-held rules read from it (a rejected colour) */
   memory?: import('../memory/blocks.ts').MemoryContext | undefined
   newId: () => string
+  /** the person already chose this task from a question: it is done or said, never asked about again */
+  chosen?: boolean | undefined
   /** a plan the person has confirmed (set by the pipeline from the request, never from a model's answer) */
   confirm?: Restructure | undefined
   /** reads a company website's brand (colours, fonts, logo) for "match the brand of …"; absent when the deployment cannot */

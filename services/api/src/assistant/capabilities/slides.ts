@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { MAX_DECK_SLIDES } from '@prompttoppt/validation'
 import { lockedSlides } from './preflight.ts'
 import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
@@ -14,8 +15,11 @@ const n = (ctx: RunCtx, id: string) => numberOf(ctx.state, id) || ctx.virtual.sl
 const list = (ns: number[]) => (ns.length === 1 ? `slide ${ns[0]}` : `slides ${ns.slice(0, -1).join(', ')} and ${ns.at(-1)}`)
 
 /** the slide the words say something goes BEFORE ("before slide 7", "before the team slide"), found the way a named slide is found; null when the words name none */
+const BEFORE_HI = /\bslide\s+(\d+)\s+(?:se|ke)\s+(?:pehle|pahle)\b/i // ("slide 5 se pehle" = before slide 5)
 const BEFORE = /\bbefore\s+(?:slide\s+(\d+)|(?:the\s+)?(?:slide\s+(?:about|on)\s+)?([\p{L}][\p{L}\s'&-]{1,40}?)\s+(?:slide|page)\b|(?:the\s+)?([\p{L}][\p{L}\s'&-]{1,40}?)(?=[.,!?]|$))/iu
 export function beforeSlide(ctx: Pick<RunCtx, 'resolveAnchor' | 'virtual'>, instruction: string): string | null {
+  const hi = BEFORE_HI.exec(instruction)
+  if (hi) return ctx.virtual.slides[Number(hi[1]) - 1]?.id ?? null
   const m = BEFORE.exec(instruction)
   if (!m) return null
   if (m[1]) return ctx.virtual.slides[Number(m[1]) - 1]?.id ?? null
@@ -40,6 +44,11 @@ export const removeSlide: Capability<z.infer<typeof VALUES.remove_slide>> = {
   },
 }
 
+/** the order of the slides once these moves are done, one after the other */
+export function orderAfter(order: string[], moves: { slideId: string; afterSlideId: string | null }[]): string[] {
+  return moves.reduce((o, m) => { const rest = o.filter((id) => id !== m.slideId); rest.splice(m.afterSlideId === null ? 0 : rest.indexOf(m.afterSlideId) + 1, 0, m.slideId); return rest }, order)
+}
+
 export const moveSlide: Capability<z.infer<typeof VALUES.move_slide>> = {
   family: 'move_slide', values: VALUES.move_slide, scope: 'slides', cost: 'action',
   async run(ctx, ids, v) {
@@ -53,6 +62,16 @@ export const moveSlide: Capability<z.infer<typeof VALUES.move_slide>> = {
         ? [{ slideId: b, afterSlideId: order[ia - 1] ?? null }]
         : [{ slideId: b, afterSlideId: order[ia - 1] ?? null }, { slideId: a, afterSlideId: order[ib - 1]! }]
       return { ops: [], slideOps: { moves }, applied: [`Swapped slides ${ia + 1} and ${ib + 1}`] }
+    }
+    // the slides named, in the opposite order, in the places they already hold (a wrong order is never half of it: only the two ends swapped)
+    if (v.where === 'reverse') {
+      if (ids.length < 2) return { ops: [], refused: ['Reversing the order needs two slides or more: say which, for example "slides 3 to 6".'] }
+      const now = ctx.virtual.slides.map((x) => x.id), places = now.flatMap((id, i) => (ids.includes(id) ? [i] : []))
+      const want = [...now]; places.forEach((at, k) => { want[at] = now[places[places.length - 1 - k]!]! })
+      const moves: { slideId: string; afterSlideId: string | null }[] = []
+      const order = [...now]
+      want.forEach((id, i) => { if (order[i] === id) return; order.splice(order.indexOf(id), 1); order.splice(i, 0, id); moves.push({ slideId: id, afterSlideId: want[i - 1] ?? null }) })
+      return { ops: [], slideOps: { moves }, applied: [`Put ${list(places.map((i) => i + 1))} in reverse order`] }
     }
     let anchor: string | null
     if (v.where === 'start') anchor = null
@@ -76,8 +95,14 @@ export const moveSlide: Capability<z.infer<typeof VALUES.move_slide>> = {
     for (const id of ids) { moves.push({ slideId: id, afterSlideId: prev }); prev = id }
     // a move that leaves every slide where it is changes nothing: said as already so, never "Done — moved" (suite 177 N1: "Moved slide 8 after slide 7" on slide 8)
     const now = ctx.virtual.slides.map((s) => s.id)
-    const after = moves.reduce((o, m) => { const rest = o.filter((id) => id !== m.slideId); const at = m.afterSlideId === null ? 0 : rest.indexOf(m.afterSlideId) + 1; rest.splice(at, 0, m.slideId); return rest }, now)
-    if (after.join() === now.join()) return { ops: [], already: [`${list(ids.map((id) => n(ctx, id)))[0]!.toUpperCase()}${list(ids.map((id) => n(ctx, id))).slice(1)} ${ids.length === 1 ? 'is' : 'are'} already there, so nothing was moved.`] }
+    const after = orderAfter(now, moves)
+    if (after.join() === now.join()) {
+      // WHERE it already is, in the words of the request ("already right before slide 8"): "already there" alone was doubted by the check (round 7, 2026-12-25)
+      const next = now[now.indexOf(ids.at(-1)!) + 1]
+      const said = beforeSlide(ctx, ctx.instruction)
+      const place = said && next === said ? `right before slide ${n(ctx, said)}` : anchor ? `right after slide ${n(ctx, anchor)}` : v.where === 'end' ? 'at the end' : 'at the start'
+      return { ops: [], already: [`${list(ids.map((id) => n(ctx, id)))[0]!.toUpperCase()}${list(ids.map((id) => n(ctx, id))).slice(1)} ${ids.length === 1 ? 'is' : 'are'} already ${place}, so nothing was moved.`] }
+    }
     const where = v.where === 'start' ? 'to the start' : v.where === 'end' ? 'to the end' : `after slide ${anchor ? n(ctx, anchor) : 1}`
     const sceneNote = sceneMoveNote(ctx.virtual, ids, 'move')
     return { ops: [], ...(sceneNote ? { notes: [sceneNote] } : {}), slideOps: { moves }, applied: [`Moved ${list(ids.map((id) => n(ctx, id)))} ${where}`] }
@@ -86,9 +111,11 @@ export const moveSlide: Capability<z.infer<typeof VALUES.move_slide>> = {
 
 export const duplicateSlide: Capability<z.infer<typeof VALUES.duplicate_slide>> = {
   family: 'duplicate_slide', values: VALUES.duplicate_slide, scope: 'slides', cost: 'action',
-  async run(ctx, ids) {
-    const duplicates = ids.slice(0, 10).map((id) => ({ slideId: id, newId: ctx.newId() }))
-    return { ops: [], slideOps: { duplicates }, added: duplicates.map((d) => d.newId), applied: [`Duplicated ${list(ids.slice(0, 10).map((id) => n(ctx, id)))}`] }
+  async run(ctx, ids, v) {
+    const copies = v.count ?? 1, room = Math.max(0, (ctx.maxSlides ?? MAX_DECK_SLIDES) - ctx.virtual.slides.length)
+    if (copies > 1 && ids.length * copies > room) return { ops: [], refused: [`That would make ${ids.length * copies} more slides, and this deck has room for ${room}, so I copied nothing.`] }
+    const duplicates = ids.slice(0, 10).flatMap((id) => Array.from({ length: copies }, () => ({ slideId: id, newId: ctx.newId() })))
+    return { ops: [], slideOps: { duplicates }, added: duplicates.map((d) => d.newId), applied: [`Duplicated ${list(ids.slice(0, 10).map((id) => n(ctx, id)))}${copies > 1 ? ` (${copies} copies)` : ''}`] }
   },
 }
 
@@ -114,7 +141,7 @@ export const hideSlide: Capability<z.infer<typeof VALUES.hide_slide>> = {
 export const undo: Capability<z.infer<typeof VALUES.undo>> = {
   family: 'undo', values: VALUES.undo, scope: 'none', cost: 'free',
   async run(ctx, ids, v): Promise<Step> {
-    if (!ctx.state.recent.length) return { ops: [], refused: ["There is no earlier change of mine to put back. Describe what you want instead (for example \"make the theme dark\"), or press Cmd+Z."] }
+    if (!ctx.state.recent.length) return { ops: [], refused: ["There is no earlier change of mine to put back. Something you changed or deleted yourself comes back with Ctrl+Z (Cmd+Z on a Mac), or from Version history in the menu."] }
     return { ops: [{ op: 'revert', change: Math.min(v.change, ctx.state.recent.length - 1), part: v.part, ...(v.part === 'slide' && ids[0] ? { slideId: ids[0] } : {}) }] }
   },
 }

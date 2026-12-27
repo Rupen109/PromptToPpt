@@ -1,0 +1,28 @@
+[
+ {
+  "key": "6ab47349046dd427247f338237d0bf8e73b0a2cf8ad329097c845153dcab6532",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Provide the chart on slide 10 as an image file for a report.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"provide the chart on slide 10 as an image file\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1459,
+   "cachedTokens": 0,
+   "outputTokens": 85,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "9e58b64335af3e78f6bf63bc78fe5a1d75d50831b408127e7a2f0f2126982311",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": [\n    \"download chart as a picture file\"\n  ]\n}",
+  "usage": {
+   "inputTokens": 5306,
+   "cachedTokens": 2009,
+   "outputTokens": 74,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

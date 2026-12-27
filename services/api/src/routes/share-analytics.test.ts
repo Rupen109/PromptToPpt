@@ -174,7 +174,8 @@ describe('share analytics: privacy, access and housekeeping', () => {
     const t = await shared(); const o = await shared()
     await t.start(vid('a'), { referrer: 'https://news.example.org/post/1?utm=x', vw: 1440, headers: { 'cf-ipcountry': 'IN', 'x-forwarded-for': '203.0.113.9' } })
     const row = (await t.rows())[0]!
-    expect(Object.keys(row).sort()).toEqual(['completed', 'country', 'device', 'durationMs', 'id', 'lastSeenAt', 'linkId', 'maxSlide', 'presentationId', 'referrerHost', 'slideCount', 'slideMs', 'startedAt', 'visitorHash'])
+    expect(Object.keys(row).sort()).toEqual(['completed', 'country', 'device', 'durationMs', 'id', 'lastSeenAt', 'linkId', 'maxSlide', 'presentationId', 'referrerHost', 'slideCount', 'slideMs', 'startedAt', 'viewerId', 'visitorHash'])
+    expect(row.viewerId).toBeNull() // (this link asks for no address)
     expect(JSON.stringify(row)).not.toMatch(/203\.0\.113|Mozilla|Macintosh|AppleWebKit|aaaaaaaa/)
     expect(row).toMatchObject({ country: 'IN', referrerHost: 'news.example.org', device: 'computer', slideCount: 4 })
     await o.start(vid('a')); expect((await o.rows())[0]!.visitorHash).not.toBe(row.visitorHash)

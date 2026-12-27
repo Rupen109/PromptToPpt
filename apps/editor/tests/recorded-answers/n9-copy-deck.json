@@ -1,0 +1,28 @@
+[
+ {
+  "key": "3d30a874d9218ff871ba4e8c82c9d85d61f7aefd5db165815549f7a4c3780fcb",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"request\":\"Create a full duplicate of this presentation for another client.\",\"relation\":\"new\",\"assumptions\":[\"create a new file\"],\"parts\":[\"create a full copy of this presentation\"],\"remember\":[],\"forget\":[],\"language\":\"en\"}",
+  "usage": {
+   "inputTokens": 1452,
+   "cachedTokens": 0,
+   "outputTokens": 48,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "1e45e369686a1d5f94fe5d274da025de760445d574f2e19a886f464fea6212d9",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[\"copy_deck\"]}",
+  "usage": {
+   "inputTokens": 5165,
+   "cachedTokens": 2008,
+   "outputTokens": 36,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

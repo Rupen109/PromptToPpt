@@ -45,7 +45,7 @@ export function SummaryTool() {
   }
 
   return (
-    <div className="flex flex-col gap-6 text-left">
+    <div className="flex flex-col gap-6 text-start">
       <Card tone="white" radius="3xl" shadow="md" border hover={false} className="p-5 md:p-7" wrapperClassName="h-auto">
         <SlidesInput idPrefix="summary" paste={false} maxSlideChars={4000} onChange={(s) => { setSource(s); setOut(null); setError(null) }} />
         <Button variant="accent" size="lg" arrow disabled={busy || !source?.file} onClick={() => void run()} className="mt-5">{busy ? 'Summarizing your slides…' : 'Summarize presentation'}</Button>
@@ -90,7 +90,7 @@ function SummaryResult({ out }: { out: FreePptSummary & { attachmentId: string }
         <h3 className="mt-6 font-heading font-extrabold text-sm uppercase text-foreground">Summary</h3>
         <p className="mt-2 text-sm leading-6 font-medium text-[#334155]">{out.summary}</p>
         <h3 className="mt-6 font-heading font-extrabold text-sm uppercase text-foreground">Key points</h3>
-        <ul className="mt-2 list-disc pl-5 text-sm leading-6 font-medium text-[#475569]">{out.keyPoints.map((k, i) => <li key={i}>{k}</li>)}</ul>
+        <ul className="mt-2 list-disc ps-5 text-sm leading-6 font-medium text-[#475569]">{out.keyPoints.map((k, i) => <li key={i}>{k}</li>)}</ul>
         <h3 className="mt-6 font-heading font-extrabold text-sm uppercase text-foreground">Slide by slide</h3>
         <ol aria-label="Slide by slide" className="mt-2 flex flex-col gap-2">
           {out.slides.map((x) => (

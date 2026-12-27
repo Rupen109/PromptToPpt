@@ -1,0 +1,41 @@
+[
+ {
+  "key": "63125d5225ee82a11e609574967a90f6e28dadb03ca0ce28b5fb2a40e5b72605",
+  "model": "gemini-3.6-flash",
+  "text": "{\n  \"slides\": [\n    {\n      \"slideId\": \"s5\",\n      \"content\": {\n        \"layout\": \"table\",\n        \"title\": \"What traders use today\",\n        \"header\": [\n          \"Feature\",\n          \"Paper and spreadsheets\",\n          \"Larkspur\"\n        ],\n        \"rows\": [\n          [\n            \"Speed\",\n            \"Slow\",\n            \"Done as you sell\"\n          ],\n          [\n            \"Security\",\n            \"Easy to lose\",\n            \"Kept safe\"\n          ]\n        ]\n      }\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 1270,
+   "cachedTokens": 0,
+   "outputTokens": 142,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.6-flash"
+ },
+ {
+  "key": "466bcfb747546ade14784b2f57ac77ced332bfb614b6f0a536ea345b3aae91f4",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Change the layout of slide 6 from comparison to a table.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"keep original content\"\n  ],\n  \"parts\": [\n    \"change slide 6 layout to a table\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1451,
+   "cachedTokens": 0,
+   "outputTokens": 88,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "b41124f1f080f23af9b8319628b936c2d06285a0ace28c6c65faae4dbd2cc8e7",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"layout\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 6\n        }\n      ],\n      \"values\": {\n        \"layout\": \"table\"\n      },\n      \"phrase\": \"show slide 6 comparison as a proper table\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5264,
+   "cachedTokens": 0,
+   "outputTokens": 141,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

@@ -44,13 +44,13 @@ function Expandable({ label, href, open, onToggle, onNavigate, children }: { lab
           <ChevronDown aria-hidden size={20} className={`transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
         </button>
       </div>
-      <div id={id} hidden={!open} className="mb-2 ml-3 border-l-2 border-[#e2e8f0] pl-2">{children}</div>
+      <div id={id} hidden={!open} className="mb-2 ms-3 border-s-2 border-[#e2e8f0] ps-2">{children}</div>
     </li>
   )
 }
 
 /**
- * Below `xl` the header's links live behind this button: a sheet that slides in from the right (leaving a strip of the page to tap to close it) with every header item —
+ * Below `xl`, and wherever the header's words do not fit (HeaderFit), its links live behind this button: a sheet that slides in from the right (leaving a strip of the page to tap to close it) with every header item —
  * the Features and Templates lists, the other links, the language picker and sign-in or the account actions.
  * It locks the page behind it, keeps Tab inside, and closes on Escape, on the backdrop, on the close button and on any link (and on any page change).
  */
@@ -92,7 +92,7 @@ export function MobileNav({ collections }: { collections: MobileCollection[] }) 
   const toggle = (s: 'features' | 'templates') => setSection((v) => (v === s ? null : s))
 
   const sheet = (
-    <div className={`xl:hidden fixed inset-0 z-[70] overflow-hidden ${open ? '' : 'pointer-events-none'}`} aria-hidden={!open || undefined}>
+    <div className={`fixed inset-0 z-[70] overflow-hidden ${open ? '' : 'xl:hidden pointer-events-none'}`} aria-hidden={!open || undefined}>
       {/* the page behind is dimmed; a tap on it closes the menu */}
       <div onClick={() => close()} className={`absolute inset-0 bg-slate-900/50 backdrop-blur-[2px] transition-opacity duration-300 motion-reduce:transition-none ${open ? 'opacity-100' : 'opacity-0'}`} />
       <div
@@ -102,7 +102,7 @@ export function MobileNav({ collections }: { collections: MobileCollection[] }) 
         aria-modal="true"
         aria-label="Site menu"
         inert={!open}
-        className={`absolute inset-y-0 right-0 flex w-[calc(100%-3rem)] max-w-[400px] flex-col border-l-2 border-foreground bg-white shadow-2xl duration-300 ease-out motion-reduce:transition-none ${open ? 'visible translate-x-0 transition-transform' : 'invisible translate-x-full transition-[transform,visibility]'}`}
+        className={`absolute inset-y-0 end-0 flex w-[calc(100%-3rem)] max-w-[400px] flex-col border-s-2 border-foreground bg-white shadow-2xl duration-300 ease-out motion-reduce:transition-none ${open ? 'visible translate-x-0 transition-transform' : 'invisible translate-x-full rtl:-translate-x-full transition-[transform,visibility]'}`}
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b-2 border-foreground px-5">
           <Link href="/" onClick={navigate} aria-label="SlidesDone home" translate="no"><Logo size={32} /></Link>
@@ -143,7 +143,7 @@ export function MobileNav({ collections }: { collections: MobileCollection[] }) 
   )
 
   return (
-    <div className="xl:hidden">
+    <div className="xl:hidden xl:group-data-[fit]/fit:block">
       <button
         ref={trigger}
         type="button"

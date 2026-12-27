@@ -1,0 +1,67 @@
+[
+ {
+  "key": "4e3ff5957d5915de4a51f1396020b101de4f2960bac10a0cd21e443c673bda9a",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Add a new slide at the end titled 'References' that lists the following URLs: nptel.ac.in, rbi.org.in, and ncert.nic.in.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"at the end\"\n  ],\n  \"parts\": [\n    \"add a references slide with the links nptel.ac.in, rbi.org.in, ncert.nic.in\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1469,
+   "cachedTokens": 0,
+   "outputTokens": 135,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "83fb521e60fec478a7e87ea07e930d61e8382fa3c274422757162ed8803c16c6",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"add_slide\",\"targets\":[],\"values\":{\"count\":1,\"where\":\"end\",\"about\":\"References slide with URLs: nptel.ac.in, rbi.org.in, and ncert.nic.in\"},\"phrase\":\"add a references slide with these nptel.ac.in, rbi.org.in, ncert.nic.in\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5329,
+   "cachedTokens": 2009,
+   "outputTokens": 113,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "df622bdc1a15681374855c7d0614b795e2ad5864ba8d9b8155bdb1a1f82e437c",
+  "model": "gemini-3.6-flash",
+  "text": "{\"slides\":[{\"content\":{\"layout\":\"title-body\",\"title\":\"References\",\"bullets\":[\"NPTEL course resources: nptel.ac.in\",\"Reserve Bank of India: rbi.org.in\",\"NCERT educational materials: ncert.nic.in\"]}}]}",
+  "usage": {
+   "inputTokens": 1277,
+   "cachedTokens": 0,
+   "outputTokens": 57,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.6-flash"
+ },
+ {
+  "key": "31a5d5874ff6673fa829897bd362d0f2e5471f8731463666972bb923fd94f5e6",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 2024,
+   "cachedTokens": 0,
+   "outputTokens": 5,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "31a5d5874ff6673fa829897bd362d0f2e5471f8731463666972bb923fd94f5e6",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 2024,
+   "cachedTokens": 0,
+   "outputTokens": 5,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

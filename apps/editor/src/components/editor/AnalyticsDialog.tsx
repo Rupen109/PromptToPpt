@@ -1,8 +1,10 @@
-import { Check, Laptop, Smartphone, Tablet, X } from '@prompttoppt/ui/icons'
+import { Check, Download, Laptop, Smartphone, Tablet, X } from '@prompttoppt/ui/icons'
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, type ShareAnalytics, type ShareAnalyticsFull } from '@prompttoppt/api-client'
 import { Portal } from '@/components/Portal'
 import { api } from '@/lib/api'
+import { csvOf } from '@/lib/csv'
+import { download } from '@/lib/export'
 import { useEntitlements } from '@/lib/entitlements'
 import { useDialog } from '@/lib/useDialog'
 import { SlideLoader } from '../SlideLoader'
@@ -37,6 +39,30 @@ function Share({ title, rows, empty }: { title: string; rows: { name: string; vi
   )
 }
 
+/** Who opened the link, for a link that asks for an email address. The list is all time (the range buttons are about visits). */
+const PEOPLE_FIRST = 20
+function People({ people, slideCount }: { people: ShareAnalyticsFull['people']; slideCount: number }) {
+  const [all, setAll] = useState(false)
+  const day = (iso: string) => iso.slice(0, 16).replace('T', ' ')
+  const save = () => download(new Blob([csvOf([['Email (as typed by the viewer)', 'First opened (UTC)', 'Last opened (UTC)', 'Times opened', 'Seconds viewed', 'Slides reached', 'Reached the last slide'], ...people.map((p) => [p.email, day(p.firstAt), day(p.lastAt), String(p.opens), String(Math.round(p.seconds)), String(p.slidesReached), p.completed ? 'Yes' : 'No'])])], { type: 'text/csv;charset=utf-8' }), 'viewers.csv')
+  return (
+    <section aria-label="Viewers" className="rounded-xl border border-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+        <h3 className="text-sm font-semibold">Viewers <span className="font-normal text-slate-600">({people.length})</span></h3>
+        <button onClick={save} className="inline-flex items-center gap-1.5 text-sm font-semibold underline"><Download aria-hidden size={14} />Download list</button>
+      </div>
+      <p className="text-xs text-slate-600 mb-2">All time. Addresses are as the viewer typed them; we do not check that they are real.</p>
+      <ul className="divide-y divide-border">{(all ? people : people.slice(0, PEOPLE_FIRST)).map((p) => (
+        <li key={`${p.email}${p.firstAt}`} data-viewer={p.email} className="py-2 text-sm sm:flex sm:items-center sm:gap-4">
+          <span className="block font-medium truncate sm:flex-1 sm:min-w-0" title={p.email}>{p.email}</span>
+          <span className="block text-xs text-slate-600 tabular-nums">{ago(p.lastAt)} · opened {p.opens} time{p.opens === 1 ? '' : 's'}{p.slidesReached > 0 && <> · {dur(p.seconds)} · {Math.min(p.slidesReached, slideCount || p.slidesReached)}/{slideCount || p.slidesReached} slides</>}</span>
+        </li>
+      ))}</ul>
+      {!all && people.length > PEOPLE_FIRST && <button onClick={() => setAll(true)} className="mt-2 text-sm underline">Show all {people.length}</button>}
+    </section>
+  )
+}
+
 /** Views per day as bars, with the same numbers in a visually hidden table (and a one-line summary) for screen readers. */
 function DailyChart({ daily }: { daily: ShareAnalyticsFull['daily'] }) {
   const top = Math.max(1, ...daily.map((d) => d.views))
@@ -66,7 +92,7 @@ export function AnalyticsDialog({ deckId, onClose }: { deckId: string; onClose: 
   const load = useCallback(() => { api.getShareAnalytics(deckId, days).then((d) => { setError(null); setData(d) }).catch((e) => setError(e instanceof ApiError ? e.message : 'Could not load the analytics. Please try again.')) }, [deckId, days])
   useEffect(() => { load() }, [load])
   async function clear() {
-    if (!confirm('Delete all recorded views of this presentation? This cannot be undone.')) return
+    if (!confirm('Delete all recorded views and viewer email addresses of this presentation? This cannot be undone.')) return
     try { await api.clearShareAnalytics(deckId); load() } catch (e) { setError(e instanceof ApiError ? e.message : 'Could not clear the analytics.') }
   }
   const full = data?.detail ? data : null
@@ -77,7 +103,7 @@ export function AnalyticsDialog({ deckId, onClose }: { deckId: string; onClose: 
           <h2 className="font-heading font-bold text-xl">Link analytics</h2>
           <button onClick={onClose} aria-label="Close" className="text-slate-600 hover:text-slate-900 text-xl leading-none"><X aria-hidden size={20} /></button>
         </div>
-        <p className="text-sm text-slate-600 mb-4">How people view your shared link. Your own views and your collaborators' are not counted. Nothing personal is recorded — no names, e-mail addresses, IP addresses or cookies.</p>
+        <p className="text-sm text-slate-600 mb-4">How people view your shared link. Your own views and your collaborators' are not counted. We keep no IP addresses and no cookies, and an email address only when your link asks for it.</p>
         {error && <p role="alert" className="text-sm font-medium text-red-700 mb-3">{error} <button onClick={load} className="underline">Try again</button></p>}
         {!data && !error && <SlideLoader size="sm" />}
 
@@ -98,6 +124,7 @@ export function AnalyticsDialog({ deckId, onClose }: { deckId: string; onClose: 
               <span className="text-xs text-slate-600 ml-auto">Last viewed {ago(full.lastViewedAt)} · {full.totalViews} view{full.totalViews === 1 ? '' : 's'} all time</span>
             </div>
             {full.capped && <p role="status" className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">This presentation has reached 20,000 recorded views, so new views are not recorded. Clear the analytics to start again.</p>}
+            {full.people.length > 0 && <People people={full.people} slideCount={full.slides.length} />}
             {full.totals.views === 0 ? (
               <div className="rounded-xl border border-dashed border-border p-6 text-center" aria-label="No views yet">
                 <p className="font-semibold">No views in the last {days} days</p>
@@ -138,9 +165,9 @@ export function AnalyticsDialog({ deckId, onClose }: { deckId: string; onClose: 
                 <section aria-label="Recent views" className="rounded-xl border border-border p-3 overflow-x-auto">
                   <h3 className="text-sm font-semibold mb-2">Recent views</h3>
                   <table className="w-full text-sm min-w-[520px]">
-                    <thead><tr className="text-left text-xs text-slate-600"><th className="font-medium py-1 pr-2">When</th><th className="font-medium pr-2">Device</th><th className="font-medium pr-2">From</th><th className="font-medium pr-2">Time</th><th className="font-medium">Slides</th></tr></thead>
+                    <thead><tr className="text-left text-xs text-slate-600"><th className="font-medium py-1 pr-2">When</th>{full.people.length > 0 && <th className="font-medium pr-2">Viewer</th>}<th className="font-medium pr-2">Device</th><th className="font-medium pr-2">From</th><th className="font-medium pr-2">Time</th><th className="font-medium">Slides</th></tr></thead>
                     <tbody>{full.recent.map((r, i) => (
-                      <tr key={i} className="border-t border-border"><td className="py-1.5 pr-2"><time dateTime={r.at}>{ago(r.at)}</time></td><td className="pr-2"><Device kind={r.device} /></td><td className="pr-2 truncate max-w-[10rem]">{r.source}{r.country ? ` · ${region(r.country)}` : ''}</td><td className="pr-2 tabular-nums">{dur(r.seconds)}</td><td className="tabular-nums">{r.slidesReached}/{r.slideCount}{r.completed && <Check aria-hidden size={13} className="inline ml-1" />}</td></tr>
+                      <tr key={i} className="border-t border-border"><td className="py-1.5 pr-2"><time dateTime={r.at}>{ago(r.at)}</time></td>{full.people.length > 0 && <td className="pr-2 truncate max-w-[12rem]" title={r.email ?? undefined}>{r.email ?? '–'}</td>}<td className="pr-2"><Device kind={r.device} /></td><td className="pr-2 truncate max-w-[10rem]">{r.source}{r.country ? ` · ${region(r.country)}` : ''}</td><td className="pr-2 tabular-nums">{dur(r.seconds)}</td><td className="tabular-nums">{r.slidesReached}/{r.slideCount}{r.completed && <Check aria-hidden size={13} className="inline ml-1" />}</td></tr>
                     ))}</tbody>
                   </table>
                 </section>

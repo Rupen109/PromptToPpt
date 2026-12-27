@@ -18,6 +18,7 @@ export interface Composed {
   counts: { done: number; failed: number; unchanged: number }
 }
 
+const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 const listOf = (nums: number[]) => { const n = [...new Set(nums)].filter((x) => x > 0).sort((a, b) => a - b); return n.length === 0 ? 'a slide' : n.length === 1 ? `slide ${n[0]}` : `slides ${n.slice(0, -1).join(', ')} and ${n.at(-1)}` }
 const PART: Record<ThemePart, string> = { colours: 'colours', fonts: 'fonts', style: 'design style', footer: 'footer', corners: 'corner roundness', motion: 'animation', design: 'design', mode: 'light/dark mode', logo: 'logo' }
@@ -25,7 +26,7 @@ const PART: Record<ThemePart, string> = { colours: 'colours', fonts: 'fonts', st
 interface Row { e: Expectation; c: Check }
 
 /** a group key: results that read as one sentence ("Rewrote the text on slides 1, 3 and 5") */
-const groupOf = (e: Expectation): string => (e.kind === 'background_copy' ? `background_copy:${e.fromSlideId}` : e.kind === 'edit' ? `edit:${e.change}` : e.kind === 'lock' ? `lock:${e.locked}` : e.kind === 'hide' ? `hide:${e.hidden}` : e.kind === 'transition' ? `transition:${e.to.type}` : e.kind === 'element' ? `element:${e.change.verb}` : e.kind === 'picture_swap' && e.replaced ? (e.source === 'photo' ? 'swap:photo' : 'swap:replace') : e.kind === 'background_op' ? `background_op:${JSON.stringify(e.op)}` : e.kind)
+const groupOf = (e: Expectation): string => (e.kind === 'speaker_notes' && !e.text.trim() ? 'speaker_notes:cleared' : e.kind === 'background_copy' ? `background_copy:${e.fromSlideId}` : e.kind === 'edit' ? `edit:${e.change}` : e.kind === 'lock' ? `lock:${e.locked}` : e.kind === 'hide' ? `hide:${e.hidden}` : e.kind === 'transition' ? `transition:${e.to.type}` : e.kind === 'element' ? `element:${e.change.verb}` : e.kind === 'picture_swap' && e.replaced ? (e.source === 'photo' ? 'swap:photo' : e.source === 'exchange' ? 'swap:exchange' : 'swap:replace') : e.kind === 'background_op' ? `background_op:${JSON.stringify(e.op)}` : e.kind)
 
 const DONE: Record<string, (rows: Row[], num: (r: Row) => number, doc: Presentation, group: string) => string> = {
   theme: (rows) => {
@@ -35,8 +36,13 @@ const DONE: Record<string, (rows: Row[], num: (r: Row) => number, doc: Presentat
     const names = e.parts.map((p) => (p === 'mode' ? `${e.mode} mode` : PART[p]))
     return `Changed the ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]} of the whole deck`
   },
-  'edit:text': (rows, num) => `Rewrote the text on ${listOf(rows.map(num))}`,
+  // one slide, a few exact changes: what they were ('Changed "CEO" to "Chief Executive" and added "Meera Shah" on slide 7'), so a part that was not done cannot hide behind "rewrote the text"
+  'edit:text': (rows, num) => {
+    const e = rows[0]!.e, said = rows.length === 1 && e.kind === 'edit' ? e.said ?? [] : []
+    return said.length ? `${upperFirst(said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0]!)} on ${listOf(rows.map(num))}` : `Rewrote the text on ${listOf(rows.map(num))}`
+  },
   'edit:notes': (rows, num) => `Wrote the speaker notes of ${listOf(rows.map(num))}`,
+  'speaker_notes:cleared': (rows, num) => `Removed the speaker notes of ${listOf(rows.map(num))}`,
   speaker_notes: (rows, num) => `Wrote the speaker notes of ${listOf(rows.map(num))}`,
   'edit:layout': (rows, num) => `Changed the layout of ${listOf(rows.map(num))}`,
   'edit:icons': (rows, num) => {
@@ -65,6 +71,7 @@ const DONE: Record<string, (rows: Row[], num: (r: Row) => number, doc: Presentat
   clear_pictures: (rows, num) => `Removed the pictures from ${listOf(rows.map(num))}`,
   picture_swap: (rows, num) => `Removed the background of ${rows.length > 1 ? 'pictures' : 'the picture'} on ${listOf(rows.map(num))} (the new picture is transparent)`,
   'swap:replace': (rows, num) => `Replaced the picture on ${listOf(rows.map(num))} with your uploaded picture`,
+  'swap:exchange': (rows, num) => `Exchanged the pictures of ${listOf(rows.map(num))}`,
   'swap:photo': (rows, num) => `Replaced the picture on ${listOf(rows.map(num))} with a new photo`,
   readability: (rows, num) => `Made the text on ${listOf(rows.map(num))} readable`,
   photo: (rows, num) => `Added a picture to ${listOf(rows.map(num))}`,
@@ -91,7 +98,7 @@ const TRANSITION_WORD = { none: 'no transition', fade: 'fade', slide: 'slide', z
 
 const SAME: Record<string, string> = {
   transition: 'already arrived like that',
-  speaker_notes: 'already had those speaker notes',
+  speaker_notes: 'already had those speaker notes', 'speaker_notes:cleared': 'had no speaker notes',
   theme: 'The design is already like that', background: 'already had that background', background_op: 'already had that background', clear_pictures: 'had no picture to remove', readability: 'was already readable',
   'lock:true': 'was already locked', 'lock:false': 'was not locked', 'hide:true': 'was already hidden', 'hide:false': 'was not hidden', move: 'was already there', edit: 'already read like that', element: 'was already like that',
 }
@@ -142,7 +149,7 @@ export function compose(expectations: Expectation[], checks: Check[], doc: Prese
     const base = list[0]!.e.kind
     const ok = list.filter((r) => r.c.status === 'done'), same = list.filter((r) => r.c.status === 'unchanged'), bad = list.filter((r) => r.c.status === 'failed' || r.c.status === 'skipped'), info = list.filter((r) => r.c.status === 'info')
     if (ok.length) applied.push((DONE[g] ?? DONE[base] ?? (() => 'Made a change'))(ok, numOf, doc, g))
-    if (same.length) notes.push(base === 'theme' ? `${SAME['theme']}.` : `${listOf(same.map(numOf))} ${SAME[g] ?? SAME[base] ?? 'already was like that'}.`)
+    if (same.length) notes.push(base === 'theme' ? `${SAME['theme']}.` : `${upperFirst(listOf(same.map(numOf)))} ${SAME[g] ?? SAME[base] ?? 'already was like that'}.`)
     if (base === 'element') {
       for (const r of bad) {
         const c = (r.e as Extract<Expectation, { kind: 'element' }>).change, n = numOf(r)
@@ -159,7 +166,7 @@ export function compose(expectations: Expectation[], checks: Check[], doc: Prese
     for (const [reason, rs] of byReason) {
       const nums = rs.map(numOf).filter((n) => n > 0)
       const where = listOf(nums)
-      notes.push(WHY(reason, new Set(nums).size > 1, where, WHAT[base] ?? 'That change'))
+      notes.push(upperFirst(WHY(reason, new Set(nums).size > 1, where, WHAT[base] ?? 'That change')))
     }
     for (const r of info) {
       if (r.e.kind === 'proposal') infos.push(`Proposed ${r.e.count === 1 ? 'a picture' : `${r.e.count} pictures`} — confirm below to generate ${r.e.count === 1 ? 'it' : 'them'}.`)

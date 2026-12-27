@@ -28,7 +28,7 @@ export default function FaqSection({ faqs = ESSENTIAL_FAQS, heading = 'h2', more
           {faqs.map((f, i) => (
             <Card key={f.q} tone="white" radius="2xl" shadow="sm" border index={i} wrapperClassName="h-auto">
               <h3>
-                <button type="button" aria-expanded={open === i} aria-controls={`faq-${i}`} id={`faq-q-${i}`} onClick={() => setOpen(open === i ? null : i)} className="w-full flex items-center justify-between gap-6 text-left px-[22px] py-[22px] font-heading font-extrabold text-lg leading-7 text-foreground rounded-2xl">
+                <button type="button" aria-expanded={open === i} aria-controls={`faq-${i}`} id={`faq-q-${i}`} onClick={() => setOpen(open === i ? null : i)} className="w-full flex items-center justify-between gap-6 text-start px-[22px] py-[22px] font-heading font-extrabold text-lg leading-7 text-foreground rounded-2xl">
                   <span>{f.q}</span>
                   <Chevron open={open === i} />
                 </button>

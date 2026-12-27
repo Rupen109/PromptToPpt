@@ -2,10 +2,11 @@ import { Copy, Download, Link2 } from '@prompttoppt/ui/icons'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { isGateError, type CustomerListView, type CustomerRowView, type ShareExpiry } from '@prompttoppt/api-client'
 import { api } from '@/lib/api'
+import { csvOf } from '@/lib/csv'
 import { download } from '@/lib/export'
 import { inZips, makeFiles, zipOf } from './batch'
 import type { Run } from './CustomersDialog'
-import { csvOf, nameOf } from './list'
+import { nameOf } from './list'
 
 const opened = (r: CustomerRowView) => (!r.link ? '' : r.link.expiresAt && new Date(r.link.expiresAt) <= new Date() ? 'Expired' : r.link.views === 0 ? 'Not opened yet' : `Opened ${r.link.views} time${r.link.views === 1 ? '' : 's'}${r.link.lastViewedAt ? `, last on ${new Date(r.link.lastViewedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''}`)
 const fileTitle = (list: CustomerListView) => list.title.replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'customers'

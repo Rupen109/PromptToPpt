@@ -16,7 +16,7 @@ const isPicture = (b: Uint8Array) =>
 const FILE_MAX = 5 * 1024 * 1024
 const FIELD = 'w-full rounded-xl border-2 border-foreground bg-white px-4 py-3 text-base font-medium text-foreground placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-primary'
 const LABEL = 'block font-heading font-extrabold text-xl text-foreground'
-const Required = () => <span aria-hidden className="ml-1 text-accent">*</span>
+const Required = () => <span aria-hidden className="ms-1 text-accent">*</span>
 
 /** WhatsApp mark (brand logo: keeps its own shape; drawn with the current colour) */
 const WhatsApp = () => (
@@ -81,7 +81,7 @@ export function SupportForm() {
       <div>
         <label htmlFor="support-message" className={LABEL}>How can we help?<Required /></label>
         <textarea id="support-message" value={message} onChange={(e) => setMessage(e.target.value)} required rows={6} maxLength={4000} placeholder="Tell us what happened, what you expected, and the page you were on." className={`${FIELD} mt-3 resize-y`} />
-        <p className="mt-1 text-right text-xs font-medium text-[#64748b]">{message.length}/4000</p>
+        <p className="mt-1 text-end text-xs font-medium text-[#64748b]">{message.length}/4000</p>
       </div>
       <div>
         <p className={LABEL}>You can attach screenshots (optional)</p>
@@ -94,7 +94,7 @@ export function SupportForm() {
         {files.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-2">
             {files.map((f, i) => (
-              <li key={`${f.name}-${i}`} className="list-none inline-flex items-center gap-2 rounded-full border-2 border-foreground bg-white py-1 pl-3 pr-1.5 text-xs font-bold text-foreground">
+              <li key={`${f.name}-${i}`} className="list-none inline-flex items-center gap-2 rounded-full border-2 border-foreground bg-white py-1 ps-3 pe-1.5 text-xs font-bold text-foreground">
                 <span className="max-w-[180px] truncate">{f.name}</span><span className="text-[#64748b] font-medium">{Math.max(1, Math.round(f.size / 1024))} KB</span>
                 <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))} className="grid h-5 w-5 place-items-center rounded-full hover:bg-[#f1f5f9]"><X aria-hidden size={12} /></button>
               </li>

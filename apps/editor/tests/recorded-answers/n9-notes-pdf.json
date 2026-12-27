@@ -1,0 +1,28 @@
+[
+ {
+  "key": "ebfc5c4d7f29fcfc6e37d51a680f719bbe7928843b4c94a478c49cafc21c8af7",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"request\":\"Export the presentation to PDF with speaker notes printed below each slide.\",\"relation\":\"new\",\"assumptions\":[\"all slides included\"],\"parts\":[\"export to PDF with speaker notes below each slide\"],\"remember\":[],\"forget\":[],\"language\":\"en\"}",
+  "usage": {
+   "inputTokens": 1454,
+   "cachedTokens": 0,
+   "outputTokens": 50,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "3fbb1c3d2daa415998f52143bbe22e4f818dca37fdd2536f593183627e54dd08",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"workflow\",\n      \"targets\": [],\n      \"values\": {\n        \"action\": \"export\",\n        \"format\": \"pdf\"\n      },\n      \"phrase\": \"i need pdf where my speaker notes are printed below each slide\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": [\n    \"notes_pdf\"\n  ]\n}",
+  "usage": {
+   "inputTokens": 5202,
+   "cachedTokens": 2008,
+   "outputTokens": 138,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

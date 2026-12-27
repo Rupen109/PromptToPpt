@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Logo } from '@prompttoppt/ui/logo'
 import { DesktopAuth } from './AuthActions'
+import { HeaderFit } from './HeaderFit'
 import { LanguageSelect } from './LanguageSelect'
 import { MobileNav } from './MobileNav'
 import { FeaturesMenu, ResourcesMenu, TemplatesMenu } from './NavMenus'
@@ -22,10 +23,10 @@ export function Header() {
   }
   return (
     <header className="sticky top-0 z-50 bg-white md:bg-white/95 md:backdrop-blur-md border-b-2 border-foreground">
-      <div className="relative max-w-[1280px] mx-auto h-16 sm:h-20 px-4 sm:px-5 md:px-10 flex items-center justify-between gap-3 sm:gap-6">
+      <HeaderFit className="relative max-w-[1280px] mx-auto h-16 sm:h-20 px-4 sm:px-5 md:px-10 flex items-center justify-between gap-3 sm:gap-6">
         <Link href="/" aria-label="SlidesDone home" translate="no" className="shrink-0"><Logo size={38} /></Link>
 
-        <nav className="hidden xl:flex items-center gap-1" aria-label="Main">
+        <nav className="hidden xl:flex xl:group-data-[fit]/fit:hidden items-center gap-1" aria-label="Main">
           <FeaturesMenu />
           <TemplatesMenu items={collections} free={freeDownloads} />
           <Link href="/pricing" className={LINK}>Pricing</Link>
@@ -38,7 +39,7 @@ export function Header() {
           <DesktopAuth />
           <MobileNav collections={[freeDownloads, ...collections].map(({ href, label }) => ({ href, label }))} />
         </div>
-      </div>
+      </HeaderFit>
     </header>
   )
 }

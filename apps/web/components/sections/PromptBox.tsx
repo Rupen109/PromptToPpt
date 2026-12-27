@@ -2,11 +2,11 @@
 
 import { LanguageSelect } from '@/components/layout/LanguageSelect'
 import { AlertTriangle, BarChart3, Clapperboard, FileSpreadsheet, FileText, Link2, Loader2, Mail, NotebookPen, Paperclip, Presentation, Rocket, Send, Sparkles, Table, Wrench, X, type LucideIcon } from '@prompttoppt/ui/icons'
-import React, { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState, type RefObject, useSyncExternalStore } from 'react'
 import { ApiError } from '@prompttoppt/api-client'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/Button'
-import { editorStartUrl } from '@/lib/language'
+import { DEFAULT_LANGUAGE, editorStartUrl, getDeckLanguage, onDeckLanguageChange } from '@/lib/language'
 
 export const QUICK_PROMPTS: [LucideIcon, string, string][] = [
   [Rocket, '$8.5M Series A Pitch', 'Series A pitch deck for a B2B AI operations startup raising $8.5M'],
@@ -95,7 +95,9 @@ export function PromptBox({ freeLine = null, initialPrompt = '', examples = EXAM
     el.style.height = '0px'
     el.style.height = `${el.scrollHeight}px`
   }, [prompt])
-  useTypedExamples(promptInput, prompt === '' && !focused, examples) // while the person is in the box their own cursor is the only one
+  // the examples are typed in English only: on a translated page the box shows the plain description, in that language (lib/site-translate.ts)
+  const english = useSyncExternalStore(onDeckLanguageChange, getDeckLanguage, () => DEFAULT_LANGUAGE) === DEFAULT_LANGUAGE
+  useTypedExamples(promptInput, prompt === '' && !focused && english, examples) // while the person is in the box their own cursor is the only one
   const uploading = atts.some((a) => a.status === 'uploading')
   const patch = (key: string, p: Partial<Attachment>) => setAtts((cur) => cur.map((a) => (a.key === key ? { ...a, ...p } : a)))
   const room = () => MAX_ATTACHMENTS - atts.length
@@ -160,7 +162,7 @@ export function PromptBox({ freeLine = null, initialPrompt = '', examples = EXAM
       <div className="absolute -top-[15px] left-0 right-0 flex justify-between px-4 sm:px-12 z-10 pointer-events-none">
       </div>
       
-      <div className="bg-white border-2 sm:border-4 border-foreground rounded-2xl sm:rounded-3xl shadow-[4px_4px_0px_0px_var(--color-text-primary)] sm:shadow-[8px_8px_0px_0px_var(--color-text-primary)] text-left overflow-hidden">
+      <div className="bg-white border-2 sm:border-4 border-foreground rounded-2xl sm:rounded-3xl shadow-[4px_4px_0px_0px_var(--color-text-primary)] sm:shadow-[8px_8px_0px_0px_var(--color-text-primary)] text-start overflow-hidden">
         <div className="flex gap-2 p-3 sm:p-4 sm:px-6 pt-4 sm:pt-4 bg-slate-50 border-b border-border flex-wrap" role="group" aria-label="Ways to start">
           <Button pill size="sm" variant="softActive" onClick={() => promptInput.current?.focus()} className={PHONE_TAB}><Sparkles aria-hidden size={14} /><span className="sm:hidden">Prompt</span><span className="hidden sm:inline">Prompt to deck</span></Button>
           <Button pill size="sm" variant="soft" onClick={() => fileInput.current?.click()} className={PHONE_TAB}><FileText aria-hidden size={14} /><span className="sm:hidden">PDF, PPT, TXT</span><span className="hidden sm:inline">PDF, PPT &amp; TXT files</span></Button>
@@ -178,7 +180,7 @@ export function PromptBox({ freeLine = null, initialPrompt = '', examples = EXAM
               {atts.length > 0 && (
                 <ul className="flex flex-wrap gap-2" aria-label="Attached sources">
                   {atts.map((a) => (
-                    <li key={a.key} className={`inline-flex items-center gap-2 max-w-full sm:max-w-[300px] border max-sm:text-[12px] sm:border-2 pl-3 pr-1.5 py-1 text-xs font-heading font-semibold sm:font-bold ${a.status === 'error' ? 'rounded-xl border-red-300 sm:border-red-600 bg-red-50 text-red-800' : 'rounded-full border-slate-300 sm:border-foreground bg-white text-foreground'}`} title={a.error ?? a.label}>
+                    <li key={a.key} className={`inline-flex items-center gap-2 max-w-full sm:max-w-[300px] border max-sm:text-[12px] sm:border-2 ps-3 pe-1.5 py-1 text-xs font-heading font-semibold sm:font-bold ${a.status === 'error' ? 'rounded-xl border-red-300 sm:border-red-600 bg-red-50 text-red-800' : 'rounded-full border-slate-300 sm:border-foreground bg-white text-foreground'}`} title={a.error ?? a.label}>
                       {(() => { const I = a.status === 'uploading' ? Loader2 : a.status === 'error' ? AlertTriangle : KIND_ICON[a.kind ?? 'text']; return <I aria-hidden size={14} className={`shrink-0 ${a.status === 'uploading' ? 'animate-spin motion-reduce:animate-none' : ''}`} /> })()}
                       <span className="min-w-0"><span className="block truncate">{a.label}</span>{a.status === 'error' && <span className="block font-sans font-normal text-[11px] leading-snug text-red-700">{a.error}</span>}</span>
                       {a.status === 'uploading' && <span className="text-slate-500 font-normal">reading…</span>}
@@ -188,7 +190,7 @@ export function PromptBox({ freeLine = null, initialPrompt = '', examples = EXAM
                 </ul>
               )}
               {linkOpen && (
-                <form className={`flex items-center gap-1 rounded-xl border border-slate-300 sm:border-2 sm:border-foreground bg-white p-1 pl-2.5 transition-colors focus-within:border-primary ${atts.length > 0 ? 'mt-3' : ''}`} onSubmit={(e) => { e.preventDefault(); void addLink() }}>
+                <form className={`flex items-center gap-1 rounded-xl border border-slate-300 sm:border-2 sm:border-foreground bg-white p-1 ps-2.5 transition-colors focus-within:border-primary ${atts.length > 0 ? 'mt-3' : ''}`} onSubmit={(e) => { e.preventDefault(); void addLink() }}>
                   <Link2 aria-hidden size={16} className="shrink-0 text-slate-400" />
                   <input ref={linkInput} value={link} onChange={(e) => setLink(e.target.value)} type="text" inputMode="url" placeholder="Paste a website link, e.g. www.tata.com/newsroom/…" aria-label="Reference website link" className="flex-1 min-w-0 h-9 bg-transparent px-1.5 text-base sm:text-sm placeholder:text-slate-400 focus:outline-none" />
                   <button type="submit" disabled={!link.trim() || room() <= 0} className="h-8 shrink-0 rounded-lg bg-primary px-3 font-heading text-[11px] font-extrabold uppercase tracking-wide text-white hover:bg-primary-hover disabled:bg-slate-200 disabled:text-slate-500">Add link</button>
@@ -200,7 +202,7 @@ export function PromptBox({ freeLine = null, initialPrompt = '', examples = EXAM
 
           <div className="border border-slate-300 sm:border-foreground rounded-xl sm:rounded-lg p-3 sm:p-4 bg-white shadow-sm transition-colors focus-within:border-primary sm:focus-within:border-foreground">
             {/* <label className="font-heading text-xs font-extrabold text-slate-500 mb-2 block">
-              <Settings aria-hidden size={14} className="text-primary mr-1 inline" /> CONVERSATIONAL SYNTHESIS PROMPT
+              <Settings aria-hidden size={14} className="text-primary me-1 inline" /> CONVERSATIONAL SYNTHESIS PROMPT
             </label> */}
             <textarea
               ref={promptInput}
@@ -215,15 +217,15 @@ export function PromptBox({ freeLine = null, initialPrompt = '', examples = EXAM
             />
             {/* tools bottom-left, primary action bottom-right */}
             <div className="mt-2 sm:mt-3 flex items-center justify-between gap-2.5 sm:gap-3 flex-wrap">
-              <div className="flex items-center gap-2 max-sm:gap-1 max-sm:-ml-1 flex-wrap max-sm:flex-nowrap w-full sm:w-auto">
+              <div className="flex items-center gap-2 max-sm:gap-1 max-sm:-ms-1 flex-wrap max-sm:flex-nowrap w-full sm:w-auto">
                 <input ref={fileInput} type="file" multiple accept={ACCEPT} className="hidden" aria-label="Attach files" onChange={(e) => { void addFiles([...(e.target.files ?? [])]); e.target.value = '' }} />
                 <Button size="sm" variant="white" onClick={() => fileInput.current?.click()} disabled={room() <= 0} title="PDF, Word, PowerPoint, Excel, CSV, email (.eml), text or Markdown" className={PHONE_TOOL}><Paperclip aria-hidden size={14} className="max-sm:w-4 max-sm:h-4" /><span className="sr-only sm:not-sr-only">Attach files</span></Button>
                 <Button size="sm" variant="white" onClick={() => { setLinkOpen((v) => !v); setTimeout(() => linkInput.current?.focus(), 0) }} disabled={room() <= 0} className={PHONE_TOOL}><Link2 aria-hidden size={14} className="max-sm:w-4 max-sm:h-4" /><span className="sr-only sm:not-sr-only">Add website link</span></Button>
                 <LanguageSelect variant="chip" />
               </div>
-              <button type="button" onClick={generate} disabled={uploading || busy} aria-label="Generate Presentation" title={uploading ? 'Reading your files…' : 'Generate presentation'} className="sm:ml-auto max-sm:inline-flex max-sm:w-full max-sm:justify-center max-sm:gap-2 max-sm:rounded-xl max-sm:h-11 max-sm:shadow-[2px_2px_0_0_#181b25] sm:grid sm:h-12 sm:w-12 shrink-0 items-center place-items-center rounded-full border-2 border-foreground bg-primary text-white sm:shadow-[3px_4px_0_0_#181b25] transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-[4px_6px_0_0_#181b25] hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 active:translate-y-0.5 disabled:opacity-60 disabled:pointer-events-none">
+              <button type="button" onClick={generate} disabled={uploading || busy} aria-label="Generate Presentation" title={uploading ? 'Reading your files…' : 'Generate presentation'} className="sm:ms-auto max-sm:inline-flex max-sm:w-full max-sm:justify-center max-sm:gap-2 max-sm:rounded-xl max-sm:h-11 max-sm:shadow-[2px_2px_0_0_#181b25] sm:grid sm:h-12 sm:w-12 shrink-0 items-center place-items-center rounded-full border-2 border-foreground bg-primary text-white sm:shadow-[3px_4px_0_0_#181b25] transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-[4px_6px_0_0_#181b25] hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 active:translate-y-0.5 disabled:opacity-60 disabled:pointer-events-none">
                 <span aria-hidden className="sm:hidden font-heading font-extrabold text-[13px] uppercase tracking-wide">Create deck</span>
-                {busy || uploading ? <Loader2 aria-hidden size={20} className="animate-spin max-sm:w-4 max-sm:h-4" /> : <Send aria-hidden size={20} className="-ml-0.5 mt-0.5 max-sm:w-4 max-sm:h-4" />}
+                {busy || uploading ? <Loader2 aria-hidden size={20} className="animate-spin max-sm:w-4 max-sm:h-4" /> : <Send aria-hidden size={20} className="-ms-0.5 mt-0.5 max-sm:w-4 max-sm:h-4" />}
               </button>
             </div>
           </div>

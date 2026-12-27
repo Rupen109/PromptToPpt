@@ -8,8 +8,8 @@ const matrix = { layout: 'matrix', title: 'People’s President', xLabel: 'x', y
 const steps = (n: number) => ({ ...timeline, steps: Array.from({ length: n }, (_, i) => ({ label: `S${i}`, detail: `detail ${i}` })) }) as unknown as SlideContent
 
 describe('point lists come from the slide schema', () => {
-  it('a timeline has one list of steps (3 to 6), a comparison two lists of bullets (1 to 6), a matrix the bullets inside its four fixed quadrants', () => {
-    expect(pointLists(timeline)).toEqual([{ path: 'steps', count: 4, min: 3, max: 6 }])
+  it('a timeline has one list of steps (2 to 6), a comparison two lists of bullets (1 to 6), a matrix the bullets inside its four fixed quadrants', () => {
+    expect(pointLists(timeline)).toEqual([{ path: 'steps', count: 4, min: 2, max: 6 }])
     expect(pointLists(comparison).map((l) => [l.path, l.count, l.max])).toEqual([['left.bullets', 3, 6], ['right.bullets', 3, 6]])
     expect(pointLists(matrix).map((l) => l.path)).toEqual(['quadrants[0].bullets', 'quadrants[1].bullets', 'quadrants[2].bullets', 'quadrants[3].bullets'])
   })
@@ -33,7 +33,7 @@ describe('"done when" for text requests', () => {
   it('asked for more than the layout holds: known BEFORE writing, with the limit', () => {
     expect(textGoalFit(timeline, { totalPoints: 8 })).toEqual({ ok: false, why: 'this timeline slide holds at most 6 points', fits: 6 })
     expect(textGoalFit(comparison, { addPoints: 4 })).toMatchObject({ ok: false, fits: 6 })
-    expect(textGoalFit(timeline, { totalPoints: 2 })).toMatchObject({ ok: false, why: 'this timeline slide needs at least 3 points' })
+    expect(textGoalFit(timeline, { totalPoints: 1 })).toMatchObject({ ok: false, why: 'this timeline slide needs at least 2 points' })
   })
   it('"add more content / detail": at least 15% more visible words; the same words reworded is not done', () => {
     const longer = { ...timeline, steps: (timeline as unknown as { steps: { label: string; detail: string }[] }).steps.map((s) => ({ ...s, detail: `${s.detail}, where the work went deeper and wider` })) } as unknown as SlideContent

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { COLOUR_NAMES } from './resolve.ts'
+import { namedColour } from './resolve.ts'
 
 /**
  * How the model's answer is READ before it is checked (2026-12-16). The model often means a valid value and writes it another way: "Rectangle" for rect, "centre" for center,
@@ -19,13 +19,13 @@ export function looseEnum<const T extends readonly [string, ...string[]]>(values
 }
 
 
-/** a colour code: "#abc" and "abcdef" written out in full, a common colour name as its code */
+/** a colour code: "#abc" and "abcdef" written out in full, a colour name ("teal", "light mustard") as its code */
 export const looseHex = z.preprocess((v) => {
   if (typeof v !== 'string') return v
   const t = v.trim()
   if (/^#?[0-9a-f]{6}$/i.test(t)) return `#${t.replace('#', '')}`
   if (/^#[0-9a-f]{3}$/i.test(t)) return `#${[...t.slice(1)].map((c) => c + c).join('')}`
-  return COLOUR_NAMES[flat(t)] ?? v
+  return namedColour(t) ?? v
 }, z.string().regex(/^#[0-9a-fA-F]{6}$/))
 
 /** words the model was asked for, written as a list or an object instead ("goal": {"what": "…"}): their text, joined */

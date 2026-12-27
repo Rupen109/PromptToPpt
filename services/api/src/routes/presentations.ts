@@ -63,8 +63,8 @@ import { enrichSlides, loadChunks } from '../ai/enrich.ts'
 import { byUser, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
 import { chooseModel } from './models.ts'
-import { elementOpsAnswer, elementOpsSalvage, intentSalvage, intentSchema } from '../assistant/understand.ts'
-import { readBudget, readingSchema, type Reading } from '../assistant/reading.ts'
+import { ASSIST_TIMEOUT_MS, assistantModelDeps, within } from '../assistant/model-deps.ts'
+import type { Reading } from '../assistant/reading.ts'
 import { joinParts } from '../assistant/context.ts'
 import { deckSourceRegistry } from '../sources/registry.ts'
 import { versionInfo } from '../sources/versions.ts'
@@ -478,16 +478,6 @@ const stoppedText = (why: StopReason, charged: boolean) => (why === 'deadline'
 const nothingAppliedReply = (notes: string[]) => (notes.length ? "I couldn't do that — see the note below." : CAPABILITIES_REPLY)
 
 /**
- * How long one assistant model call may take before the gateway moves on to the next model in its chain. A person is waiting in the chat, so the
- * general 60 s is too long: one stuck call once held a chat for a minute. Set from the ledger (60 days, successful calls): understanding p99.9 = 27 s,
- * writing p99.9 = 24 s; so these only ever stop calls that are already outliers, and the answer comes from the next model instead.
- * The reading step (assistant/reading.ts) is optional: one model gets 8 s and the whole step at most 12 s, then the message is understood without it.
- */
-const ASSIST_TIMEOUT_MS = { read: 8_000, readTotal: 12_000, understand: 25_000, write: 30_000, /** the read step's memory notes are still collected when it answers late (never delaying the plan) */ readLate: 25_000, readGrace: 3_000 } as const
-/** a promise's value if it settles within `ms`, else null (never throws) */
-const within = <T>(p: Promise<T> | null, ms: number): Promise<T | null> => (p ? Promise.race([p.catch(() => null), new Promise<null>((res) => setTimeout(() => res(null), ms))]) : Promise.resolve(null))
-
-/**
  * The request's run and progress are always ended when it answers, however it answers (the editor's progress stream then closes), with ONE log line: how long
  * each stage took, stages named by their first word only (pass C: the "before" for every speed change; the ledger rows of its model calls carry the same request id).
  */
@@ -839,21 +829,13 @@ async function assistV2(c: any, o: { id: string; userId: string; isOwner: boolea
       { figureLookup, memory, makeQr: async (address, dark) => assetUrl(await storeAsset(userId, 'qr', await qrPng(address, dark), 'image/png', `QR code for ${address}`)), dataTables, dataTexts, earlierData, sourcePieces, maxSlides: ent.limits.maxSlides, sourceBrief: buildSourceBrief(doc, sources, deckIds, input.sourceIds, versions), doc: { ...doc, sources: [...(doc.sources ?? []), ...added] }, ent, price: { edit: unit, slide: perSlide }, instruction: input.instruction, conversation: input.conversation, activeSlideId: input.activeSlideId, onlySlideId: input.scope === 'slide' ? input.slideId : undefined, recent: input.recent, material, materialLater: linked.length ? pagesMaterial : undefined, hasSources: sources.length > 0, selection: input.selection, uploads, confirm: input.quick ? quickConfirm(input.quick) : input.confirm, brand, brandKits, brandThemeList, comments: assistantComments(id, userId, c.get('session')!.user), previousVersion: () => previousVersionOf(id), kits: brandAllowed(ent) && isOwner ? kitActions(userId, ent) : undefined, siteBrand: brandAllowed(ent) ? (u: string) => readSiteBrandForAssist(userId, u) : undefined, attached, pictureColors: async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? picturePalette(bytes) : null }, picture: (u: string) => storedPicture(userId, u), findSubject: async (pic, subject) => cleanBox(await gateway.run({ route: 'fast', requestType: 'assist_vision', ...subjectBoxPrompt(subject), images: [{ mimeType: pic.mime, data: pic.bytes }], schema: subjectBoxOutput, ctx, maxOutputTokens: 200, thinkingBudget: 0 })), readDesign: ent.features.referenceDesign ? (pic) => readDesignFor(userId, pic, (i) => gateway.run({ ...i, ctx }), run.signal) : undefined, designPictures: ent.features.referenceDesign ? await designPicturesOf(userId, deckIds).catch(() => []) : [], logoBrand: brandAllowed(ent) ? async (u: string) => { const bytes = await pictureBytes(userId, u); return bytes ? readLogo(bytes) : { ok: false as const, say: 'I can only use one of your own uploaded pictures as the logo.' } } : undefined, isOwner, planName: ent.plan?.name, flags: { background_removal: bgRemoval, image_generation: imageGen } },
       {
         onRead: (r) => { reading = r },
-        // the reading only helps the PLAN: past its cap the message is understood on its own. The same call keeps going a little longer for its MEMORY notes, collected once
-        // the answer is ready (docs/ASSISTANT_MEMORY.md): on a slow key a third of the readings came after the cap, and "this deck is for CFOs" was then never remembered
-        read: (p) => {
-          const budget = readBudget(input.instruction.length) // (a long message gets the room and the time its restatement needs)
-          lateRead = gateway.run({ route: 'fast', requestType: 'assist_read', ...p, schema: readingSchema, ctx, maxOutputTokens: budget.tokens, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.read + budget.extraMs, signal: AbortSignal.any([AbortSignal.timeout(ASSIST_TIMEOUT_MS.readLate + budget.extraMs), run.signal]) })
-          lateRead.catch(() => {})
-          return within(lateRead, ASSIST_TIMEOUT_MS.readTotal + budget.extraMs).then((r) => { if (!r) throw new Error('reading past its cap'); return r })
-        },
-        understand: (p, o) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: intentSchema, salvage: intentSalvage, ctx, maxOutputTokens: Math.min(6000, 900 + 250 * (o?.parts ?? 0)), thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }), // (a long message, read into many parts, needs a longer answer)
-        understandOps: (p) => gateway.run({ route: 'fast', requestType: 'assist_understand', ...p, schema: elementOpsAnswer, salvage: elementOpsSalvage, ctx, maxOutputTokens: 1200, thinkingBudget: 0, timeoutMs: ASSIST_TIMEOUT_MS.understand, signal: run.signal }),
-        write: (p, schema, route) => { if (p.prompt.includes('<source')) materialSeen = true; return gateway.run({ route, ...(route === 'quality' ? { model: picked.id } : {}), requestType: 'assist_write', ...p, schema, ctx, maxOutputTokens: 8000, timeoutMs: ASSIST_TIMEOUT_MS.write, signal: run.signal }) },
+        ...assistantModelDeps({ gateway, instruction: input.instruction, writeModel: picked.id, ctx, signal: run.signal, onReadStarted: (r) => { lateRead = r }, onWrite: (prompt) => { if (prompt.includes('<source')) materialSeen = true }, check: await isFlagOn('assistant_check', { userId }) }),
         authorize: async (units) => { if (units > 1) { extra = perSlide * (units - 1); await reserveCredits(userId, extra, 'ai_assist', moreRef, { strict: true }) } },
         progress: o.progress,
       },
     )
+    // what the check step found (assistant/check.ts), kept in the log so catches and false alarms can be counted
+    if (outcome.kind === 'done' && outcome.checked) logEvent('info', 'assist_check', { assistRequestId: input.requestId, result: outcome.checked.result, first: outcome.checked.first.map((p) => `${p.kind}: ${p.part} | ${p.why}`), ...(outcome.checked.second !== undefined ? { second: outcome.checked.second?.map((p) => `${p.kind}: ${p.part} | ${p.why}`) ?? 'failed' } : {}) })
     // THE POINT OF NO RETURN: stopped before here = nothing applied ("Stopped"); from here on the answer is finished and delivered (a later Stop is told "finished")
     if (!run.commit()) return await stoppedReply(run.stopped!)
     // the answer is delivered from here: what the person said to remember is kept now, and the answer says so (never silent; a stopped request remembers nothing)

@@ -1,0 +1,28 @@
+[
+ {
+  "key": "fcfb8de929369bf7fddaf1840d6e241f7e87ef1d58dc640c4990516fb668a04e",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Apply the company presentation template from the file on my computer to this deck.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"update all slides\"\n  ],\n  \"parts\": [\n    \"apply the company presentation template from the file on my computer to this deck\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1457,
+   "cachedTokens": 0,
+   "outputTokens": 97,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "c1a0fec116fe0519cb1d76c408521e7aa573eb1630bcce3b7132addfe88fedd1",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"template\",\"targets\":[{\"by\":\"all\"}],\"values\":{\"name\":\"uploaded template\"},\"phrase\":\"use our company ppt template\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5205,
+   "cachedTokens": 2009,
+   "outputTokens": 60,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

@@ -26,16 +26,16 @@ export function ComparisonTable({ them, ours }: { them: Competitor; ours: Record
     <div className="rounded-2xl border-2 border-foreground bg-white overflow-hidden" role="table" aria-label={`SlidesDone compared with ${them.name}`}>
       <div role="row" className="hidden md:grid md:grid-cols-[170px_1fr_1fr] bg-secondary border-b-2 border-foreground font-heading font-extrabold text-sm">
         <div role="columnheader" className="p-4"><span className="sr-only">Feature</span></div>
-        <div role="columnheader" className="p-4 border-l-2 border-foreground">SlidesDone</div>
-        <div role="columnheader" className="p-4 border-l-2 border-foreground">{them.name}</div>
+        <div role="columnheader" className="p-4 border-s-2 border-foreground">SlidesDone</div>
+        <div role="columnheader" className="p-4 border-s-2 border-foreground">{them.name}</div>
       </div>
       {rowsOf(them).map(([key, label]) => {
         const f = them.facts[key]
         return (
           <div role="row" key={key} className="grid md:grid-cols-[170px_1fr_1fr] border-b border-border last:border-b-0">
             <div role="rowheader" className="px-4 pt-4 md:py-4 font-heading font-extrabold text-sm text-foreground">{label}</div>
-            <div role="cell" className="px-4 py-2 md:py-4 md:border-l-2 border-foreground text-sm leading-6 text-[#475569]"><span className="md:hidden block font-heading font-extrabold text-xs uppercase tracking-wide text-primary">SlidesDone</span>{ours[key]}</div>
-            <div role="cell" className="px-4 pb-4 pt-2 md:py-4 md:border-l-2 border-foreground text-sm leading-6 text-[#475569]">
+            <div role="cell" className="px-4 py-2 md:py-4 md:border-s-2 border-foreground text-sm leading-6 text-[#475569]"><span className="md:hidden block font-heading font-extrabold text-xs uppercase tracking-wide text-primary">SlidesDone</span>{ours[key]}</div>
+            <div role="cell" className="px-4 pb-4 pt-2 md:py-4 md:border-s-2 border-foreground text-sm leading-6 text-[#475569]">
               <span className="md:hidden block font-heading font-extrabold text-xs uppercase tracking-wide text-primary">{them.name}</span>
               {f ? (
                 <>

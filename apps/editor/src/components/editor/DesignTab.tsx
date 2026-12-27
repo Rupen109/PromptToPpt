@@ -62,6 +62,9 @@ export function DesignTab({ doc }: { doc: Presentation }) {
         {st.footer === 'brand' && (
           <FooterText key={st.footerText ?? ''} saved={st.footerText ?? ''} placeholder={doc.title} onSave={(t) => set('footer text', { footerText: t })} />
         )}
+        {st.footer !== 'none' && (
+          <Row label="Title slide"><span className="flex items-center gap-2"><input type="checkbox" aria-label="Show the footer on the title slide too" checked={!!st.footerOnTitle} onChange={(e) => set('footer on the title slide', { footerOnTitle: e.target.checked })} />Show it there too</span></Row>
+        )}
       </section>
       <p className="text-xs text-slate-500">Changes redraw the designed slides. Slides you edited by hand keep their objects. {undoHint()}</p>
     </div>

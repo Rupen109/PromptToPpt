@@ -1,0 +1,28 @@
+[
+ {
+  "key": "cef721c8e77ce59cc9910d8a4e9c1fc5376522299ad08eb6960caffa7841d57c",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"request\":\"Delete all slides except for slide 1, slide 3, slide 5, and slide 9.\",\"relation\":\"new\",\"assumptions\":[],\"parts\":[\"Delete all slides except for slide 1, 3, 5, and 9\"],\"remember\":[],\"forget\":[],\"language\":\"en\"}",
+  "usage": {
+   "inputTokens": 1457,
+   "cachedTokens": 0,
+   "outputTokens": 65,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "bf648182c88ef6c6d0fbda6ed7113f84c10bd71c7a3cfe44118cb7e155185784",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"tasks\": [\n    {\n      \"family\": \"remove_slide\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 2\n        },\n        {\n          \"by\": \"number\",\n          \"n\": 4\n        },\n        {\n          \"by\": \"number\",\n          \"n\": 6\n        },\n        {\n          \"by\": \"number\",\n          \"n\": 7\n        },\n        {\n          \"by\": \"number\",\n          \"n\": 8\n        },\n        {\n          \"by\": \"number\",\n          \"n\": 10\n        },\n        {\n          \"by\": \"number\",\n          \"n\": 11\n        },\n        {\n          \"by\": \"number\",\n          \"n\": 12\n        }\n      ],\n      \"values\": {},\n      \"phrase\": \"rest all delete\"\n    }\n  ],\n  \"clarity\": \"act\"\n}",
+  "usage": {
+   "inputTokens": 5194,
+   "cachedTokens": 2008,
+   "outputTokens": 241,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

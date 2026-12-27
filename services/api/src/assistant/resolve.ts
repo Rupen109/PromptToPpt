@@ -15,7 +15,8 @@ const FILLER = new Set(['the', 'a', 'an', 'of', 'and', 'or', 'to', 'on', 'in', '
 const words = (t: string) => t.toLowerCase().replace(/[^a-z0-9ऀ-ॿ]+/g, ' ').split(' ').filter((w) => w.length > 1 && !FILLER.has(w))
 const label = (r: SlideRow) => `Slide ${r.n}${r.title ? ` — ${r.title.slice(0, 40)}` : ''}`
 
-function byTitle(s: DeckState, text: string): SlideRow[] {
+/** the slides a title (or a kind: "the roadmap") names best */
+export function byTitle(s: DeckState, text: string): SlideRow[] {
   const want = words(text)
   if (!want.length) return []
   const score = (r: SlideRow) => {
@@ -151,15 +152,24 @@ const coloursOf = (e: SlideElement, doc: DeckState['doc'], slide: DeckState['doc
   return out.filter((c): c is string => !!c && c.startsWith('#'))
 }
 /** colours a person names by word ("the blue box"), the ONE table (the answer reader in loose.ts uses it too): one typical shade each; matching is by colour FAMILY (sameColourFamily), so the exact shade does not matter */
-export const COLOUR_NAMES: Record<string, string> = { red: '#DC2626', orange: '#F97316', yellow: '#FACC15', gold: '#EAB308', green: '#16A34A', teal: '#0D9488', cyan: '#06B6D4', blue: '#2563EB', navy: '#1E3A8A', purple: '#7C3AED', violet: '#7C3AED', pink: '#DB2777', brown: '#92400E', black: '#000000', white: '#FFFFFF', grey: '#6B7280', gray: '#6B7280', darkred: '#B71C1C', crimson: '#C62828', maroon: '#7B1E2B', rose: '#E91E63', magenta: '#D81B60', amber: '#FFB300', golden: '#D4A017', darkgreen: '#1B5E20', lightgreen: '#9CCC65', lime: '#C0CA33', olive: '#6B7A2A', mint: '#A5D6A7', emerald: '#2E7D32', darkblue: '#0D47A1', lightblue: '#90CAF9', skyblue: '#4FC3F7', sky: '#4FC3F7', navyblue: '#1A237E', royalblue: '#2952CC', turquoise: '#26C6DA', lavender: '#B39DDB', indigo: '#3949AB', plum: '#8E4585', beige: '#E8DCC4', tan: '#C8A97E', cream: '#FFF8E7', darkgrey: '#424242', darkgray: '#424242', lightgrey: '#E0E0E0', lightgray: '#E0E0E0', silver: '#BDBDBD', charcoal: '#36454F' }
+export const COLOUR_NAMES: Record<string, string> = { red: '#DC2626', orange: '#F97316', yellow: '#FACC15', gold: '#EAB308', green: '#16A34A', teal: '#0D9488', cyan: '#06B6D4', blue: '#2563EB', navy: '#1E3A8A', purple: '#7C3AED', violet: '#7C3AED', pink: '#DB2777', brown: '#92400E', black: '#000000', white: '#FFFFFF', grey: '#6B7280', gray: '#6B7280', darkred: '#B71C1C', crimson: '#C62828', maroon: '#7B1E2B', rose: '#E91E63', magenta: '#D81B60', amber: '#FFB300', mustard: '#E1AD01', golden: '#D4A017', darkgreen: '#1B5E20', lightgreen: '#9CCC65', lime: '#C0CA33', olive: '#6B7A2A', mint: '#A5D6A7', emerald: '#2E7D32', darkblue: '#0D47A1', lightblue: '#90CAF9', skyblue: '#4FC3F7', sky: '#4FC3F7', navyblue: '#1A237E', royalblue: '#2952CC', turquoise: '#26C6DA', lavender: '#B39DDB', indigo: '#3949AB', plum: '#8E4585', beige: '#E8DCC4', tan: '#C8A97E', cream: '#FFF8E7', darkgrey: '#424242', darkgray: '#424242', lightgrey: '#E0E0E0', lightgray: '#E0E0E0', silver: '#BDBDBD', charcoal: '#36454F' }
+/** a colour as people say it, as its code: a name of the table, or one with a shade word before it ("light mustard", "dark teal"), mixed from the named colour; null = no colour we know */
+export function namedColour(words: string): string | null {
+  const flat = words.toLowerCase().replace(/[^a-z]+/g, ''), direct = COLOUR_NAMES[flat]
+  if (direct) return direct
+  const m = /^(light|pale|soft|pastel|dark|deep)(.+)$/.exec(flat), base = m && COLOUR_NAMES[m[2]!]
+  if (!base) return null
+  const [to, share] = /dark|deep/.test(m![1]!) ? [0, 0.35] : [255, 0.6]
+  return `#${[1, 3, 5].map((k) => { const v = parseInt(base.slice(k, k + 2), 16); return Math.round(v + (to! - v) * share!).toString(16).padStart(2, '0') }).join('')}`.toUpperCase()
+}
 /** refs that NAME a set of objects ("the decorations", "all hidden objects"): every match is meant, even for an operation on one object */
 const SET_REFS = new Set(['all_text', 'decorative', 'hidden', 'all_objects', 'text', 'color']) // (a colour ref with "which" names ONE object)
 
 export type ResolvedElements = { ok: true; items: { slideId: string; element: SlideElement }[]; notes: string[] } | { ok: false; ask: Question } | { ok: false; refuse: string }
-const SINGLE_OBJECT_OPS = new Set(['table_highlight', 'table_format', 'trigger_object', 'move', 'resize', 'align', 'delete', 'chart_type', 'chart_order', 'table_order', 'table_rows', 'table_columns', 'copy_object'])
+const SINGLE_OBJECT_OPS = new Set(['table_math', 'table_total', 'table_row_move', 'table_column_move', 'table_row_highlight', 'chart_math', 'table_highlight', 'table_format', 'trigger_object', 'move', 'resize', 'align', 'delete', 'chart_type', 'chart_order', 'table_order', 'table_rows', 'table_columns', 'copy_object'])
 
 /** Whether a list of operations works on objects that must be found first. Adding a shape does not (it goes on the slide) unless it is added AROUND named objects. One rule, used by the pipeline and the capability. */
-export const needsObjects = (ops: { op: string; around?: boolean | undefined }[]): boolean => ops.some((o) => (o.op !== 'add_shape' && o.op !== 'add_text' && o.op !== 'copy_object' && o.op !== 'add_chart' && o.op !== 'animate_remove_at' && o.op !== 'animate_sequence') || o.around === true)
+export const needsObjects = (ops: { op: string; around?: boolean | undefined }[]): boolean => ops.some((o) => (o.op !== 'add_shape' && o.op !== 'add_text' && o.op !== 'source_line' && o.op !== 'copy_object' && o.op !== 'add_chart' && o.op !== 'animate_remove_at' && o.op !== 'animate_sequence') || o.around === true)
 /** the most objects one request changes; more is refused BEFORE anything changes, with the count (it used to keep the first 60 silently: "text red" left slides 9-10 and said Done) */
 export const MAX_ELEMENTS = 400
 
@@ -167,10 +177,15 @@ export const MAX_ELEMENTS = 400
  * STAGE 3 for objects (code, no model): which elements, on the slides already resolved. "Selected" is exactly what the person has selected; "the title" / "the picture" must be exactly one
  * such object (several is a question, never a guess) unless the action fits many (a text size or style applies to every match). Nothing selected and nothing named is a question.
  */
-export function resolveElements(s: DeckState, slideIds: string[], refs: ElementRef[], opNames: string[]): ResolvedElements {
+export function resolveElements(s: DeckState, slideIds: string[], refs: ElementRef[], opNames: string[], opts: { wholeObjects?: boolean } = {}): ResolvedElements {
   const oneObject = opNames.some((o) => SINGLE_OBJECT_OPS.has(o))
+  // "the Larkspur heading": an object whose words ARE the words named beats every object that only contains them (the titles "…with Larkspur" on four slides were turned green, the
+  // heading "Larkspur" was meant: fresh round 3, 2026-12-25). Not for a change of words inside objects ("make the word Larkspur bold everywhere"): there every one that has them is meant.
+  const flat = (t: string) => t.toLowerCase().replace(/[\s"'“”‘’.,:;!?]+/g, ' ').trim()
+  const exactText = new Set(opts.wholeObjects ? refs.filter((r): r is Extract<ElementRef, { by: 'text' }> => r.by === 'text' && slideIds.some((id) => (s.doc.slides.find((x) => x.id === id)?.elements ?? []).some((e) => !e.decorative && !e.brand && flat(wordsOf(e)) === flat(r.text)))) : [])
   const items: { slideId: string; element: SlideElement }[] = []
   const notes: string[] = []
+  let none: string | undefined
   const have = (slideId: string, el: SlideElement) => items.some((x) => x.slideId === slideId && x.element.id === el.id)
   const add = (slideId: string, el: SlideElement) => { if (!have(slideId, el)) items.push({ slideId, element: el }) }
   const askWhich = (what: string, n: number, slide: number): ResolvedElements => ({ ok: false, ask: { text: `There ${n === 1 ? 'is' : 'are'} ${n} ${what} on slide ${slide}. Select the one you mean on the slide, then ask again.`, options: [] } })
@@ -191,7 +206,7 @@ export function resolveElements(s: DeckState, slideIds: string[], refs: ElementR
       const area = (e: SlideElement) => e.width * e.height
       const match = ref.by === 'role' ? (ref.role === 'title' ? pool.filter((e) => e.id === titleBoxOf(slide)?.id) : pool.filter((e) => e.type === 'text' && e.role === ref.role))
         : ref.by === 'type' ? pool.filter((e) => e.type === ref.type)
-        : ref.by === 'text' ? pool.filter((e) => wordsOf(e).toLowerCase().includes(ref.text.toLowerCase().trim()))
+        : ref.by === 'text' ? pool.filter((e) => (exactText.has(ref) ? flat(wordsOf(e)) === flat(ref.text) : wordsOf(e).toLowerCase().includes(ref.text.toLowerCase().trim())))
         : ref.by === 'color' ? (want ? [...pool.filter((e) => (!ref.type || e.type === ref.type) && coloursOf(e, s.doc, slide).some((c) => sameColourFamily(c, want)))].sort((p, q) => (ref.which === 'smallest' ? area(p) - area(q) : area(q) - area(p))).slice(0, ref.which ? 1 : undefined) : [])
         : ref.by === 'size' ? [...pool.filter((e) => !ref.type || e.type === ref.type)].sort((a, b) => (ref.which === 'largest' ? area(b) - area(a) : area(a) - area(b))).slice(0, 1)
         : ref.by === 'decorative' ? slide.elements.filter((e) => e.decorative && !e.brand)
@@ -199,6 +214,9 @@ export function resolveElements(s: DeckState, slideIds: string[], refs: ElementR
         : ref.by === 'all_objects' ? slide.elements.filter((e) => !e.brand && !e.decorative) // (the design's own decorations are named on their own: "the decorations")
         : pool.filter((e) => e.type === 'text')
       const what = ref.by === 'role' ? ref.role : ref.by === 'type' ? (ref.type === 'image' ? 'picture' : ref.type) : ref.by === 'text' ? `object with the words "${ref.text}"` : ref.by === 'color' ? `object in ${ref.color}` : ref.by === 'decorative' ? 'decoration' : ref.by === 'hidden' ? 'hidden object' : ref.by === 'size' ? (ref.type ? (ref.type === 'image' ? 'picture' : ref.type) : 'object') : ref.by === 'all_objects' ? 'object' : 'text'
+      // ("whatever is red" on the whole deck: a slide with nothing red has nothing missing, so it is not a note; when NO slide has it, that is said below)
+      if (match.length === 0 && ref.by === 'color' && slideIds.length > 1 && slideIds.length === s.slides.length) { none = `Nothing in this deck is ${ref.color}.`; continue }
+      if (match.length === 0 && slideIds.length > 1 && slideIds.length === s.slides.length) { none ??= `There is no ${what} in this deck to change.`; continue } // (asked of every slide: the ones without it are not part of the request)
       if (match.length === 0) { notes.push(`Slide ${row.n} has no ${what} to change.`); continue }
       const chosen = match.filter((e) => s.selection.elementIds.includes(e.id))
       const use = chosen.length ? chosen : match
@@ -208,7 +226,7 @@ export function resolveElements(s: DeckState, slideIds: string[], refs: ElementR
       use.forEach((e) => add(id, e))
     }
   }
-  if (items.length === 0) return { ok: false, refuse: notes[0] ?? 'I could not find that on the slide, so nothing was changed.' }
+  if (items.length === 0) return { ok: false, refuse: notes[0] ?? none ?? 'I could not find that on the slide, so nothing was changed.' }
   if (items.length > MAX_ELEMENTS) return { ok: false, refuse: `That is ${items.length} objects, more than the ${MAX_ELEMENTS} I can change in one request, so nothing was changed. Ask for fewer slides at a time (for example "slides 1 to 10").` }
   return { ok: true, items, notes }
 }

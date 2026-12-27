@@ -1,6 +1,6 @@
 import { current, isDraft, type Draft } from 'immer'
-import { IMAGE_BG_LAYOUTS, MAX_WEIGHT, themeMode, applyBrandToTheme, contentHoldsSlideWords, convertContent as convertWords, layoutChoices, syncTypedWords, composePlaceholderSlide, composeSlide, standIn, isDark, designById, getTheme, makeColors, recolor } from '@prompttoppt/theme'
-import { addDesignedSlide, baseOf, applyThemeObject, colorKey, designLookOf, findSlide, makeSlideReadable, newId, ownLookOf, photoOf, placeLogo, plain, pruneEffects, reapplyOwnLook, replaceContent, setSlideBackground, slidePhoto, swapElements, deleteSlide, type D, type IdGen, wordsToGap } from '@prompttoppt/deck-edit'
+import { IMAGE_BG_LAYOUTS, freeSpot, MAX_WEIGHT, themeMode, applyBrandToTheme, contentHoldsSlideWords, convertContent as convertWords, layoutChoices, syncTypedWords, composePlaceholderSlide, composeSlide, standIn, isDark, designById, getTheme, makeColors, recolor } from '@prompttoppt/theme'
+import { addDesignedSlide, addSlideAt, matchDeckBackground, baseOf, applyThemeObject, colorKey, designLookOf, findSlide, makeSlideReadable, newId, ownLookOf, photoOf, placeLogo, plain, pruneEffects, reapplyOwnLook, replaceContent, setSlideBackground, slidePhoto, swapElements, deleteSlide, type D, type IdGen, wordsToGap } from '@prompttoppt/deck-edit'
 import type { PlaceholderKind } from '@prompttoppt/theme'
 import { composeTemplateScene, getMorphTemplate, pictureSlots } from '@prompttoppt/theme/morph-templates'
 import { CANVAS, EFFECTS, elementSchema, themeStyleSchema, isRunBold, isRunItalic, type AspectRatio, type PhotoCredit, type ElementChange, type Effect, type LayoutId, type Presentation, type Slide, type SlideContent, type SlideElement, type TextElement, type Theme, type Transition, type TransitionSpec } from '@prompttoppt/validation'
@@ -158,7 +158,7 @@ export function setList(d: D, slideId: string, elId: string, list: 'bullet' | 'n
   touch(s)
 }
 
-/** One link for the whole text box (http/https only — the schema refuses anything else); an empty value removes it. */
+/** One link for the whole text box (a web page, an e-mail address or a phone number: the schema refuses anything else); an empty value removes it. */
 export function setLink(d: D, slideId: string, elId: string, url: string | null) {
   const s = findSlide(d, slideId)
   const e = s && findEl(s, elId)
@@ -430,7 +430,10 @@ export function duplicateSlide(d: D, slideId: string, gen: IdGen = newId): strin
 
 export function setSpeakerNotes(d: D, slideId: string, notes: string) {
   const s = findSlide(d, slideId)
-  if (s) s.speakerNotes = notes.slice(0, 5000)
+  if (!s) return
+  s.speakerNotes = notes.slice(0, 5000)
+  // the slide's content keeps its own copy of the notes, which came back when the slide was laid out again: notes a person removed must stay removed
+  if (s.content && 'speakerNotes' in s.content) s.content.speakerNotes = notes.slice(0, 1500)
 }
 
 export function setSlideLocked(d: D, slideId: string, locked: boolean) {
@@ -490,6 +493,7 @@ export function setDesignStyle(d: D, patch: Partial<NonNullable<Theme['style']>>
   const next = themeStyleSchema.safeParse({ ...now, ...patch })
   if (!next.success) return false
   if (next.data.footerText === '') delete (next.data as { footerText?: string }).footerText
+  if (next.data.footerOnTitle === false) delete (next.data as { footerOnTitle?: boolean }).footerOnTitle
   if (JSON.stringify(next.data) === JSON.stringify(now)) return false
   applyThemeObject(d, { ...theme, style: next.data })
   return true
@@ -669,10 +673,12 @@ export interface AssistChanges {
   /** slides laid out like a picture of a slide: their new objects and background */
   designCopies?: { slideId: string; elements: SlideElement[]; background: NonNullable<Slide['background']>; sourceId?: string | undefined }[] | undefined
   clearPictures?: string[] | undefined
-  pictureSwaps?: { slideId: string; elementId: string; url: string; alt: string }[] | undefined
+  pictureSwaps?: { slideId: string; elementId: string; url: string; alt: string; fit?: 'cover' | 'contain' | undefined }[] | undefined
   readability?: string[] | undefined
   pictures?: { slideId: string; url: string; alt?: string | undefined; placement?: 'background' | 'beside' | 'floating' | undefined; attribution?: PhotoCredit | undefined }[] | undefined
   duplicates?: { slideId: string; newId: string }[] | undefined
+  /** empty slides for the person to fill in (afterSlideId null = before the first slide) */
+  blanks?: { afterSlideId: string | null; newId: string }[] | undefined
   moves?: { slideId: string; afterSlideId: string | null }[] | undefined
   locks?: { slideId: string; locked: boolean }[] | undefined
   hides?: { slideId: string; hidden: boolean }[] | undefined
@@ -711,6 +717,7 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
     const at = a.atStart ? 0 : a.afterSlideId ? d.slides.findIndex((s) => s.id === a.afterSlideId) + 1 : d.slides.length
     addDesignedSlide(d, at > 0 || a.atStart ? at : d.slides.length, a.content, a.id ?? newId())
   }))
+  ;(r.blanks ?? []).forEach((b, i) => add(`blank:${i}`, (d) => { addSlideAt(d, b.afterSlideId ? d.slides.findIndex((s) => s.id === b.afterSlideId) + 1 : 0, blankSlide(d.theme as Theme, b.newId)); matchDeckBackground(d, b.newId) }))
   ;(r.duplicates ?? []).forEach((x, i) => add(`duplicate:${i}`, (d) => { let first = true; duplicateSlide(d, x.slideId, () => (first ? ((first = false), x.newId) : newId())) }))
   r.edits.forEach((e, i) => add(`edit:${i}`, (d) => replaceContent(d, e.slideId, e.content, true))) // the server already checked that a layout change was asked for
   // every background change goes through the background engine (background.ts): it reads what is behind the slide and replaces, updates or adds (never a blind new layer)
@@ -731,7 +738,7 @@ export function assistSteps(r: AssistChanges): AssistStep[] {
   // a slide laid out like a picture of a slide (its objects were drawn by code on the server, with its own words)
   ;(r.designCopies ?? []).forEach((g, i) => add(`design_copy:${i}`, (d) => { applyDesignCopy(d, g.slideId, g.elements, g.background, g.sourceId) }))
   ;(r.clearPictures ?? []).forEach((id, i) => add(`clear_pictures:${i}`, (d) => clearPictures(d, id)))
-  ;(r.pictureSwaps ?? []).forEach((x, i) => add(`picture_swap:${i}`, (d) => swapPicture(d, x.slideId, x.elementId, { url: x.url, alt: x.alt, fit: 'contain' })))
+  ;(r.pictureSwaps ?? []).forEach((x, i) => add(`picture_swap:${i}`, (d) => swapPicture(d, x.slideId, x.elementId, { url: x.url, alt: x.alt, fit: x.fit ?? 'contain' })))
   ;(r.readability ?? []).forEach((id, i) => add(`readability:${i}`, (d) => { makeSlideReadable(d, id) }))
   ;(r.pictures ?? []).forEach((p, i) => add(`photo:${i}`, (d) => placePhoto(d, p.slideId, p.placement ?? 'background', { url: p.url, alt: p.alt ?? '', prompt: '', ...(p.attribution ? { attribution: p.attribution } : {}) })))
   ;(r.moves ?? []).forEach((m, i) => add(`move:${i}`, (d) => {
@@ -1013,9 +1020,11 @@ export const wholeSlideIds = (r: AssistChanges): string[] => [...new Set((r.desi
 export function snapshotAssist(before: Presentation, after: Presentation, themeChanged: boolean, summary: string[], id: string = newId(), lookIds: string[] = [], wholeIds: string[] = []): AssistUndo {
   const had = new Set(before.slides.map((s) => s.id))
   const contents: Record<string, SlideContent> = {}
+  // (speaker notes are not words of the slide: notes alone changed are put back as notes below, and the slide is not laid out again)
+  const slideWords = (c: Slide['content']) => JSON.stringify(c ? { ...c, speakerNotes: '' } : c)
   for (const s of before.slides) {
     const now = after.slides.find((x) => x.id === s.id)
-    if (s.content && now && JSON.stringify(now.content) !== JSON.stringify(s.content)) contents[s.id] = structuredClone(s.content) as SlideContent
+    if (s.content && now && slideWords(now.content) !== slideWords(s.content)) contents[s.id] = structuredClone(s.content) as SlideContent
   }
   const backgrounds: NonNullable<AssistUndo['backgrounds']> = {}
   const colorsOf = (sl: Slide) => Object.fromEntries(sl.elements.filter((e) => e.type === 'text').map((e) => [e.id, String((e as TextElement).color)]))
@@ -1091,7 +1100,7 @@ export function revertAssist(d: D, undo: AssistUndo, part: 'all' | 'theme' | 'sl
     if (was.manual) s.manual = true; else delete s.manual
   }
   for (const [id, was] of Object.entries({ ...(undo.wholeSlides ?? {}), ...(undo.handSlides ?? {}) })) { const i = ids.includes(id) ? d.slides.findIndex((x) => x.id === id) : -1; if (i >= 0 && !d.slides[i]!.locked) d.slides[i] = structuredClone(was) as Draft<Slide> }
-  for (const [id, was] of Object.entries(undo.speakerNotes ?? {})) { const s = ids.includes(id) ? d.slides.find((x) => x.id === id) : undefined; if (s && !s.locked) s.speakerNotes = was }
+  for (const [id, was] of Object.entries(undo.speakerNotes ?? {})) { const s = ids.includes(id) ? d.slides.find((x) => x.id === id) : undefined; if (s && !s.locked) setSpeakerNotes(d, id, was) }
   for (const [id, was] of Object.entries(undo.transitions ?? {})) { const s = ids.includes(id) ? d.slides.find((x) => x.id === id) : undefined; if (s && !s.locked) { if (was) s.transition = structuredClone(was) as typeof s.transition; else delete s.transition } }
   for (const id of ids) {
     if (undo.handSlides?.[id] || undo.wholeSlides?.[id] || undo.removed?.some((r) => r.slide.id === id) || (undo.locks && id in undo.locks && !undo.contents[id] && !undo.backgrounds?.[id]) || (undo.hides && id in undo.hides && !undo.contents[id] && !undo.backgrounds?.[id]) || (undo.transitions && id in undo.transitions && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id]) || (undo.speakerNotes && id in undo.speakerNotes && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id]) || (undo.objects && id in undo.objects && !undo.contents[id] && !undo.backgrounds?.[id] && !undo.placed?.[id])) continue
@@ -1223,7 +1232,11 @@ export function placePhoto(d: D, slideId: string, placement: 'background' | 'bes
   if (!s || s.locked) return
   if (placement === 'background') { applyBackground(d, slideId, { kind: 'image', url: img.url, ...(img.attribution ? { attribution: img.attribution } : {}) }); return }
   if (placement === 'beside' && canPlaceBeside(s as Slide)) return placeImageBeside(d, slideId, img)
-  insertImageElement(d, slideId, img)
+  // in the free room of the slide when it has some, the largest that fits; else in the middle, where the person moves it
+  const { width: W, height: H } = CANVAS[d.aspectRatio]
+  const spot = [0.45, 0.36, 0.28].map((f) => { const w = Math.round(W * f); return freeSpot(d as Presentation, s as Slide, w, Math.min(Math.round((w * 3) / 4), Math.round(H * 0.7))) }).find((b) => !!b)
+  const id = insertImageElement(d, slideId, img), el = spot && id ? findEl(s, id) : null
+  if (spot && el) Object.assign(el, { x: spot.x, y: spot.y, width: spot.width, height: spot.height })
 }
 
 /** A picture can go beside the text on a designed slide of plain points (bullets, or picture and text already) whose words all fit the picture-and-text layout. */

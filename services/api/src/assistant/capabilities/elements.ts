@@ -1,7 +1,8 @@
 import type { z } from 'zod'
-import { alreadyAsked, effectAlready, groupAlready, layerAlready, planDistribute, planGroup, newOverlaps, describeElement, planChartFromTable, planCopy, planElementChange, planLayer, planShapeAdd, planTextBox, planShapeRow, planNewChart, planCrop, planCopyLook, type ElementOp, planSourceLine } from '@prompttoppt/theme'
+import { stackUnder, alreadyAsked, alreadyState, effectAlready, groupAlready, layerAlready, planDistribute, planGroup, newOverlaps, describeElement, planChartFromTable, planCopy, planElementChange, planLayer, planShapeAdd, planTextBox, planShapeRow, planNewChart, planCrop, planCopyLook, type ElementOp, planSourceLine, SIDES, type Beside } from '@prompttoppt/theme'
 import { planEffect } from '../effects-plan.ts'
 import { figuresInTextNotIn, figuresOf } from '../../generation/policy.ts'
+import { cardUnder, emptyCard } from '@prompttoppt/theme'
 import type { ElementChange, PaintedEffect, SlideElement, TextElement } from '@prompttoppt/validation'
 import { numberOf, type DeckState } from '../state.ts'
 import { COLOUR_NAMES, needsObjects, resolveElements } from '../resolve.ts'
@@ -33,9 +34,89 @@ const DESIGN_LOCK_OPS = new Set(['delete', 'hide', 'show'])
 const designLockOpen = (v: { elements: { by: string }[]; ops: { op: string }[] }) => v.elements.some((r) => r.by === 'decorative') && v.ops.every((o) => DESIGN_LOCK_OPS.has(o.op))
 /** "make all the pictures look like THIS one": the selection names the object copied FROM, so it does not narrow the objects changed ("the pictures" stays all of them) */
 const targetState = (state0: DeckState, v: { ops: { op: string; from?: unknown }[] }, virtual?: DeckState['doc']): DeckState => { const state = virtual ? { ...state0, doc: virtual } : state0; return (v.ops.some((o) => o.op === 'copy_look' && (o.from as { by?: string } | undefined)?.by === 'selected') && v.ops.every((o) => o.op === 'copy_look') ? { ...state, selection: { ...state.selection, elementIds: [] } } : state) }
+/**
+ * "make the founders' photos round": the person named PICTURES, so a plan that reaches for every SHAPE on the slide is held to pictures. As shapes it turned an accent line and two name cards into
+ * circles on a slide with no photo at all (round 7, 2026-12-25). Only when the words name pictures and no shape-like thing (a box, a circle, a card, an icon…).
+ */
+const PICTURE_WORDS = /\b(?:photos?|pictures?|images?|pics?|headshots?|portraits?|photographs?)\b/i
+const SHAPE_WORDS = /\b(?:shapes?|box(?:es)?|circles?|cards?|badges?|initials|avatars?|icons?|logos?|rectangles?|squares?|lines?|bars?|backgrounds?)\b/i
+export function picturesAsSaid<R extends { by: string }>(refs: R[], instruction: string): R[] {
+  if (!PICTURE_WORDS.test(instruction) || SHAPE_WORDS.test(instruction.replace(/\bround(?:ed)?\b/gi, ''))) return refs
+  return refs.map((r) => (r.by === 'type' && (r as { type?: string }).type === 'shape' ? { ...r, type: 'image' } : r))
+}
+/**
+ * "make the step headings centred": the person named a KIND in the plural; a plan that lists some of them by words the person never typed (three of four headings, round 7, 2026-12-25) is
+ * held to the whole kind. A list the person typed ("make Open and Sell bold") stays as it is.
+ */
+const KIND_PLURALS: [RegExp, string][] = [[/\bheadings\b/i, 'heading'], [/\bsubtitles\b/i, 'subtitle'], [/\bcaptions\b/i, 'caption'], [/\b(?:numbers|figures|metrics|stats)\b/i, 'metric'], [/\bquotes\b/i, 'quote']]
+export function kindAsSaid<R extends { by: string }>(refs: R[], instruction: string): R[] {
+  const texts = refs.map((r) => (r.by === 'text' ? String((r as { text?: unknown }).text ?? '') : null))
+  if (refs.length < 2 || texts.some((t) => t === null || !t.trim())) return refs
+  const said = instruction.toLowerCase()
+  if (texts.some((t) => said.includes(t!.toLowerCase()))) return refs
+  const role = KIND_PLURALS.find(([re]) => re.test(instruction))?.[1]
+  return role ? [{ by: 'role', role } as unknown as R] : refs
+}
 /** references that name a SET of objects ("all the objects", "all the text"): members with nothing to change are not part of the request */
 const SET_NAMES = new Set(['all_objects', 'all_text', 'decorative', 'hidden'])
+/** the values an operation types into data: each must be the person's own */
+/** the person asked for a LINE (a series drawn as a line), not a trend line or a line chart */
+export const lineSaid = (t: string): boolean => /\blines?\b/i.test(t.replace(/\btrend\s*-?\s*lines?\b/gi, '').replace(/\blines?\s+(?:chart|graph)s?\b/gi, ''))
+const typedValues = (op: ElementOp): string => op.op === 'table_cell' ? op.text : op.op === 'chart_value' ? String(op.value) : op.op === 'chart_add' ? op.values.join(' ') : op.op === 'table_rows' && op.action === 'add' ? (op.cells ?? []).map((x) => (typeof x === 'string' ? x : x.text)).join(' ') : ''
+/** the operations that take rows or columns out of a table or put them in */
+const REBUILDS = new Set(['table_rows', 'table_columns'])
+/** why a request that takes rows (or columns) OUT and puts others IN cannot be done in full; null when it can, or when it is not such a rebuild */
+function brokenRebuild(doc: DeckState['doc'], slide: DeckState['doc']['slides'][number], el: SlideElement, ops: ElementOp[], madeUp: (typed: string) => string[]): string | null {
+  const steps = ops.filter((o) => REBUILDS.has(o.op)) as Extract<ElementOp, { op: 'table_rows' | 'table_columns' }>[]
+  if (!steps.some((o) => o.action === 'remove') || !steps.some((o) => o.action === 'add')) return null
+  let now = el
+  for (const op of steps) {
+    const bad = madeUp(typedValues(op))
+    if (bad.length) return `the figure ${bad.join(', ')} is not in your message, your deck or your sources`
+    const planned = planElementChange(doc, slide, now, op, false)
+    if (!planned.ok) return planned.why
+    now = { ...now, ...(planned.change.patch ?? {}) } as SlideElement
+  }
+  return null
+}
+/** an outline, a shadow or rounded corners belong to the box a text stands on, not to its words ("make our side stand out" = a border on that side's card: refused as "a heading is not a shape", 2026-12-24) */
+const ofTheBox = (x: { op: string }) => { const o = x as Extract<ElementOp, { op: 'shape_style' }>; return o.op === 'shape_style' && o.fill === undefined && o.gradient === undefined && o.opacity === undefined && (o.stroke !== undefined || o.strokeWidth !== undefined || o.shadow !== undefined || o.radius !== undefined || o.dash !== undefined) }
+type Item = { slideId: string; element: SlideElement }
+/** the kind of object an operation is only for: "put the pro plan first in the table" found the title "Our plans" by its words too, and the title was then reported as a part not done (2026-12-24) */
+const kindFor = (op: string) => (op.startsWith('table_') || op === 'chart_from_table' ? 'table' : op.startsWith('chart_') ? 'chart' : null)
+const ofTheirKind = (items: Item[], ops: { op: string }[]): Item[] => {
+  const kinds = new Set(ops.map((o) => kindFor(o.op))), kind = kinds.size === 1 ? [...kinds][0] : null
+  return kind && items.some((i) => i.element.type === kind) ? items.filter((i) => i.element.type === kind) : items
+}
+/** each object with the operations that are really its own: a text's box operations go to the card under it (once, however many of its texts were named), and a text deleted takes the card only it stood on */
+function eachWithItsOps<O extends { op: string }>(doc: DeckState['doc'], items: Item[], ops: O[]): (Item & { ops: O[] })[] {
+  if (!ops.some((o) => o.op !== 'group' && o.op !== 'ungroup')) return []
+  const out: (Item & { ops: O[] })[] = [], cards = new Set(items.map((i) => i.element.id)), boxed = ops.filter(ofTheBox)
+  for (const it of items) {
+    const slide = doc.slides.find((s) => s.id === it.slideId), card = boxed.length && slide && it.element.type === 'text' ? cardUnder(doc, slide, it.element) : null
+    if (!card) { out.push({ ...it, ops }); continue }
+    const own = ops.filter((o) => !ofTheBox(o))
+    if (own.length) out.push({ ...it, ops: own })
+    if (!cards.has(card.id)) { cards.add(card.id); out.push({ slideId: it.slideId, element: card, ops: boxed }) }
+  }
+  if (ops.length === 1 && ops[0]!.op === 'delete') for (const slide of doc.slides) for (const e of emptyCard(doc, slide, items.filter((i) => i.slideId === slide.id).map((i) => i.element))) if (!cards.has(e.id)) { cards.add(e.id); out.push({ slideId: slide.id, element: e, ops }) }
+  return out
+}
 const isDesignLocked = (e: { decorative?: boolean | undefined; locked: boolean }) => !!e.decorative && e.locked
+
+/** a word taken out of a line, with the space it leaves closed up; a line that began with it keeps its capital letter */
+function withoutWord<R extends { text: string }>(runs: R[], re: RegExp): { runs: R[]; hits: number } {
+  let hits = 0
+  const began = runs.map((r) => r.text).join('').trimStart()
+  const cut = runs.map((r) => { const n = r.text.match(re)?.length ?? 0; hits += n; return n ? { ...r, text: r.text.replace(re, '').replace(/ {2,}/g, ' ').replace(/ +([,.;:!?])/g, '$1') } : r })
+  const at = cut.findIndex((r) => r.text.trim())
+  if (at >= 0 && new RegExp(re.source, 'iu').exec(began)?.index === 0) {
+    const first = cut[at]!, capital = /^\p{Lu}/u.test(began)
+    const t = first.text.replace(/^[\s,;:·-]+/, '')
+    cut[at] = { ...first, text: capital ? t.charAt(0).toUpperCase() + t.slice(1) : t }
+  }
+  return { runs: cut, hits }
+}
 
 export const element: Capability<z.infer<typeof VALUES.element>> = {
   family: 'element', values: VALUES.element, scope: 'slides', cost: 'action',
@@ -60,17 +141,24 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
     const rewrites = v.ops.filter((o): o is { op: 'rewrite_text'; request: string; text?: string | null } => o.op === 'rewrite_text') // (its own op: it never reaches the geometry planner)
     const replaces = v.ops.filter((o): o is { op: 'replace_words'; find: string; with: string } => o.op === 'replace_words') // (done by code, below: never the geometry planner, never a model)
     // (the play order and "remove the Nth animation" are about the SLIDE's list of animations: done below, never planned on each object named)
-    let rest = v.ops.filter((o) => o.op !== 'add_shape' && o.op !== 'add_text' && o.op !== 'copy_object' && o.op !== 'add_chart' && o.op !== 'rewrite_text' && o.op !== 'replace_words' && o.op !== 'animate_sequence' && o.op !== 'animate_remove_at')
+    let rest = v.ops.filter((o) => o.op !== 'add_shape' && o.op !== 'add_text' && o.op !== 'source_line' && o.op !== 'copy_object' && o.op !== 'add_chart' && o.op !== 'rewrite_text' && o.op !== 'replace_words' && o.op !== 'animate_sequence' && o.op !== 'animate_remove_at')
     // everything a typed value (a cell, a figure) may be traced to: the person's own words, the deck as it is, the sources and pages
     const deckText = JSON.stringify(ctx.state.doc.slides.map((s) => s.elements.map((e) => (e.type === 'text' ? e.paragraphs.map((p) => p.runs.map((x) => x.text).join('')) : e.type === 'table' ? [e.header, e.rows] : e.type === 'chart' ? [e.labels, e.series] : ''))))
     const corpus = [ctx.instruction, ...ctx.material.map((m) => m.text), deckText].join('\n')
     const needObjects = needsObjects(v.ops)
-    const r = needObjects ? resolveElements(targetState(ctx.state, v, ctx.virtual), ids, v.elements, v.ops.map((o) => o.op)) : { ok: true as const, items: [] as { slideId: string; element: import('@prompttoppt/validation').SlideElement }[], notes: [] as string[] }
+    const r = needObjects ? resolveElements(targetState(ctx.state, v, ctx.virtual), ids, kindAsSaid(picturesAsSaid(v.elements, ctx.instruction), ctx.instruction), v.ops.map((o) => o.op), { wholeObjects: !v.ops.some((o) => o.op === 'replace_words' || o.op === 'rewrite_text' || ('words' in o && !!o.words)) }) : { ok: true as const, items: [] as { slideId: string; element: import('@prompttoppt/validation').SlideElement }[], notes: [] as string[] }
     if (!r.ok) return { ops: [], refused: ['refuse' in r ? [r.refuse] : [r.ask.text]].flat() }
     const notes = [...r.notes], refused: string[] = [], already: string[] = []
     // "already so" is said ONCE per kind of object and state, with all its slides ("The title on slides 1 to 10 already is like that"), never one line per slide
-    const same = new Map<string, number[]>()
-    const alreadyAt = (desc: string, state: string, n: number) => { const k = `${desc}|${state}`; same.set(k, [...(same.get(k) ?? []), n]) }
+    // an object that is one of many of its kind ("a heading", "a number") is named by its words, so "the headings "Open", "Sell" and "Snap" on slide 4" is said, never "a heading on slide 4" for three of them
+    const same = new Map<string, { ns: number[]; names: string[] }>()
+    const alreadyAt = (desc: string, state: string, n: number, el?: import('@prompttoppt/validation').SlideElement) => {
+      const words = el?.type === 'text' && /^(a |the text box$)/.test(desc) ? el.paragraphs.map((p) => p.runs.map((x) => x.text).join('')).join(' ').replace(/\s+/g, ' ').trim() : ''
+      const kind = words ? desc.replace(/^(a|the) /, '') : desc
+      const k = `${kind}|${state}`, g = same.get(k) ?? { ns: [], names: [] }
+      g.ns.push(n); if (words) g.names.push(`"${words.length > 40 ? `${words.slice(0, 39)}…` : words}"`)
+      same.set(k, g)
+    }
     // "make them all the same size": the size is chosen HERE from what the matched text already has (the most common one, the larger on a tie), never by the model
     rest = rest.map((o) => {
       if (o.op !== 'font_size' || !o.same) return o
@@ -138,16 +226,20 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
       const esc = rp.find.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       if (!esc) continue
       const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'giu')
-      const cased = (m: string) => (m === m.toUpperCase() && m !== m.toLowerCase() ? rp.with.toUpperCase() : m[0] && m[0] === m[0].toUpperCase() && m[0] !== m[0].toLowerCase() ? rp.with.charAt(0).toUpperCase() + rp.with.slice(1) : rp.with)
+      // (a name typed in small letters is still a name: "Rosa Delgado" becomes "Rosa Delgado-Ruiz", never "Rosa delgado-ruiz")
+      const names = (m: string) => /\s/.test(m) && m.split(/\s+/).every((w) => /^\p{Lu}/u.test(w)) && rp.with === rp.with.toLowerCase()
+      const cased = (m: string) => (names(m) ? rp.with.replace(/(?<![\p{L}\p{N}'’])\p{Ll}/gu, (x) => x.toUpperCase()) : m === m.toUpperCase() && m !== m.toLowerCase() ? rp.with.toUpperCase() : m[0] && m[0] === m[0].toUpperCase() && m[0] !== m[0].toLowerCase() ? rp.with.charAt(0).toUpperCase() + rp.with.slice(1) : rp.with)
       let found = 0
       for (const it of r.items) {
         const el = it.element
         if (el.type !== 'text') continue
         let hits = 0
-        const paragraphs = el.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, text: x.text.replace(re, (m) => { hits++; return cased(m) }) })) }))
+        const paragraphs = rp.with ? el.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, text: x.text.replace(re, (m) => { hits++; return cased(m) }) })) }))
+          : el.paragraphs.map((p) => { const cut = withoutWord(p.runs, re); hits += cut.hits; return cut.hits ? { ...p, runs: cut.runs } : p })
         if (!hits) continue
         found += hits
-        elementChanges.push({ slideId: it.slideId, elementId: el.id, patch: { paragraphs }, verb: `Replaced "${rp.find.trim()}" with "${rp.with}" in {}`, desc: describeElement(el) })
+        if (!rp.with && !paragraphs.some((p) => p.runs.some((x) => x.text.trim()))) { refused.push(`Slide ${numberOf(ctx.state, it.slideId)}: "${rp.find.trim()}" is all ${describeElement(el)} says, so I left it. Say "delete it" to take the box away.`); continue }
+        elementChanges.push({ slideId: it.slideId, elementId: el.id, patch: { paragraphs }, verb: rp.with ? `Replaced "${rp.find.trim()}" with "${rp.with}" in {}` : `Took "${rp.find.trim()}" out of {}`, desc: describeElement(el) })
       }
       if (!found) refused.push(`The word "${rp.find.trim()}" is not in ${ids.length > 1 ? 'your deck' : 'this slide'}, so nothing was changed.`)
     }
@@ -214,6 +306,13 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
       }
       if (ids.every((id) => id === srcId)) refused.push(`Say which slide to copy it to: slide ${cp.fromSlide} is the one it comes from.`)
     }
+    // "a thin line UNDER THE TITLE": an object named together with a side is where the new one goes, never the slide's own edge. (An object only selected is not named: "add a line at the bottom")
+    const besideOf = (slideId: string, at: string | undefined): Beside | undefined => {
+      const side = at === 'under_title' ? 'bottom' : at
+      if (!side || !(side in SIDES) || !v.elements.length || v.elements.some((e) => e.by === 'selected')) return undefined
+      const found = resolveElements(targetState(ctx.state, v, ctx.virtual), [slideId], v.elements, [])
+      return found.ok && found.items.length === 1 ? { el: found.items[0]!.element, side: side as Beside['side'] } : undefined
+    }
     for (const a of adds) {
       const targets = a.around ? r.items.map((i) => ({ slideId: i.slideId, around: i.element })) : ids.map((slideId) => ({ slideId, around: undefined }))
       for (const t of targets) {
@@ -222,7 +321,7 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
         const n = numberOf(ctx.state, t.slideId) || ctx.virtual.slides.indexOf(slide) + 1
         // several equal shapes in a row: one plan for the whole row (one size, equal gaps, free room)
         if (a.count && a.count >= 2 && !t.around) { const row = planShapeRow(ctx.virtual, slide, a, ctx.newId); if (!row.ok) refused.push(`Slide ${n}: ${row.why}, so I added nothing there.`); else elementChanges.push(...row.changes); continue }
-        const planned = planShapeAdd(ctx.virtual, slide, a, ctx.newId(), t.around)
+        const planned = planShapeAdd(ctx.virtual, slide, a, ctx.newId(), t.around, t.around ? undefined : besideOf(t.slideId, a.at))
         if (!planned.ok) refused.push(`Slide ${n}: ${planned.why}, so I added nothing there.`)
         else elementChanges.push(planned.change)
       }
@@ -230,15 +329,43 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
     // a NEW text box: its words are the person's own (never the model's), found in the message; none given = an empty box, as the editor's Text button makes
     for (const tx of newTexts) {
       const norm = (t: string) => t.toLowerCase().replace(/[\s"'“”‘’]+/g, ' ').trim()
-      if (tx.text && !norm(ctx.instruction).includes(norm(tx.text))) { refused.push(`I did not add the text box: the words "${tx.text.slice(0, 60)}" are not in your message, and I never put words in your mouth. Tell me the words and I will add the box.`); continue }
+      // (a line to fill in by hand, "Signature: ______", and a quote with the name they gave ("…" - Ravi) are the person's words, put in order: nothing is said that they did not say)
+      const toFillIn = (s: string) => { const w = s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [], said = new Set(ctx.instruction.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []); return (/_{3,}|\.{4,}/.test(s) || ctx.instruction.match(/["“][^"“”]{3,}["”]/g)?.some((q) => norm(s).includes(norm(q)))) && w.length > 0 && w.every((x) => said.has(x)) }
+      if (tx.text && !norm(ctx.instruction).includes(norm(tx.text)) && !toFillIn(tx.text)) { refused.push(`I did not add the text box: the words "${tx.text.slice(0, 60)}" are not in your message, and I never put words in your mouth. Tell me the words and I will add the box.`); continue }
       for (const sid of ids) {
         const slide = ctx.virtual.slides.find((x) => x.id === sid)
         if (!slide) continue
         const n = numberOf(ctx.state, sid) || ctx.virtual.slides.indexOf(slide) + 1
-        const planned = planTextBox(ctx.virtual, slide, tx, ctx.newId())
+        const beside = besideOf(sid, tx.at)
+        // the words already under it are part of the new words ("to reach launch" → "write 'to reach launch and first hires' under $500K"): those words are rewritten, never said twice
+        const under = beside?.side === 'bottom' && tx.text ? stackUnder(ctx.virtual, slide, beside.el).find((e) => e.type === 'text') : undefined
+        const was = under?.type === 'text' ? under.paragraphs.map((p) => p.runs.map((x) => x.text).join('')).join(' ').replace(/\s+/g, ' ').trim() : ''
+        if (under?.type === 'text' && was && norm(tx.text!) !== norm(was) && ` ${norm(tx.text!)} `.includes(` ${norm(was)} `)) {
+          const first = under.paragraphs[0]?.runs[0]
+          const { text: _t, ...look } = first ?? { text: '' }
+          elementChanges.push({ slideId: sid, elementId: under.id, patch: { paragraphs: [{ ...(under.paragraphs[0] ?? {}), runs: [{ ...look, text: tx.text!.trim() }] }] }, verb: `Changed "${was}" to "${tx.text!.trim()}" in {}`, desc: describeElement(under) })
+          continue
+        }
+        const planned = planTextBox(ctx.virtual, slide, tx, ctx.newId(), beside)
         if (!planned.ok) refused.push(`Slide ${n}: ${planned.why}, so I added no text box there.`)
         else elementChanges.push(planned.change)
       }
+    }
+    // a SOURCE LINE, in the person's OWN words (never a source the model made up): under the chart or table named, selected or alone on the slide; with none there, the source of the slide itself
+    for (const op of v.ops) if (op.op === 'source_line') for (const sid of ids) {
+      const slide = ctx.virtual.slides.find((x) => x.id === sid)
+      if (!slide) continue
+      const n = numberOf(ctx.state, sid) || ctx.virtual.slides.indexOf(slide) + 1
+      const data = (els: SlideElement[]) => els.filter((e) => e.type === 'chart' || e.type === 'table')
+      const named = v.elements.length && !v.elements.every((e) => e.by === 'selected') ? resolveElements(targetState(ctx.state, v, ctx.virtual), [sid], v.elements, []) : null
+      const all = data(slide.elements), picked = data(slide.elements.filter((e) => ctx.selection.elementIds.includes(e.id)))
+      const under = named?.ok && data(named.items.map((i) => i.element)).length ? data(named.items.map((i) => i.element)) : picked.length ? picked : all
+      const said = op.text.replace(/^\s*source[s]?\s*[:\-]\s*/i, '')
+      if (!inOwnWords(said, ctx.instruction)) { refused.push(`Slide ${n}: tell me the source to write${under.length === 1 ? ` under ${describeElement(under[0]!)}` : ''} (for example "add a source under the chart: Annual report 2025"), and I will add it.`); continue }
+      if (under.length > 1) { refused.push(`Slide ${n} has ${under.length} charts and tables: select the one the source belongs to and ask again.`); continue }
+      const planned = planSourceLine(ctx.virtual, slide, under[0] ?? null, said, ctx.newId())
+      if (!planned.ok) refused.push(`Slide ${n}: ${planned.why}, so I added no source line there.`)
+      else elementChanges.push(planned.change)
     }
     // a NEW chart from figures the person typed: every figure must be in their message (never made up), and it goes in free room on each slide named
     for (const ch of newCharts) {
@@ -278,7 +405,8 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
         else elementChanges.push(planned.change)
       }
     }
-    for (const { slideId, element: el } of rest.filter((o) => o.op !== 'group' && o.op !== 'ungroup').length ? r.items : []) {
+    const asked = rest
+    for (const { slideId, element: el, ops: rest } of eachWithItsOps(ctx.virtual, ofTheirKind(r.items, asked), asked)) {
       const slide = ctx.virtual.slides.find((x) => x.id === slideId)
       if (!slide) continue
       const n = numberOf(ctx.state, slideId) || ctx.virtual.slides.indexOf(slide) + 1
@@ -288,7 +416,9 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
       const openLock = designLockOpen(v) && isDesignLocked(el)
       let working = openLock ? { ...structuredClone(el), locked: false } : structuredClone(el)
       let merged = null as ElementChange | null
-      let alreadyPart: string | null = null // (one of several asks that already holds: left out of the change, never claimed as done)
+      let alreadyPart: { desc: string; state: string } | null = null // (one of several asks that already holds: left out of the change, never claimed as done)
+      // "already is bold" when the words name all of it, else "already is like that"
+      const stateOf = (c: import('@prompttoppt/validation').ElementChange) => { const w = alreadyState(c); return !w ? 'is like that' : /^with /.test(w) && !w.includes(', ') ? `+has ${w.slice(5)}` : `+is ${w}` }
       // objects an operation moved to make room (they swap places with it): later operations and the overlap check see them where they went
       let workSlide = slide
       const roomMade: ElementChange[] = []
@@ -323,7 +453,7 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
         const fx = planEffect(slide, el, op as Extract<ElementOp, { op: 'animate' | 'animate_clear' | 'animate_order' | 'animate_start' }>, trig)
         if (!fx.ok) { refused.push(`Slide ${n}: ${fx.why}, so I left it.`); continue }
         notes.push(...fx.notes.map((t) => `Slide ${n}: ${t}`))
-        if (effectAlready(slide, fx.change)) alreadyAt(fx.change.desc, 'clear' in fx.change.effect! ? 'has no animation' : 'has that animation', n)
+        if (effectAlready(slide, fx.change)) alreadyAt(fx.change.desc, 'clear' in fx.change.effect! ? 'has no animation' : 'has that animation', n, el)
         else elementChanges.push(fx.change)
       }
       // "… start automatically / one after another" said with a NEW animation: the start goes on the new animation
@@ -341,16 +471,25 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
         if ('why' in p && (op as { from: { by: string } }).from.by === 'all_objects' && p.why.includes('to match')) { quietSkips++; continue } // (slide to slide: an object with nothing to match on the source slide simply has nothing to copy)
         if ('why' in p) { refused.push(`Slide ${n}: ${p.why}, so I left it.`); continue }
         const ch = { slideId, elementId: el.id, desc: describeElement(el), effect: { paint: p.paint }, verb: `Gave {} the animations of ${p.from}` }
-        if (effectAlready(slide, ch)) alreadyAt(describeElement(el), `has those animations`, n)
+        if (effectAlready(slide, ch)) alreadyAt(describeElement(el), `has those animations`, n, el)
         else elementChanges.push(ch)
       }
+      const broken = brokenRebuild(ctx.virtual, workSlide, working, rest as ElementOp[], (t) => figuresInTextNotIn(t, corpus))
+      if (broken) refused.push(`Slide ${n}: I left the rows and columns of ${describeElement(el)} as they were, because a part of that change could not be done: ${broken}.`)
       for (const op of rest.filter((o) => o.op !== 'animate' && o.op !== 'animate_clear' && o.op !== 'animate_order' && o.op !== 'animate_start' && o.op !== 'copy_animation' && o.op !== 'chart_from_table' && o.op !== 'distribute' && o.op !== 'group' && o.op !== 'ungroup')) {
+        // rows or columns taken out AND put in are one rebuild of the table: when a part of it cannot be done, none of it is (the rows taken out would be lost)
+        if (broken && REBUILDS.has(op.op)) continue
         // a value typed into data must be the person's own: a number that is nowhere in their message, the deck or the sources is refused
-        if (op.op === 'table_cell' || op.op === 'chart_value' || op.op === 'chart_add') {
-          const bad = figuresInTextNotIn(op.op === 'table_cell' ? op.text : op.op === 'chart_add' ? op.values.join(' ') : String(op.value), corpus)
+        const typed = typedValues(op as ElementOp)
+        if (typed) {
+          const bad = figuresInTextNotIn(typed, corpus)
           if (bad.length) { refused.push(`Slide ${n}: I did not set that: the figure ${bad.join(', ')} is not in your message, your deck or your sources, and I never make up numbers. Tell me the figure and I will use it.`); continue }
         }
         // a name is the person's own words: one that is not in their message is never set
+        if (op.op === 'chart_rename' && !ctx.instruction.toLowerCase().includes(op.to.trim().toLowerCase())) { refused.push(`Slide ${n}: I did not rename it: the new name must be your own words, written in your message. Tell me exactly what to call it.`); continue }
+        // a new series said as a LINE ("add a second line to the chart for Paying traders") on a bar chart: drawn as a line over the bars (a combo chart). Read by code from the person's
+        // words, never left to the model: round 8 (2026-12-25) added a fourth bar instead. "trend line" and "line chart" are other things.
+        if (op.op === 'chart_add' && op.kind === 'series' && !op.as && el.type === 'chart' && el.chartType === 'bar' && lineSaid(ctx.instruction)) op.as = 'line'
         if (op.op === 'rename' && !ctx.instruction.toLowerCase().includes(op.name.trim().toLowerCase())) { refused.push(`Slide ${n}: I did not rename it: the name must be your own words, written in your message. Tell me exactly what to call it.`); continue }
         let planned
         if (op.op === 'crop') {
@@ -380,11 +519,6 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
           const dim = op.dimension ?? 'both'
           planned = planElementChange(ctx.virtual, workSlide, working, { op: 'resize', width: dim === 'height' ? working.width : size.width, height: dim === 'width' ? working.height : size.height } as ElementOp, templateText)
           if (planned.ok) planned.change.verb = `Made {} ${dim === 'both' ? 'the same size as' : dim === 'width' ? 'as wide as' : 'as tall as'} ${size.desc}`
-        } else if (op.op === 'source_line') {
-          // a source line under a chart or table, in the person's OWN words (never a source the model made up): asked for when the message names none
-          const said = op.text.replace(/^\s*source[s]?\s*[:\-]\s*/i, '')
-          if (!inOwnWords(said, ctx.instruction)) { refused.push(`Slide ${n}: tell me the source to write under ${describeElement(el)} (for example "add a source under the chart: Annual report 2025"), and I will add it.`); continue }
-          planned = planSourceLine(ctx.virtual, workSlide, working, said, ctx.newId())
         } else if (op.op === 'copy_look') {
           // the object whose look is copied: on the slide named, else on this slide, else the one object the reference names in the deck; never the object itself
           const from = op.from as { by: string }
@@ -421,15 +555,15 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
         }
         const c = planned.change
         // a part of the ask that is already true of the object as it stands now ("a bar chart" that is one) is not a change: leaving it out keeps the reply to what was really done
-        if (!planned.others?.length && alreadyAsked(working, c)) { alreadyPart = c.desc; continue }
+        if (!planned.others?.length && alreadyAsked(working, c)) { alreadyPart = { desc: c.desc, state: stateOf(c) }; continue }
         merged = merged ? mergeChange(merged, c) : { ...c }
         if (c.remove) break
         working = { ...working, ...(c.patch ?? {}) } as typeof working
       }
-      if (!merged) { if (alreadyPart) alreadyAt(alreadyPart, 'is like that', n); continue }
-      if (merged.layer && !merged.patch && layerAlready(slide, merged)) { alreadyAt(merged.desc, merged.layer === 'above' || merged.layer === 'behind' ? `is ${merged.layer === 'above' ? 'in front of' : 'behind'} that object` : `is at the ${merged.layer}`, n); continue }
+      if (!merged) { if (alreadyPart) alreadyAt(alreadyPart.desc, alreadyPart.state, n, el); continue }
+      if (merged.layer && !merged.patch && layerAlready(slide, merged)) { alreadyAt(merged.desc, merged.layer === 'above' || merged.layer === 'behind' ? `is ${merged.layer === 'above' ? 'in front of' : 'behind'} that object` : `is at the ${merged.layer}`, n, el); continue }
       // something that already is as asked is not "changed": no step, no history entry, and the person is told
-      if (alreadyAsked(el, merged)) alreadyAt(merged.desc, 'is like that', n)
+      if (alreadyAsked(el, merged)) alreadyAt(merged.desc, stateOf(merged), n, el)
       else {
         elementChanges.push(...roomMade, merged)
         // moving or growing something onto another object only happens when the person said so ("anyway"), and never silently
@@ -437,11 +571,16 @@ export const element: Capability<z.infer<typeof VALUES.element>> = {
         if (hit.length) notes.push(`Slide ${n}: ${merged.desc} now overlaps ${[...new Set(hit.map(describeElement))].slice(0, 3).join(' and ')}. Say if you want it moved somewhere else.`)
       }
     }
-    for (const [k, ns] of same) {
-      const [desc, state] = k.split('|') as [string, string]
+    const andList = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+    for (const [k, { ns, names }] of same) {
+      const [kind, state] = k.split('|') as [string, string]
       const u = [...new Set(ns)].sort((a, b) => a - b)
       const where = u.length === 1 ? `slide ${u[0]}` : u.length > 2 && u.every((x, i) => i === 0 || x === u[i - 1]! + 1) ? `slides ${u[0]} to ${u.at(-1)}` : `slides ${u.slice(0, -1).join(', ')} and ${u.at(-1)}`
-      already.push(`${desc.charAt(0).toUpperCase()}${desc.slice(1)} on ${where} already ${state}.`)
+      const named = [...new Set(names)], many = named.length > 1
+      const who = !named.length ? kind : `the ${many ? (/(x|s)$/.test(kind) ? `${kind}es` : `${kind}s`) : kind} ${andList(named.length > 5 ? [...named.slice(0, 4), `${named.length - 4} more`] : named)}`
+      // ("is already bold", "already has a soft shadow"; the general ones: "already is like that"; several named: "are already bold")
+      const verb = state.startsWith('+is ') ? `${many ? 'are' : 'is'} already ${state.slice(4)}` : state.startsWith('+has ') ? `already ${many ? 'have' : 'has'} ${state.slice(5)}` : `already ${many ? state.replace(/^is /, 'are ').replace(/^has /, 'have ') : state}`
+      already.push(`${who.charAt(0).toUpperCase()}${who.slice(1)} on ${where} ${verb}.`)
     }
     if (sourceOnly && !elementChanges.length && !refused.length && !already.length) refused.push('The only object named is the one whose look you want copied. Say which objects should get its look (for example "all the other pictures").')
     // the play order of a slide in one go ("title, then subtitle, then picture"), and "remove the 3rd animation": slide-level, worked out from the slide's own list of animations

@@ -1,11 +1,11 @@
 // Fills the server's translation table (ui_translation) for the website's main pages, so the first real visitor in a language gets the page from the table, not from the model.
-//   E2E_WEB=https://slidesdone.app node e2e/warm-translations.mjs [languages…]      (default: all 13)      Run after a deploy that changed the site's text.
+//   E2E_WEB=https://slidesdone.app node e2e/warm-translations.mjs [languages…]      (default: the released ones)      Run after a deploy that changed the site's text.
 // It opens each page with the language chosen (as a visitor would), scrolls to the end so lazy parts appear, and waits until translating has finished. Costs a few cents of the fast model once.
 import { launch } from './lib.mjs'
 
 const WEB = process.env.E2E_WEB
 if (!WEB) { console.error('Set E2E_WEB to the website to warm, e.g. https://slidesdone.app'); process.exit(1) }
-const LANGS = process.argv.slice(2).length ? process.argv.slice(2) : ['ar', 'de', 'es', 'fr', 'hi', 'id', 'it', 'zh', 'pl', 'pt', 'vi', 'hu', 'sv']
+const LANGS = process.argv.slice(2).length ? process.argv.slice(2) : ['ar', 'de', 'es', 'fr', 'hi']
 const PAGES = ['/', '/pricing', '/templates', '/guides', '/support', '/about', '/login', '/signup', '/terms', '/privacy', '/refunds', '/blog']
 const b = await launch()
 for (const lang of LANGS) {

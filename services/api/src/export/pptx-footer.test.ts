@@ -16,6 +16,12 @@ describe('PowerPoint export draws the footer the editor draws', () => {
     const off: Presentation = { ...on, theme: { ...on.theme, style: { ...(on.theme.style as object), footer: 'none' } as never } }
     expect(await xmlOf(off, 2)).not.toContain('02 / 03')
   })
+  it('on the title slide too when the person asked for it there (style footerOnTitle)', async () => {
+    const u = await signUp('ftr3'); const { doc } = await makeDeck(u.id, 2)
+    const deck: Presentation = { ...doc, theme: { ...doc.theme, style: { ...(doc.theme.style as object), footer: 'number', footerOnTitle: true } as never }, slides: doc.slides.map((s, i) => ({ ...s, layoutId: i === 0 ? 'title' : 'title-body' })) as never }
+    expect(await xmlOf(deck, 1)).toContain('01 / 02')
+    expect(await xmlOf(deck, 2)).toContain('02 / 02')
+  })
   it('"brand" style also shows the deck title on the left', async () => {
     const u = await signUp('ftr2'); const { doc } = await makeDeck(u.id, 2)
     const deck: Presentation = { ...doc, title: 'Quarterly Review', theme: { ...doc.theme, style: { ...(doc.theme.style as object), footer: 'brand' } as never }, slides: doc.slides.map((s) => ({ ...s, layoutId: 'title-body' })) as never }

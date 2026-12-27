@@ -1,0 +1,28 @@
+[
+ {
+  "key": "7c3326cc4246e09ad107f9130e7ed1e1edb83b550f9e9ee575866e20c38369bb",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Disable the link that was shared with the wrong person.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"disable the link that was shared with the wrong person\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1454,
+   "cachedTokens": 0,
+   "outputTokens": 78,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "92bed084cefce7f00cdd228babea834fcdf65ccd7efa903dcd249b796da4f901",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"tasks\": [],\n  \"clarity\": \"act\",\n  \"unsupported\": [\n    \"stop_link\"\n  ]\n}",
+  "usage": {
+   "inputTokens": 5204,
+   "cachedTokens": 2009,
+   "outputTokens": 43,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

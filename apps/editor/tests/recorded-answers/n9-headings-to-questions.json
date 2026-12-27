@@ -1,0 +1,28 @@
+[
+ {
+  "key": "6a3fd986b1d53e9fe99ca134e246db5db1c53d00b0cc5df5318e0bc62918f7aa",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Change the heading of every slide in the deck into a question.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"all slides\"\n  ],\n  \"parts\": [\n    \"change every heading into a question\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1448,
+   "cachedTokens": 0,
+   "outputTokens": 85,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "5e5745cfce3955eaec4407797824e20307e10db1ebd63bb4983b9ae38271c626",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"text\",\n      \"targets\": [\n        {\n          \"by\": \"all\"\n        }\n      ],\n      \"values\": {\n        \"request\": \"change every heading into a question\"\n      },\n      \"phrase\": \"change every heading into a question\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5243,
+   "cachedTokens": 2009,
+   "outputTokens": 136,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

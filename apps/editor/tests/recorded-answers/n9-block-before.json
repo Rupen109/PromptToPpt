@@ -1,0 +1,28 @@
+[
+ {
+  "key": "43eb6369a49456c60fb3ad514e8b0f395197c0ceea9ea04f87f301e0de12b12e",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Move slide 9 and slide 10 to be positioned before slide 5.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"Move slide 9 and slide 10 to be positioned before slide 5\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1459,
+   "cachedTokens": 0,
+   "outputTokens": 90,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "6225fca4752267e495e240359cc20bf5733c992417f2be50a726ed623333e636",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"move_slide\",\"targets\":[{\"by\":\"number\",\"n\":9},{\"by\":\"number\",\"n\":10}],\"values\":{\"where\":\"after\",\"after\":{\"by\":\"number\",\"n\":4}},\"phrase\":\"slide 9 aur 10 dono ko slide 5 se pehle rakh do\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5258,
+   "cachedTokens": 2009,
+   "outputTokens": 97,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

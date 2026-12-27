@@ -1,0 +1,28 @@
+[
+ {
+  "key": "74efcfedf3d085cd1252c232dd33c1a2e40364cdf61f2099db3de5db0587e356",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Enable presenter mode so that notes are visible only on the laptop screen and not to the audience.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"enable presenter mode to show notes only on the laptop screen\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1459,
+   "cachedTokens": 0,
+   "outputTokens": 87,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "71d61b5c27e5fb771a5da6d48876f2d055869c638ca611c2c9446dcc49909eab",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": [\n    \"presenter_view\"\n  ]\n}",
+  "usage": {
+   "inputTokens": 5198,
+   "cachedTokens": 2008,
+   "outputTokens": 72,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

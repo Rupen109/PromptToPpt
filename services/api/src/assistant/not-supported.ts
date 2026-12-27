@@ -1,3 +1,5 @@
+import { APP_REQUESTS, appRequestLabels } from './app-requests.ts'
+
 /**
  * What the assistant does NOT do, in one place: the model's own instructions ("put these in unsupported"), the answer to "what can you do?" and the way a refusal is worded all read THIS list, so
  * none of them can drift from what is really built (a stale line here once made the model call working features unsupported). Two kinds, said differently to the person:
@@ -23,7 +25,7 @@ export const NEVER: Unsupported[] = [
   { id: 'three_d', label: '3D decks, cubes and rotating 3D effects', instead: 'a slide can arrive with fade, slide, zoom, push, wipe or morph, and objects can fly, spin, grow or follow a path', byCode: true },
   { id: 'print', label: 'a print-ready version', instead: 'printing is done from the downloaded PDF, so download the deck as a PDF and print that; if you want to save ink I can switch the deck to a light background', byCode: true },
   { id: 'audio', label: 'music, voice-over, sound', instead: 'SlidesDone decks are silent; I can write what to say in the speaker notes' },
-  { id: 'live', label: 'live polls, voting, captions', instead: 'nothing on a slide changes while you present; I can add a slide with a question and its answers' },
+  { id: 'audience', label: 'polls, voting or captions during the show', instead: 'nothing on a slide changes while you present; I can add a slide with a question and its answers' },
   // (icons and stickers are supported now: family icons, docs/ICONS.md; this line once refused every icon request)
   // (cropping a picture to a shape, a side or its subject is supported now: element op crop)
   // (a chart's colours, legend, trend line and the figures on it are supported now: element op chart_style)
@@ -35,17 +37,20 @@ export const NOT_YET: Unsupported[] = [
   { id: 'logo', label: 'logo bigger, smaller, at the top, animated or a 2nd version', instead: 'the logo is one picture along the bottom of every slide: I can put it at the left, centre or right, or take it off (to change the picture itself, edit your brand kit in the Brand tab)' },
   // (a slide light while the deck is dark, or the other way, is supported now: the slide_mode task, 2026-12-18)
   { id: 'transition_3d', label: '3D cube or flip transitions', instead: 'a slide can arrive with fade, slide, zoom, push, wipe or morph' },
+  // ("hide the axis" was planned as empty axis titles and answered "already is like that", fresh prompts 2026-12-24)
+  { id: 'chart_axis', label: 'hide or change a chart axis line, its numbers or the grid lines', instead: 'I can show the figures on the bars, change the legend, or add and remove the axis titles', objects: true },
+  { id: 'count_up', label: 'a number that counts up', instead: 'a number can fade, zoom, bounce or pulse when it appears, so say which you would like', objects: true },
   { id: 'hand_path', label: 'draw a motion path by hand', instead: 'draw it in the Animation pane (I can add a line, arc, turn or circle path)', objects: true },
 ]
 
 /** `deck`: what the first step is told (not the object-level ones); `all`: what the second step is told */
 /** the ids the second step must choose from (plus `other` with the person's own words) */
-export const UNSUPPORTED_IDS = [...NEVER, ...NOT_YET].filter((x) => !x.byCode).map((x) => x.id) as [string, ...string[]]
-export const unsupportedLabels = (scope: 'deck' | 'all' = 'all'): string => [...NEVER, ...NOT_YET].filter((x) => !x.byCode && (scope === 'all' || !x.objects)).map((x) => `${x.id} = ${x.label}`).join('; ')
+export const UNSUPPORTED_IDS = [...[...NEVER, ...NOT_YET].filter((x) => !x.byCode), ...APP_REQUESTS].map((x) => x.id) as [string, ...string[]]
+export const unsupportedLabels = (scope: 'deck' | 'all' = 'all'): string => [...[...NEVER, ...NOT_YET].filter((x) => !x.byCode && (scope === 'all' || !x.objects)).map((x) => `${x.id} = ${x.label}`), appRequestLabels(scope === 'deck' ? 'deck' : 'object')].join('; ')
 
 /** the plain answer for one thing that cannot be done: when the model gave the id (or the label) of an item in the lists above, the way forward is added from the list (never worded by the model) */
 export function refusalNote(said: string): string {
   const clean = said.replace(/[.\s]+$/, '')
-  const hit = [...NEVER, ...NOT_YET].find((x) => x.id === clean.toLowerCase() || x.label.toLowerCase() === clean.toLowerCase())
+  const hit = [...NEVER, ...NOT_YET, ...APP_REQUESTS.flatMap((x) => (x.label && x.instead ? [{ id: x.id, label: x.label, instead: x.instead }] : []))].find((x) => x.id === clean.toLowerCase() || x.label.toLowerCase() === clean.toLowerCase())
   return hit ? `I can't do that from the chat: ${hit.label}. ${hit.instead.charAt(0).toUpperCase()}${hit.instead.slice(1)}.` : `I can't do that yet: ${clean}. Ask me "what can you do?" to see what I can.`
 }

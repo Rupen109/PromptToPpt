@@ -1,0 +1,41 @@
+[
+ {
+  "key": "f1ee00e2f8ba0514f820d1b58259175202935a089dc15d8cdc6c3c3182fe2bcc",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Remove the word \\\"pre-seed\\\" from the title on slide 1.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"remove the word \\\"pre-seed\\\" from slide 1\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1452,
+   "cachedTokens": 0,
+   "outputTokens": 85,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "6ded52784d1f4ee1698081a4244393ef2af53a96cdb9074ece3b276f478d1e7c",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"element\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 1\n        }\n      ],\n      \"values\": {},\n      \"phrase\": \"remove the word pre-seed from slide 1\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5186,
+   "cachedTokens": 2008,
+   "outputTokens": 131,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "4d8f771dfbf5191e71192b5ba1e00878a055c3d5cb3dbdf4f94488c2c4029a02",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"tasks\": [\n    {\n      \"index\": 0,\n      \"elements\": [\n        {\n          \"by\": \"text\",\n          \"text\": \"Larkspur: bookkeeping for market traders\"\n        }\n      ],\n      \"ops\": [\n        {\n          \"op\": \"rewrite_text\",\n          \"request\": \"remove the word pre-seed from the title\",\n          \"text\": \"Larkspur: bookkeeping for market traders\"\n        }\n      ]\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 5246,
+   "cachedTokens": 2009,
+   "outputTokens": 120,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

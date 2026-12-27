@@ -1,0 +1,119 @@
+[
+ {
+  "key": "cb23795d3b654fe417517e1f55c1431904c913341fa79c6e085cf374fe81f1bd",
+  "model": "gemini-3.6-flash",
+  "text": "{\n  \"slides\": [\n    {\n      \"content\": {\n        \"layout\": \"split-image-text\",\n        \"title\": \"Born on the market floor\",\n        \"bullets\": [\n          \"Founded by two stallholders experiencing daily accounting struggles.\",\n          \"Built directly from hands-on trade experience.\",\n          \"Designed specifically to eliminate evening paperwork for traders.\"\n        ],\n        \"imagePrompt\": \"A vibrant open-air community market stall with fresh produce and a vintage feel, outdoor daylight\",\n        \"imageAlt\": \"A bustling market stall representing our shop origins\"\n      }\n    },\n    {\n      \"content\": {\n        \"layout\": \"pillars\",\n        \"title\": \"Tailored tools for stallholders\",\n        \"pillars\": [\n          {\n            \"heading\": \"Mobile bookkeeping\",\n            \"detail\": \"Track daily cash and card sales directly from your phone.\"\n          },\n          {\n            \"heading\": \"Inventory tracking\",\n            \"detail\": \"Monitor stock levels in real time across busy market days.\"\n          },\n          {\n            \"heading\": \"Tax preparation\",\n            \"detail\": \"Automate end-of-day totals for simple seasonal tax filing.\"\n          }\n        ]\n      }\n    },\n    {\n      \"content\": {\n        \"layout\": \"title-body\",\n        \"title\": \"Get in touch\",\n        \"bullets\": [\n          \"Visit our demo stall at the weekly trader market.\",\n          \"Email our founder team for partnership details.\",\n          \"Schedule a walkthrough of our mobile bookkeeping platform.\"\n        ]\n      }\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 1288,
+   "cachedTokens": 0,
+   "outputTokens": 363,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.6-flash"
+ },
+ {
+  "key": "483d80d8408f1c890d4d7e6cd578038425df4e77cd2daee184709b58d4811542",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"unsupported\":[{\"id\":0,\"blank\":\"[our founding story]\"},{\"id\":1,\"blank\":\"[the development process]\"},{\"id\":2,\"blank\":\"[your specific value proposition]\"}]}",
+  "usage": {
+   "inputTokens": 2021,
+   "cachedTokens": 0,
+   "outputTokens": 42,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "38b6413ff011ab2116e3fa1adfad32c37055f4b37effff2e54526cfa27bda341",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"unsupported\": [\n    {\n      \"id\": 2,\n      \"blank\": \"[what Larkspur offers]\"\n    },\n    {\n      \"id\": 3,\n      \"blank\": \"[what Larkspur offers]\"\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 2068,
+   "cachedTokens": 0,
+   "outputTokens": 63,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "cb8aefd0df32c1749f6bd2fb16a7128b0efe10670cbe5893d8819f82409e442a",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"unsupported\": [\n    {\n      \"id\": 0,\n      \"blank\": \"[where your demo stall is]\"\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 2020,
+   "cachedTokens": 0,
+   "outputTokens": 39,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "cb8aefd0df32c1749f6bd2fb16a7128b0efe10670cbe5893d8819f82409e442a",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"unsupported\": [\n    {\n      \"id\": 0,\n      \"blank\": \"[where the demo stall is]\"\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 2020,
+   "cachedTokens": 0,
+   "outputTokens": 39,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "38b6413ff011ab2116e3fa1adfad32c37055f4b37effff2e54526cfa27bda341",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"unsupported\": [\n    {\n      \"id\": 2,\n      \"blank\": \"[what Larkspur offers]\"\n    },\n    {\n      \"id\": 3,\n      \"blank\": \"[how the product works]\"\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 2068,
+   "cachedTokens": 0,
+   "outputTokens": 63,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "483d80d8408f1c890d4d7e6cd578038425df4e77cd2daee184709b58d4811542",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"unsupported\":[{\"id\":0,\"blank\":\"[how the founders started]\"},{\"id\":1,\"blank\":\"[the development process details]\"},{\"id\":2,\"blank\":\"[the specific design goal]\"}]}",
+  "usage": {
+   "inputTokens": 2021,
+   "cachedTokens": 0,
+   "outputTokens": 44,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "c9c895a27c6f5f14330e9406ea636c77880b5dcb10f36dc132b2145e74c5ff18",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Add three slides at the end of the presentation: 'Our shop story', 'What we sell', and 'How to reach us'.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"at the end\"\n  ],\n  \"parts\": [\n    \"add a slide titled 'Our shop story' at the end\",\n    \"add a slide titled 'What we sell' at the end\",\n    \"add a slide titled 'How to reach us' at the end\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1470,
+   "cachedTokens": 0,
+   "outputTokens": 140,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "900bf723081ab12b7e71e697ecd497b53421774d95b523926c3a3f71314fa2d5",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"tasks\": [\n    {\n      \"family\": \"add_slide\",\n      \"targets\": [],\n      \"values\": {\n        \"count\": 1,\n        \"where\": \"end\",\n        \"about\": \"Our shop story\"\n      },\n      \"phrase\": \"1) Our shop story\"\n    },\n    {\n      \"family\": \"add_slide\",\n      \"targets\": [],\n      \"values\": {\n        \"count\": 1,\n        \"where\": \"end\",\n        \"about\": \"What we sell\"\n      },\n      \"phrase\": \"2) What we sell\"\n    },\n    {\n      \"family\": \"add_slide\",\n      \"targets\": [],\n      \"values\": {\n        \"count\": 1,\n        \"where\": \"end\",\n        \"about\": \"How to reach us\"\n      },\n      \"phrase\": \"3) How to reach us\"\n    }\n  ],\n  \"clarity\": \"act\"\n}",
+  "usage": {
+   "inputTokens": 5213,
+   "cachedTokens": 2009,
+   "outputTokens": 238,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

@@ -106,7 +106,7 @@ export default async function () {
       const text = JSON.stringify(rows); expect(!/127\.0\.0\.1|::1|Mozilla|HeadlessChrome|Chrome\/|AppleWebKit/.test(text), 'an IP or user-agent text is stored')
       expect(rows.every((r) => /^[0-9a-f]{32}$/.test(r.visitorHash)), 'visitor hash is not a hash'); expect(new Set(rows.map((r) => r.visitorHash)).size === 2, 'two visitors share a hash')
       await v1.p.locator('details summary', { hasText: 'Privacy' }).click(); const note = await privacyText(v1.p).innerText()
-      expect(/No name, e-mail address, IP address or cookie/.test(note) && /Do Not Track/.test(note), `notice: ${note}`)
+      expect(/No name, email address, IP address or cookie/.test(note) && /Do Not Track/.test(note), `notice: ${note}`)
       expect((await v1.ctx.cookies()).filter((c) => /view|visitor|track|analytic/i.test(c.name)).length === 0, 'a tracking cookie exists')
       await leave(v1); await leave(v2)
     })

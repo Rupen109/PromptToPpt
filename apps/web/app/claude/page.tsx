@@ -64,7 +64,7 @@ export default async function Page() {
       ] }} />
       <div className="max-w-[816px] mx-auto">
         <H2 id="connect">Connect it</H2>
-        <ol className="mt-4 list-decimal pl-6 space-y-3 text-base leading-7 font-medium text-[#475569]">
+        <ol className="mt-4 list-decimal ps-6 space-y-3 text-base leading-7 font-medium text-[#475569]">
           <li>In Claude on the web or on your computer, open <a className={link} href="https://claude.ai/customize/connectors" rel="noopener">Connectors</a>, then choose <strong>Add</strong> and <strong>Add custom connector</strong>. In a Team or Enterprise organization, an owner adds it in the organization settings first.</li>
           <li>Paste this address and continue: <code data-testid="connector-url" className="rounded border border-[#cbd5e1] bg-white px-2 py-1 text-sm font-bold text-foreground [overflow-wrap:anywhere]">{CONNECTOR_URL}</code></li>
           <li>Keep the sign-in method Claude suggests (OAuth) and choose <strong>Add</strong>. Claude sends you to SlidesDone: log in, or make an account, read what Claude may do, and press <strong>Allow</strong>.</li>
@@ -83,7 +83,7 @@ export default async function Page() {
         </dl>
 
         <H2 id="can">What Claude can do in your account</H2>
-        <ul className="mt-4 list-disc pl-6 space-y-2 text-base leading-7 font-medium text-[#475569]">
+        <ul className="mt-4 list-disc ps-6 space-y-2 text-base leading-7 font-medium text-[#475569]">
           {CAN.map(([what, how]) => <li key={what}><strong className="text-foreground">{what}</strong> {how}.</li>)}
         </ul>
         <p className={text}>Claude cannot delete a presentation. The writing is done by Claude, so check the figures before you present. Your SlidesDone plan’s limits for presentations and slides apply as they do on the website.</p>

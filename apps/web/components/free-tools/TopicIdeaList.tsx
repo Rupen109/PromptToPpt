@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { ArrowRight } from '@prompttoppt/ui/icons'
 import { openInEditor, toolError } from '@/lib/free-tools'
-import { SITE_LANGUAGES } from '@/lib/language'
+import { DECK_LANGUAGES } from '@prompttoppt/validation/languages'
 import { ideaPrompt, TOPIC_TYPE_LABEL, type TopicContext, type TopicIdea } from '@/lib/topic-ideas'
 import { useToolRuns } from './ToolRuns'
 
@@ -19,7 +19,7 @@ export function TopicIdeaList({ ideas, ctx, label, start = 1 }: { ideas: TopicId
 
   async function make(i: number) {
     setOpening(i); setError(null); count('use')
-    try { await openInEditor(ideaPrompt(ideas[i]!, ctx), [], SITE_LANGUAGES.find((l) => l.name === ctx.language)?.code) } catch (e) { setError({ at: i, message: toolError(e, 'Could not open the editor. Please try again.') }); setOpening(null) }
+    try { await openInEditor(ideaPrompt(ideas[i]!, ctx), [], DECK_LANGUAGES.find((l) => l.name === ctx.language || l.name.startsWith(`${ctx.language} (`))?.code) } catch (e) { setError({ at: i, message: toolError(e, 'Could not open the editor. Please try again.') }); setOpening(null) }
   }
   return (
     <ol start={start} aria-label={label} className="grid gap-3 md:grid-cols-2">
@@ -32,13 +32,13 @@ export function TopicIdeaList({ ideas, ctx, label, start = 1 }: { ideas: TopicId
               <p className="mt-1 text-sm leading-6 font-medium text-[#475569]">{idea.angle}</p>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pl-10">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 ps-10">
             <span className="rounded-full border border-[#cbd5e1] bg-[#f8f9fc] px-2.5 py-0.5 text-xs font-bold text-[#334155]">{TOPIC_TYPE_LABEL[idea.type]}</span>
             <button type="button" onClick={() => void make(i)} disabled={opening !== null} aria-label={`Make this PPT: ${idea.title}`} className="inline-flex items-center gap-1.5 font-heading font-extrabold text-sm text-primary hover:underline disabled:opacity-50">
               {opening === i ? 'Opening…' : <>Make this PPT<ArrowRight aria-hidden size={15} /></>}
             </button>
           </div>
-          {error?.at === i && <p role="alert" className="mt-2 pl-10 text-sm font-bold text-red-700">{error.message}</p>}
+          {error?.at === i && <p role="alert" className="mt-2 ps-10 text-sm font-bold text-red-700">{error.message}</p>}
         </li>
       ))}
     </ol>

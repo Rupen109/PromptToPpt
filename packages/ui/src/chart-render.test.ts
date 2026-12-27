@@ -21,6 +21,18 @@ describe('a chart draws the person\'s style choices', () => {
     expect(figs(nine)).not.toContain('11')
     expect(figs({ dataLabels: false })).not.toContain('10')
   })
+  it('a combo chart: the line series is a line with a dot per figure over the bars, the bars keep the room of a category, the legend shows a line for it; sideways bars draw it as bars', () => {
+    const combo = { legend: 'bottom', series: [{ name: 'Signups', values: [120, 150, 210] }, { name: 'Paying', values: [20, 45, 80], as: 'line' }] }
+    const bars = (o: object) => tree(o).filter((n) => n.type === 'rect' && Number(n.props['height']) > 0 && Number(n.props['width']) > 30)
+    expect(bars(combo)).toHaveLength(3)
+    const line = tree(combo).find((n) => 'data-combo-line' in n.props)!
+    expect(walk(line.props.children).filter((n) => n.type === 'circle')).toHaveLength(3)
+    expect(tree(combo).some((n) => 'data-legend-line' in n.props)).toBe(true)
+    expect(figs(combo)).toEqual(expect.arrayContaining(['120', '80']))
+    expect(tree({ ...combo, horizontal: true }).some((n) => 'data-combo-line' in n.props)).toBe(false)
+    // stacked: only the bar series stack; the axis still reaches the line's figures
+    expect(tree({ ...combo, series: [...combo.series, { name: 'Costs', values: [10, 10, 10] }], stack: 'stacked' }).some((n) => 'data-combo-line' in n.props)).toBe(true)
+  })
   it('stacked bars: one bar per item, segments on top of each other, a 0-100% axis for shares, no trend line', () => {
     const two = { legend: 'none', series: [{ name: 'Sales', values: [10, 20, 30] }, { name: 'Costs', values: [30, 20, 10] }] }
     const bars = (o: object) => tree(o).filter((n) => n.type === 'rect' && n.props['fill'] !== 'none' && Number(n.props['height']) > 0)

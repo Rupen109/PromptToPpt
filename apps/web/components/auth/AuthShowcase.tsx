@@ -18,7 +18,7 @@ function DeckPreview() {
       <div className="relative rounded-2xl border-4 border-foreground bg-white shadow-[8px_8px_0px_0px_var(--color-text-primary)]">
         <div className="flex items-center gap-1.5 border-b-4 border-foreground px-4 py-2.5">
           <span className="h-2.5 w-2.5 rounded-full bg-accent" /><span className="h-2.5 w-2.5 rounded-full bg-secondary" /><span className="h-2.5 w-2.5 rounded-full bg-highlight" />
-          <span className="ml-3 flex-1 truncate rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-600">Series A pitch for an AI startup</span>
+          <span className="ms-3 flex-1 truncate rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-600">Series A pitch for an AI startup</span>
         </div>
         <div className="p-5">
           <div className="rounded-xl bg-primary p-5 text-white">

@@ -8,6 +8,7 @@ import { GateError } from '../billing/errors.ts'
 import { assertLivePreview, getEntitlements, livePlanFor } from '../billing/entitlements.ts'
 import { kickUser, publishAccess } from '../live/bus.ts'
 import { endLink, expired, linkView, liveLink, makeLink, protectLink, shareUrl } from '../decks/share.ts'
+import { UNLISTED, asksOf, entered, isInsider, letIn, signIn } from '../decks/share-gate.ts'
 import { forCustomer } from '../customers/store.ts'
 import { db } from '../db/index.ts'
 import { presentation, presentationMember, presentationVersion, shareLink, shareView, user } from '../db/schema.ts'
@@ -19,7 +20,7 @@ import { byUser, clientIp, rateLimit } from '../middleware/rate-limit.ts'
 import { requireAuth, type AppEnv } from '../middleware/session.ts'
 import { canonicalEmail } from '../security/email.ts'
 import { record, recent } from '../security/auth-guard.ts'
-import { checkShareAccess, hashSharePassword, issueShareAccess, verifySharePassword } from '../security/passwords.ts'
+import { verifySharePassword } from '../security/passwords.ts'
 
 const notFound = (c: any) => c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Not found' } }, 404)
 const INVITE_TTL_MS = 14 * 24 * 3600_000
@@ -42,7 +43,7 @@ sharing.get('/:id/share', async (c) => {
   return c.json({ success: true, data: { ...linkView(await liveLink(id)), views: views?.n ?? 0, lastViewedAt: views?.last ? new Date(views.last).toISOString() : null } })
 })
 
-const createBody = z.object({ password: z.string().min(6).max(72).optional(), expiresInDays: EXPIRY_DAYS.optional() }).optional()
+const createBody = z.object({ password: z.string().min(6).max(72).optional(), expiresInDays: EXPIRY_DAYS.optional(), asksEmail: z.boolean().optional() }).optional()
 sharing.post('/:id/share', rateLimit({ windowMs: 60_000, max: 20, key: byUser('share') }), async (c) => {
   const userId = c.get('session')!.user.id
   const id = c.req.param('id')
@@ -53,8 +54,8 @@ sharing.post('/:id/share', rateLimit({ windowMs: 60_000, max: 20, key: byUser('s
   return c.json({ success: true, data: linkView(link) }, made ? 201 : 200)
 })
 
-/** Change the live link's protection: set / remove the password, set / clear the expiry. (The address stays the same.) */
-sharing.patch('/:id/share', rateLimit({ windowMs: 60_000, max: 30, key: byUser('share') }), zValidator('json', z.object({ password: z.string().min(6).max(72).nullable().optional(), expiresInDays: EXPIRY_DAYS.optional() })), async (c) => {
+/** Change the live link's protection: set / remove the password, set / clear the expiry, ask for an email or stop asking. (The address stays the same.) */
+sharing.patch('/:id/share', rateLimit({ windowMs: 60_000, max: 30, key: byUser('share') }), zValidator('json', z.object({ password: z.string().min(6).max(72).nullable().optional(), expiresInDays: EXPIRY_DAYS.optional(), asksEmail: z.boolean().optional() })), async (c) => {
   const userId = c.get('session')!.user.id
   const id = c.req.param('id')
   if (!(await ownDeck(id, userId))) return notFound(c)
@@ -260,21 +261,29 @@ export async function findLink(token: string) {
 }
 const PW_FAILS_PER_LINK = 10, PW_FAILS_PER_IP = 30, PW_WINDOW = 15 * 60_000
 
-publicShare.post('/share/:token/unlock', rateLimit({ windowMs: 60_000, max: 20 }), zValidator('json', z.object({ password: z.string().max(200) })), async (c) => {
+/** What the link asks for, given at once: one form, one answer. */
+publicShare.post('/share/:token/unlock', rateLimit({ windowMs: 60_000, max: 20 }), zValidator('json', z.object({ password: z.string().max(200).optional(), email: z.string().trim().max(254).optional() })), async (c) => {
   c.header('Cache-Control', 'no-store')
   const token = c.req.param('token')
   const row = await findLink(token)
   if (!row) return notFound(c)
   if (expired(row.link)) return c.json({ success: false, error: { code: 'LINK_EXPIRED', message: 'This link has expired.' } }, 410)
-  if (!row.link.passwordHash) return c.json({ success: true, data: { access: null } })
-  const ip = clientIp(c)
-  const [perLink, perIp] = await Promise.all([recent('share_pw', 'subject', token, PW_WINDOW), recent('share_pw', 'ip', ip, PW_WINDOW)])
-  if (perLink >= PW_FAILS_PER_LINK || perIp >= PW_FAILS_PER_IP) { c.header('Retry-After', String(PW_WINDOW / 1000)); return c.json({ success: false, error: { code: 'TOO_MANY_ATTEMPTS', message: 'Too many wrong passwords. Try again in 15 minutes.' } }, 429) }
-  if (!verifySharePassword(c.req.valid('json').password, row.link.passwordHash)) {
-    await record('share_pw', ip, token)
-    return c.json({ success: false, error: { code: 'WRONG_PASSWORD', message: 'That password is not right.' } }, 401)
+  const asks = asksOf(row.link), given = c.req.valid('json')
+  if (!asks.password && !asks.email) return c.json({ success: true, data: { access: null } })
+  // (said before the password is looked at: a mistyped address never costs one of the tries)
+  const email = asks.email ? z.email().safeParse(given.email ?? '') : null
+  if (email && !email.success) return c.json({ success: false, error: { code: 'EMAIL_INVALID', message: 'Enter your email address, for example name@company.com.' } }, 400)
+  if (row.link.passwordHash) {
+    const ip = clientIp(c)
+    const [perLink, perIp] = await Promise.all([recent('share_pw', 'subject', token, PW_WINDOW), recent('share_pw', 'ip', ip, PW_WINDOW)])
+    if (perLink >= PW_FAILS_PER_LINK || perIp >= PW_FAILS_PER_IP) { c.header('Retry-After', String(PW_WINDOW / 1000)); return c.json({ success: false, error: { code: 'TOO_MANY_ATTEMPTS', message: 'Too many wrong passwords. Try again in 15 minutes.' } }, 429) }
+    if (!verifySharePassword(given.password ?? '', row.link.passwordHash)) {
+      await record('share_pw', ip, token)
+      return c.json({ success: false, error: { code: 'WRONG_PASSWORD', message: 'That password is not right.' } }, 401)
+    }
   }
-  return c.json({ success: true, data: { access: issueShareAccess(token, row.link.passwordHash) } })
+  const viewerId = !email ? null : await isInsider(c.get('session')?.user.id, row.p.id, row.p.userId) ? UNLISTED : await signIn(row.link, email.data)
+  return c.json({ success: true, data: { access: letIn(row.link, viewerId) } })
 })
 
 publicShare.get('/share/:token', rateLimit({ windowMs: 60_000, max: 120 }), async (c) => {
@@ -284,8 +293,9 @@ publicShare.get('/share/:token', rateLimit({ windowMs: 60_000, max: 120 }), asyn
   const found = await findLink(token)
   if (!found) return notFound(c)
   if (expired(found.link)) return c.json({ success: false, error: { code: 'LINK_EXPIRED', message: 'This link has expired.' } }, 410)
-  if (found.link.passwordHash && !checkShareAccess(c.req.header('x-share-access'), token, found.link.passwordHash)) {
-    return c.json({ success: false, error: { code: 'PASSWORD_REQUIRED', message: 'This presentation is password-protected.' } }, 401)
+  if (!entered(found.link, c.req.header('x-share-access'))) {
+    const asks = asksOf(found.link)
+    return c.json({ success: false, error: { ...(asks.password ? { code: 'PASSWORD_REQUIRED', message: 'This presentation is password-protected.' } : { code: 'EMAIL_REQUIRED', message: 'Enter your email address to open this presentation.' }), details: { asks } } }, 401)
   }
   const row = { p: found.p, ownerId: found.p.userId }
   const [v] = await db.select().from(presentationVersion).where(and(eq(presentationVersion.presentationId, row.p.id), eq(presentationVersion.version, row.p.latestVersion)))
@@ -300,5 +310,5 @@ publicShare.get('/share/:token', rateLimit({ windowMs: 60_000, max: 120 }), asyn
     slides: doc.slides.map((s) => ({ ...s, speakerNotes: '', sources: [], content: undefined, validation: { status: 'pending' as const, issues: [] } })) as Presentation['slides'],
   }
   const { plan } = await livePlanFor(row.ownerId)
-  return c.json({ success: true, data: { title: found.link.customerRowId ? doc.title : row.p.title, document: safe, watermark: plan.features.watermark } })
+  return c.json({ success: true, data: { title: found.link.customerRowId ? doc.title : row.p.title, document: safe, watermark: plan.features.watermark, asksEmail: found.link.asksEmail } })
 })

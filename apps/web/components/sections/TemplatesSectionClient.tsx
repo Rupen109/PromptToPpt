@@ -48,7 +48,7 @@ export function TemplatesSectionClient({ filters, cards, more }: { filters: Temp
               <HoverLink href={`/templates/${id}`} className="p-6 pb-0 flex-1 block" aria-label={`${d.name} template`}>
                 <div className="relative rounded-2xl border-2 border-foreground overflow-hidden bg-[#eef1fe] [&_svg]:transition-transform">
                   <TemplateThumb designId={id} />
-                  <span className={`absolute top-3 right-3 ${a.badge} text-white border border-white rounded-lg px-2.5 py-[3px] font-heading font-extrabold text-xs uppercase`}>{d.slides} slides</span>
+                  <span className={`absolute top-3 end-3 ${a.badge} text-white border border-white rounded-lg px-2.5 py-[3px] font-heading font-extrabold text-xs uppercase`}>{d.slides} slides</span>
                 </div>
                 <div className={`mt-6 font-heading font-extrabold text-xs uppercase tracking-[0.6px] ${a.label}`}>{d.category}</div>
                 <h3 className="mt-2 font-heading font-extrabold text-xl leading-7 text-foreground">{d.name}</h3>

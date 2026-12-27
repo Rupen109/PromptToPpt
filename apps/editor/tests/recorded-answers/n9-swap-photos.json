@@ -1,0 +1,41 @@
+[
+ {
+  "key": "6e6dbb1809bfd68eee250e913b3dc32eda7b26fb0c0ebb68a628e8151aabdc9e",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"request\":\"Swap the photos on slide 2 and slide 3.\",\"relation\":\"new\",\"assumptions\":[],\"parts\":[\"swap the photos on slide 2 and slide 3\"],\"remember\":[],\"forget\":[],\"language\":\"en\"}",
+  "usage": {
+   "inputTokens": 1453,
+   "cachedTokens": 0,
+   "outputTokens": 48,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "e5bdd304e8bf03aaaecd5817990627b54540310873ed9b80e886551f1ccdd332",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"tasks\": [\n    {\n      \"family\": \"element\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 2\n        },\n        {\n          \"by\": \"number\",\n          \"n\": 3\n        }\n      ],\n      \"values\": {\n        \"action\": \"swap_objects\",\n        \"subject\": \"photo\"\n      },\n      \"phrase\": \"exchange the photos of slide 2 and slide 3\"\n    }\n  ],\n  \"clarity\": \"act\"\n}",
+  "usage": {
+   "inputTokens": 5194,
+   "cachedTokens": 2008,
+   "outputTokens": 139,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "ea86a165e67836ffe97c7dc16b7160b14753347052f48e5942ca7e2e2e55df0e",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"tasks\": [\n    {\n      \"index\": 0,\n      \"elements\": [\n        {\n          \"by\": \"type\",\n          \"type\": \"image\"\n        }\n      ],\n      \"ops\": [\n        {\n          \"op\": \"copy_object\",\n          \"fromSlide\": 3\n        }\n      ],\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 2\n        }\n      ]\n    },\n    {\n      \"index\": 1,\n      \"elements\": [\n        {\n          \"by\": \"type\",\n          \"type\": \"image\"\n        }\n      ],\n      \"ops\": [\n        {\n          \"op\": \"copy_object\",\n          \"fromSlide\": 2\n        }\n      ],\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 3\n        }\n      ]\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 5342,
+   "cachedTokens": 2009,
+   "outputTokens": 228,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

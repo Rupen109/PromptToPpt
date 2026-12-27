@@ -1,0 +1,28 @@
+[
+ {
+  "key": "7b7f0fad248abe8271623637906e200bc28d7e4423f7db126681955b1b87179d",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Add a new slide at the end (slide 14) and insert a photo of a grocery store on it.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"add one slide\"\n  ],\n  \"parts\": [\n    \"add a slide at the end\",\n    \"add a photo of a grocery store to the new slide\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"hi\"\n}",
+  "usage": {
+   "inputTokens": 1454,
+   "cachedTokens": 0,
+   "outputTokens": 112,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "6b0b6cf6015d4cf4a223fbfc4fb587f8172aada5cab8cda6756e90afcf0d62c9",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"add_slide\",\"targets\":[],\"values\":{\"count\":1,\"where\":\"end\",\"about\":\"grocery store\"},\"phrase\":\"Add a new slide\"},{\"family\":\"picture\",\"targets\":[{\"by\":\"added_by_task\",\"task\":0}],\"values\":{\"source\":\"photo\",\"subject\":\"grocery store\"},\"phrase\":\"kirana shop ki photo\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5311,
+   "cachedTokens": 2009,
+   "outputTokens": 104,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

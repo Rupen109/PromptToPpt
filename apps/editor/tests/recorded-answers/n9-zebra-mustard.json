@@ -1,0 +1,41 @@
+[
+ {
+  "key": "ce4f3ccdd900fceb6f679f2411c52fb05aea6f0e4dcf741e0b9cd4b9f6e980e3",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Color every second row of the table on slide 11 light mustard.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"slide 11\"\n  ],\n  \"parts\": [\n    \"color every second row of the table light mustard\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1452,
+   "cachedTokens": 0,
+   "outputTokens": 92,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "2b7e917bb8eb3bcf3567bf8de19691e3e1b3575dab5ea98db26020c5200746ec",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"element\",\"targets\":[{\"by\":\"number\",\"n\":11}],\"values\":{\"operation\":\"colour_table_rows\",\"colour\":\"#E1AD01\",\"pattern\":\"every_second\"},\"phrase\":\"colour every second row of the table light mustard\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5198,
+   "cachedTokens": 2008,
+   "outputTokens": 87,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "fadf2ebb2146fa573ecd31ca8ed639563571d2c570fb68a905d7b324909ce607",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"tasks\": [\n    {\n      \"index\": 0,\n      \"elements\": [\n        {\n          \"by\": \"type\",\n          \"type\": \"table\"\n        }\n      ],\n      \"ops\": [\n        {\n          \"op\": \"table_style\",\n          \"altRowFill\": \"#E1AD01\"\n        }\n      ]\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 5263,
+   "cachedTokens": 2009,
+   "outputTokens": 97,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

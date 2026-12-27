@@ -1,0 +1,28 @@
+[
+ {
+  "key": "9a3a912298f315fb5fca83c7bedd95bef0b68ce97d0a868fd5edbf361834dcb2",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Remove all speaker notes from the presentation.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"remove all speaker notes\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1454,
+   "cachedTokens": 0,
+   "outputTokens": 69,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "403fd703c6fd4e479eda325f7712b70a71654f4585d8fec7a0d896a021cc4fb8",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"text\",\n      \"targets\": [\n        {\n          \"by\": \"all\"\n        }\n      ],\n      \"values\": {\n        \"request\": \"remove all speaker notes\",\n        \"notesOnly\": true\n      },\n      \"phrase\": \"remove all my speaker notes\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5158,
+   "cachedTokens": 2008,
+   "outputTokens": 140,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

@@ -72,7 +72,7 @@ export function evaluate(e: Expectation, doc: Presentation, before?: Presentatio
       const t = doc.theme
       const holds: Record<ThemePart, boolean> = {
         colours: contains(e.to.colors, t.colors), fonts: contains(e.to.fonts, t.fonts), style: contains(e.to.style ?? null, t.style ?? null), motion: contains(e.to.motion ?? null, t.motion ?? null),
-        footer: (t.style?.footer ?? 'none') === (e.to.style?.footer ?? 'none') && (t.style?.footerText ?? '') === (e.to.style?.footerText ?? ''),
+        footer: (t.style?.footer ?? 'none') === (e.to.style?.footer ?? 'none') && (t.style?.footerText ?? '') === (e.to.style?.footerText ?? '') && !!t.style?.footerOnTitle === !!e.to.style?.footerOnTitle,
         corners: t.radius === e.to.radius,
         design: t.id === e.to.id && (t.templateId ?? null) === (e.to.templateId ?? null), mode: true, logo: (t.brand?.logo?.src ?? null) === (e.to.brand?.logo?.src ?? null) && (t.brand?.logo?.align ?? 'left') === (e.to.brand?.logo?.align ?? 'left'),
       }

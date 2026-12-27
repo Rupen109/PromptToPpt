@@ -43,7 +43,7 @@ export function YoutubeTool() {
 
   const tabClass = (t: Tab) => `inline-flex items-center gap-2 rounded-xl border-2 border-foreground px-4 h-11 font-heading font-extrabold text-sm ${tab === t ? 'bg-foreground text-white' : 'bg-white text-foreground hover:bg-[#f8f9fc]'}`
   return (
-    <div className="flex flex-col gap-6 text-left">
+    <div className="flex flex-col gap-6 text-start">
       <div role="tablist" aria-label="How to bring the video" className="flex flex-wrap gap-3">
         <button type="button" role="tab" id="yt-tab-link" aria-controls="yt-panel-link" aria-selected={tab === 'link'} className={tabClass('link')} onClick={() => setTab('link')}><Link2 aria-hidden size={16} />YouTube link</button>
         <button type="button" role="tab" id="yt-tab-transcript" aria-controls="yt-panel-transcript" aria-selected={tab === 'transcript'} className={tabClass('transcript')} onClick={() => setTab('transcript')}><FileText aria-hidden size={16} />No link? Paste the transcript</button>

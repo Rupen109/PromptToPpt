@@ -175,7 +175,7 @@ describe('compose: the words come from the verified checks', () => {
     const r = compose(exps, evaluateAll(exps, after), after)
     expect(r.outcome).toBe('partial')
     expect(r.reply).toBe('Partly done — 1 of 3 changes applied. See the notes below.')
-    expect(r.applied).toEqual(['Rewrote the text on slide 2'])
+    expect(r.applied).toEqual(['Changed the title to "New title" on slide 2'])
     expect(r.notes.join(' ')).toMatch(/slide 3 is locked, so I left it/i)
     expect(r.notes.join(' ')).toMatch(/picture on slide 1 is no longer there/)
   })

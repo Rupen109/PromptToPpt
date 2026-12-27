@@ -15,14 +15,16 @@ export function verifySharePassword(pw: string, stored: string): boolean {
 }
 
 const ACCESS_TTL_MS = 12 * 3600_000
-const sign = (token: string, exp: number, passwordHash: string) => createHmac('sha256', env.AUTH_SECRET).update(`share|${token}|${exp}|${passwordHash.slice(0, 32)}`).digest('base64url')
-/** A short-lived proof that the viewer entered the right password. It dies when the password changes (the hash is part of the signature). */
-export const issueShareAccess = (token: string, passwordHash: string, now = Date.now()) => { const exp = now + ACCESS_TTL_MS; return `${exp}.${sign(token, exp, passwordHash)}` }
-export function checkShareAccess(proof: string | undefined, token: string, passwordHash: string, now = Date.now()): boolean {
-  if (!proof) return false
-  const [expS, mac] = proof.split('.')
+const sign = (token: string, exp: number, viewerId: string, passwordHash: string | null) => createHmac('sha256', env.AUTH_SECRET).update(`share|${token}|${exp}|${viewerId}|${passwordHash?.slice(0, 32) ?? ''}`).digest('base64url')
+/**
+ * A short-lived proof of what a visitor gave at the door of a shared link: the right password, and who they said they are (`viewerId`, '' when nobody asked). It dies when the password changes
+ * (the hash is part of the signature).
+ */
+export const issueShareAccess = (token: string, passwordHash: string | null, viewerId = '', now = Date.now()) => { const exp = now + ACCESS_TTL_MS; return `${exp}.${viewerId}.${sign(token, exp, viewerId, passwordHash)}` }
+export function readShareAccess(proof: string | undefined, token: string, passwordHash: string | null, now = Date.now()): { viewerId: string } | null {
+  const [expS, viewerId, mac, more] = (proof ?? '').split('.')
   const exp = Number(expS)
-  if (!Number.isFinite(exp) || exp < now || !mac) return false
-  const want = Buffer.from(sign(token, exp, passwordHash)), got = Buffer.from(mac)
-  return want.length === got.length && timingSafeEqual(want, got)
+  if (!expS || viewerId === undefined || !mac || more !== undefined || !Number.isFinite(exp) || exp < now) return null
+  const want = Buffer.from(sign(token, exp, viewerId, passwordHash)), got = Buffer.from(mac)
+  return want.length === got.length && timingSafeEqual(want, got) ? { viewerId } : null
 }

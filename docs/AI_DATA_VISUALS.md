@@ -362,3 +362,14 @@ Lessons: a test helper named like the suite's own (`num`) shadowed it and broke 
 - Tests: rule, screen drawing, PowerPoint XML, planner, 3 scenarios, real model F2 (3D bars), F4 (3D pie), J5 (make it 3D) pass.
 
 **P8 waiting and duplicates: done 2026-12-01.** A data request reports "Reading the figures in your sources", "Choosing the figures", "Building the chart and table from the figures" (and "Reading the text of your documents for figures" when it does). A link in the message that the deck or the message already has as a source (same page, ignoring case, #fragment and trailing slash) is not read and charged again.
+
+## 9. Chart gallery and combo charts (2026-12-25, owner: "advanced charts, 3D, multi-line are not there")
+
+Everything except combo charts already existed (3D column and pie, stacked and 100% bars, sideways bars, up to 6 series), but only inside the chart window after a chart was inserted: the Chart menu offered six flat, one-series charts. Now:
+
+- **Chart menu = a gallery in groups**, as PowerPoint's Insert Chart (`apps/editor/src/editor/chart-presets.ts`, one list): Column (column, clustered, stacked, 100% stacked, 3D column, 3D clustered), Bar (sideways: bar, clustered, stacked, 100% stacked), Line (line, several lines), Area (area, several areas), Pie (pie, 3D pie, doughnut), Scatter, Combo (columns and a line, stacked columns and a line). Each starts with sample figures for 1 to 3 series (`addChart` `ChartStart`); the six old menu test ids are kept.
+- **Combo charts (new):** a series of a bar chart has `as: 'line'` and is drawn as a line with a dot on each figure over the bars (`chart-style.ts` `canCombo`, `lineSeries`: upright, flat bars that are not 100% shares, and at least one series stays bars; stacked bars stack only the bar series). The legend shows a line for it. PowerPoint: the chart's own bar chart and line chart in one chart (`pptx.ts`). Chart window: "As bars / As a line" under each series name.
+- **Edit with AI:** "add a second line to the chart for X: …" on a bar chart adds X as a line (code reads "line" from the words, `elements.ts` `lineSaid`; a trend line or a line chart is not this); "show X as a line" / "make X bars again" is `chart_series_as` (said.ts `chartSeriesAs`). The check step reads "(drawn as a line over the bars)".
+- Every op that rebuilds a chart's series keeps the series' own settings (`{ ...s }`), so a line stays a line through renames, sorting, a figure set or an item added.
+- **Not done:** a second value axis for a line on a very different scale (a percentage line over money bars); 3D line or area (hard to read, §3).
+- Tests: `chart-render.test.ts` (screen), `pptx-chart-style.test.ts` (file), `toolbar-commands.test.ts` (gallery and series as a line), scenarios `chart-add-line-series`, `chart-add-series-not-line`, `chart-series-as-line`, `chart-series-as-line-last-bars`.

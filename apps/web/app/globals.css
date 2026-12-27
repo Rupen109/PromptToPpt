@@ -48,6 +48,8 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: var(--tracking-tight);
   color: var(--color-text-primary);
 }
+/* A translated heading can hold one very long word ("Präsentationsvorlagen"): it is divided the way its language does, never wider than a phone. English is untouched. */
+html:not([lang^="en"]) :is(h1, h2, h3) { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 14 6 5; }
 
 p {
   line-height: var(--leading-relaxed);
@@ -152,3 +154,7 @@ html:not([data-auth='in']) .auth-in { display: none !important; }
    crawlers) dollars show, the same as before. */
 html[data-cur='INR'] [data-show-cur='USD'],
 html:not([data-cur='INR']) [data-show-cur='INR'] { display: none !important; }
+
+/* Arabic: the page reads right to left (lib/site-translate.ts sets <html dir>). The layout follows by itself, because spacing and alignment are written as start/end (ms-, pe-,
+   text-start, end-0), never left/right; lib/rtl-classes.test.mjs keeps it so. Arrows that mean "on" or "back" point the other way. */
+[dir='rtl'] :is(.lucide-arrow-right, .lucide-arrow-left, .lucide-chevron-right, .lucide-chevron-left, .lucide-send) { scale: -1 1; }

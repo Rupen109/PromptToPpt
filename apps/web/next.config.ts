@@ -45,6 +45,8 @@ const nextConfig: NextConfig = {
       { source: '/ocr/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
       // PDF editor fonts (open licence, static files; a font file never changes under the same name)
       { source: '/pdf-fonts/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+      // the website's own words in each language: the address carries ?v=<hash of the file> (lib/site-catalogue.generated.json), so a year-long immutable cache is safe
+      { source: '/i18n/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
       // the cover pictures of the templates: the address carries ?v=<what it was made from> (lib/template-thumbs.generated.json), so a year-long immutable cache is safe
       { source: '/template-thumbs/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
       { source: '/template-assets/:path*', headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }, { key: 'Cache-Control', value: 'public, max-age=86400' }] },

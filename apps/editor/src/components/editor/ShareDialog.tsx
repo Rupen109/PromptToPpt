@@ -9,6 +9,7 @@ import { useDialog } from '@/lib/useDialog'
 import { SlideLoader } from '../SlideLoader'
 
 type Tab = 'people' | 'link'
+const NO_LINK: ShareLinkView = { url: null, hasPassword: false, expiresAt: null, asksEmail: false }
 const msg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback)
 
 /** Share: invite people to edit together (Pro / Gold; their AI use is charged to the owner) or create a view-only link (plans with live preview, not Starter). Owner only. */
@@ -35,7 +36,7 @@ export function ShareDialog({ deckId, onClose, onCustomers, initialEmail, initia
   const refreshMembers = useCallback(() => api.listMembers(deckId).then((r) => { setMembers(r.members); setLimit(r.limit) }).catch(() => setMembers([])), [deckId])
   useEffect(() => {
     void refreshMembers()
-    api.getShareLink(deckId).then((r) => { setLinkInfo(r); setExpiry(r.expiresAt ? 'custom' : 'never') }).catch(() => setLinkInfo({ url: null, hasPassword: false, expiresAt: null }))
+    api.getShareLink(deckId).then((r) => { setLinkInfo(r); setExpiry(r.expiresAt ? 'custom' : 'never') }).catch(() => setLinkInfo(NO_LINK))
   }, [deckId, refreshMembers])
 
   async function changeRole(m: MemberView, to: 'editor' | 'viewer') {
@@ -68,9 +69,9 @@ export function ShareDialog({ deckId, onClose, onCustomers, initialEmail, initia
   }
   async function stopLink() {
     setBusy(true); setError(null)
-    try { await api.revokeShareLink(deckId); setLinkInfo({ url: null, hasPassword: false, expiresAt: null }); setNote('Link turned off. Anyone who has it can no longer open the presentation.') } catch (err) { setError(msg(err, 'Could not turn the link off.')) } finally { setBusy(false) }
+    try { await api.revokeShareLink(deckId); setLinkInfo(NO_LINK); setNote('Link turned off. Anyone who has it can no longer open the presentation.') } catch (err) { setError(msg(err, 'Could not turn the link off.')) } finally { setBusy(false) }
   }
-  async function protect(body: { password?: string | null; expiresInDays?: ShareExpiry }, done: string) {
+  async function protect(body: { password?: string | null; expiresInDays?: ShareExpiry; asksEmail?: boolean }, done: string) {
     setBusy(true); setError(null); setNote(null)
     try { const r = await api.updateShareLink(deckId, body); setLinkInfo(r); setExpiry(r.expiresAt ? 'custom' : 'never'); setPw(''); setNote(done) }
     catch (err) { if (isGateError(err) && err.code === 'UPGRADE_REQUIRED') { onClose(); upgrade.show(err.message, err.code) } else setError(msg(err, 'Could not update the link.')) }
@@ -186,6 +187,14 @@ export function ShareDialog({ deckId, onClose, onCustomers, initialEmail, initia
                         {expiry === 'custom' && <option value="custom">{linkInfo?.expiresAt ? `On ${new Date(linkInfo.expiresAt).toLocaleDateString()}` : 'Custom'}</option>}
                       </select>
                     </div>
+                    <label className="flex items-start gap-3 cursor-pointer">
+                      <input type="checkbox" role="switch" checked={linkInfo?.asksEmail ?? false} disabled={busy} onChange={(e) => {
+                        const on = e.target.checked
+                        if (on && !canInvite) { onClose(); upgrade.show('Asking viewers for their email is available on Pro, Gold and Premium.'); return }
+                        void protect({ asksEmail: on }, on ? 'Viewers must now type their email address to open the link.' : 'The link no longer asks for an email address.')
+                      }} className="mt-0.5 h-5 w-5 shrink-0 accent-primary" />
+                      <span className="min-w-0"><span className="block text-sm font-medium">Ask for an email address</span><span className="block text-xs text-slate-600">See who opened it in the analytics. Viewers are told that you will see their address.</span></span>
+                    </label>
                   </fieldset>
                   <div className="mt-4 rounded-xl border border-border p-3 flex flex-wrap items-center gap-2" aria-label="Link views">
                     <span className="text-sm" data-testid="share-views">{linkInfo?.views ? <><strong>{linkInfo.views}</strong> view{linkInfo.views === 1 ? '' : 's'} · last viewed {linkInfo.lastViewedAt ? new Date(linkInfo.lastViewedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never'}</> : 'Nobody has opened this link yet.'}</span>

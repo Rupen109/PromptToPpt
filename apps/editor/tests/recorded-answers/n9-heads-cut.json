@@ -1,0 +1,41 @@
+[
+ {
+  "key": "35edb5cb53724969e7d7fe765f831b6cfb86e58a07cc56435fbe1bd68b8d35f4",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Adjust the photo on slide 3 so that the full image is visible and the heads are not cut off.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"Adjust the photo on slide 3 so that the full image is visible and the heads are not cut off.\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1457,
+   "cachedTokens": 0,
+   "outputTokens": 100,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "cf99f0cee538a6eec782591d4edd537cb9c03c08bf1c5be5da6e62e06eb85764",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"element\",\n      \"targets\": [\n        {\n          \"by\": \"number\",\n          \"n\": 3\n        }\n      ],\n      \"values\": {\n        \"action\": \"zoom\",\n        \"zoom\": \"fit\"\n      },\n      \"phrase\": \"heads are getting cut in the photo on slide 3 show the full photo\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5186,
+   "cachedTokens": 2008,
+   "outputTokens": 155,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "cb2a8e5559dc567ada2d56345db240793f471c9e2cf23181f0b81ef1819d2b99",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"tasks\": [\n    {\n      \"index\": 0,\n      \"elements\": [\n        {\n          \"by\": \"type\",\n          \"type\": \"image\"\n        }\n      ],\n      \"ops\": [\n        {\n          \"op\": \"picture_style\",\n          \"fit\": \"contain\"\n        }\n      ]\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 5275,
+   "cachedTokens": 2009,
+   "outputTokens": 90,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

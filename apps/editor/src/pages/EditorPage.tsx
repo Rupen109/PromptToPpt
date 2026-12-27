@@ -258,6 +258,17 @@ export function EditorPage() {
   // a phone held sideways: little height, so less padding round the slide and the dock closer to the edge (chosen here: Tailwind puts sm: after any custom variant)
   const sideways = useMedia('(max-height: 520px)')
   const sheetOpen = !!drawer // every panel is a bottom sheet below lg (index: the panels' own `max-lg:` classes)
+  // the slide gets the room: the top bar (title, Present, Share, Export) is folded into a thin strip with a small arrow tab, and slides down over the toolbar when the pointer
+  // reaches the top or a key moves into it; it stays down while its menus are open and folds again a moment after the pointer leaves. Only where there is a pointer that hovers:
+  // on a touch screen it stays where it is (owner, 2026-12-25: on the Animations and Transitions ribbons; 2026-12-27: always)
+  const [canHover] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches)
+  const [peek, setPeekNow] = useState(false)
+  const unpeek = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // shown at once; folded a moment after the pointer leaves (a pointer passing on its way to a menu does not make it flicker)
+  const setPeek = useCallback((on: boolean) => { if (unpeek.current) { clearTimeout(unpeek.current); unpeek.current = null } if (on) setPeekNow(true); else unpeek.current = setTimeout(() => setPeekNow(false), 300) }, [])
+  useEffect(() => () => { if (unpeek.current) clearTimeout(unpeek.current) }, [])
+  const tuck = canHover
+  const shown = !tuck || peek || !!exportMenu || shareOpen
   // Below lg a side panel (Edit with AI, Style, Comments…) is a sheet from the bottom. The slide keeps the full width of the screen and the
   // sheet takes the room left under it (never under 42% or over 72% of the height): the sheet's height is worked out from the slide's, not the other way round.
   const rowRef = useRef<HTMLDivElement>(null), mainRef = useRef<HTMLElement>(null)
@@ -472,7 +483,11 @@ export function EditorPage() {
 
   return (
     <div className="h-screen flex flex-col bg-[#eeeeee]" style={sheetH ? ({ '--sheet-h': `${sheetH}px` } as CSSProperties) : undefined}>
-      <header className="h-14 bg-white border-b border-border flex items-center gap-2 sm:gap-3 px-3 sm:px-4 max-[359px]:gap-1 max-[359px]:px-2 shrink-0">
+      <div data-testid="top-bar" data-tucked={tuck ? (shown ? 'peek' : 'hidden') : undefined} className={tuck ? 'relative shrink-0 h-2 z-40 bg-white border-b border-border' : 'contents'}
+        onMouseEnter={tuck ? () => setPeek(true) : undefined} onMouseLeave={tuck ? () => setPeek(false) : undefined}
+        onFocus={tuck ? () => setPeek(true) : undefined} onBlur={tuck ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPeek(false) } : undefined}>
+      {tuck && !shown && <span aria-hidden data-testid="top-bar-tab" className="absolute left-1/2 top-full z-10 -mt-px grid h-4 w-12 -translate-x-1/2 place-items-center rounded-b-lg border border-t-0 border-border bg-white text-slate-500 shadow-sm"><ChevronDown size={14} /></span>}
+      <header className={`h-14 bg-white border-b border-border flex items-center gap-2 sm:gap-3 px-3 sm:px-4 max-[359px]:gap-1 max-[359px]:px-2 shrink-0${tuck ? ` absolute inset-x-0 top-0 shadow-lg transition-transform duration-150 motion-reduce:transition-none ${shown ? 'translate-y-0' : '-translate-y-full'}` : ''}`}>
         <Link to="/" aria-label="Home" className="font-bold text-lg w-8 h-9 pointer-coarse:w-10 pointer-coarse:h-10 grid place-items-center shrink-0"><Home aria-hidden size={20} /></Link>
         <input aria-label="Presentation title" readOnly={viewer} defaultValue={doc.title} key={doc.title} maxLength={200} onBlur={(e) => e.target.value.trim() !== doc.title && apply('Rename', (d) => C.setTitle(d, e.target.value))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} style={{ width: `${Math.min(Math.max(doc.title.length, 14) + 4, 44)}ch` }} className="font-semibold min-w-[56px] max-w-[45vw] h-9 pointer-coarse:h-11 px-3 rounded-lg bg-slate-100 border border-transparent hover:border-slate-300 focus:bg-white focus:border-primary focus:outline focus:outline-2 focus:outline-primary/30 truncate" />
         <span role="status" aria-live="polite" data-testid="save-status" title={autosave.message ?? undefined} className={`hidden sm:inline text-xs shrink-0 ${TONE[st.tone]}`}>{st.text}</span>
@@ -493,6 +508,7 @@ export function EditorPage() {
           <span className="max-sm:hidden"><AccountButton /></span>
         </div>
       </header>
+      </div>
       {writing > 0 && (
         <div role="status" className="px-4 py-2 text-sm bg-primary/10 text-primary font-medium flex items-center gap-2"><Sparkles aria-hidden size={16} className="animate-pulse" />Writing your presentation: {doc.slides.length - writing} of {doc.slides.length} slides ready. Finished slides can be edited now.</div>
       )}

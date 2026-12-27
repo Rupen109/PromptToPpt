@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { CustomerListView, CustomerRowView } from '@prompttoppt/api-client'
 import { gapKey, personalise, type Gap, type PersonaliseProblem } from '@prompttoppt/deck-edit'
 import type { Presentation } from '@prompttoppt/validation'
+import { csvOf } from '@/lib/csv'
 
 /** the column that most likely names the customer: one called company, customer or client, else a name, else the first */
 export function nameColumnOf(columns: readonly string[]): string {
@@ -10,11 +11,6 @@ export function nameColumnOf(columns: readonly string[]): string {
 }
 export const nameOf = (list: Pick<CustomerListView, 'columns' | 'nameColumn'>, row: Pick<CustomerRowView, 'values'>, i: number) => row.values[list.columns.indexOf(list.nameColumn)] || `Customer ${i + 1}`
 
-/** a CSV that Excel opens in any language (the mark at the start says UTF-8); a cell that would be read as a formula is kept as text */
-export function csvOf(rows: readonly (readonly string[])[]): string {
-  const cell = (s: string) => { const t = /^(=|@|[+-](?!\d))/.test(s) ? `'${s}` : s; return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
-  return `\ufeff${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`
-}
 /** a list to fill in: a column for each gap of the deck, or the usual ones */
 export const sampleList = (gaps: readonly Gap[]) => { const cols = gaps.length ? gaps.map((g) => g.name) : ['Company', 'Contact name', 'Price']; return csvOf([cols, cols.map((c) => (gapKey(c) === 'company' ? 'Acme Ltd' : gapKey(c) === 'contactname' ? 'Priya Shah' : gapKey(c) === 'price' ? '$1,200' : `Your ${c.toLowerCase()}`))]) }
 

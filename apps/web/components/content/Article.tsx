@@ -86,7 +86,7 @@ export function Article({ p }: { p: Full }) {
             {isGuide && (p.prev || p.next) && (
               <nav aria-label="More guides" className="mt-12 grid gap-4 sm:grid-cols-2">
                 {p.prev ? <Link href={hrefOf(p.prev)} className="rounded-2xl border-2 border-foreground bg-white p-4 hover:bg-[#f8f9fc]"><span className="flex items-center gap-1 font-heading font-bold text-xs text-[#64748b]"><ArrowLeft aria-hidden size={12} />Previous</span><span className="mt-1 block font-heading font-extrabold text-foreground">{p.prev.title}</span></Link> : <span />}
-                {p.next ? <Link href={hrefOf(p.next)} className="rounded-2xl border-2 border-foreground bg-white p-4 text-right hover:bg-[#f8f9fc]"><span className="flex items-center justify-end gap-1 font-heading font-bold text-xs text-[#64748b]">Next<ArrowRight aria-hidden size={12} /></span><span className="mt-1 block font-heading font-extrabold text-foreground">{p.next.title}</span></Link> : <span />}
+                {p.next ? <Link href={hrefOf(p.next)} className="rounded-2xl border-2 border-foreground bg-white p-4 text-end hover:bg-[#f8f9fc]"><span className="flex items-center justify-end gap-1 font-heading font-bold text-xs text-[#64748b]">Next<ArrowRight aria-hidden size={12} /></span><span className="mt-1 block font-heading font-extrabold text-foreground">{p.next.title}</span></Link> : <span />}
               </nav>
             )}
             {p.kind === 'news' ? <BriefCta title={p.title} summary={p.summary} /> : <TryCta {...(p.kind === 'blog' ? { source: p.slug } : {})} />}
@@ -97,7 +97,7 @@ export function Article({ p }: { p: Full }) {
               <nav aria-label="On this page" className="sticky top-28 rounded-2xl border-2 border-foreground bg-white p-4">
                 <p className="font-heading font-extrabold text-xs uppercase tracking-wide text-foreground">On this page</p>
                 <ul className="mt-3 space-y-2">
-                  {p.headings.map((h) => <li key={h.id + h.text} className={`list-none ${h.level === 3 ? 'pl-3' : ''}`}><a href={`#${h.id}`} className="font-heading font-bold text-xs leading-5 text-[#475569] hover:text-primary">{h.text}</a></li>)}
+                  {p.headings.map((h) => <li key={h.id + h.text} className={`list-none ${h.level === 3 ? 'ps-3' : ''}`}><a href={`#${h.id}`} className="font-heading font-bold text-xs leading-5 text-[#475569] hover:text-primary">{h.text}</a></li>)}
                 </ul>
               </nav>
             </aside>

@@ -2,8 +2,8 @@ import sharp from 'sharp'
 import { mediaOnce } from './media-once.ts'
 import { xmlSafeFile } from './xml-safe.ts'
 import PptxGenJS from 'pptxgenjs'
-import { resolveColor, slideBase, slideTheme } from '@prompttoppt/theme'
-import { CANVAS, PICTURE_SHADOWS, patternSvg, pictureRadius, pptRoundAdj, TEXT_SHADOWS, TEXT_GLOW, flipOf, pptDash, pptLineMultiple, turnOf, canGoHorizontal, canStack, canThreeD, hasAxes, canHighlight, isHighlighted, chartColor, columnShares, chartLookOn, chartShowsFigures, isRunBold, isRunItalic, deckChartColors, highlightText, cellSpans, alignOf, boldOf, scatterXs, legendPlace, linearTrend, flattenShape, shapeDef, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
+import { footerBoxes, footerOnDark, resolveColor, showsFooter, slideBase, slideTheme } from '@prompttoppt/theme'
+import { CANVAS, PICTURE_SHADOWS, patternSvg, pictureRadius, pptRoundAdj, TEXT_SHADOWS, TEXT_GLOW, flipOf, pptDash, pptLineMultiple, turnOf, canGoHorizontal, canStack, canThreeD, lineSeries, hasAxes, canHighlight, isHighlighted, chartColor, columnShares, chartLookOn, chartShowsFigures, isRunBold, isRunItalic, deckChartColors, highlightText, cellSpans, alignOf, boldOf, scatterXs, legendPlace, linearTrend, flattenShape, shapeDef, type Presentation, type Slide, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
 import { gradientPng, imageSize, parseColor } from './png.ts'
 import { roundPictures, type PictureRounding } from './picture-geometry.ts'
 import { inkStackedLabels } from './chart-labels.ts'
@@ -229,21 +229,20 @@ function addShape(pptx: PptxGenJS, slide: PptxGenJS.Slide, el: Extract<SlideElem
 
 /**
  * The deck's footer (slide numbers, and the deck's title in "brand" mode), drawn where and how the editor draws it (packages/ui SlideCanvas Footer): bottom of the slide, the number on the right as
- * "01 / 06", the title on the left, a quiet colour that reads on the slide's background; never on a title slide. It is not an object of the slide, so it is not animated or picked up by Morph.
+ * "01 / 06", the title on the left, a quiet colour that reads on the slide's background; on a title slide only when the person asked for it there too (style.footerOnTitle). It is not an object of the slide, so it is not animated or picked up by Morph.
  */
 function addFooter(slide: PptxGenJS.Slide, doc: Presentation, sl: Slide, index: number, total = doc.slides.length) {
   const st = slideTheme(doc.theme, sl) // (the slide's own brand fonts and colours)
   const mode = doc.theme.style?.footer ?? 'none'
-  if (mode === 'none' || sl.layoutId === 'title' || index >= total) return
+  if (!showsFooter(doc.theme, sl) || index >= total) return
   const { width: W, height: H } = CANVAS[doc.aspectRatio]
-  const M = Math.round(W * 0.05)
-  const bg = sl.background?.type === 'color' ? sl.background.value : st.colors.background
-  const dark = parseInt(bg.slice(1, 3), 16) * 0.299 + parseInt(bg.slice(3, 5), 16) * 0.587 + parseInt(bg.slice(5, 7), 16) * 0.114 < 128
-  const color = dark ? 'D9D9D9' : hex6(st.colors.textSecondary)
+  const M = Math.round(W * 0.05), boxes = footerBoxes(W, H)
+  // each part reads on what is under it (a cover's dark panel), the same rule as the editor (packages/theme footer.ts)
+  const color = (box: keyof typeof boxes) => (footerOnDark(doc.theme, sl, boxes[box]) ? 'D9D9D9' : hex6(st.colors.textSecondary))
   const y = H - M * 0.55 - 14, h = 34
-  const common = { y: inch(y), h: inch(h), margin: 0, fontFace: st.fonts.body, fontSize: pt(22), color, charSpacing: 1, valign: 'middle' as const }
-  if (mode === 'brand') slide.addText(doc.theme.style?.footerText || doc.title, { ...common, x: inch(M), w: inch(W * 0.6), align: 'left', fit: 'shrink' })
-  slide.addText(`${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`, { ...common, x: inch(W - M - 360), w: inch(360), align: 'right' })
+  const common = { y: inch(y), h: inch(h), margin: 0, fontFace: st.fonts.body, fontSize: pt(22), charSpacing: 1, valign: 'middle' as const }
+  if (mode === 'brand') slide.addText(doc.theme.style?.footerText || doc.title, { ...common, color: color('brand'), x: inch(M), w: inch(W * 0.6), align: 'left', fit: 'shrink' })
+  slide.addText(`${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`, { ...common, color: color('number'), x: inch(W - M - 360), w: inch(360), align: 'right' })
 }
 
 async function addImageEl(pptx: PptxGenJS, slide: PptxGenJS.Slide, given: Extract<SlideElement, { type: 'image' }>, load: ImageLoader, theme: Theme, sl: Slide, rounded: Map<string, PictureRounding>) {
@@ -363,13 +362,27 @@ function addChartEl(slide: PptxGenJS.Slide, el: Extract<SlideElement, { type: 'c
   }
   // an area chart's fills are see-through, as on screen, so a series behind another stays visible
   const areaFill = drawn === 'area' ? { chartColorsOpacity: 55 } : {}
-  if (!trends.length) { slide.addChart(drawn, data, { ...common, ...areaFill, chartColors: seriesColors } as PptxGenJS.IChartOpts); return null }
   // a trend line is one more line (dashed, no marks, no figures) for each series, drawn over the chart: PowerPoint's own way is a second chart type in the same chart (one dash style per type, so a line
   // chart's own lines stay solid)
   const trendOpts = { chartColors: trends.map((t) => t.color), lineDash: 'dash', lineSize: 2, lineDataSymbol: 'none', showValue: false } as PptxGenJS.IChartOpts
-  const main = { chartColors: seriesColors, ...areaFill, ...(type === 'bar' ? { barGapWidthPct: 60 } : { lineDataSymbol: 'none' }) } as PptxGenJS.IChartOpts
+  const trendType = { type: 'line', data: trends.map(({ name, labels, values }) => ({ name, labels, values })), options: trendOpts }
   const addMulti = slide.addChart.bind(slide) as unknown as (types: unknown[], opts: PptxGenJS.IChartOpts) => unknown // (the library takes the options as the second argument for a chart of several types; its typings do not say so)
-  addMulti([{ type: drawn, data, options: main }, { type: 'line', data: trends.map(({ name, labels, values }) => ({ name, labels, values })), options: trendOpts }], common)
+  // a COMBO chart (chart-style.ts lineSeries): PowerPoint's own bar chart and line chart in one chart, each series in its own colour, the lines with a dot on each figure as on the screen
+  const asLine = lineSeries(el)
+  if (type === 'bar' && asLine.some(Boolean)) {
+    const part = (line: boolean) => el.series.map((s, i) => ({ s, i })).filter((x) => asLine[x.i] === line)
+    const bars = part(false), lines = part(true)
+    const rows = (xs: typeof bars) => xs.map(({ s }) => ({ name: s.name, labels: el.labels, values: s.values }))
+    addMulti([
+      { type: 'bar', data: rows(bars), options: { chartColors: bars.map(({ i }) => colorOf(i)), barGapWidthPct: 60, ...stackedOpts } },
+      { type: 'line', data: rows(lines), options: { chartColors: lines.map(({ i }) => colorOf(i)), lineSize: 3, lineDataSymbol: 'circle', lineDataSymbolSize: 8 } },
+      ...(trends.length ? [trendType] : []),
+    ], common)
+    return null
+  }
+  if (!trends.length) { slide.addChart(drawn, data, { ...common, ...areaFill, chartColors: seriesColors } as PptxGenJS.IChartOpts); return null }
+  const main = { chartColors: seriesColors, ...areaFill, ...(type === 'bar' ? { barGapWidthPct: 60 } : { lineDataSymbol: 'none' }) } as PptxGenJS.IChartOpts
+  addMulti([{ type: drawn, data, options: main }, trendType], common)
   return null
 }
 /** the axis titles as PowerPoint's own (a category axis is PowerPoint's catAx, so sideways bars and a scatter's x come out where the screen draws them: chart-style.ts axisTitlePlaces) */

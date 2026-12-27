@@ -33,6 +33,22 @@ export const CANVAS: Record<AspectRatio, { width: number; height: number }> = {
 
 /** A web link. `z.url()` alone accepts `javascript:` and `data:` URLs (stored XSS the moment a viewer clicks), so every URL in a document goes through this. */
 export const httpUrl = z.url().max(2048).refine((u) => /^https?:\/\//i.test(u), { message: 'must be an http(s) URL' })
+/** Where words on a slide may lead: a web page, an e-mail address or a phone number. Nothing else is ever a link (a script or a file must stay inert). */
+const EMAIL_LINK = /^mailto:[^\s@<>"']{1,100}@[^\s@<>"'?]{1,200}\.[^\s@<>"'?.]{2,}(?:\?[^\s<>"']{0,500})?$/i
+const PHONE_LINK = /^tel:\+?\d{3,20}$/i
+export const linkTarget = z.union([httpUrl, z.string().max(900).regex(EMAIL_LINK), z.string().max(40).regex(PHONE_LINK)])
+export const isLinkTarget = (u: string): boolean => /^https?:\/\/[^\s]+$/i.test(u) || EMAIL_LINK.test(u) || PHONE_LINK.test(u)
+/** What a person types as a link, as an address that works: "example.com", "me@example.com", "+91 98765 43210"; null when it is none of them. */
+export function linkFrom(typed: string): string | null {
+  const s = typed.trim()
+  if (/^mailto:/i.test(s) || /^[^\s@:/]+@[^\s@/]+\.[^\s@/.]{2,}$/.test(s)) { const to = /^mailto:/i.test(s) ? s : `mailto:${s}`; return EMAIL_LINK.test(to) ? to : null }
+  if (/^tel:/i.test(s) || /^\+?[\d\s().-]{7,24}$/.test(s)) { const to = `tel:${s.replace(/^tel:/i, '').replace(/[\s().-]/g, '')}`; return PHONE_LINK.test(to) ? to : null }
+  // (no URL class here: this package is compiled without a browser's or Node's own names)
+  const web = /^https?:\/\//i.test(s) ? s : /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(s) ? null : `https://${s}`
+  if (!web || !/^https?:\/\/[^\s/?#@:]+(?::\d{1,5})?(?:[/?#]\S*)?$/i.test(web)) return null
+  if (web !== s && !/^https:\/\/[^/?#:]+\.[^/?#:.]{2,}(?=[/?#:]|$)/i.test(web)) return null // ("hello" is a word, not an address)
+  return linkTarget.safeParse(web).success ? web : null
+}
 /**
  * The credit a stock photo carries wherever it is shown (Unsplash API terms, section 9: "attribute Unsplash, the Unsplash photographer, and contain a link back to the photographer's
  * Unsplash profile"). `source` is the sentence ("Photo by Annie Spratt on Unsplash"); `author` + `authorUrl` (the photographer's profile, with our UTM tag) and `provider` let it be drawn with
@@ -260,6 +276,8 @@ export const themeStyleSchema = z.object({
   footer: z.enum(['none', 'number', 'brand']).default('none'),
   /** the words at the bottom left of every slide when the footer shows the deck title (the person's own text instead of the deck's title) */
   footerText: z.string().max(80).optional(),
+  /** the footer is shown on title slides too (the cover and any other title slide); by default a title slide has no footer, the way a book's cover has no page number */
+  footerOnTitle: z.boolean().optional(),
   bodyBackground: z.enum(['solid', 'tint', 'gradient']).default('solid'),
   titleBackground: z.enum(['primary', 'gradient', 'dark', 'surface', 'accent']).default('primary'),
   headingWeight: z.number().int().min(300).max(900).default(800),
@@ -339,7 +357,7 @@ const textRunSchema = z.object({
   underline: z.boolean().optional(),
   /** emphasis colour for a word or phrase (theme token or hex) — e.g. the key figure in a heading */
   color: z.union([z.enum(['textPrimary', 'textSecondary', 'primary', 'secondary', 'accent', 'onPrimary']), hex]).optional(),
-  link: httpUrl.optional(),
+  link: linkTarget.optional(),
   /** a marker colour behind these words (hex), as a highlighter (text-effects.ts) */
   highlight: hex.optional(),
 })
@@ -473,7 +491,8 @@ export const chartElementSchema = z.object({
   ...box,
   chartType: z.enum(['bar', 'line', 'area', 'scatter', 'pie', 'doughnut']),
   labels: z.array(z.string()).min(1).max(24),
-  series: z.array(z.object({ name: z.string(), values: z.array(z.number()) })).min(1).max(6),
+  /** `as: 'line'`: on a bar chart, this series is drawn as a line over the bars (a combo chart: chart-style.ts lineSeries) */
+  series: z.array(z.object({ name: z.string(), values: z.array(z.number()), as: z.literal('line').optional() })).min(1).max(6),
   unit: z.string().max(16).optional(),
   /** the figures are stand-ins (a chart kept from a design the person uploaded): the editor shows "Sample data - edit this chart" until the person saves their own data. Never drawn in exports or Present. */
   placeholder: z.boolean().optional(),
@@ -746,7 +765,7 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
     chart: z.object({
       chartType: z.enum(['bar', 'line', 'area', 'scatter', 'pie', 'doughnut']),
       labels: z.array(z.string().trim().min(1).max(40)).min(1).max(24),
-      series: z.array(z.object({ name: z.string().trim().min(1).max(60), values: z.array(z.number()) })).min(1).max(6),
+      series: z.array(z.object({ name: z.string().trim().min(1).max(60), values: z.array(z.number()), as: z.literal('line').optional() })).min(1).max(6),
       unit: z.string().max(16).optional(),
       horizontal: z.boolean().optional(),
       stack: z.enum(['stacked', 'percent']).optional(),
@@ -767,21 +786,22 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
   z.object({ layout: z.literal('split-image-text'), title: short(90), bullets: bullets(5), imagePrompt: short(300), imageAlt: short(200), imageUrl: httpUrl.optional(), imageAttribution: photoCreditSchema.optional(), ...common }),
   z.object({ layout: z.literal('quote'), quote: short(280), attribution: short(100).optional(), ...common }),
   z.object({
+    // (the fewest items of a list is what an EDIT may leave: "remove Kwame" from a team of two. New slides are asked for more: LAYOUT_SHAPES in ai/prompts.ts)
     layout: z.literal('metrics'),
     title: short(90),
-    metrics: z.array(z.object({ value: short(16), label: short(80), detail: short(120).optional() })).min(2).max(4),
+    metrics: z.array(z.object({ value: short(16), label: short(80), detail: short(120).optional() })).min(1).max(4),
     ...common,
   }),
   z.object({
     layout: z.literal('process'),
     title: short(90),
-    steps: z.array(z.object({ label: short(40), detail: short(140) })).min(3).max(5),
+    steps: z.array(z.object({ label: short(40), detail: short(140) })).min(2).max(5),
     ...common,
   }),
   z.object({
     layout: z.literal('timeline'),
     title: short(90),
-    steps: z.array(z.object({ label: short(40), detail: short(140) })).min(3).max(6),
+    steps: z.array(z.object({ label: short(40), detail: short(140) })).min(2).max(6),
     ...common,
   }),
   z.object({
@@ -797,7 +817,7 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
     title: short(90),
     chartType: z.enum(['bar', 'line', 'area', 'scatter', 'pie', 'doughnut']),
     labels: z.array(short(30)).min(2).max(12),
-    series: z.array(z.object({ name: short(40), values: z.array(z.number()) })).min(1).max(4),
+    series: z.array(z.object({ name: short(40), values: z.array(z.number()), as: z.literal('line').optional() })).min(1).max(4),
     unit: short(16).optional(),
     takeaway: short(200),
     ...common,
@@ -813,7 +833,7 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
   z.object({
     layout: z.literal('roadmap'),
     title: short(90),
-    phases: z.array(z.object({ label: short(24), heading: short(50), bullets: z.array(short(80)).min(1).max(3) })).min(3).max(5),
+    phases: z.array(z.object({ label: short(24), heading: short(50), bullets: z.array(short(80)).min(1).max(3) })).min(2).max(5),
     ...common,
   }),
   z.object({
@@ -836,13 +856,13 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
   z.object({
     layout: z.literal('agenda'),
     title: short(60),
-    items: z.array(z.object({ label: short(60), detail: short(90).optional() })).min(3).max(8),
+    items: z.array(z.object({ label: short(60), detail: short(90).optional() })).min(2).max(8),
     ...common,
   }),
   z.object({
     layout: z.literal('team'),
     title: short(60),
-    people: z.array(z.object({ name: short(40), role: short(50), bio: short(110).optional() })).min(2).max(6),
+    people: z.array(z.object({ name: short(40), role: short(50), bio: short(110).optional() })).min(1).max(6),
     ...common,
   }),
   z.object({
@@ -865,7 +885,7 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
   z.object({
     layout: z.literal('funnel'),
     title: short(90),
-    stages: z.array(z.object({ label: short(40), value: short(16).optional(), detail: short(110).optional() })).min(3).max(5),
+    stages: z.array(z.object({ label: short(40), value: short(16).optional(), detail: short(110).optional() })).min(2).max(5),
     ...common,
   }),
   z.object({
@@ -883,7 +903,7 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
   z.object({
     layout: z.literal('pricing'),
     title: short(90),
-    tiers: z.array(z.object({ name: short(30), price: short(20), period: short(24).optional(), features: z.array(short(70)).min(1).max(5), featured: z.boolean().optional() })).min(2).max(4),
+    tiers: z.array(z.object({ name: short(30), price: short(20), period: short(24).optional(), features: z.array(short(70)).min(1).max(5), featured: z.boolean().optional() })).min(1).max(4),
     note: short(160).optional(),
     ...common,
   }),
@@ -892,7 +912,7 @@ export const slideContentSchema = z.discriminatedUnion('layout', [
     layout: z.literal('pillars'),
     title: short(90),
     intro: short(180).optional(),
-    pillars: z.array(z.object({ heading: short(40), detail: short(140) })).min(3).max(4),
+    pillars: z.array(z.object({ heading: short(40), detail: short(140) })).min(2).max(4),
     ...common,
   }),
   /** a knowledge check: one question, its options, and which one is right (0-based; an index past the options marks none) */

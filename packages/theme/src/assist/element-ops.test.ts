@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CANVAS, type ElementChange, type Presentation, type SlideElement, type TextElement } from '@prompttoppt/validation'
 import { DESIGNS, SAMPLES, composeDeck } from '../index'
 import { estimateTextHeight, metricOptsFor } from '../text-metrics'
-import { alreadyAsked, layerAlready, planLayer, planCrop, planCopyLook, planShapeRow, planTextBox, isShapeKind, shapeWord, columnIndex, effectAlready, numericColumn, planChartFromTable, planCopy, newOverlaps, newContacts, planShapeAdd, compose, describeElement, isBold, edgeMargin, evaluate, evaluateAll, expectationsFromChanges, planElementChange, standIn, standOf, type ElementOp } from './index'
+import { cardUnder, emptyCard, alreadyAsked, layerAlready, planLayer, planCrop, planCopyLook, planShapeRow, planTextBox, isShapeKind, shapeWord, columnIndex, effectAlready, numericColumn, planChartFromTable, planCopy, newOverlaps, newContacts, planShapeAdd, compose, describeElement, isBold, edgeMargin, evaluate, evaluateAll, expectationsFromChanges, planElementChange, standIn, standOf, type ElementOp } from './index'
 
 let n = 0
 const id = () => `i${++n}`
@@ -44,6 +44,10 @@ describe('planElementChange: typed operations become absolute values', () => {
     const word = title.paragraphs[0]!.runs[0]!.text.split(' ')[0]!
     const some = change(plan(d, 0, title.id, { op: 'text_style', link: 'https://example.com', words: word } as ElementOp))
     expect(some.patch!.paragraphs!.flatMap((p) => p.runs).some((r) => r.link === 'https://example.com')).toBe(true)
+    // an e-mail address, a phone number and a bare web address are links too (2026-12-24: "make the contact email clickable" was refused); a script never is
+    const linked = (link: string) => { const p = plan(d, 0, title.id, { op: 'text_style', link } as ElementOp); return p.ok ? p.change.patch!.paragraphs![0]!.runs[0]!.link : null }
+    expect([linked('mailto:a@b.example'), linked('a@b.example'), linked('+91 98765 43210'), linked('example.com/x')]).toEqual(['mailto:a@b.example', 'mailto:a@b.example', 'tel:+919876543210', 'https://example.com/x'])
+    for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', 'our website', 'mailto:nobody']) expect(linked(bad), bad).toBeNull()
     expect(plan(d, 0, title.id, { op: 'text_style', link: 'javascript:alert(1)' } as ElementOp)).toMatchObject({ ok: false })
     const off = change(plan(apply(d, whole), 0, title.id, { op: 'text_style', link: 'none' } as ElementOp))
     expect(off.patch!.paragraphs!.every((p) => p.runs.every((r) => r.link === undefined))).toBe(true)
@@ -178,7 +182,19 @@ describe('planShapeAdd / shape_style', () => {
   it('a fill or outline on something that is not a shape is refused; see-through works on any object', () => {
     const pic = { id: 'p', type: 'image', x: 0, y: 0, width: 100, height: 100, opacity: 1, locked: false } as never
     expect(planElementChange(doc, slide(), pic, { op: 'shape_style', fill: '#fff' })).toMatchObject({ ok: false, why: expect.stringMatching(/not a shape/) })
+    // a picture's outline is its border ("put a thin border around the picture", 2026-12-24)
+    expect(planElementChange(doc, slide(), pic, { op: 'shape_style', stroke: '#000000', strokeWidth: 2 })).toMatchObject({ ok: true, change: { patch: { border: { color: '#000000', width: 2 } } } })
     expect(planElementChange(doc, slide(), pic, { op: 'shape_style', opacity: 0.5 })).toMatchObject({ ok: true, change: { patch: { opacity: 0.5 } } })
+  })
+  it('a text knows the card it stands on, and a card with nothing left to say goes with its text', () => {
+    const el = (id: string, type: string, x: number, y: number, width: number, height: number, more = {}) => ({ id, type, x, y, width, height, locked: false, ...(type === 'shape' ? { shape: 'rect' } : { paragraphs: [{ runs: [{ text: id }] }] }), ...more })
+    const s = slide({ elements: [el('card', 'shape', 100, 100, 600, 300), el('strip', 'shape', 100, 100, 600, 12), el('words', 'text', 130, 200, 500, 100), el('free', 'text', 1000, 200, 400, 100)] }) as never as Parameters<typeof cardUnder>[1]
+    const by = (id: string) => s.elements.find((e) => e.id === id)!
+    expect(cardUnder(doc, s, by('words'))?.id).toBe('card')
+    expect(cardUnder(doc, s, by('free'))).toBeNull()
+    expect(emptyCard(doc, s, [by('words')]).map((e) => e.id)).toEqual(['card', 'strip'])
+    const two = { ...s, elements: [...s.elements, el('more', 'text', 130, 310, 500, 60)] } as never as typeof s
+    expect(emptyCard(doc, two, [by('words')])).toEqual([])
   })
   const tdoc = { ...(doc as object), theme: { fonts: { heading: 'Inter', body: 'Inter' } } } as unknown as typeof doc
   it('a text box: the person\'s own words, a size from a word, a place from the free room (or an edge), nothing on top of what is there; locked and Morph slides are refused', () => {
@@ -277,6 +293,15 @@ describe('tables and charts: only the deck\'s own data, moved or removed, never 
     expect(plan(t3, { op: 'table_align', column: 'Q1' })).toMatchObject({ ok: false, why: 'I was not told how to align the words' })
   })
   it('new rows and columns are empty; removal never empties the table; limits are said', () => {
+    // a row with its values is ONE change: the values are in the new row, the column titles stay ("add a Business plan at $49", 2026-12-24: the titles were renamed and the row was empty)
+    const t = table as unknown as { header: string[]; rows: string[][] }
+    const filled = plan(table, { op: 'table_rows', action: 'add', cells: [{ column: t.header[0]!, text: 'Business' }, { column: 2, text: '49' }] })
+    if (!filled.ok) throw new Error(filled.why)
+    expect(filled.change.patch).not.toMatchObject({ header: t.header.map((_, i) => (i === 0 ? 'Business' : expect.anything())) })
+    expect((filled.change.patch as { rows: string[][] }).rows).toEqual([...t.rows, t.header.map((_, i) => (i === 0 ? 'Business' : i === 1 ? '49' : ''))])
+    const first = plan(table, { op: 'table_rows', action: 'add', at: 'start', cells: ['Top'] })
+    expect(first.ok && (first.change.patch as { rows: string[][] }).rows[0]![0]).toBe('Top')
+    expect(plan(table, { op: 'table_rows', action: 'add', cells: t.header.map(() => 'x').concat('y') })).toMatchObject({ ok: false, why: expect.stringMatching(/column/) })
     const add = plan(table, { op: 'table_rows', action: 'add', count: 2 })
     expect(add.ok && add.change.patch?.rows?.slice(3)).toEqual([['', ''], ['', '']])
     expect(add.ok && add.change.patch?.height).toBe(300 + 172)
@@ -804,6 +829,9 @@ describe('a highlighted bar ("highlight the highest value"): one-series bar char
     const purple = change(plan(blue, 0, 'ch', { op: 'chart_style', seriesColor: { series: '2', color: '#7C3AED' } } as never))
     expect(purple.patch?.colors).toEqual(['#2563EB', '#7C3AED'])
     expect(purple.verb).toMatch(/highlight colour/)
+    const green = change(plan(d, 0, 'ch', { op: 'chart_style', seriesColor: { series: 'all', color: '#16A34A' } } as never)) // "make the bars green"
+    expect(JSON.stringify(green)).toMatch(/coloured every bar of/i)
+    expect(JSON.stringify(green)).toMatch(/#16A34A/)
     expect(plan(withChart({ chartType: 'line' }), 0, 'ch', { op: 'chart_style', seriesColor: { series: '2', color: '#7C3AED' } } as never)).toMatchObject({ ok: false, why: expect.stringMatching(/no series "2"/) })
   })
   it('the highlight colour is set even before a bar is highlighted, said plainly; a highlight that comes after uses it (J3: "blue and purple, and highlight the highest bar")', () => {

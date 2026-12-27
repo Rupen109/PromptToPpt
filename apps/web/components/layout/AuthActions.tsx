@@ -48,18 +48,18 @@ function AccountMenu({ email }: { email: string | null }) {
     document.addEventListener('mousedown', onDown); document.addEventListener('keydown', onKey)
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
   }, [open])
-  const item = 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-heading font-bold text-sm text-foreground hover:bg-[#f1f5f9]'
+  const item = 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start font-heading font-bold text-sm text-foreground hover:bg-[#f1f5f9]'
   return (
     <div ref={box} className="relative hidden sm:block">
       {busy && <SigningOut />}
-      <button type="button" data-testid="account-menu" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="inline-flex items-center gap-1.5 h-11 pl-1.5 pr-2.5 rounded-full !border-2 !border-solid !border-foreground !bg-white hover:!bg-[#f8f9fc] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+      <button type="button" data-testid="account-menu" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="inline-flex items-center gap-1.5 h-11 ps-1.5 pe-2.5 rounded-full !border-2 !border-solid !border-foreground !bg-white hover:!bg-[#f8f9fc] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
         {/* the e-mail is the person's data: translate="no" keeps it out of the website translator (lib/site-translate.ts) and out of browser translators */}
         <span className="sr-only">Account menu{email ? ', signed in as ' : ''}</span>{email && <span className="sr-only" translate="no">{email}</span>}
         <span aria-hidden translate="no" title={email ?? undefined} className="w-8 h-8 rounded-full bg-foreground text-white grid place-items-center text-sm font-extrabold uppercase">{email ? email[0] : ''}</span>
         <ChevronDown aria-hidden size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div role="menu" aria-label="Account" className="absolute right-0 top-full mt-2 w-64 rounded-2xl border-2 border-foreground bg-white p-2 shadow-[4px_5px_0_0_#181b25]">
+        <div role="menu" aria-label="Account" className="absolute end-0 top-full mt-2 w-64 rounded-2xl border-2 border-foreground bg-white p-2 shadow-[4px_5px_0_0_#181b25]">
           <div className="px-3 py-2 border-b border-[#e2e8f0] mb-1">
             <p className="font-heading font-bold text-[11px] uppercase tracking-wide text-[#64748b]">Signed in as</p>
             <p data-testid="signed-in-email" translate="no" className="font-heading font-extrabold text-sm text-foreground break-all">{email ?? '…'}</p>
@@ -81,8 +81,8 @@ export function DesktopAuth() {
   return (
     <>
       <span className="auth-out contents">
-        <Button href="/login" variant="white" size="md" className="hidden sm:inline-flex !normal-case !tracking-normal !text-sm">Log In</Button>
-        <Button href="/signup" variant="accent" size="md" arrow className="hidden sm:inline-flex !normal-case !tracking-normal !text-sm">Create Free Deck</Button>
+        <Button href="/login" variant="white" size="md" className="hidden sm:inline-flex sm:group-data-[fit=small]/fit:hidden !normal-case !tracking-normal !text-sm">Log In</Button>
+        <Button href="/signup" variant="accent" size="md" arrow className="hidden sm:inline-flex sm:group-data-[fit=small]/fit:hidden !normal-case !tracking-normal !text-sm">Create Free Deck</Button>
       </span>
       <span className="auth-in contents"><AccountMenu email={v?.email ?? null} /></span>
     </>

@@ -112,7 +112,7 @@ export default async function AiSlideMakerPage() {
             <h2 className="font-heading font-extrabold text-2xl md:text-3xl text-foreground text-center">Which way to make slides fits you?</h2>
             <p className="mt-4 text-center text-[#475569] leading-7 max-w-[760px] mx-auto">Every route ends in the same editor and the same designs. Pick the one that matches what you already have.</p>
             <div tabIndex={0} role="region" aria-label="Comparison table, scrolls sideways on a small screen" className="mt-8 overflow-x-auto rounded-2xl border-2 border-foreground bg-white focus-visible:outline-2 focus-visible:outline-primary">
-              <table className="w-full min-w-[560px] text-left text-sm">
+              <table className="w-full min-w-[560px] text-start text-sm">
                 <thead><tr className="border-b-2 border-foreground bg-[#f8f9fc]"><th scope="col" className="p-4 font-heading font-extrabold">You want</th><th scope="col" className="p-4 font-heading font-extrabold">Do this</th><th scope="col" className="p-4 font-heading font-extrabold">You get</th></tr></thead>
                 <tbody>{ROWS.map(([want, doThis, get]) => <tr key={want} className="border-b border-[#e2e8f0] last:border-0"><th scope="row" className="p-4 font-bold text-foreground align-top">{want}</th><td className="p-4 text-[#475569] align-top">{doThis}</td><td className="p-4 text-[#475569] align-top">{get}</td></tr>)}</tbody>
               </table>
@@ -123,7 +123,7 @@ export default async function AiSlideMakerPage() {
         <section className="bg-white border-y-2 border-foreground px-5 md:px-10 py-14 md:py-20">
           <div className="max-w-[760px] mx-auto">
             <h2 className="font-heading font-extrabold text-2xl md:text-3xl text-foreground text-center">Tips for better slides from any slide maker</h2>
-            <ul className="mt-6 space-y-3 text-[#475569] leading-7 list-disc pl-6">
+            <ul className="mt-6 space-y-3 text-[#475569] leading-7 list-disc ps-6">
               <li><strong className="text-foreground">One idea per slide.</strong> If a slide needs two headings, make it two slides.</li>
               <li><strong className="text-foreground">Short points.</strong> Say the detail out loud; keep the words on the slide to a line or two.</li>
               <li><strong className="text-foreground">Give real numbers.</strong> A chart is only as good as the figures you provide, so add yours instead of letting the AI guess.</li>

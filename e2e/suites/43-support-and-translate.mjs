@@ -99,7 +99,7 @@ export default async function () {
       await v.reload({ waitUntil: 'networkidle' })
       await v.waitForFunction(() => /[ऀ-ॿ]/.test(document.querySelector('h1')?.innerText ?? ''), null, { timeout: 15000 })
       // the hand-off to the editor still carries the language code
-      let target = null; await v.route(/\/start\?draft=/, (r) => { target = r.request().url(); void r.abort() })
+      let target = null; await v.route(/\/start\?draft=/, (r) => { target = r.request().url(); void r.fulfill({ contentType: 'text/html', body: 'editor' }) }) // (answered, not cancelled: a cancelled load leaves Chrome's error page, and the next page then never goes quiet)
       await v.locator('main textarea').first().fill('A deck about solar energy'); await v.locator('main button:has(svg.lucide-send)').click(); await v.waitForTimeout(3000)
       expect(target && /[?&]lang=hi\b/.test(target), `hand-off: ${target}`); await v.unroute(/\/start\?draft=/)
       expect(google.length === 0, `the page asked Google ${google.length} time(s)`)
@@ -118,7 +118,7 @@ export default async function () {
     await s.check('B3 Every offered language translates the website (a sample is checked against English) and a language saved earlier that is no longer offered leaves the site in English', v, async () => {
       await v.goto(WEB + '/', { waitUntil: 'networkidle' })
       const english = await v.locator('main h1').innerText()
-      for (const code of ['de', 'zh']) {
+      for (const code of ['de', 'ar']) {
         await v.locator('header').getByLabel('Presentation language').selectOption(code)
         await v.waitForFunction((e) => (document.querySelector('main h1')?.innerText ?? e) !== e, english, { timeout: 45000 })
         expect((await v.locator('main h1').innerText()) !== english, `${code}: not translated`)
@@ -130,6 +130,18 @@ export default async function () {
       await v.evaluate(() => localStorage.removeItem('slidesdone:deck-language'))
     })
 
+    await s.check('B5 Picking any offered language never waits for a model: the heading changes within a second from the file shipped with the website, even with our service switched off', v, async () => {
+      for (const code of ['hi', 'de', 'es', 'ar', 'fr']) {
+        const pg = await (await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })).newPage()
+        await pg.route('**/api/v1/i18n/translate', (r) => r.abort())
+        await pg.goto(WEB + '/', { waitUntil: 'load' }); await pg.waitForTimeout(1200)
+        const english = await pg.locator('main h1').innerText(); const t0 = Date.now()
+        await pg.locator('header').getByLabel('Presentation language').selectOption(code)
+        await pg.waitForFunction((e) => (document.querySelector('main h1')?.innerText ?? e) !== e, english, { timeout: 5000 }).catch(() => { throw new Error(`${code}: the heading stayed English`) })
+        expect(Date.now() - t0 < 1000, `${code}: ${Date.now() - t0} ms`)
+        await pg.context().close()
+      }
+    })
     await s.check('B4 Fast and private: an English visitor sends nothing to be translated; a language already seen is applied from this browser with no request, back to English is in place and instant; a returning visitor sees the page translated without asking again', v, async () => {
       const pg = await (await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })).newPage()
       const asks = []; const asked = []; pg.on('request', (r) => { if (r.url().includes('/i18n/translate')) { asks.push(r.url()); try { asked.push(...JSON.parse(r.postData()).strings) } catch { /* not ours */ } } })
@@ -166,7 +178,6 @@ export default async function () {
       expect(Date.now() - t3 < 2000, `a returning visitor waited ${Date.now() - t3} ms`)
       await pg.waitForTimeout(1500)
       // (only text that did not exist in the first visit may be asked: the sliders' dot labels appear once their section mounts; the page itself comes from this browser)
-      // (the top 10 on-screen sentences go in a request of their own, site-translate.ts FIRST_CHUNK: up to 30 new sentences are at most 2 requests)
       const late = asked.slice(askedBefore)
       console.log(`      returning visitor asked: ${late.length} sentences in ${asks.length - after} request(s), e.g. ${JSON.stringify(late.slice(0, 4))}`)
       expect(asks.length - after <= 2 && late.length <= 30, `a returning visitor asked the server again (${asks.length - after} request(s), ${late.length} sentences: ${JSON.stringify(late.slice(0, 6))})`)

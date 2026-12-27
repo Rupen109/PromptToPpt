@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { CHART_TYPES, canHighlight, canThreeD, cellValue, chartTypeProblem, isDateish, parseFigure, profileColumns, type Dataset, type DatasetColumn, type SlideContent, type SlideElement, type Theme } from '@prompttoppt/validation'
 import type { ElementChange } from '@prompttoppt/validation'
-import { DATA_TOGETHER, dataFitsTogether, planDataOnSlide } from '@prompttoppt/theme'
+import { DATA_TOGETHER, dataFitsTogether, planDataOnSlide, planShowAs } from '@prompttoppt/theme'
 import { slideContentSchema } from '@prompttoppt/validation'
 import { tablesFromPipes, tableText } from '../../sources/tables.ts'
 import { COLOUR_NAMES } from '../resolve.ts'
@@ -107,7 +107,10 @@ function pairsIn(text: string): [string, string][] {
  * Figures a person typed, as a table, read by code: "Q1 40, Q2 60, Q3 80 and Q4 100" (one series), "2022 100, 2023 150" (years as items), and several series written one after another
  * ("Shop A Jan 10, Feb 14; Shop B Jan 8, Feb 9": each part names its series before its first item, and the parts share the same items).
  */
-export function pairsFromMessage(text: string): DataTable | null {
+/** where the chart goes is no part of its figures ("…Mar 120 after slide 5": the 120 was lost, and a chart of two months called done, 2026-12-24) */
+const PLACE_OF_IT = /\s+(?:(?:right|just)\s+)?(?:after|before|at|on|onto|to|in|into|under|below|above)\s+(?:(?:a|an|the|this|that|my|our|new|next)\s+)*(?:(?:first|last|second|third|current|title|closing)\s+)?(?:slides?|page|deck|presentation|end)\b(?:\s*(?:no\.?|number|#)?\s*\d{1,3})?/gi
+export function pairsFromMessage(message: string): DataTable | null {
+  const text = message.replace(PLACE_OF_IT, ', ')
   const parts = text.split(/[;\n]+/).map((p) => ({ p, pairs: pairsIn(p) })).filter((x) => x.pairs.length >= 2)
   if (parts.length >= 2) {
     // the series' name is what comes before the first item in each part ("Shop A Jan" → "Shop A" + "Jan"), when the items after it repeat across the parts
@@ -121,6 +124,9 @@ export function pairsFromMessage(text: string): DataTable | null {
   }
   const pairs = pairsIn(text)
   if (pairs.length < 2) return null
+  // every figure after the colon is in the table, or this is not a reading of it (the words are then read as text instead)
+  const typed = (s: string) => (s.match(/\d+(?:[.,]\d+)*/g) ?? []), data = text.slice(text.indexOf(':') + 1)
+  if (text.includes(':') && typed(data).length > pairs.reduce((n, p) => n + typed(p.join(' ')).length, 0)) return null
   const header = ['Item', 'Value']
   return { id: 'message', title: 'Figures in your message', where: 'your message', header, rows: pairs, columns: profileColumns(header, pairs), origin: 'message', locator: 'your message' }
 }
@@ -888,6 +894,26 @@ async function updateFromData(ctx: RunCtx, v: V): Promise<Step | 'no_chart'> {
   return { ops: [], refused: [`I could not match your request to the chart's data (${problems[0] ?? 'no matching columns'}). Tell me which figures to show.`] }
 }
 
+/**
+ * "Show signups as a table instead of a chart": the kind asked for is the one the slide does NOT have, and it has exactly one object of the other kind. Its own figures are shown that
+ * way in its place, by code (no figure is chosen, so no model is asked). Null = it is a change of the figures, handled below.
+ */
+function showOtherWay(ctx: RunCtx, v: V): Step | null {
+  const to = v.make.length === 1 && (v.make[0] === 'table' || v.make[0] === 'chart') ? v.make[0] : null
+  const here = ctx.virtual.slides.find((x) => x.id === ctx.state.focus.current)
+  if (!to || !here || typedFigures(ctx.instruction) >= 2) return null
+  const own = (kind: 'table' | 'chart') => here.elements.filter((e) => e.type === kind && !(e as { placeholder?: boolean }).placeholder)
+  if (own(to).length) return null
+  const from = own(to === 'table' ? 'chart' : 'table')
+  const picked = from.filter((e) => ctx.state.selection.elementIds.includes(e.id))
+  const el = picked.length === 1 ? picked[0]! : from.length === 1 ? from[0]! : null
+  if (!el) return null
+  const n = ctx.virtual.slides.indexOf(here) + 1
+  const made = planShowAs(ctx.virtual, here, el, to, ctx.newId(), v.chartType)
+  if (!made.ok) return { ops: [], refused: [`Slide ${n}: ${made.why}, so I changed nothing.`] }
+  return { ops: [], written: 0, slideOps: { elementChanges: made.changes }, applied: [`Showed the figures of slide ${n} as a ${to}`] }
+}
+
 export const visual: Capability<V> = {
   family: 'visual', values: VALUES.visual, scope: 'none', cost: 'writing',
   async run(ctx, _ids, v): Promise<Step> {
@@ -896,6 +922,8 @@ export const visual: Capability<V> = {
     // CHANGE a chart already made ("add the expenses too"): its own figures and its sources, applied in place
     let fellBack = false
     if (v.where === 'update') {
+      const other = showOtherWay(ctx, v)
+      if (other) return other
       const u = await updateFromData(ctx, v)
       if (u !== 'no_chart') return u
       v = { ...v, where: 'new_slide' }; fellBack = true

@@ -24,7 +24,7 @@ export function Tile({ tone = 'yellow', size = 48, children, className }: { tone
 
 export function SectionHeader({ title, subtitle, size = 36, align = 'center', max = 'max-w-[768px]', aside, as: Tag2 = 'h2' }: { as?: 'h1' | 'h2'; title: ReactNode; subtitle?: ReactNode; size?: 36 | 48; align?: 'center' | 'left'; max?: string; aside?: ReactNode }) {
   const head = (
-    <Reveal className={`flex flex-col gap-3 ${align === 'center' ? `items-center text-center mx-auto ${max}` : `items-start text-left ${max}`}`}>
+    <Reveal className={`flex flex-col gap-3 ${align === 'center' ? `items-center text-center mx-auto ${max}` : `items-start text-start ${max}`}`}>
       <Tag2 className={`font-heading font-extrabold text-foreground ${size === 48 ? 'text-4xl md:text-5xl leading-[1.05]' : 'text-3xl md:text-4xl leading-[1.1]'}`}>{title}</Tag2>
       {subtitle && <p className="font-sans text-base md:text-lg leading-6 md:leading-7 text-[#475569]">{subtitle}</p>}
     </Reveal>

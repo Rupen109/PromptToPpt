@@ -23,6 +23,8 @@ export const user = pgTable('user', {
   personaAt: timestamp('persona_at'),
   /** Edit with AI remembers this person's notes across all their decks (docs/ASSISTANT_MEMORY.md); they can turn it off in the AI panel's Memory */
   aiMemory: boolean('ai_memory').notNull().default(true),
+  /** Our own or a test account (owner dashboard → Sign-ups): left out of the sign-up counts. Set by the owner there, never by the person. */
+  internal: boolean('internal').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 })
@@ -1131,6 +1133,8 @@ export const shareLink = pgTable(
     passwordHash: text('password_hash'),
     /** Pro / Gold: the link stops working at this moment; null = never */
     expiresAt: timestamp('expires_at'),
+    /** Pro and up: visitors give their email address before the deck opens (decks/share-gate.ts) */
+    asksEmail: boolean('asks_email').notNull().default(false),
     /** a customer's own link: opens the deck with this row's words in its gaps (src/customers); null = the deck's ordinary link */
     customerRowId: text('customer_row_id').references((): AnyPgColumn => customerRow.id, { onDelete: 'cascade' }),
   },
@@ -1334,6 +1338,23 @@ export const commentSeen = pgTable(
   (t) => [uniqueIndex('comment_seen_uq').on(t.userId, t.presentationId)],
 )
 
+/** The people who typed their email address to open a link that asks for it (decks/share-gate.ts): one row per address and link. Gone with the link, with "clear analytics" and after the same time as the visits. */
+export const shareViewer = pgTable(
+  'share_viewer',
+  {
+    id: text('id').primaryKey(),
+    presentationId: text('presentation_id').notNull().references(() => presentation.id, { onDelete: 'cascade' }),
+    linkId: text('link_id').notNull().references(() => shareLink.id, { onDelete: 'cascade' }),
+    /** as the visitor typed it: nobody checked that the address is theirs */
+    email: text('email').notNull(),
+    emailCanonical: text('email_canonical').notNull(),
+    firstAt: timestamp('first_at').notNull().defaultNow(),
+    lastAt: timestamp('last_at').notNull().defaultNow(),
+    opens: integer('opens').notNull().default(1),
+  },
+  (t) => [uniqueIndex('share_viewer_link_email_uq').on(t.linkId, t.emailCanonical), index('share_viewer_deck_idx').on(t.presentationId, t.lastAt)],
+)
+
 /**
  * Share-link analytics (C7): one row per visit to a view-only link. No IP, no user-agent text, no cookie: the visitor is a one-way hash of a random id the
  * browser keeps (different for every presentation), the device is a coarse class, the source is a host name, the country comes from the hosting network when
@@ -1346,6 +1367,8 @@ export const shareView = pgTable(
     presentationId: text('presentation_id').notNull().references(() => presentation.id, { onDelete: 'cascade' }),
     linkId: text('link_id').notNull().references(() => shareLink.id, { onDelete: 'cascade' }),
     visitorHash: text('visitor_hash').notNull(),
+    /** who it was, when the link asked for an email address; null = not asked, or taken off the list */
+    viewerId: text('viewer_id').references(() => shareViewer.id, { onDelete: 'set null' }),
     startedAt: timestamp('started_at').notNull().defaultNow(),
     lastSeenAt: timestamp('last_seen_at').notNull().defaultNow(),
     durationMs: integer('duration_ms').notNull().default(0),

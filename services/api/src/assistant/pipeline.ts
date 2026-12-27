@@ -5,15 +5,20 @@ import type { ZodType } from 'zod'
 import { ASSIST_LIMITS, same } from '@prompttoppt/validation'
 import type { Entitlements, Presentation, Restructure, SlideContent } from '@prompttoppt/validation'
 import { compileAssist, type AssistOperation, type CompiledAssist, type ConversationTurn, type RecentChange } from '../ai/ai-assist.ts'
+import { nothingToTidy } from './capabilities/polish.ts'
 import { CAPABILITIES } from './capabilities/index.ts'
 import { META } from './capabilities/meta.ts'
 import { brandReview } from './brand-review.ts'
 import type { UiAction } from './capabilities/types.ts'
-import { UNSUPPORTED_IDS, refusalNote } from './not-supported.ts'
+import { appRequest, appRequests, requestsIn } from './app-requests.ts'
+import { UNSUPPORTED_IDS, refusalNote, unsupportedLabels } from './not-supported.ts'
+import { figuresFromTheWords, heldToTheWords, slidesSaid, takenBack, type SaidContext } from './said.ts'
 import { repairMessage } from './message/clean.ts'
 import { StopError } from './runs.ts'
+import { ABOUT_YOU, aboutMyChanges, QUESTION_RULES, checkedAnswer, deckAnswerSchema, deckForQuestions, wordSpelling } from './deck-question.ts'
 import { STORY_RULES, composeStory, storyAdviceSchema, storyOutline } from './story-advice.ts'
-import { reviewDeck, reviewFindings } from '@prompttoppt/theme'
+import { reviewDeck, reviewFindings, themeMode as themeOf } from '@prompttoppt/theme'
+import { orderAfter } from './capabilities/slides.ts'
 import { repairRewriteCount } from './capabilities/repair.ts'
 import { capabilityViews, describeCapabilities, isReady, slideKindOf, type CapCtx } from './registry.ts'
 import type { SlideKind } from './capabilities/types.ts'
@@ -21,7 +26,7 @@ import { FEATURE_NEEDED, emptySlideOps, type Capability, type Continuation, type
 import { blockedText } from './capabilities/preflight.ts'
 import { writePrompt, type WriteRequest } from './planner.ts'
 import { CONFLICT_RULES, checkedConflicts, conflictQuestion, withConflicts, type Conflict } from './conflicts.ts'
-import { COLOUR_NAMES, needsObjects, resolveElements, resolveTargets, topicNotInDeck, type Question } from './resolve.ts'
+import { byTitle, COLOUR_NAMES, needsObjects, resolveElements, resolveTargets, topicNotInDeck, type Question } from './resolve.ts'
 import { buildState, numberOf, type DeckState } from './state.ts'
 import { applyAttachmentUses } from './attachments.ts'
 import { likeCopiedSlide } from './capabilities/copy-design.ts'
@@ -30,6 +35,7 @@ import { readingPrompt, type Reading } from './reading.ts'
 import { transformPlanSchema, transformWrites } from './transform-plan.ts'
 import { memoryWords, type MemoryContext } from './memory/blocks.ts'
 import { onlyToRemember } from './memory/notes.ts'
+import { checkPrompt, describePlan, notDoneNote, nothingDoneNote, problemLines, worthChecking, type CheckAnswer, type CheckProblem } from './check.ts'
 import { intentSchema, objectsPrompt, understandPrompt, type ElementOpsAnswer, type Family, type Intent, type Ref, type Task } from './understand.ts'
 
 /**
@@ -115,6 +121,8 @@ export interface AssistantDeps {
   newId?: (() => string) | undefined
   /** what the request is doing now, for the person waiting (assistant/progress.ts); optional, never part of the answer */
   progress?: ((text: string, done?: number, total?: number) => void) | undefined
+  /** THE CHECK STEP (check.ts): the finished answer, described by code, held against the message by the cheapest model; absent = not checked. A failed or slow check = delivered as it was */
+  verify?: ((p: { system: string; prompt: string }) => Promise<CheckAnswer | null>) | undefined
 }
 
 export type AssistantOutcome =
@@ -123,7 +131,10 @@ export type AssistantOutcome =
   | { kind: 'answer'; text: string }
   | { kind: 'ask'; question: Question }
   /** `compiled.applied` lists the validated changes; `applied` the slide-management lines (delete, move, duplicate, lock, gradients, picture removal) */
-  | { kind: 'done'; /** a workflow action prepared for the person to confirm */ ui?: UiAction; /** done outside the deck (confirmed): what was done */ outside?: string[]; /** answers built by code (summaries) */ answers?: string[]; compiled: CompiledAssist; slideOps: SlideOps; applied: string[]; notes: string[]; /** the notes that are a part NOT done */ refused: string[]; /** the notes that say a part was already so */ already: string[]; units: number; families: Family[]; written: number; /** what is still to do after a big message (the person's own words, one per part): offered as the next step */ later?: string[]; /** a plan limit is why something was refused: the reason, so the panel can offer the upgrade */ upgrade?: string; /** a long job done in parts: the button for the next part */ continuation?: Continuation; /** parts whose AI call failed (not done, not charged): their own words and the slide they were for, so the panel can offer "Try again" for just them */ retry?: RetryPart[] }
+  | { kind: 'done'; /** a workflow action prepared for the person to confirm */ ui?: UiAction; /** done outside the deck (confirmed): what was done */ outside?: string[]; /** answers built by code (summaries) */ answers?: string[]; compiled: CompiledAssist; slideOps: SlideOps; applied: string[]; notes: string[]; /** the notes that are a part NOT done */ refused: string[]; /** the notes that say a part was already so */ already: string[]; units: number; families: Family[]; written: number; /** what is still to do after a big message (the person's own words, one per part): offered as the next step */ later?: string[]; /** a plan limit is why something was refused: the reason, so the panel can offer the upgrade */ upgrade?: string; /** a long job done in parts: the button for the next part */ continuation?: Continuation; /** parts whose AI call failed (not done, not charged): their own words and the slide they were for, so the panel can offer "Try again" for just them */ retry?: RetryPart[]; /** what the check step found (check.ts), for the request's record: the first answer's problems, the second's, and which answer was delivered */ checked?: Checked }
+
+/** the check step's record of one message: `first` = the problems of the first answer; `second` = of the answer planned again (null = its check failed); `result` = what was delivered */
+export interface Checked { first: CheckProblem[]; second?: CheckProblem[] | null | undefined; result: 'first' | 'second' | 'partly' | 'nothing' | 'asked' }
 
 /** how many tasks one message does; a longer message is done step by step (the rest is named and offered as the next step) */
 const MAX_STEP = ASSIST_LIMITS.changesPerMessage
@@ -246,10 +257,68 @@ export async function runAssistant(rawInput: AssistantInput, deps: AssistantDeps
     }
     if (at.current && now.includes(at.current)) input = { ...input, activeSlideId: at.current }
   }
-  const out = await runTurn(input, deps)
+  const out = await checked(input, deps)
   if (out.kind !== 'ask') return out
   const stamp = { slides: input.doc.slides.map((s) => s.id), ...(input.activeSlideId ? { current: input.activeSlideId } : {}) }
   return { ...out, question: { ...out.question, options: out.question.options.map((o) => (o.confirm?.kind === 'proceed' && !o.confirm.at ? { ...o, confirm: { ...o.confirm, at: stamp } } : o)) } }
+}
+
+/**
+ * THE CHECK STEP (check.ts; owner 2026-12-25): the answer is planned and written as always; then, before it is delivered, code describes what it will really change and the cheapest
+ * model holds that against the message. A clear mismatch is planned ONCE more, every model step of it told what the check found (the reading of the message is kept, not asked again;
+ * the second plan may not cost more than the first was allowed). The second answer is delivered when its check finds nothing. When it still misses parts, the better answer is
+ * delivered with those parts named as not done; when it still does something other than asked, nothing is changed and the person is told why. An answer that changes nothing keeps its own
+ * honest words (its reasons are clearer than any said again). A confirmed plan is not checked (the
+ * person said yes to exactly that), and a check that fails or is slow changes nothing.
+ */
+async function checked(input: AssistantInput, deps: AssistantDeps): Promise<AssistantOutcome> {
+  if (!deps.verify || input.confirm) return runTurn(input, deps)
+  let reading: Reading | null | undefined, authorized = 0
+  const first = await runTurn(input, { ...deps, ...(deps.read ? { read: async (p: { system: string; prompt: string }) => { reading = null; const r = await deps.read!(p); reading = r; return r } } : {}), ...(deps.authorize ? { authorize: async (u: number) => { await deps.authorize!(u); authorized = Math.max(authorized, u) } } : {}) })
+  if (first.kind !== 'done' || !worthChecking(first)) return first
+  const verify = async (out: Extract<AssistantOutcome, { kind: 'done' }>) => { try { const v = await deps.verify!(checkPrompt(input, describePlan(input.doc, out))); return v ? (v.verdict === 'mismatch' ? v.problems : []) : null } catch { return null } }
+  deps.progress?.('Checking the result against your message')
+  const found = await verify(first)
+  if (!found?.length) return found ? { ...first, checked: { first: [], result: 'first' } } : first
+  deps.progress?.('Planning again: the first plan did not match your message')
+  const told = problemLines(found)
+  const plan = (p: { system: string; prompt: string }) => ({ ...p, prompt: `${p.prompt}\n\n<first plan check>\nA check held your first answer to this message against the message and found:\n${told}\nPlan this message again so these are right. Everything else stays as the message asks.\n</first plan check>` })
+  const draft = (p: { system: string; prompt: string }) => ({ ...p, prompt: `${p.prompt}\n\n<first draft check>\nA first draft of this answer had these problems:\n${told}\nWrite it so they do not happen again.\n</first draft check>` })
+  const again = await runTurn(input, {
+    ...deps,
+    // (the message was already read: the same reading, not asked or remembered twice)
+    read: reading ? async () => reading! : undefined, onRead: undefined,
+    understand: (p, o) => deps.understand(plan(p), o),
+    ...(deps.understandOps ? { understandOps: (p: { system: string; prompt: string }) => deps.understandOps!(plan(p)) } : {}),
+    write: (p, schema, route, card) => deps.write(draft(p), schema, route, card),
+    // the second plan is paid by what the first one reserved: never more
+    authorize: async (u) => { if (u > Math.max(authorized, 1)) throw new Error('the second plan needs more than the first reserved') },
+  }).catch(() => null)
+  if (again?.kind === 'ask') return again
+  const second = again?.kind === 'done' && worthChecking(again) ? await verify(again) : null
+  // the second answer matches, or its check failed or was slow (then it is delivered as it is, like any answer whose check failed)
+  if (again?.kind === 'done' && !second?.length) return { ...again, checked: { first: found, second, result: 'second' } }
+  const still = second ?? found
+  // (an answer that changes nothing and only says why keeps its own honest words: a second "not done" or "nothing was changed because…" would only say it again, less clearly.
+  //  An answer that says a part is ALREADY so, and the check finds it is not, is never delivered: that claim would be false)
+  const base0 = second && again?.kind === 'done' ? again : first
+  const plan0 = describePlan(input.doc, base0)
+  if (!plan0.some((l) => !/^(SAID AS NOT DONE|ALSO SAID|LEFT FOR|FAILED,)/.test(l))) return { ...base0, checked: { first: found, second, result: base0 === first ? 'first' : 'second' } }
+  if (!plan0.some((l) => !/^(SAID AS|ALSO SAID|LEFT FOR|FAILED,)/.test(l))) {
+    const t = still.map((p) => notDoneNote(p, input.instruction))
+    const state = buildState(input.doc, { activeSlideId: input.activeSlideId, recent: input.recent, selection: input.selection })
+    const none = done(input, state, [], emptySlideOps(), [], t, { refused: t, already: [] }, 0, [], 0)
+    return none.kind === 'done' ? { ...none, checked: { first: found, second, result: 'nothing' } } : none
+  }
+  // only parts left out: the better answer (the second when it was checked) with each missing part said as not done
+  if (still.every((p) => p.kind === 'missing')) {
+    const said = still.map((p) => notDoneNote(p, input.instruction))
+    return { ...base0, notes: [...said, ...base0.notes], refused: [...said, ...base0.refused], checked: { first: found, second, result: 'partly' } }
+  }
+  const t = nothingDoneNote(still.filter((p) => p.kind !== 'missing'), input.instruction)
+  const state = buildState(input.doc, { activeSlideId: input.activeSlideId, recent: input.recent, selection: input.selection })
+  const none = done(input, state, [], emptySlideOps(), [], [t], { refused: [t], already: [] }, 0, [], 0)
+  return none.kind === 'done' ? { ...none, checked: { first: found, second, result: 'nothing' } } : none
 }
 
 async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<AssistantOutcome> {
@@ -276,11 +345,13 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   // really be done for this person now (made by code from the registry). A mixed answer is replaced only when the second look keeps every task and refuses fewer parts.
   // (a part refused by its id on the list of what is not done is a deliberate answer, not a mistake: only the model's own free-worded refusals get the second look;
   //  owner QA 2026-12-13, BR21: the second look turned "a white version of our logo" into re-applying the brand's logo, said as "Done")
-  if (!input.confirm && intent.kind === 'edit' && intent.unsupported.some((u) => !UNSUPPORTED_IDS.includes(u as (typeof UNSUPPORTED_IDS)[number]))) {
+  if (!input.confirm && intent.kind === 'edit' && !appRequest(input.instruction) && intent.unsupported.some((u) => !UNSUPPORTED_IDS.includes(u as (typeof UNSUPPORTED_IDS)[number]))) {
     const first = understandPrompt(state, input.instruction, input.conversation ?? [], { reading, attached: input.attached, memory: input.memory, designEarlier: !!input.designPictures?.length })
     const can = capabilityViews(capCtx).filter((v) => v.availability.available).map((v) => `- ${v.label}`).join('\n')
-    const again = await optional(deps.understand({ ...first, prompt: `${first.prompt}\n\n<second look>\nYou said these parts cannot be done: ${JSON.stringify(intent.unsupported)}.\nCheck each against this list of what CAN be done for this person right now. If one fits EXACTLY, answer with that task. Keep a part as unsupported only if nothing in the list does it.\n${can}\n</second look>` }))
-    const better = (x: Intent | null | undefined): x is Intent => !!x && (intent.tasks.length === 0 ? x.kind !== 'edit' || x.tasks.length > 0 : x.kind === 'edit' && x.tasks.length >= intent.tasks.length && x.unsupported.length < intent.unsupported.length)
+    const again = await optional(deps.understand({ ...first, prompt: `${first.prompt}\n\n<second look>\nYou said these parts cannot be done: ${JSON.stringify(intent.unsupported)}.\nCheck each against this list of what CAN be done for this person right now. If one fits EXACTLY, answer with that task. Keep a part as unsupported only if nothing in the list does it, and then as ONE of these ids when it is that: ${unsupportedLabels('deck')}.\n${can}\n</second look>` }))
+    // (a refusal now named by its id has a plain answer and a way forward: better than the model's own words for it)
+    const named = (x: Intent) => x.kind === 'edit' && x.unsupported.length > 0 && x.tasks.length >= intent.tasks.length && x.unsupported.every((u) => UNSUPPORTED_IDS.includes(u as (typeof UNSUPPORTED_IDS)[number]))
+    const better = (x: Intent | null | undefined): x is Intent => !!x && (named(x) || (intent.tasks.length === 0 ? x.kind !== 'edit' || x.tasks.length > 0 : x.kind === 'edit' && x.tasks.length >= intent.tasks.length && x.unsupported.length < intent.unsupported.length))
     if (better(again)) intent = again
     // a refusal that stands with NO task at all is looked at once more (suite 168 E30, 2026-12-22: "add a table with Region, Q1 and Q2" was refused one run in six): the model's answer varies, a refusal must not
     else if (intent.tasks.length === 0) {
@@ -303,7 +374,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     missedParts = uncoveredParts(reading.parts, intent)
   }
   // never "I can't do X" about a part a task of this same answer does (owner QA 2026-12-13: "apply my brand theme" refused beside the brand task that applied it)
-  if (!input.confirm && intent.kind === 'edit' && intent.unsupported.length && intent.tasks.length) intent = { ...intent, unsupported: intent.unsupported.filter((u) => !doneByATask(u, intent)) }
+  if (!input.confirm && intent.kind === 'edit' && intent.unsupported.length && intent.tasks.length) intent = { ...intent, unsupported: intent.unsupported.filter((u) => !doneByATask(u, intent) && !takenBack(u, input.instruction)) }
 
 
   // A big message is done STEP BY STEP: the first few tasks now, the rest named (in the person's own words) and offered as the next step. Nothing is dropped silently, and nothing is charged for what is not done.
@@ -314,27 +385,35 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   // (also after "Go ahead": a confirmed object task that carries no operation is decided now from what the person said BEFORE "yes", never run empty: W65, 2026-12-15)
   // a task about the company LOGO is answered by the logo rule BEFORE the objects step, which otherwise asks "which objects are your logo?" (BR22, 2026-12-16)
   if (!input.confirm) intent = logoBeforeObjects(intent, input.instruction)
+  if (!input.confirm && intent.kind === 'edit' && latinWords(input.instruction)) intent = figuresFromTheWords(intent, input.instruction, saidContext(input))
   const needOps = (!input.confirm || proceed) && intent.kind === 'edit' && deps.understandOps ? intent.tasks.map((t, i) => ({ t, i })).filter(({ t }) => t.family === 'element' && !(t.values as { ops?: unknown[] }).ops?.length) : []
   if (needOps.length && deps.understandOps) {
     deps.progress?.('Finding the objects you mean')
     // "not that picture, the one on slide 3" moves the LAST change to another object: what to do to it is what the earlier message asked for (suite 177 F3, 2026-12-24: the
     // correction alone was read as "not black and white", and the picture on slide 3 "already is like that")
     const moved = !proceed ? movedChange(input.instruction, input.conversation ?? []) : null
-    const opsPrompt = (extra = '') => objectsPrompt(state, `${proceed ? said : moved ?? input.instruction}${extra}`, needOps.map(({ t, i }) => ({ index: i, targets: t.targets, ...(t.phrase?.trim() ? { about: t.phrase.trim() } : {}) })), input.conversation ?? [], reading)
-    let got = await deps.understandOps(opsPrompt())
+    const aboutSlides = [...new Set(needOps.flatMap(({ t }) => { const at = resolveTargets(state, t.targets as Ref[], { instruction: input.instruction, defaultToCurrent: true }); return at.ok ? at.ids : [] }))]
+    const opsPrompt = (extra = '') => objectsPrompt(state, `${proceed ? said : moved ?? input.instruction}${extra}`, needOps.map(({ t, i }) => ({ index: i, targets: t.targets, ...(t.phrase?.trim() ? { about: t.phrase.trim() } : {}) })), input.conversation ?? [], reading, aboutSlides)
+    const ask = async (extra?: string) => answersToTheirTasks((await deps.understandOps!(opsPrompt(extra))).tasks, needOps.map((n) => n.i), intent.tasks.length)
+    let got = { tasks: await ask() }
     // a question back about WHAT to do, for a message that already says it ("Morph the picture on slide 3 to the right"), is asked of the model once more with the message in front of it (suite 170 T9, 2026-12-22: one run in three)
-    if (got.tasks.some((r) => r.ask && needOps.some((n) => n.i === r.index)) && !input.selection?.elementIds?.length && instructionHasAnAction(input.instruction)) got = await deps.understandOps(opsPrompt('\n(The message above says what to do. Choose the operations it asks for, and do not ask.)')).catch(() => got)
-    const byIndex = new Map(got.tasks.map((r) => [r.index, r]))
+    if (got.tasks.some((r) => r.ask && needOps.some((n) => n.i === r.index)) && !input.selection?.elementIds?.length && instructionHasAnAction(input.instruction)) got = { tasks: await ask('\n(The message above says what to do. Choose the operations it asks for, and do not ask.)').catch(() => got.tasks) }
+    const byIndex = new Map<number, typeof got.tasks>()
+    for (const r of got.tasks) byIndex.set(r.index, [...(byIndex.get(r.index) ?? []), r])
     const asked = got.tasks.find((r) => r.ask && needOps.some((n) => n.i === r.index))
     if (asked?.ask) return { kind: 'ask', question: { text: asked.ask, options: [] } }
     const refused = got.tasks.filter((r) => r.unsupported && needOps.some((n) => n.i === r.index))
     // (a part whose objects answer could not be read, even after the repair: said in its own words as not done; the other parts go ahead)
     const unreadOps = got.tasks.filter((r) => r.unread && !r.unsupported && needOps.some((n) => n.i === r.index))
     intent = { ...intent, unread: [...(intent.unread ?? []), ...unreadOps.map((r) => intent.tasks[r.index]?.phrase?.trim() || r.unread!)] }
-    intent = { ...intent, unsupported: [...intent.unsupported, ...refused.map((r) => (r.unsupported === 'other' ? r.said?.trim() || 'that' : r.unsupported!))], tasks: intent.tasks.filter((_, i) => !refused.some((r) => r.index === i) && !unreadOps.some((r) => r.index === i)).map((t) => { const i = intent.tasks.indexOf(t); const r = byIndex.get(i); return r && !r.unsupported && needOps.some((n) => n.i === i) ? { ...t, values: { elements: r.elements.length ? r.elements : (t.values as { elements?: unknown[] }).elements ?? [], ops: r.ops } } : t }) }
+    intent = { ...intent, unsupported: [...intent.unsupported, ...refused.map((r) => (r.unsupported === 'other' ? r.said?.trim() || 'that' : r.unsupported!))], tasks: intent.tasks.flatMap((t, i): Task[] => {
+      const all = byIndex.get(i), can = all?.filter((r) => !r.unsupported && !r.unread)
+      if (!all || !needOps.some((n) => n.i === i)) return [t]
+      return can!.map((r) => ({ ...t, values: { elements: r.elements.length ? r.elements : (t.values as { elements?: unknown[] }).elements ?? [], ops: r.ops } }) as Task)
+    }) }
   }
   // what is SELECTED decides where a words change lands (see retargetToSelection): never the whole slide when one of its text boxes is selected
-  if (!input.confirm) intent = retargetToSelection(intent, state, input.instruction)
+  if (!input.confirm) intent = retargetToSelection(oneWriter(intent), state, input.instruction)
   if (!input.confirm) intent = selectionIsThis(intent, state, input.instruction)
   // what was sent WITH this message: the tasks that use it are decided here, in code, from what the person wants each one for (assistant/attachments.ts)
   let attachRefusals: string[] = []
@@ -342,7 +421,10 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   // "make slide 4 like slide 3" where slide 3 was laid out like a picture: the same picture's design (capabilities/copy-design.ts)
   if (!input.confirm) intent = likeCopiedSlide(intent, input.doc.slides, [...(input.attached ?? []), ...(input.designPictures ?? [])].map((i) => i.id))
   if (!input.confirm) intent = foldVisualSlides(retargetVisualToSelection(intent, state, input.instruction))
+  const elsewhere = requestsIn(intent, input.instruction).length > 0
   if (!input.confirm) intent = wordsDecide(intent, input)
+  // (asked as a question, "can you put a password on it?", it gets the same plain answer and button, never one the model makes up)
+  if (!input.confirm && elsewhere && ['edit', 'question', 'chat', 'off_topic'].includes(intent.kind)) intent = { ...intent, kind: 'edit', clarity: 'act' }
   // (a part the plan does is never also said as "can't do": HN41, 2026-12-16, "I can't do that yet: duplicate this slide" beside the duplicate)
   if (!input.confirm && intent.unsupported.length) intent = { ...intent, unsupported: intent.unsupported.filter((u) => !doneByATask(u, intent)) }
   // QA trace (never on in production): the plan as the word rules leave it, to explain a wrong answer (ASSIST_TRACE=1 on the local QA server)
@@ -352,6 +434,8 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if (!input.confirm && intent.kind === 'edit' && onlyToRemember(input.instruction)) intent = { ...intent, kind: 'chat', tasks: [] }
   if (intent.kind === 'help') return { kind: 'answer', text: describeCapabilities(capCtx, intent.help ?? 'all') } // generated from the registry, the plan and the flags: never the model's words
   if (intent.kind === 'edit' && intent.review && intent.tasks.length === 0) intent = { ...intent, kind: 'review' } // a review focus and nothing to change IS a review, whatever kind the model wrote
+  const spelled = !input.confirm && intent.kind !== 'edit' ? wordSpelling(input.instruction, input.doc) : null
+  if (spelled) return { kind: 'answer', text: spelled }
   if (intent.kind === 'review' && intent.review === 'story') {
     // advice: an opinion from the outline, labelled as one; the deck is not touched
     const outline = storyOutline(input.doc)
@@ -367,7 +451,13 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   if ((intent.kind === 'question' || intent.kind === 'chat') && intent.tasks.length && intent.tasks.every(answersIt)) intent = { ...intent, kind: 'edit' }
   if (intent.kind === 'chat') return { kind: 'chat' }
   if (intent.kind === 'off_topic') return { kind: 'off_topic' }
-  if (intent.kind === 'question') return intent.answer ? { kind: 'answer', text: intent.answer } : { kind: 'chat' }
+  if (intent.kind === 'question') {
+    const deck = deckForQuestions(input.doc), mine = aboutMyChanges(input.instruction, state.recent.length)
+    if (mine) return { kind: 'answer', text: mine }
+    const got = await optional(deps.write(writePrompt({ card: 'deck_question', rules: QUESTION_RULES, input: { question: input.instruction, ...(reading?.request ? { meant: reading.request } : {}), deck, ...(ABOUT_YOU.test(input.instruction) ? { yourChanges: state.recent.slice(0, 5).map((r) => r.summary.slice(0, 6)) } : {}) }, schema: deckAnswerSchema, route: 'fast' } as never, state.look, "the language of input.question", input.memory), deckAnswerSchema, 'fast', 'deck_question'))
+    const answer = (got && checkedAnswer(got.answer, deck, input.instruction, input.doc.slides.length)) || intent.answer
+    return answer ? { kind: 'answer', text: answer } : { kind: 'chat' }
+  }
   if (intent.clarity === 'ask' && intent.question) return { kind: 'ask', question: { text: intent.question, options: [] } }
   const vague = vagueTarget(input, intent.tasks) ?? colourNotSaid(input, intent.tasks) ?? shapeNotSaid(input, intent.tasks) ?? unaskedDelete(input, intent.tasks) ?? deleteNotEverything(input, intent.tasks)
   if (vague) return { kind: 'ask', question: { text: vague, options: [] } }
@@ -386,6 +476,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   const kinds: Kinds = { refused: [], already: [] }
   const refuse = (t: string) => { notes.push(t); kinds.refused.push(t) }
   intent.unsupported.map(refusalNote).forEach(refuse)
+  notes.push(...intent.say)
   for (const u of intent.unread ?? []) refuse(`I couldn't work out how to do "${u}", so nothing was changed for it and it was not charged. Please say it another way, or try again.`)
   attachRefusals.forEach(refuse)
   if (missedParts.length) refuse(`I didn't do this part of your message: ${missedParts.join('; ')}. Ask for it on its own and I will.`)
@@ -437,8 +528,11 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     const { conflicts: _drop, ...rest } = out
     return rest as T
   }
+  /** the words this message has already written, by slide: a later task on the same slide builds on them, never on the slide as it was (the second would undo the first) */
+  const writtenNow = new Map<string, SlideContent>()
   const ctxFor = (found?: Conflict[]): RunCtx => ({
-    memory: input.memory, makeQr: input.makeQr, state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, earlierData: input.earlierData, figureLookup: input.figureLookup, sourcePieces: input.sourcePieces, maxSlides: input.maxSlides, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], attached: input.attached ?? [], pictureColors: input.pictureColors, brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, readDesign: input.readDesign, designPictures: input.designPictures, confirm: input.confirm,
+    writtenNow,
+    memory: input.memory, makeQr: input.makeQr, chosen: !!input.confirm, state, virtual, ent: input.ent, price: input.price, dataTables: input.dataTables, dataTexts: input.dataTexts, earlierData: input.earlierData, figureLookup: input.figureLookup, sourcePieces: input.sourcePieces, maxSlides: input.maxSlides, instruction: said, material: input.material ?? [], newId, selection: state.selection, uploads: input.uploads ?? [], attached: input.attached ?? [], pictureColors: input.pictureColors, brand: input.brand ?? null, isOwner: input.isOwner ?? true, brandKits: input.brandKits, brandThemeList: input.brandThemeList, kits: input.kits, comments: input.comments, previousVersion: input.previousVersion, siteBrand: input.siteBrand, logoBrand: input.logoBrand, picture: input.picture, findSubject: input.findSubject, readDesign: input.readDesign, designPictures: input.designPictures, confirm: input.confirm,
     resolveAnchor: (refs) => resolveTargets(state, refs, { instruction: input.instruction, addedByTask, anchor: true }),
     write: writeWith(found),
     ...(deps.progress ? { progress: deps.progress } : {}),
@@ -448,7 +542,11 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
   // PLAN PREVIEW: three or more separate changes in one message are listed first, in the person's own words, and confirmed; nothing runs or is charged before "Go ahead" (the confirm carries the very same tasks: no second reading)
   // ONE request for a range of slides ("remove the pictures on slides 3 to 8") planned as the same change per slide is not a plan to confirm (P10, 2026-12-16)
   const oneRequest = planned.length > 1 && new Set(planned.map((p) => `${p.task.family}|${JSON.stringify(p.values)}`)).size === 1 && /\bslides?\s+\d+\s*(to|-|–|through|and|,)\s*\d+/i.test(input.instruction)
-  if (!input.confirm && planned.length >= PREVIEW_AT && !oneRequest) {
+  // …nor are the parts of ONE task ("change q1 to january, q2 to april and q3 to july": three texts of one slide, listed back as "rewrite text on slide 8" three times, 2026-12-24)
+  const oneTask = planned.length > 1 && planned.every((p) => !!p.task.phrase && p.task.family === 'element') && new Set(planned.map((p) => `${JSON.stringify(p.task.targets)}|${p.task.phrase}`)).size === 1
+  // …nor are words typed for several texts of the SAME slide: exact, free, undone in one step, and already said in full by the person (the same message, taken apart one step earlier)
+  const typedWords = planned.length > 1 && planned.every((p) => p.task.family === 'element' && p.task.targets.length === 1 && ((p.values as { ops?: { op: string; text?: string }[] }).ops ?? []).every((o) => o.op === 'replace_words' || (o.op === 'rewrite_text' && !!o.text?.trim()))) && new Set(planned.map((p) => JSON.stringify(p.task.targets))).size === 1 && ['number', 'current', 'title'].includes(planned[0]!.task.targets[0]!.by)
+  if (!input.confirm && planned.length >= PREVIEW_AT && !oneRequest && !oneTask && !typedWords) {
     // the person's own words when every part has its own clear phrase; otherwise each task said by code (what, where), never fragments of the sentence
     const phrases = planned.map((p) => (p.task.phrase ?? '').trim().toLowerCase())
     const ownWords = phrases.every((x, i) => x.split(/\s+/).length >= 3 && phrases.every((y, j) => i === j || (!y.includes(x) && !x.includes(y))))
@@ -554,6 +652,7 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     if (nothingAtAll) { refuse(`I couldn't do "${(x.p.task.phrase ?? '').trim() || describeTask(x.p.task)}": I could not work out the change to make, so nothing was changed for it. Say it again with what to change, for example "move the picture to the left".`); return null }
     still.map((q) => q.slideId ? `Slide ${state.slides.find((r) => r.id === q.slideId)?.n ?? virtual.slides.findIndex((sl) => sl.id === q.slideId) + 1}: I couldn't do that (${plainWhy(q.why)}), so I left it as it was.` : `I couldn't do that (${plainWhy(q.why)}), so nothing was changed for it.`).forEach(refuse)
     ops.push(...step.ops)
+    for (const o of step.ops) if (o.op === 'edit_slide') writtenNow.set(o.slideId, o.content as SlideContent)
     for (const k of Object.keys(slideOps) as (keyof SlideOps)[]) (slideOps[k] as unknown[]).push(...((step.slideOps?.[k] as unknown[] | undefined) ?? []))
     stackTheme(virtual, step, input.ent) // the next design change builds on this one (brand, then dark mode, then fonts…), never on the deck as it was
     applied.push(...(step.applied ?? []))
@@ -568,7 +667,9 @@ async function runTurn(input: AssistantInput, deps: AssistantDeps): Promise<Assi
     traced.push(...(step.traced ?? []))
     if (step.continuation) continuation = step.continuation
     for (const t of step.next ?? []) if (!later.includes(t)) later.push(t)
-    if (step.added?.length) { addedByTask.set(x.p.index, step.added); addToVirtual(virtual, step.ops, slideOps.duplicates) }
+    // the next part of the answer works on the order these moves leave ("7 to the end", then "8 to the end")
+    if (step.slideOps?.moves?.length) { const order = orderAfter(virtual.slides.map((s) => s.id), step.slideOps.moves); virtual.slides.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)) }
+    if (step.added?.length) { addedByTask.set(x.p.index, step.added); addToVirtual(virtual, step.ops, slideOps.duplicates, slideOps.blanks) }
     else if (referenced.has(x.p.index)) addedByTask.set(x.p.index, []) // it ran and added no slide: a later task meant for "the new slide" is refused (resolveTargets), never moved to the slide on screen
     return null
   }
@@ -685,12 +786,32 @@ export function foldVisualSlides(intent: Intent): Intent {
     if (!into.about && t.values['about']) into.about = t.values['about'] as string
     drop.add(i); sameAs.set(i, first)
   })
-  if (!drop.size) return { ...intent, tasks }
-  // the tasks keep pointing at the right ones: "added_by_task" numbers follow the tasks that remain
+  return withoutTasks({ ...intent, tasks: tasks as Intent['tasks'] }, drop, sameAs)
+}
+/** the plan without some of its tasks; the others keep pointing at the right ones: "added_by_task" numbers follow the tasks that remain (or the one a dropped task went into) */
+function withoutTasks<I extends { tasks: Task[] }>(intent: I, drop: Set<number>, sameAs: Map<number, number> = new Map()): I {
+  if (!drop.size) return intent
+  const tasks = intent.tasks
   const kept = tasks.map((_, i) => i).filter((i) => !drop.has(i))
   const newIndex = new Map(kept.map((old, k) => [old, k]))
   const remap = (r: Ref): Ref[] => { if (r.by !== 'added_by_task') return [r]; const to = newIndex.get(sameAs.get(r.task) ?? r.task); return to === undefined ? [] : [{ ...r, task: to }] }
-  return { ...intent, tasks: kept.map((i) => ({ ...tasks[i]!, targets: tasks[i]!.targets.flatMap(remap) })) as Intent['tasks'] }
+  return { ...intent, tasks: kept.map((i) => ({ ...tasks[i]!, targets: (tasks[i]!.targets as Ref[]).flatMap(remap) })) as Task[] }
+}
+/**
+ * A NEW SLIDE IS WRITTEN ONCE. "Add a slide with three risks: slow hiring, low retention, new rivals" came as a slide AND a rewrite of that slide's words: the rewrite wrote claims over the blanks the
+ * fact check had just left, and the answer still spoke of blanks (2026-12-24). What the second task says about the words belongs to what the slide is about. Its notes, colours and objects stay tasks.
+ */
+export function newSlideWrittenOnce<I extends { tasks: Task[] }>(intent: I): I {
+  const drop = new Set<number>(), about = new Map<number, string>()
+  intent.tasks.forEach((x, i) => {
+    const to = (x.targets as Ref[])[0]
+    if (x.family !== 'text' || x.targets.length !== 1 || to?.by !== 'added_by_task' || !Object.keys(x.values).every((k) => ['request', 'totalPoints', 'addPoints', 'length', 'useSources'].includes(k))) return
+    const add = intent.tasks[to.task], v = add?.values as { count?: number; blank?: boolean; about?: string } | undefined
+    if (add?.family !== 'add_slide' || (v!.count ?? 1) !== 1 || v!.blank) return
+    const now = about.get(to.task) ?? v!.about ?? '', more = (x.values as { request: string }).request
+    about.set(to.task, (now && !now.includes(more) ? `${now}. ${more}` : now || more).slice(0, 300)); drop.add(i)
+  })
+  return withoutTasks({ ...intent, tasks: intent.tasks.map((x, i) => (about.has(i) ? { ...x, values: { ...x.values, about: about.get(i) } } as Task : x)) }, drop)
 }
 
 /**
@@ -826,6 +947,9 @@ export function vagueTarget(input: Pick<AssistantInput, 'instruction' | 'convers
   if (tasks.length && tasks.every((x) => x.family === 'element' && opsOf(x).length > 0 && opsOf(x).every((o) => COLLECTIVE.has(o.op ?? '')))) return null
   if ((input.conversation ?? []).some((t) => t.role === 'user')) return null // (an earlier message gives "it" a meaning: the slides just changed)
   const t = input.instruction
+  // ("the starter plan is no longer free, it costs $5 now": "it" is the starter plan, and the plan found its row by that name, 2026-12-24)
+  const said = new Set(t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []), named = (v: unknown) => { const w = typeof v === 'string' ? v.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [] : []; return w.some((x) => x.length > 2 && !NOT_A_NAME.has(x)) && w.every((x) => said.has(x)) }
+  if (tasks.length && tasks.every((x) => opsOf(x).length > 0 && opsOf(x).every((o) => { const q = o as Record<string, unknown>; return [q['row'], q['label'], q['find']].some(named) }))) return null
   if (!bareTarget(t) || NAMED_THING.test(t) || !tasks.some((x) => GUESSING.has(x.family))) return null
   return tasks.some((x) => x.family === 'remove_slide')
     ? 'Delete what? Select the object on the slide and ask again, or say "delete this slide" (or its number).'
@@ -876,14 +1000,26 @@ export function listedWordsAreText<I extends { tasks: Task[] }>(intent: I, instr
  * 2026-12-16: every text box became "crew"). The whole deck unless slides are named; the words are taken from the message as typed.
  */
 const REPLACE = /\b(?:replace|swap|change)\s+(?:all\s+|every\s+)?(?:the\s+)?(?:word|words|phrase|term|name)?\s*["'“‘]?([^"'”’]{1,60}?)["'”’]?\s+(?:with|to|by|for)\s+["'“‘]?([^"'”’]{1,60}?)["'”’]?(?=\s+(?:everywhere|throughout|in the (?:whole |entire )?(?:deck|presentation)|on (?:all|every|each) slides?|on slides?\s+\d|in slides?\s+\d)|\s*[.!]?\s*$)/i
+/** "say small shops instead of market traders everywhere", "traders ki jagah shops likho": the new words come first or the old ones do, and it is the same exact replace (2026-12-24: it asked to rewrite twelve slides) */
+const END = String.raw`(?=\s+(?:everywhere|throughout|in the (?:whole |entire )?(?:deck|presentation)|on (?:all|every|each) slides?|on slides?\s+\d|in slides?\s+\d)|\s*[.!]?\s*$)`
+const WORDS_IN = String.raw`["'“‘]?([^"'”’]{1,60}?)["'”’]?`
+const INSTEAD = new RegExp(String.raw`\b(?:say|use|write|put)\s+(?:the\s+(?:word|words|phrase|term)\s+)?${WORDS_IN}\s+(?:instead of|in place of|rather than|not)\s+(?:the\s+(?:word|words|phrase|term)\s+)?${WORDS_IN}${END}`, 'i')
+const KI_JAGAH = new RegExp(String.raw`(?:^|[,.]\s*)(?:(?:har jagah|everywhere|sab jagah|sabhi slides? (?:me|mein))\s+)?${WORDS_IN}\s+ki\s+jagah\s+${WORDS_IN}\s+(?:likho|likh\s+do|karo|kar\s+do|use\s+karo|bolo|rakho)\b`, 'i')
+/** which words go and which come, as typed; null when the message is no exchange of words */
+function wordsExchanged(instruction: string): { find: string; withW: string } | null {
+  const first = INSTEAD.exec(instruction)
+  if (first) return { find: first[2]!.trim(), withW: first[1]!.trim() }
+  const m = KI_JAGAH.exec(instruction) ?? REPLACE.exec(instruction)
+  return m ? { find: m[1]!.trim(), withW: m[2]!.trim() } : null
+}
 export function replaceWords<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
   // (what decides is the message OUTSIDE quotes: "change it to \"Same words\"" is a typed wording for one box, never a find and replace of "it")
   const bare = instruction.replace(/["\u201c][^"\u201d]*["\u201d]/g, ' ')
-  const says = /\b(the\s+(word|words|phrase|term|name)|every|all\s+(the\s+)?(words?|mentions?)|everywhere|throughout)\b/i.test(bare)
+  const says = /\b(the\s+(word|words|phrase|term|name)|every|all\s+(the\s+)?(words?|mentions?)|everywhere|throughout|har jagah|sab jagah)\b/i.test(bare)
   if (!/\breplace\b/i.test(bare) && !says) return intent
-  const m = REPLACE.exec(instruction)
+  const m = wordsExchanged(instruction)
   if (!m) return intent
-  const find = m[1]!.trim(), withW = m[2]!.trim()
+  const { find, withW } = m
   // (a thing on the slides, not words: "replace the background picture of slide 2 with navy", "change it to…" are other requests)
   if (!find || find.split(/\s+/).length > 6 || /^(it|this|that|these|those|them)$/i.test(find) || /\b(colou?rs?|fonts?|pictures?|images?|photos?|backgrounds?|layouts?|themes?|logos?|slides?|titles?|subtitles?|headings?|text|body|bullets?|points?|charts?|tables?|shapes?|box(es)?|icons?|design|template|animation|transition)\b/i.test(find)) return intent
   const slides = [...instruction.matchAll(/\bslides?\s+(\d+)(?:\s*(?:to|-|–)\s*(\d+))?/gi)]
@@ -944,6 +1080,18 @@ export function oneSettingOneTask<I extends { tasks: Task[] }>(intent: I): I {
     tasks.push({ ...x, values: Object.assign({}, ...group.map((g) => g.values)) } as Task)
   }
   return { ...intent, tasks }
+}
+
+/** "put slides 7 and 8 at the end" planned as two moves to one place = ONE move of both, which keeps them in the order named (each on its own would land before the other) */
+export function onePlaceOneMove<I extends { tasks: Task[] }>(intent: I): I {
+  const place = (x: Task) => { const v = x.values as { where?: string; after?: unknown }; return x.family === 'move_slide' && ['start', 'end', 'after'].includes(v.where ?? '') ? JSON.stringify([v.where, v.after ?? null]) : null }
+  const out: Task[] = []
+  for (const x of intent.tasks) {
+    const last = out[out.length - 1]
+    if (last && place(x) && place(x) === place(last)) out[out.length - 1] = { ...last, targets: [...(last.targets as Ref[]), ...(x.targets as Ref[])], phrase: [last.phrase, x.phrase].filter(Boolean).join(' and ') || undefined } as Task
+    else out.push(x)
+  }
+  return out.length === intent.tasks.length ? intent : { ...intent, tasks: out }
 }
 
 export function oneObjectOneTask<I extends { tasks: Task[] }>(intent: I): I {
@@ -1078,7 +1226,7 @@ export function allPictures<I extends { tasks: Task[] }>(intent: I, instruction:
 }
 
 /** an object DELETE the message never asked for (no delete / remove / erase / clear / take off): asked first, nothing changed; a deleted object is the one change a person cannot see to undo (W13, W65) */
-const ASKED_TO_DELETE = /\b(delete|remove|erase|get rid|clear|take\b[^.]{0,40}?\b(off|out|away)|drop|cut|without|discard|lose)\b/i
+const ASKED_TO_DELETE = /\b(delete|remove|erase|get rid|clear|take\b[^.]{0,40}?\b(off|out|away)|drop|cut|without|discard|lose|keep\s+(?:only|just)|(?:only|just)\s+keep)\b/i
 export function unaskedDelete(input: Pick<AssistantInput, 'instruction' | 'confirm'>, tasks: { family: string; values?: Record<string, unknown> }[]): string | null {
   if (input.confirm || !latinWords(input.instruction) || ASKED_TO_DELETE.test(input.instruction)) return null
   const deletes = tasks.some((x) => x.family === 'element' && ((x.values?.['ops'] as { op?: string }[] | undefined) ?? []).some((o) => o.op === 'delete'))
@@ -1115,6 +1263,23 @@ export function deleteNotEverything(input: Pick<AssistantInput, 'instruction' | 
   return `I couldn't find ${thing ? `"${thing}"` : 'what you mean'} on your slides, so nothing was changed. Select it on a slide and ask again, or tell me what it looks like (a picture, an icon, a shape, a sticker…).`
 }
 
+/**
+ * ONE writer for the words of a slide ("make the title on slide 8 shorter and bold", 2026-12-24): the first step planned a words task for the slide and the objects step, which reads the whole
+ * message, planned a rewrite of its title too, so the same words were written twice. The slide's words task keeps the writing; the object task keeps everything else it does. Words the person TYPED for
+ * an object are theirs, not a second writing: they stay (and follow the redrawn slide, in-place.ts).
+ */
+export function oneWriter<I extends { tasks: Task[] }>(intent: I): I {
+  const key = (x: Task) => JSON.stringify(x.targets)
+  const written = new Set(intent.tasks.filter((x) => x.family === 'text' && !(x.values as { notesOnly?: boolean }).notesOnly).map(key))
+  if (!written.size) return intent
+  return { ...intent, tasks: intent.tasks.flatMap((x) => {
+    const ops = (x.values as { ops?: { op?: string; text?: string | null }[] }).ops
+    if (x.family !== 'element' || !ops?.length || !written.has(key(x))) return [x]
+    const kept = ops.filter((o) => o.op !== 'rewrite_text' || !!o.text?.trim())
+    return kept.length === ops.length ? [x] : kept.length ? [{ ...x, values: { ...x.values, ops: kept } } as Task] : []
+  }) }
+}
+
 /** "mirror the title" is a FLIP of the object (refused for text with the reason: it would read backwards), never a rewrite of its words (W93, 2026-12-15: the words were changed and "Done" said) */
 const FLIP_WORDS = /\b(mirror|mirrored|flip|flipped|reflect)\b/i, WORDING = /\b(rewrite|reword|write|translate|shorten|expand|words?|text says|spell)\b/i
 export function flipIsObject<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
@@ -1131,13 +1296,30 @@ export function flipIsObject<I extends { tasks: Task[] }>(intent: I, instruction
  * Where the person's OWN words decide over the model's plan (real QA 2026-12-15), in one place and one order. Each rule reads only the message, changes only what the words
  * settle, and leaves everything else to the plan; a confirmed plan is never re-read (it carries its own targets).
  */
+function saidContext(input: AssistantInput): SaidContext {
+  const now = input.doc.slides.findIndex((s) => s.id === input.activeSlideId)
+  return { doc: input.doc, current: now >= 0 ? now + 1 : null, selected: input.selection?.elementIds?.length ?? 0, attached: (input.attached ?? []).length, titled: (text) => byTitle(buildState(input.doc, {}), text).map((r) => r.n) }
+}
+/**
+ * WHOSE ANSWER IS IT: the objects step answers per task, by the task's number from 0. A model that counts from 1 gives itself away with a number past the last task, and then every number is one too
+ * high: read as they were written, "the last column of the table" got the edit of the bullet list named before it (2026-12-24).
+ */
+export function answersToTheirTasks<R extends { index: number }>(answers: R[], asked: number[], total: number): R[] {
+  const from1 = answers.some((r) => r.index === total) && answers.every((r) => r.index >= 1 && r.index <= total)
+  // one task and several answers: the step took it apart ("q1 to january, q2 to april and q3 to july" = three texts), and every part is that task's (only the first was done, and called done: 2026-12-24)
+  const own = from1 ? answers.map((r) => ({ ...r, index: r.index - 1 })) : total === 1 ? answers.map((r) => ({ ...r, index: 0 })) : answers
+  return own.filter((r) => asked.includes(r.index))
+}
 function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent: I, input: AssistantInput): I {
   const t = input.instruction
+  const at = saidContext(input)
   const rules: ((x: I) => I)[] = [
+    (x) => newSlideWrittenOnce(x), // "add a slide with three risks: …" = one task, never the slide and then a rewrite of it
     (x) => namedObject(x, t, input.selection?.elementIds?.length ?? 0), // "the selected object" with nothing selected = the one object the message names
     (x) => wholeDeckText(x, input), // "update the text color to red" = all the text of the deck
     (x) => limitIsPartOfGoal(x), // "board-ready, max 12 slides" = ONE whole-deck plan held to 12 slides, never a second task that tidies the deck on its own
     (x) => oneObjectOneTask(x), // "make the title bigger and centre it" = ONE task with two changes of the title, never two tasks that can answer against each other
+    (x) => onePlaceOneMove(x), // "slides 7 and 8 at the end" = one move of both, in that order
     (x) => oneSettingOneTask(x), // "Playfair for headings and Inter for body, navy and gold" = one fonts task and one palette task, never four steps to confirm
     (x) => centreIsText(x, t), // "centre the title" = its text, not a move of the box
     (x) => listedWordsAreText(x, t), // "add my name…: Riya Shah, 21CE045" = those words on the slide, never only a shape
@@ -1153,11 +1335,13 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => kitNamed(x, t), // "use my Acme Live kit" = apply THAT kit (never another), not make a theme from it
     (x) => crowdedIsShorter(x, t), // "make this slide less crowded" = fewer words (every point kept), not a tidy that finds nothing
     (x) => voiceIsText(x, t), // "more persuasive / casual / punchy" = a rewrite of the words, not a tidy that finds nothing
+    (x) => toneIsText(x, input), // "more professional" on a slide with nothing to tidy = its words in that voice
     (x) => hierarchyFocus(x, t), // "improve the hierarchy" = the title clearly larger than the body (a tidy finds nothing on a designed slide)
-    (x) => namedLayout(x, t),
+    (x) => namedLayout(x, t, layoutsOf(x, input)),
     (x) => layoutOwnsItsWords(x, t), // "a big number slide that shows 85%": the words belong to the layout request, never a second task that works against it // "turn slide 5 into one big number" = the big-number layout, never another the writer picks
     (x) => layoutRedraws(x, t), // a new layout redraws the slide: deletes planned with it (not asked) are dropped, never a "Should I delete it?"
     (x) => numbersAfterMove(x, t, input.doc.slides.length), // "swap 3 and 5, then make the NEW slide 3 a timeline" = the slide that is 3rd after the swap
+    (x) => theRestIsTheDeck(x, themeOf(input.doc.theme)), // "slide 6 dark, keep the rest light" = slide 6 only; the rest is the deck's own mode, never a pin on every slide
     (x) => themeMode(x, t), // "change the theme to dark" = dark mode, even when the plan forgot it
     (x) => logoIsNotAPhoto(x, t), // "make the logo bigger" is never a change to the slides' photos
     (x) => pointsSaid(x, t), // a number of points is the person's to say; "add detailed info" is longer points, never a count the model chose
@@ -1195,6 +1379,8 @@ function wordsDecide<I extends { tasks: Task[]; unsupported: string[] }>(intent:
     (x) => lookIsDesign(x, t), // "make the deck LOOK more premium" = a design (template), not a rewrite of every slide's words
     (x) => moodIsDesign(x, t), // "make the whole deck more playful" = one template for that mood every time, not a rewrite, a palette or a template by turns
     (x) => likeThisPictureNeedsIt(x, t, (input.attached ?? []).length + (input.designPictures ?? []).length), // "look like this picture" with no picture sent = the design copy, which asks for the picture (or says the plan), never a layout the model picked
+    (x) => appRequests(x, t, { slides: slidesSaid(t, input.doc.slides.length).flatMap((m) => m.n).filter((n) => n <= input.doc.slides.length), current: at.current }), // a password, a PDF with the notes, a live rate: the plain answer and its button, never something nearby (app-requests.ts)
+    (x) => (appRequest(t) || !latinWords(t) ? x : heldToTheWords(x, t, at)), // the slides, counts, rows, points, figures and colours the message states are the plan's (said.ts)
   ]
   return rules.reduce((x, rule) => rule(x), intent)
 }
@@ -1300,6 +1486,19 @@ export function voiceIsText<I extends { tasks: Task[] }>(intent: I, instruction:
   return { ...intent, tasks: [...intent.tasks.filter((x) => !tidy.includes(x)), { family: 'text', targets: tidy[0]!.targets, values: { request: instruction.slice(0, 400) } } as unknown as Task] }
 }
 
+/**
+ * "make this slide a bit more professional" is a tidy where there is something to tidy. On a slide its design laid out there is nothing, and the person was asked what they meant (2026-12-24): what is
+ * left of "professional" there is how it READS, so its words are rewritten in that voice. A message about how it looks keeps the tidy and its question.
+ */
+const TONE = /\b(?:professional(?:ly)?|formal(?:ly)?|corporate|business-?like|polished)\b/i
+export function toneIsText<I extends { tasks: Task[] }>(intent: I, input: Pick<AssistantInput, 'instruction' | 'doc' | 'activeSlideId'>): I {
+  const x = intent.tasks[0], t = input.instruction
+  if (intent.tasks.length !== 1 || x!.family !== 'polish' || (x!.values as { focus?: string }).focus || !TONE.test(t) || /\b(?:looks?|design\w*|layout|style|colou?rs?|fonts?|background|pictures?|images?|tidy|clean\w*|neat\w*|align\w*|spacing)\b/i.test(t)) return intent
+  const r = x!.targets as Ref[], at = !r.length || (r.length === 1 && r[0]!.by === 'current') ? input.doc.slides.find((s) => s.id === input.activeSlideId) : r.length === 1 && r[0]!.by === 'number' ? input.doc.slides[(r[0] as { n: number }).n - 1] : undefined
+  if (!at || at.locked || !nothingToTidy(at, input.doc.theme, input.doc.aspectRatio)) return intent
+  return { ...intent, tasks: [{ family: 'text', targets: x!.targets, phrase: x!.phrase, values: { request: t.slice(0, 400) } } as unknown as Task] }
+}
+
 /** "this section" / "the rest of this section" (no slide number typed): the slides of the section the slide on screen is in, by the editor's rule (W119, 2026-12-15: the model counted slides 6 and 7, the second being the next section's divider) */
 export function thisSection<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
   if (!/\b(this|the current|the same|that|my)\s+section\b/i.test(instruction) || /\d/.test(instruction)) return intent
@@ -1389,9 +1588,17 @@ const LAYOUT_WORDS: [RegExp, string][] = [
   [/\bpillars?\b/i, 'pillars'], [/\barchitecture\b|\bsystem diagram\b/i, 'architecture'], [/\bcase study\b/i, 'case-study'], [/\bquote\b/i, 'quote'], [/\bpricing\b|\bprice (plans|tiers)\b/i, 'pricing'],
   [/\bteam\b/i, 'team'], [/\btwo[\s-]columns?\b|\bside[\s-]by[\s-]side\b|\bcomparison\b/i, 'comparison'], [/\bsection (divider|break)\b/i, 'section-divider'], [/\b(kpi|metric|stat)s?\b|\bfigure cards\b/i, 'metrics'],
 ]
-export function namedLayout<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
+/** the layouts the slides of a layout task have now */
+const layoutsOf = (intent: { tasks: Task[] }, input: AssistantInput): Set<string> => {
+  const ns = slidesSaid(input.instruction, input.doc.slides.length).flatMap((m) => m.n)
+  const at = ns.length ? ns.map((n) => input.doc.slides[n - 1]) : [input.doc.slides.find((s) => s.id === input.activeSlideId)]
+  return new Set(intent.tasks.some((x) => x.family === 'layout') ? at.flatMap((s) => (s ? [s.layoutId as string] : [])) : [])
+}
+const INTO_TABLE = /\b(?:as|into|in)\s+(?:an?\s+)?(?:\w+\s+){0,2}table\b/i
+export function namedLayout<I extends { tasks: Task[] }>(intent: I, instruction: string, has: Set<string> = new Set()): I {
   if (!latinWords(instruction)) return intent
-  const named = [...new Set(LAYOUT_WORDS.filter(([re]) => re.test(instruction)).map(([, l]) => l))]
+  // (a word that names what the slide IS, "show slide 6 comparison as a table", is not the layout it is to become: ninth list, 2026-12-24)
+  const named = INTO_TABLE.test(instruction) && !has.has('table') ? ['table'] : [...new Set(LAYOUT_WORDS.filter(([re]) => re.test(instruction)).map(([, l]) => l))].filter((l) => !has.has(l))
   if (named.length !== 1) return intent
   // (the person's words win over the model's own pick: P02 came back with title-body chosen for "one big number"; "like slide 2" keeps its own path)
   return { ...intent, tasks: intent.tasks.map((x) => (x.family === 'layout' && !(x.values as { like?: number }).like && (x.values as { layout?: string }).layout !== named[0] ? { ...x, values: { ...x.values, layout: named[0] } } as Task : x)) }
@@ -1693,10 +1900,10 @@ export function effectKindFollowsWords<I extends { tasks: Task[] }>(intent: I, i
 
 /**
  * "move the title on slide 2 to the bottom": the title of a slide is role title. The model sometimes wrote role heading (the small headings inside cards) and a slide with two of them answered "There are 2
- * headings, select the one you mean" (suite 174 G4, 2026-12-22). One "title" in the message, no card or column words, no "heading" word = the slide's title.
+ * headings, select the one you mean" (suite 174 G4, 2026-12-22). One "title" ("the heading", "the headline": the same thing, 2026-12-24) in the message, no plural, no card or column words = the slide's title.
  */
 export function titleWordIsTheTitle<I extends { tasks: Task[] }>(intent: I, instruction: string): I {
-  if (!latinWords(instruction) || (instruction.match(/\btitle\b/gi) ?? []).length !== 1 || /\b(?:headings?|titles|cards?|columns?|boxe?s|tiles?|sections?|items?)\b/i.test(instruction)) return intent
+  if (!latinWords(instruction) || (instruction.match(/\b(?:title|heading|headline)\b/gi) ?? []).length !== 1 || /\b(?:headings|headlines|titles|cards?|columns?|boxe?s|tiles?|sections?|items?)\b/i.test(instruction)) return intent
   let touched = false
   const tasks = intent.tasks.map((x) => {
     const v = x.values as { elements?: { by?: string; role?: string }[] }
@@ -1967,6 +2174,21 @@ export function stackedIsStyle<I extends { tasks: Task[] }>(intent: I, instructi
 }
 
 /**
+ * "give slide 6 a dark background but keep THE REST light" (2026-12-24: every slide, slide 6 too, was pinned light and slide 6 lost its new background). A light or dark mode for EVERY slide is
+ * the deck's mode, not a pin on each slide: when the deck has it already there is nothing to do for the rest, otherwise it is the deck's mode that changes. The slides named keep their own task.
+ */
+export function theRestIsTheDeck<I extends { tasks: Task[] }>(intent: I, deck: 'light' | 'dark'): I {
+  const every = (x: Task) => x.family === 'slide_mode' && x.targets.some((r) => r.by === 'all') && (x.values as { mode?: string }).mode !== 'deck'
+  if (!intent.tasks.some(every)) return intent
+  const others = intent.tasks.filter((x) => !every(x))
+  return { ...intent, tasks: intent.tasks.flatMap((x) => {
+    if (!every(x)) return [x]
+    const mode = (x.values as { mode: string }).mode
+    return (mode === deck && others.length) || others.some((o) => o.family === 'palette') ? [] : [{ ...x, family: 'palette', targets: [], values: { mode } } as unknown as Task]
+  }) }
+}
+
+/**
  * "change the theme to dark, KEEP SLIDE 1 LIGHT" (MX04, 2026-12-16: the second part was dropped in silence). A slide can have its own mode now (slide_mode), so the
  * person's own words decide: slides they NUMBER as kept light / dark get that mode when the plan has no slide_mode task for them. Only beside a change of the deck's
  * mode in the same message (that is when "keep" means anything) and only when nothing else was planned for those slides' backgrounds.
@@ -2015,12 +2237,13 @@ function targetsOf(state: DeckState, task: Task, cap: Capability<any>, instructi
 
 /** how many slides a task will write (for the price), or the question / refusal its targets lead to */
 function estimateSlides(state: DeckState, task: Task, cap: Capability<any>, values: any, instruction: string, planned: Planned[]): number | { ask: Question } | { refuse: string } {
-  if (task.family === 'add_slide') return values.count ?? 1
+  if (task.family === 'add_slide') return values.blank ? 0 : values.count ?? 1
   // a merge WRITES one slide (however many it takes in); a split writes its parts
   if (task.family === 'repair') return repairRewriteCount(reviewFindings(state.doc), values.focus ?? 'all')
   if (task.family === 'combine') return values.action === 'split' ? values.parts ?? 2 : 1
   // a whole-deck change: the plan call first (free in the end: a question is refunded), then exactly what the confirmed plan writes
   if (task.family === 'transform') { const plan = transformPlanSchema.safeParse(values.plan); return plan.success ? Math.max(1, transformWrites(plan.data)) : 1 }
+  const byCode = task.family === 'text' && (values.points || values.clearNotes || values.exact) // (words moved or taken out by code: nothing is written)
   // slides an earlier task of this message adds are counted from that task's own estimate
   const fromEarlier = task.targets.reduce((a, t) => a + (t.by === 'added_by_task' ? planned.find((p) => p.index === t.task)?.estimate ?? 0 : 0), 0)
   const rest = task.targets.filter((t) => t.by !== 'added_by_task')
@@ -2029,7 +2252,7 @@ function estimateSlides(state: DeckState, task: Task, cap: Capability<any>, valu
   if (!r.ok) return 'ask' in r ? { ask: r.ask } : { refuse: r.refuse }
   // an object task needs to know WHICH object: asked (once, free) before anything runs, never guessed
   if (task.family === 'element' && needsObjects(values.ops)) { const e = resolveElements(state, r.ids, values.elements, values.ops.map((o: { op: string }) => o.op)); if (!e.ok && 'ask' in e) return { ask: e.ask } }
-  return r.ids.length + fromEarlier
+  return byCode ? 0 : r.ids.length + fromEarlier
 }
 
 /** placeholders for slides this message adds, so later tasks (and validation) can target them */
@@ -2048,7 +2271,12 @@ function stackTheme(virtual: Presentation, step: Step, ent: AssistantInput['ent'
   if (c.theme) virtual.theme = c.theme
 }
 
-function addToVirtual(virtual: Presentation, ops: AssistOperation[], duplicates: SlideOps['duplicates']) {
+function addToVirtual(virtual: Presentation, ops: AssistOperation[], duplicates: SlideOps['duplicates'], blanks: SlideOps['blanks']) {
+  for (const b of blanks) {
+    if (virtual.slides.some((s) => s.id === b.newId)) continue
+    const at = b.afterSlideId ? virtual.slides.findIndex((s) => s.id === b.afterSlideId) + 1 : 0
+    virtual.slides.splice(at, 0, { id: b.newId, layoutId: 'blank', locked: false, manual: true, elements: [], validation: { status: 'pending', issues: [] } } as unknown as Presentation['slides'][number])
+  }
   for (const o of ops) {
     if (o.op !== 'add_slide' || !o.id || virtual.slides.some((s) => s.id === o.id)) continue
     const anchor = o.afterSlideId ? virtual.slides.findIndex((s) => s.id === o.afterSlideId) : -1

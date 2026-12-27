@@ -40,7 +40,7 @@ export default function StudioMockupSection() {
       />
 
       {/* STUDIO CANVAS MOCKUP CONTAINER */}
-      <Card shadow="lg" hover={false} wrapperClassName="mt-10 sm:mt-16 h-auto" className="overflow-hidden text-left">
+      <Card shadow="lg" hover={false} wrapperClassName="mt-10 sm:mt-16 h-auto" className="overflow-hidden text-start">
         {/* top app bar */}
         <div className="bg-foreground border-b-2 border-foreground min-h-14 px-5 py-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div className="flex items-center gap-3 sm:gap-5 min-w-0 max-w-full">
@@ -72,7 +72,7 @@ export default function StudioMockupSection() {
 
         {/* workspace */}
         <div className="flex">
-          <aside className="hidden lg:flex flex-col gap-3 w-[300px] shrink-0 bg-[#edf0f7] border-r-2 border-foreground p-4" aria-label="Slide sorter">
+          <aside className="hidden lg:flex flex-col gap-3 w-[300px] shrink-0 bg-[#edf0f7] border-e-2 border-foreground p-4" aria-label="Slide sorter">
             <div className="font-heading font-extrabold text-xs uppercase tracking-[0.6px] text-[#475569] mb-1">Slide sorter (reorderable)</div>
             {SORTER.map((s) => (
               <div key={s.n} className={`bg-white rounded-xl p-3.5 ${HARD.sm} border-2 ${'active' in s ? 'border-primary' : 'border-foreground'}`}>
@@ -94,7 +94,7 @@ export default function StudioMockupSection() {
                   <h3 className="font-heading font-extrabold text-2xl md:text-3xl leading-9 mt-1" style={{ color: m.text }}>Accelerating Net Revenue Retention <span className="whitespace-nowrap">(142% NRR)</span></h3>
                   <p className="text-sm leading-5 mt-2" style={{ color: m.muted }}>Growth fueled by automatic enterprise seat expansion and high-margin API consumption tiers</p>
                 </div>
-                <div className="rounded-xl border p-[13px] md:w-[202px] md:text-right self-start" style={{ background: m.kpi, borderColor: m.edge }}>
+                <div className="rounded-xl border p-[13px] md:w-[202px] md:text-end self-start" style={{ background: m.kpi, borderColor: m.edge }}>
                   <div className="font-heading font-extrabold text-4xl leading-10" style={{ color: m.primary }}>$8.5M</div>
                   <div className="font-heading font-bold text-xs leading-4 uppercase mt-2.5" style={{ color: m.muted }}>Current ARR (Q3 run-rate)</div>
                 </div>
@@ -112,7 +112,7 @@ export default function StudioMockupSection() {
                       </div>
                     ))}
                   </div>
-                  <div className="mt-2 text-right font-sans font-bold text-[11px]" style={{ color: m.primary }}>+105% YoY Growth</div>
+                  <div className="mt-2 text-end font-sans font-bold text-[11px]" style={{ color: m.primary }}>+105% YoY Growth</div>
                 </div>
                 <div className="rounded-xl border p-[17px]" style={{ background: m.panel, borderColor: m.edge }}>
                   <div className="font-heading font-extrabold text-xs uppercase leading-4 text-center" style={{ color: m.muted }}>Enterprise logo penetration</div>

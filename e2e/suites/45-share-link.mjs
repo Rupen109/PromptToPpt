@@ -12,7 +12,7 @@ import { ACCOUNT, STATE } from './02-auth.mjs'
 const root = new URL('../..', import.meta.url).pathname
 const qa = (script, ...args) => execSync(`pnpm --filter @prompttoppt/api exec tsx --env-file-if-exists=.env scripts/${script}.ts ${args.join(' ')}`, { cwd: root, stdio: 'pipe' })
 const email = () => JSON.parse(readFileSync(ACCOUNT, 'utf8')).email
-const API = 'http://localhost:4000/api/v1'
+const API = `${process.env.E2E_API ?? 'http://localhost:4000'}/api/v1`
 const TOKEN = /\/s\/([A-Za-z0-9_-]{32})$/
 
 export default async function () {
@@ -26,17 +26,17 @@ export default async function () {
   const v = await anonCtx.newPage()
   const settle = (ms = 400) => o.waitForTimeout(ms)
 
-  const call = (pg, method, path, body) => pg.evaluate(async ({ method, path, body }) => {
-    const r = await fetch(`http://localhost:4000/api/v1${path}`, { method, credentials: 'include', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
+  const call = (pg, method, path, body) => pg.evaluate(async ({ API, method, path, body }) => {
+    const r = await fetch(`${API}${path}`, { method, credentials: 'include', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
     return { status: r.status, headers: Object.fromEntries(r.headers.entries()), json: await r.json().catch(() => null) }
-  }, { method, path, body })
+  }, { API, method, path, body })
   await o.goto(EDITOR + '/', { waitUntil: 'networkidle' })
   const newDeck = async () => (await call(o, 'POST', '/presentations', { templateId: 'pitch-launchpad' })).json.data.id
   const open = async (id) => { await o.goto(`${EDITOR}/edit/${id}`, { waitUntil: 'networkidle' }); await o.locator('[data-testid="stage"]').waitFor({ timeout: 15000 }); await settle(500) }
   const shareDialog = async () => { await o.getByRole('button', { name: 'Share' }).click(); await o.getByRole('dialog', { name: 'Share presentation' }).waitFor({ timeout: 5000 }) }
   const linkTab = async () => { await o.getByRole('tab', { name: 'View-only link' }).click(); await settle(300) }
   const view = async (token, pg = v) => { await pg.goto(`${EDITOR}/s/${token}`, { waitUntil: 'networkidle' }) }
-  const pub = async (token, headers = {}) => { const r = await anonCtx.request.get(`http://localhost:4000/api/v1/public/share/${token}`, { headers }); return { status: r.status(), headers: r.headers(), json: await r.json().catch(() => null) } }
+  const pub = async (token, headers = {}) => { const r = await anonCtx.request.get(`${API}/public/share/${token}`, { headers }); return { status: r.status(), headers: r.headers(), json: await r.json().catch(() => null) } }
 
   const deck = await newDeck()
   // the template's sample deck decides how many slides the shared deck has (it changed when every template got its own deck, 2026-12-10): read it, never assume it
@@ -98,11 +98,12 @@ export default async function () {
     expect((r.json.data.document.sources ?? []).length === 0, 'the deck source list reached the visitor')
     expect(/no-store/.test(r.headers['cache-control'] ?? ''), `cache-control: ${r.headers['cache-control']}`)
     expect(/noindex/.test(r.headers['x-robots-tag'] ?? ''), `x-robots-tag: ${r.headers['x-robots-tag']}`)
-    expect(!/userId|ownerId|email/i.test(text), 'personal fields in what the visitor receives')
+    // (whether the link asks for an address is a yes or no, the one field with that word in it)
+    expect(!/userId|ownerId|email/i.test(text.replace(/"asksEmail":(?:true|false)/g, '')) && !text.includes(email()), 'personal fields in what the visitor receives')
   })
 
   await s.check('the visitor cannot reach owner functions with the link (share settings, members, analytics, editing the deck)', v, async () => {
-    const tryIt = (method, path, body) => v.evaluate(async ({ method, path, body }) => (await fetch(`http://localhost:4000/api/v1${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })).status, { method, path, body })
+    const tryIt = (method, path, body) => v.evaluate(async ({ API, method, path, body }) => (await fetch(`${API}${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })).status, { API, method, path, body })
     for (const [m, p, b2] of [['GET', `/presentations/${deck}`], ['PUT', `/presentations/${deck}`, { baseRevision: 1, document: {} }], ['GET', `/presentations/${deck}/share`], ['DELETE', `/presentations/${deck}/share`], ['GET', `/presentations/${deck}/members`], ['POST', `/presentations/${deck}/share/email`, { emails: ['x@example.com'] }]]) {
       const st = await tryIt(m, p, b2)
       expect(st === 401, `${m} ${p} answered ${st} (expected 401)`)
@@ -190,7 +191,7 @@ export default async function () {
     expect((await call(o, 'PATCH', `/presentations/${deck}/share`, { password: 'first-pass-1' })).status === 200, 'set password')
     const locked = await pub(token); expect(locked.status === 401 && locked.json.error.code === 'PASSWORD_REQUIRED', `locked: ${locked.status}`)
     expect(!JSON.stringify(locked.json).includes('slides') && !JSON.stringify(locked.json).includes('Northwind'), 'content before the password')
-    const unlock = (pw) => v.evaluate(async ({ token, pw }) => { const r = await fetch(`http://localhost:4000/api/v1/public/share/${token}/unlock`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) }); return { status: r.status, json: await r.json() } }, { token, pw })
+    const unlock = (pw) => v.evaluate(async ({ API, token, pw }) => { const r = await fetch(`${API}/public/share/${token}/unlock`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) }); return { status: r.status, json: await r.json() } }, { API, token, pw })
     expect((await unlock('wrong-pass-1')).status === 401, 'a wrong password was accepted')
     const ok = await unlock('first-pass-1'); expect(ok.status === 200 && ok.json.data.access, 'right password refused')
     expect((await pub(token, { 'x-share-access': ok.json.data.access })).status === 200, 'proof not accepted')

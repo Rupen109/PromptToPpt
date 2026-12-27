@@ -15,6 +15,7 @@
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "db:local": "tsx scripts/dev-db.ts",
     "clean": "rimraf dist",
+    "site:catalogue": "tsx --env-file-if-exists=.env scripts/site-catalogue.ts",
     "ai:check": "tsx --env-file-if-exists=.env scripts/ai-check.ts",
     "catalog:vertex": "tsx --env-file-if-exists=.env scripts/catalog-vertex-prices.ts",
     "catalog:sync": "tsx --env-file-if-exists=.env scripts/catalog-sync.ts",

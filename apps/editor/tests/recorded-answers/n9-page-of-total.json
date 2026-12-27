@@ -1,0 +1,28 @@
+[
+ {
+  "key": "e78d4d556420ace838dccf9e8258e9d8ba3810ed9ce210fc2a82dc4a74ad6489",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"request\":\"Add page numbers to all slides in the format 'x of 12'.\",\"relation\":\"new\",\"assumptions\":[\"bottom right corner\"],\"parts\":[\"add page numbers to all slides in the format 'x of 12'\"],\"remember\":[],\"forget\":[],\"language\":\"en\"}",
+  "usage": {
+   "inputTokens": 1453,
+   "cachedTokens": 0,
+   "outputTokens": 60,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "5eab716e62f954366afa99ccd0ebca233a568c1f3532eb132fe878b11b28b5f7",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"footer\",\"targets\":[{\"by\":\"all\"}],\"values\":{\"mode\":\"number\"},\"phrase\":\"page number should come like 3 of 12\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[\"page_of_total\"]}",
+  "usage": {
+   "inputTokens": 5219,
+   "cachedTokens": 2009,
+   "outputTokens": 70,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

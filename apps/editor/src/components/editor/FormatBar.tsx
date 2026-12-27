@@ -1,5 +1,5 @@
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, AlignVerticalSpaceAround, Baseline, Bold, Copy, Italic, Layers, Link2, List, ListOrdered, Lock, LockOpen, Minus, Plus, Sparkles, Trash2, Underline } from '@prompttoppt/ui/icons'
-import { expandToGroups, isWholeGroup, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
+import { expandToGroups, isWholeGroup, linkFrom, type SlideElement, type TextElement, type Theme } from '@prompttoppt/validation'
 import { api } from '@/lib/api'
 import * as C from '@/editor/commands'
 import { useDoc } from '@/editor/store'
@@ -99,15 +99,11 @@ export function FormatBar({ el, around, slideId, scale, stageWidth, stageHeight,
               e.preventDefault()
               const raw = String(new FormData(e.currentTarget).get('link') ?? '').trim()
               if (!raw) { if (requireAdvanced()) { apply('Remove link', (d) => C.setLink(d, slideId, el.id, null)); setLinkOpen(false) } return }
-              try {
-                const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`)
-                if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('web links only')
-                if (requireAdvanced()) { apply('Add link', (d) => C.setLink(d, slideId, el.id, u.toString())); setLinkOpen(false) }
-              } catch {
-                notify('Enter a web address, like https://example.com', { tone: 'error' })
-              }
+              const url = linkFrom(raw)
+              if (!url) { notify('Enter a web address, an e-mail address or a phone number, like https://example.com', { tone: 'error' }); return }
+              if (requireAdvanced()) { apply('Add link', (d) => C.setLink(d, slideId, el.id, url)); setLinkOpen(false) }
             }}>
-              <input name="link" aria-label="Link address" placeholder="https://… (empty removes)" defaultValue={text.paragraphs[0]?.runs[0]?.link ?? ''} className="border border-border rounded-md px-2 text-sm w-48" />
+              <input name="link" aria-label="Link address" placeholder="Web or e-mail address (empty removes)" defaultValue={text.paragraphs[0]?.runs[0]?.link ?? ''} className="border border-border rounded-md px-2 text-sm w-48" />
               <button className={`${btn} bg-primary text-white hover:bg-primary`}>Set</button>
             </form>
           )}

@@ -1,0 +1,41 @@
+[
+ {
+  "key": "2c7a2a62c9cf371df2a98e99019dfe490de607cda020125959c6cf70af9037da",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Resize the photo on slide 3 to be 50% of its current size.\",\n  \"relation\": \"new\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"Resize the photo on slide 3 to half its size\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1453,
+   "cachedTokens": 0,
+   "outputTokens": 86,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "195f4604c2ce829bce7d1422c9b8e9b8a9ea095644b709439ff48a04b43f368d",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"element\",\"targets\":[{\"by\":\"number\",\"n\":3}],\"values\":{},\"phrase\":\"make the photo on slide 3 half of its size\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5180,
+   "cachedTokens": 2008,
+   "outputTokens": 66,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "8c5c953fcac7dd525cb479be35eeda1770353c9ec3300aa3ff3dae49cc013079",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"tasks\": [\n    {\n      \"index\": 0,\n      \"elements\": [\n        {\n          \"by\": \"type\",\n          \"type\": \"image\"\n        }\n      ],\n      \"ops\": [\n        {\n          \"op\": \"resize\",\n          \"scale\": 0.5\n        }\n      ]\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 5259,
+   "cachedTokens": 2009,
+   "outputTokens": 89,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

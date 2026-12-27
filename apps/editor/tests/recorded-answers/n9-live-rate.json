@@ -1,0 +1,28 @@
+[
+ {
+  "key": "1a430a5fcfa4e38d6a47445560437d589c9a51568fe72d14a15b350c3cb8cdd7",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Add a live-updating gold rate tracker to slide 5.\",\n  \"relation\": \"new\",\n  \"assumptions\": [\n    \"added as a text box or widget\"\n  ],\n  \"parts\": [\n    \"add a live-updating gold rate tracker to slide 5\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1455,
+   "cachedTokens": 0,
+   "outputTokens": 97,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "e75e4c00681ce0c5935e15ebee21fe79813c85ffb083020a87c8d0226dc87d51",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[\"live_data\"]}",
+  "usage": {
+   "inputTokens": 5126,
+   "cachedTokens": 2008,
+   "outputTokens": 36,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

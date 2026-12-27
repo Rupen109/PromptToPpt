@@ -1,0 +1,28 @@
+[
+ {
+  "key": "29ffed4baf40fe40f71b82239f3965b8eeedc90f3819b4725e8695b8183aba19",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Revert the deck to how it looked yesterday morning.\",\n  \"relation\": \"undo\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"Revert the deck to how it looked yesterday morning\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1524,
+   "cachedTokens": 0,
+   "outputTokens": 78,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "fde58b2bffda79630711fa59303c05643a93e06f5d5186291754c3517ff6ebbe",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"tasks\":[{\"family\":\"undo\",\"targets\":[],\"values\":{\"change\":0,\"part\":\"all\"},\"phrase\":\"take me back to how this deck was yesterday morning\"}],\"clarity\":\"act\"}",
+  "usage": {
+   "inputTokens": 5219,
+   "cachedTokens": 2009,
+   "outputTokens": 44,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

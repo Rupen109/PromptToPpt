@@ -6,6 +6,7 @@ import { slideBase, slideTheme } from './slide-theme'
  * that shows slides does not download the template catalogue, sample decks and layout engine behind the main entry (about 2 MB of script). render.test.ts keeps it that way.
  */
 export { slideBase, slideTheme }
+export { footerBoxes, footerOnDark, showsFooter, type FooterBox } from './footer'
 
 /** A colour token ('text', 'accent', …) or a hex colour, as it is shown on this slide (the slide's own brand and own look count: slide-theme.ts). */
 export function resolveColor(token: string, theme: Theme, slide?: Slide): string {

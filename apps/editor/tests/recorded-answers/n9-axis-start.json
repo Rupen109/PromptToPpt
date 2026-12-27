@@ -1,0 +1,41 @@
+[
+ {
+  "key": "09d96ecb28fd6292846019d24c8c63600e9a6ea14fa4a6f4c2e1209d52ca8a42",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"request\": \"Change the y-axis of the chart on slide 10 to start from 100 instead of 0.\",\n  \"relation\": \"follow_up\",\n  \"assumptions\": [],\n  \"parts\": [\n    \"Change the y-axis of the chart on slide 10 to start from 100 instead of 0.\"\n  ],\n  \"remember\": [],\n  \"forget\": [],\n  \"language\": \"en\"\n}",
+  "usage": {
+   "inputTokens": 1455,
+   "cachedTokens": 0,
+   "outputTokens": 108,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "d3c5351398837a5cee75a41a36952341cd57f00dd3e6309810f1dd98e8009479",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"element\",\"targets\":[{\"by\":\"number\",\"n\":10}],\"values\":{\"operation\":\"update_chart_axis\",\"axis\":\"y\",\"min\":100},\"phrase\":\"chart should start from 100\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5265,
+   "cachedTokens": 2009,
+   "outputTokens": 80,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "aac965e36a6ce9ebb761b2d0dc09861c2e26d6639c6fd6dc24d8812a985e088c",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"tasks\": [\n    {\n      \"index\": 0,\n      \"unsupported\": \"axis_start\",\n      \"said\": \"chart should start from 100\"\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 5273,
+   "cachedTokens": 2009,
+   "outputTokens": 52,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

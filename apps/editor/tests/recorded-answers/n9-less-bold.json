@@ -1,0 +1,41 @@
+[
+ {
+  "key": "783c2c61918e3d5dd1588202e22055cc31b294e913963851c6cc8012081fd0e0",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"request\":\"Remove all bold formatting from text across all slides in the deck.\",\"relation\":\"new\",\"assumptions\":[],\"parts\":[\"remove bold from all slides\"],\"remember\":[],\"forget\":[],\"language\":\"en\"}",
+  "usage": {
+   "inputTokens": 1455,
+   "cachedTokens": 0,
+   "outputTokens": 43,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "b14183b552688894c927561bd7f1b52e939bc230ce95ed31f47fc8482da699b0",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"kind\": \"edit\",\n  \"help\": null,\n  \"review\": null,\n  \"tasks\": [\n    {\n      \"family\": \"element\",\n      \"targets\": [\n        {\n          \"by\": \"all\"\n        }\n      ],\n      \"values\": {\n        \"bold\": false\n      },\n      \"phrase\": \"remove bold from all slides\"\n    }\n  ],\n  \"clarity\": \"act\",\n  \"question\": null,\n  \"answer\": null,\n  \"unsupported\": []\n}",
+  "usage": {
+   "inputTokens": 5180,
+   "cachedTokens": 2008,
+   "outputTokens": 128,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "003fe73a990edcfbddb7b4f2b5b9d51b1b398f55f26d6b891f98c489078c2548",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\n  \"tasks\": [\n    {\n      \"index\": 0,\n      \"elements\": [\n        {\n          \"by\": \"all_text\"\n        }\n      ],\n      \"ops\": [\n        {\n          \"op\": \"text_style\",\n          \"bold\": false\n        }\n      ]\n    }\n  ]\n}",
+  "usage": {
+   "inputTokens": 5137,
+   "cachedTokens": 2008,
+   "outputTokens": 82,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

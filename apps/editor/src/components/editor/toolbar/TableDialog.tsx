@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Plus, TableCellsMerge, TableCellsSplit, Trash2, X } from '@prompttoppt/ui/icons'
-import { alignOf, areaProblem, cellSpans, mergeAt, type CellArea, type SlideElement } from '@prompttoppt/validation'
+import { AlignCenter, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Bold, Plus, TableCellsMerge, TableCellsSplit, Trash2, X } from '@prompttoppt/ui/icons'
+import { alignOf, areaProblem, boldOf, cellSpans, mergeAt, type CellArea, type SlideElement } from '@prompttoppt/validation'
 import { Portal } from '@/components/Portal'
 import * as T from '@/editor/toolbar-commands'
 import { useDoc } from '@/editor/store'
@@ -64,7 +64,8 @@ export function TableDialog({ slideId, elementId, onClose }: { slideId: string; 
   const merge = () => { if (!area) return; let why: string | null = null; apply('Merge cells', (d) => { why = T.mergeTableCells(d, slideId, elementId, area) }); setNote(why ? `Cannot merge: ${why}.` : 'Merged. The words of the cells are kept in one cell.'); if (!why) setPick({ r0: area.row, c0: area.column, r1: area.row, c1: area.column }) }
   // where the words sit in the selected cells (a merged area through its top-left cell); the buttons show what the first selected cell has now
   const now = area ? alignOf(el, area.row, area.column) : null
-  const align = (set: { h?: 'left' | 'center' | 'right'; v?: 'top' | 'middle' | 'bottom' }) => { if (!area) return; apply('Align cells', (d) => void T.alignTableCells(d, slideId, elementId, area, set)) }
+  const bold = !!area && boldOf(el, area.row, area.column)
+  const align = (set: { h?: 'left' | 'center' | 'right'; v?: 'top' | 'middle' | 'bottom'; bold?: boolean }) => { if (!area) return; apply(set.bold === undefined ? 'Align cells' : 'Bold cells', (d) => void T.alignTableCells(d, slideId, elementId, area, set)) }
   const AL = [['left', 'Align left', AlignLeft], ['center', 'Centre', AlignCenter], ['right', 'Align right', AlignRight]] as const
   const VA = [['top', 'Top', AlignVerticalJustifyStart], ['middle', 'Middle', AlignVerticalJustifyCenter], ['bottom', 'Bottom', AlignVerticalJustifyEnd]] as const
   const unmerge = () => { if (!area) return; let why: string | null = null; apply('Unmerge cells', (d) => { why = T.unmergeTableCells(d, slideId, elementId, area) }); setNote(why ? `Cannot unmerge: ${why}.` : 'Unmerged.') }
@@ -102,6 +103,7 @@ export function TableDialog({ slideId, elementId, onClose }: { slideId: string; 
         <div className="flex flex-wrap gap-2 mt-3">
           <button onClick={() => apply('Add row', (d) => T.addTableRow(d, slideId, elementId))} disabled={el.rows.length >= 20} className="h-9 px-3 rounded-lg border border-border text-sm inline-flex items-center gap-1.5 hover:bg-slate-50 disabled:opacity-40"><Plus aria-hidden size={14} />Add row</button>
           <button onClick={() => apply('Add column', (d) => T.addTableColumn(d, slideId, elementId))} disabled={cols >= 8} className="h-9 px-3 rounded-lg border border-border text-sm inline-flex items-center gap-1.5 hover:bg-slate-50 disabled:opacity-40"><Plus aria-hidden size={14} />Add column</button>
+          <button type="button" aria-label="Bold" title={area ? 'Bold' : 'Select cells first'} aria-pressed={bold} disabled={!area} onClick={() => align({ bold: !bold })} className={`h-9 w-9 grid place-items-center rounded-lg border border-border hover:bg-slate-50 disabled:opacity-40 ${bold ? 'bg-slate-100' : ''}`}><Bold aria-hidden size={15} /></button>
           <div role="group" aria-label="Align the selected cells" className="inline-flex rounded-lg border border-border overflow-hidden">
             {AL.map(([v, label, Icon]) => <button key={v} type="button" aria-label={label} title={area ? label : 'Select cells first'} aria-pressed={now?.h === v} disabled={!area} onClick={() => align({ h: v })} className={`h-9 w-9 grid place-items-center hover:bg-slate-50 disabled:opacity-40 ${now?.h === v ? 'bg-slate-100' : ''}`}><Icon aria-hidden size={15} /></button>)}
             {VA.map(([v, label, Icon]) => <button key={v} type="button" aria-label={`${label} of the cell`} title={area ? `${label} of the cell` : 'Select cells first'} aria-pressed={now?.v === v} disabled={!area} onClick={() => align({ v })} className={`h-9 w-9 grid place-items-center border-l border-border hover:bg-slate-50 disabled:opacity-40 ${now?.v === v ? 'bg-slate-100' : ''}`}><Icon aria-hidden size={15} /></button>)}

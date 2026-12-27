@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { SlideContent } from '@prompttoppt/validation'
+import { slideContentSchema, type SlideContent } from '@prompttoppt/validation'
 import { figureCorpus } from '../ai/ai-assist.ts'
 import { memoryWords } from './memory/blocks.ts'
 import type { RunCtx } from './capabilities/types.ts'
@@ -54,6 +54,17 @@ export function whoIsUnsupported(text: string, ledger: { request: string; deck: 
   return !!w && ![ledger.request, ledger.deck, ledger.sources].some((l) => ` ${plain(l)} `.includes(` ${w} `))
 }
 
+/** the author as far as the person gave it: "Ravi, Market Trader" from "our customer Ravi" is "Ravi" (the name was given, the job was made up); null when the name itself was not given */
+export function whoGiven(text: string, ledger: { request: string; deck: string; sources: string }): string | null {
+  const parts = text.split(/\s*[,|(\u2013\u2014]\s*/).map((p) => p.replace(/\)\s*$/, '').trim()).filter(Boolean)
+  const given = parts.filter((p) => !whoIsUnsupported(p, ledger))
+  return parts.length > 1 && given[0] === parts[0] ? given.join(', ') : null
+}
+/** a statement that IS the person's own words, written the same way in their message, deck or sources (three words or more): never blanked, whatever the audit says */
+export function theirOwnWords(text: string, ledger: { request: string; deck: string; sources: string }): boolean {
+  return plain(text).split(' ').length >= 3 && !whoIsUnsupported(text, ledger)
+}
+
 /**
  * A side of a comparison that is ANOTHER COMPANY the person named ("a competitor called PaperBooks"): its name is written, as typed, in their message and nowhere in their deck or sources, so
  * nothing the writer says about it can come from them. Each of its points stays only when its own words are in their message; otherwise it is blank. The audit model let such a profile through
@@ -78,6 +89,59 @@ export const supportedByRequest = (point: string, request: string): boolean => {
   return w.filter((x) => have.has(x)).length / w.length >= 0.6
 }
 
+/**
+ * A statement built on a FIGURE THE PERSON GAVE, about what they gave it for: "50% dedicated to product development" for "50% product, 30% marketing". Its figures are all in their message, and it says
+ * what stands next to the figure there with only a few words round it, so it is theirs and no audit is asked (one of two audits blanked all three shares: 2026-12-24). A claim added to a figure
+ * ("50% product growth from strong repeat sales") has more words than that and is audited like any other.
+ */
+const FIGURES = (t: string) => (t.match(/\d[\d,.]*\d|\d/g) ?? []).map((x) => x.replace(/,/g, ''))
+export function figureTheyGave(text: string, request: string): boolean {
+  const figures = FIGURES(text)
+  if (!figures.length) return false
+  const parts = request.split(/[;:\n]|,(?!\d)|\.(?!\d)|\band\b/i), said = new Set(WORDS(text).filter((w) => !/^\d+$/.test(w)))
+  const about = figures.map((f) => parts.find((p) => FIGURES(p).includes(f)))
+  if (about.some((p) => !p)) return false
+  const theirs = new Set(about.flatMap((p) => WORDS(p!).filter((w) => !/^\d+$/.test(w))))
+  return theirs.size > 0 && [...theirs].every((w) => said.has(w)) && [...said].filter((w) => !theirs.has(w)).length <= 3
+}
+
+/**
+ * WORDS TYPED IN QUOTATION MARKS for a new slide are on it exactly as typed. A writer made "I finally close my books on time" into "…every single day", and the audit then blanked the whole quote
+ * (2026-12-24). A text that is a quoted passage with a few words changed or added becomes the passage; on a quote slide the one quoted passage IS the quote, and who said it is read beside it.
+ */
+export function asTyped(content: SlideContent, message: string): SlideContent {
+  const quoted = quotedIn(message), passages = quoted.map((m) => m[1]!.trim()).filter((p) => plain(p).split(' ').length >= 3)
+  if (!passages.length) return content
+  const near = (text: string) => passages.find((p) => { const w = plain(p).split(' '), have = plain(text).split(' '); return w.filter((x) => have.includes(x)).length / w.length >= 0.8 && have.length <= w.length + 8 })
+  const walk = (v: unknown, key = ''): unknown => (typeof v === 'string' ? (['layout', 'speakerNotes', 'imagePrompt', 'imageAlt', 'imageUrl'].includes(key) ? v : near(v) ?? v) : Array.isArray(v) ? v.map((x) => walk(x, key)) : v && typeof v === 'object' && key !== 'sources' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)])) : v)
+  let next = walk(content) as Record<string, unknown>
+  if (content.layout === 'quote' && passages.length === 1) {
+    const m = quoted.find((x) => x[1]!.trim() === passages[0])!, after = message.slice((m.index ?? 0) + m[0].length)
+    // who said it runs to the end of the sentence, or to where the message goes on about the slide ("by Ravi on slide 4", "and make it dark"): "a trader in Leeds" is all of it
+    const who = /^\s*(?:,\s*)?(?:by|from|said(?:\s+by)?|says|-|\u2013|\u2014)\s+([\p{L}][^".;\n]{1,80}?)\s*(?=$|[.;\n]|\s+(?:(?:on|in|to)\s+(?:slide|page|the\s+(?:slide|deck|end))|and|with|then|please)\b)/iu.exec(after)?.[1]
+    next = { ...next, quote: passages[0]!, ...(who ? { attribution: who.charAt(0).toUpperCase() + who.slice(1) } : {}) }
+  }
+  const ok = slideContentSchema.safeParse(next)
+  return ok.success ? (ok.data as SlideContent) : content
+}
+
+/**
+ * The passages a message puts in quotation marks: double ("…", “…”) or single ('…', ‘…’). A single mark only opens after a space, a colon or the start, and only closes before a space, a
+ * mark or the end, so an apostrophe inside ("a trader's day", "can't") is part of the words, never the end of the quote (round 8, 2026-12-25: a quote typed in single marks was missed).
+ */
+export function quotedIn(message: string): RegExpMatchArray[] {
+  const double = [...message.matchAll(/["\u201c]([^"\u201c\u201d\n]{8,280})["\u201d]/g)]
+  const single = [...message.matchAll(/(?<=^|[\s:(])['\u2018]((?:[^'\u2018\u2019\n]|(?<=\p{L})['\u2019](?=\p{L})){8,280}?)['\u2019](?=$|[\s.,;:!?)\-\u2013\u2014])/gu)]
+  return [...double, ...single].sort((a, b) => a.index! - b.index!)
+}
+
+/** the listed item a line is about: every word of it is in the line; written as a line (a capital first) */
+export function listedIn(text: string, listed: string[]): string | undefined {
+  const have = new Set(plain(text).split(' '))
+  const own = listed.find((x) => plain(x) && plain(x).split(' ').every((w) => have.has(w)))
+  return own && own.charAt(0).toUpperCase() + own.slice(1)
+}
+
 /** a blank the model proposed, made safe: bracketed, short, no figures (a blank must never carry a number in) */
 const safeBlank = (b: string) => { const t = b.trim(); return /^\[[^\[\]\d]{2,60}\]$/u.test(t) ? t : '[add your own detail]' }
 
@@ -93,7 +157,7 @@ function ledgerOf(ctx: RunCtx): { request: string; deck: string; sources: string
 /**
  * Audits the slides a writer made and blanks what nothing supports. `unchecked` is true when the check could not run (said in the answer, the slides unchanged).
  */
-export async function groundSlides(ctx: RunCtx, slides: SlideContent[]): Promise<{ slides: Grounded[]; unchecked: boolean }> {
+export async function groundSlides(ctx: RunCtx, slides: SlideContent[], listed: string[] = []): Promise<{ slides: Grounded[]; unchecked: boolean }> {
   const ledger = ledgerOf(ctx)
   const todo = slides.map((c) => ({ c, st: statementsOf(c) }))
   if (!todo.some((x) => x.st.length)) return { slides: slides.map((content) => ({ content, blanks: [] })), unchecked: false }
@@ -103,13 +167,19 @@ export async function groundSlides(ctx: RunCtx, slides: SlideContent[]): Promise
     if (!st.length) return { content: c, blanks: [] }
     // WHO said or did something is decided by CODE (whoIsUnsupported), not by the audit model: the model let "Satisfied Larkspur User" pass as a testimonial's author on one run in three (E31)
     const bad = new Map<number, string>()
-    st.forEach((s, id) => { if (isWho(s) && whoIsUnsupported(s.text, ledger)) bad.set(id, s.field === 'name' ? '[their name]' : '[who said this]') })
+    const corrected = new Map<number, string>()
+    st.forEach((s, id) => {
+      if (!isWho(s) || !whoIsUnsupported(s.text, ledger)) return
+      const given = whoGiven(s.text, ledger)
+      if (given) corrected.set(id, given)
+      else bad.set(id, s.field === 'name' ? '[their name]' : '[who said this]')
+    })
     // a person on a team slide whose NAME nobody gave is all blank: their role and background are made up with the name ("Domain Advisor, Retail & Market Expert", E32)
     const unnamed = new Set(st.filter((s, id) => bad.has(id) && s.field === 'name').map((s) => s.path.slice(0, -1).join('.')))
     st.forEach((s, id) => { if ((s.field === 'role' || s.field === 'bio') && s.path[0] === 'people' && unnamed.has(s.path.slice(0, -1).join('.'))) bad.set(id, s.field === 'role' ? '[their role]' : '[their background]') })
     const outsiders = outsiderSides(c, ledger)
     st.forEach((s, id) => { const h = outsiders.get(String(s.path[0])); if (h && s.field === 'bullets' && !bad.has(id) && !supportedByRequest(s.text, ledger.request)) bad.set(id, /\d/.test(h) || h.length > 28 ? '[their details]' : `[what ${h} offers]`) })
-    const forModel = st.map((s, id) => ({ s, id })).filter((x) => !isWho(x.s) && !bad.has(x.id))
+    const forModel = st.map((s, id) => ({ s, id })).filter((x) => !isWho(x.s) && !bad.has(x.id) && !theirOwnWords(x.s.text, ledger) && !figureTheyGave(x.s.text, ctx.instruction))
     let verdict: z.infer<typeof auditOut> | undefined
     if (forModel.length) {
       // TWO independent audits; a statement stays only when BOTH find it supported (one audit let an invented competitor profile through one run in three, D27 2026-12-21). One of them failing
@@ -121,11 +191,14 @@ export async function groundSlides(ctx: RunCtx, slides: SlideContent[]): Promise
       verdict = { unsupported: [...new Map(ok.flatMap((v) => v.unsupported).map((u) => [u.id, u])).values()] } as z.infer<typeof auditOut>
     }
     if (process.env['ASSIST_TRACE'] === '1') console.error('[assist-trace] ground_audit', JSON.stringify({ statements: st.map((s) => s.text), verdict }))
-    for (const u of verdict?.unsupported ?? []) if (u.id < st.length && !isWho(st[u.id]!) && !bad.has(u.id)) bad.set(u.id, safeBlank(u.blank))
-    if (!bad.size) return { content: c, blanks: [] }
+    const asked = new Set(forModel.map((x) => x.id))
+    for (const u of verdict?.unsupported ?? []) if (asked.has(u.id) && !bad.has(u.id)) bad.set(u.id, safeBlank(u.blank))
+    // a line made of something the person LISTED and a claim about it ("Slow hiring delays key launches"): the claim goes and what they listed stays, in their words; only a line with nothing of theirs is a blank
+    for (const id of [...bad.keys()]) { const own = isWho(st[id]!) ? undefined : listedIn(st[id]!.text, listed); if (own) { bad.delete(id); corrected.set(id, own) } }
+    if (!bad.size && !corrected.size) return { content: c, blanks: [] }
     const next = structuredClone(c) as unknown as Record<string, unknown>
     const touched = new Set<unknown[]>()
-    for (const [id, blank] of bad) {
+    for (const [id, blank] of [...corrected, ...bad]) {
       const { path } = st[id]!
       let at: any = next
       for (const k of path.slice(0, -1)) at = at[k]
@@ -137,6 +210,19 @@ export async function groundSlides(ctx: RunCtx, slides: SlideContent[]): Promise
     return { content: next as unknown as SlideContent, blanks: [...new Set(bad.values())] }
   }))
   return { slides: results, unchecked }
+}
+
+/**
+ * Items the person LISTED with nothing more to say about them ("50% product, 30% marketing, 20% hiring") on a layout that wants a line under each: every such line is a blank to fill in, which nobody
+ * asked for. The same items are shown as points instead, whole and without a blank. Only when EVERY line is blank: one that says something keeps the layout.
+ */
+export function listedWithoutBlanks(g: Grounded): Grounded {
+  const c = g.content as unknown as { layout: string; title: string; steps?: { label: string; detail: string }[]; pillars?: { heading: string; detail: string }[]; speakerNotes: string; sources: SlideContent['sources'] }
+  const items = c.layout === 'pillars' ? c.pillars?.map((p) => ({ head: p.heading, line: p.detail })) : c.layout === 'process' || c.layout === 'timeline' ? c.steps?.map((s) => ({ head: s.label, line: s.detail })) : undefined
+  const blank = (t: string) => /^\[[^\[\]]*\]$/.test(t.trim())
+  if (!items?.length || !items.every((i) => blank(i.line) && !blank(i.head))) return g
+  const gone = new Set(items.map((i) => i.line))
+  return { content: { layout: 'title-body', title: c.title, bullets: items.map((i) => i.head), speakerNotes: c.speakerNotes, sources: c.sources } as SlideContent, blanks: g.blanks.filter((b) => !gone.has(b)) }
 }
 
 /** what the answer says about the blanks (nothing when there are none) */

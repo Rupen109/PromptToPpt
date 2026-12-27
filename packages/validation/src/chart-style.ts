@@ -93,6 +93,18 @@ export const barColors = (c: { chartType: string; labels: readonly string[]; ser
  * drawn on a 3D chart (it would float in front of the columns). ONE rule for the screen, the PowerPoint file, the editor and the assistant.
  */
 export const canThreeD = (c: { chartType: string; horizontal?: boolean | undefined; stack?: string | undefined }) => c.chartType === 'pie' || (c.chartType === 'bar' && !c.horizontal && !c.stack)
+/**
+ * A COMBO chart: series of a bar chart drawn as a LINE over the bars ("signups as bars, paying traders as a line"). A series says so with `as: 'line'`. It is drawn as a line only on upright,
+ * flat bars that are not shares of 100% (sideways, 3D or 100% bars draw every series as bars, the setting kept for when they change back) and only while at least one series is still bars.
+ * Stacked bars stack the bar series; a line is never stacked. ONE rule for the screen, the PowerPoint file, the editor and the assistant.
+ */
+export const canCombo = (c: { chartType: string; horizontal?: boolean | undefined; threeD?: boolean | undefined; stack?: string | undefined; series: { length: number } }) => c.chartType === 'bar' && !c.horizontal && !c.threeD && c.stack !== 'percent' && c.series.length >= 2
+/** for each series, whether it is drawn as a line (see canCombo) */
+export function lineSeries(c: { chartType: string; horizontal?: boolean | undefined; threeD?: boolean | undefined; stack?: string | undefined; series: readonly { as?: 'line' | undefined }[] }): boolean[] {
+  const lines = c.series.map((s) => canCombo(c) && s.as === 'line')
+  return lines.every(Boolean) ? lines.map(() => false) : lines
+}
+
 /** a colour made darker (`f` below 1) or lighter (`f` above 1): the sides and tops of 3D columns and pie slices */
 export function shadeHex(hex: string, f: number): string {
   const n = /^#?([0-9a-f]{6})$/i.exec(hex)?.[1]

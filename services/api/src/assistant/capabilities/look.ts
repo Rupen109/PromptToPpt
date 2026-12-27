@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { addressIsInMessage } from '../../attachments/roles.ts'
 import { lockedSlides } from './preflight.ts'
-import { DESIGNS, FONT_PAIRS, keepsOwnBackground, PREMIUM_THEME_IDS, THEMES, applyBrandToTheme, siteLookChange, backgroundRefusal, backgroundState, isDark, makeColors, slideTitle, type BrandInput, type BrandPick } from '@prompttoppt/theme'
+import { DESIGNS, FONT_PAIRS, IMAGE_BG_LAYOUTS, keepsOwnBackground, PREMIUM_THEME_IDS, THEMES, applyBrandToTheme, siteLookChange, backgroundRefusal, backgroundState, isDark, makeColors, removablePictures, slideTitle, type BrandInput, type BrandPick } from '@prompttoppt/theme'
 import { describeSlides, parseSlideRange, type BackgroundOp, type SlideBrand, type SlideContent } from '@prompttoppt/validation'
 import { numberOf } from '../state.ts'
 import { VALUES } from '../understand.ts'
@@ -24,11 +24,16 @@ export const palette: Capability<z.infer<typeof VALUES.palette>> = {
   async run(ctx, _ids, v) {
     // colours FROM an attached picture: read from its pixels (brand/picture-palette.ts), exactly; never colours the model picked for the topic
     let fromNote: string | null = null
-    if (v.fromPicture) {
-      const pic = ctx.attached.find((a) => a.id === v.fromPicture && a.type === 'image' && !!a.url)
+    if (v.fromPicture || v.fromSlidePicture) {
+      // (from a picture ON a slide: the one there, or the one selected; several is said, never guessed)
+      const at = v.fromSlidePicture ? ctx.virtual.slides.find((s) => s.id === v.fromSlidePicture) : undefined
+      const there = (at?.elements ?? []).filter((e) => e.type === 'image' && !e.decorative && !e.brand && !!e.src), chosen = there.filter((e) => ctx.selection.elementIds.includes(e.id))
+      const one = chosen.length === 1 ? chosen[0] : there.length === 1 ? there[0] : undefined
+      if (v.fromSlidePicture && !one) return { ops: [], refused: [at && there.length ? `Slide ${numberOf(ctx.state, at.id)} has ${there.length} pictures: select the one to take the colours from, then ask again. The colours stay as they are.` : `There is no picture on ${at ? `slide ${numberOf(ctx.state, at.id)}` : 'that slide'} to take colours from, so the colours stay as they are.`] }
+      const pic = one ? { url: (one as { src: string }).src, title: `the photo on slide ${numberOf(ctx.state, at!.id)}` } : ctx.attached.find((a) => a.id === v.fromPicture && a.type === 'image' && !!a.url)
       const p = pic && ctx.pictureColors ? await ctx.pictureColors(pic.url!) : null
-      if (!pic || !p) return { ops: [], refused: ['I could not read the colours of the picture you attached, so the colours stay as they are.'] }
-      if (!p.primary) return { ops: [], refused: [`${pic.title} has no colours to take (it is black and white), so the colours stay as they are.`] }
+      if (!pic || !p) return { ops: [], refused: [`I could not read the colours of ${one ? pic!.title : 'the picture you attached'}, so the colours stay as they are.`] }
+      if (!p.primary) return { ops: [], refused: [`${pic.title.charAt(0).toUpperCase()}${pic.title.slice(1)} has no colours to take (it is black and white), so the colours stay as they are.`] }
       v = { primary: p.primary, accent: p.accent!, mode: v.mode ?? p.mode }
       fromNote = `Took the colours from ${pic.title}: ${p.primary} and ${p.accent}${p.accentDerived ? ' (it has one colour family, so the second is a shade of it)' : ''}, ${v.mode} like the picture.`
     }
@@ -260,11 +265,31 @@ export const readability: Capability<z.infer<typeof VALUES.readability>> = {
 
 /** the person asks for a picture to be REPLACED (not added): "replace / swap / change the picture on slide 3", "use a bakery photo instead of the picture" */
 const REPLACE_PICTURE = /\b(?:replace|swap|switch|exchange|change)\b[^.]{0,40}\b(?:pictures?|photos?|images?)\b|\binstead\s+of\s+(?:the|this|that|my)\s+(?:pictures?|photos?|images?)\b/i
+/** "exchange the photos of slide 2 and slide 3": two pictures trade places, each in the frame of the other, exactly (no search, no new picture) */
+function exchangePictures(ctx: RunCtx, ids: string[]): Step {
+  const found = ids.flatMap((id) => { const s = ctx.virtual.slides.find((x) => x.id === id)!; return s.elements.filter((e): e is Extract<typeof e, { type: 'image' }> => e.type === 'image' && !e.decorative && !e.brand && !!e.src).map((e) => ({ s, e, n: numberOf(ctx.state, id) })) })
+  const locked = ids.filter((id) => ctx.virtual.slides.find((x) => x.id === id)?.locked).map((id) => numberOf(ctx.state, id))
+  if (locked.length) return { ops: [], refused: [`Slide ${locked.join(' and ')} is locked, so I left the pictures where they are. Unlock it first.`] }
+  const picked = found.filter((x) => ctx.selection.elementIds.includes(x.e.id)), pair = picked.length === 2 ? picked : found
+  const per = ids.map((id) => ({ n: numberOf(ctx.state, id), k: found.filter((x) => x.s.id === id).length }))
+  if (pair.length !== 2 || (ids.length === 2 && picked.length !== 2 && per.some((x) => x.k !== 1))) return { ops: [], refused: [`To exchange two pictures I need exactly one on each slide (${per.map((x) => `slide ${x.n} has ${x.k || 'none'}`).join(', ')}): select the two pictures you mean, or tell me which slides.`] }
+  const [a, b] = pair as [typeof found[number], typeof found[number]]
+  return { ops: [], applied: [a.s === b.s ? `Exchanged the two pictures of slide ${a.n}` : `Exchanged the pictures of slides ${a.n} and ${b.n}`], slideOps: { swaps: [{ slideId: a.s.id, elementId: a.e.id, url: b.e.src!, alt: b.e.alt ?? '', fit: b.e.fit, source: 'exchange' }, { slideId: b.s.id, elementId: b.e.id, url: a.e.src!, alt: a.e.alt ?? '', fit: a.e.fit, source: 'exchange' }] } }
+}
+
+/**
+ * Where a NEW picture goes when the words do not say: behind the words of a cover, a quote or a closing slide (the design has a picture layout for those, with the wash that keeps them readable). A
+ * floating picture was put in the middle of the cover, on top of its title, and called done (2026-12-24).
+ */
+const PLACE_SAID = /\b(?:float\w*|corner|left|right|top|bottom|beside|next\s+to|under|above|below|small|little|cent(?:re|er)|middle|behind|background|full)\b/i
+export const picturePlace = <P extends string>(s: { layoutId: string; manual?: boolean | undefined; content?: unknown }, asked: P, words: string): P | 'background' => (asked === 'floating' && !PLACE_SAID.test(words) && !s.manual && !!s.content && (IMAGE_BG_LAYOUTS as readonly string[]).includes(s.layoutId) ? 'background' : asked)
+
 export const picture: Capability<z.infer<typeof VALUES.picture>> = {
   family: 'picture', values: VALUES.picture, scope: 'slides', cost: 'action',
   preflight: lockedSlides,
   async run(ctx, ids, v) {
     if (v.attached?.length) return placeAttached(ctx, ids, v)
+    if (v.exchange) return exchangePictures(ctx, ids)
     // one of the person's OWN uploads only when their own words say so ("my photo", "our logo", "the one I uploaded"); "replace this image with a better one" is a new free photo, whatever the model wrote
     if (v.replace !== undefined && !/\b(my|mine|our|ours|uploaded|upload|uploads)\b/i.test(ctx.instruction)) v = { ...v, replace: undefined }
     // taking the pictures off THREE or more slides is shown first and confirmed (Ctrl+Z puts them back right after)
@@ -273,6 +298,7 @@ export const picture: Capability<z.infer<typeof VALUES.picture>> = {
       if (withPic >= 3) return { ops: [], ask: { text: `This takes the pictures off ${withPic} slides. Your words stay as they are, and Ctrl+Z puts the pictures back right after. Remove them?`, options: [{ label: 'Yes, remove them', reply: 'Yes, remove the pictures', confirm: { kind: 'clear_pictures' } }, { label: 'No, keep them', reply: 'No, keep my pictures' }] } }
     }
     const ops: Step['ops'] = [], applied: string[] = [], notes: string[] = [], refused: string[] = [], clearPictures: string[] = [], uploads: { slideId: string; placement: 'background' | 'beside' | 'floating'; url: string; alt: string }[] = [], cutouts: { slideId: string; elementId: string; url: string; line: string }[] = [], swaps: { slideId: string; elementId: string; url: string; alt: string }[] = []
+    const wholeDeck = ids.length > 1 && ids.length === ctx.virtual.slides.length
     for (const id of ids) {
       const s = ctx.virtual.slides.find((x) => x.id === id)
       if (!s) continue
@@ -330,12 +356,14 @@ export const picture: Capability<z.infer<typeof VALUES.picture>> = {
           if (s.background?.type === 'image') clearPictures.push(id) // (a background picture as well: that one is taken off too)
           continue
         }
+        // asked of the whole deck: a slide without a picture is not part of the request, so nothing is said about it
+        if (wholeDeck && !removablePictures(s)) continue
         clearPictures.push(id)
         applied.push(`Removed the pictures from slide ${n}`)
         continue
       }
       const subject = (v.subject ?? slideTitle(s.content)) || ctx.virtual.title
-      if (v.source === 'ai') ops.push({ op: 'add_image', slideId: id, placement: v.placement, prompt: `${subject}, ${ctx.state.look.mode === 'dark' ? 'moody, deep tones' : 'bright, clean light'}, in the deck's colours, no text`, alt: subject.slice(0, 140) })
+      if (v.source === 'ai') ops.push({ op: 'add_image', slideId: id, placement: picturePlace(s, v.placement, ctx.instruction), prompt: `${subject}, ${ctx.state.look.mode === 'dark' ? 'moody, deep tones' : 'bright, clean light'}, in the deck's colours, no text`, alt: subject.slice(0, 140) })
       else {
         let selected = s.elements.find((e) => e.type === 'image' && !e.decorative && ctx.selection.elementIds.includes(e.id))
         // "replace the picture on slide 3 with a photo of a bakery": the photo takes the place of the slide's picture (its own frame), never a second picture added next to it (suite 174 G13/P9, 2026-12-22).
@@ -347,9 +375,10 @@ export const picture: Capability<z.infer<typeof VALUES.picture>> = {
           const scenes = selected ? templatePictureScenes(ctx.virtual, id, selected.id) : null
           if (scenes && scenes.total > 1) notes.push(`That picture is part of the template's animation, so it changes on all ${scenes.total - scenes.locked} slides that show it${scenes.locked ? ` (${scenes.locked} locked ${scenes.locked === 1 ? 'slide keeps' : 'slides keep'} the old one)` : ''}.`)
         }
-        ops.push(selected ? { op: 'add_photo', slideId: id, placement: 'replace', elementId: selected.id, query: subject.slice(0, 120), alt: subject.slice(0, 140) } : { op: 'add_photo', slideId: id, placement: v.placement, query: subject.slice(0, 120), alt: subject.slice(0, 140) })
+        ops.push(selected ? { op: 'add_photo', slideId: id, placement: 'replace', elementId: selected.id, query: subject.slice(0, 120), alt: subject.slice(0, 140) } : { op: 'add_photo', slideId: id, placement: picturePlace(s, v.placement, ctx.instruction), query: subject.slice(0, 120), alt: subject.slice(0, 140) })
       }
     }
+    if (wholeDeck && v.remove && !ops.length && !clearPictures.length && !refused.length) return { ops: [], already: ['There are no pictures to remove in this deck.'] }
     return { ops, applied, notes, refused, slideOps: { clearPictures, cutouts: cutouts.slice(0, 3), swaps: swaps.slice(0, 6), uploads: uploads.slice(0, 6) } }
   },
 }

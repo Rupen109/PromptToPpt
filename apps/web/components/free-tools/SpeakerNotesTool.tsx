@@ -50,7 +50,7 @@ export function SpeakerNotesTool() {
   }
 
   return (
-    <div className="flex flex-col gap-6 text-left">
+    <div className="flex flex-col gap-6 text-start">
       <Card tone="white" radius="3xl" shadow="md" border hover={false} className="p-5 md:p-7" wrapperClassName="h-auto">
         <form onSubmit={(e) => { e.preventDefault(); if (!busy) void run() }} className="flex flex-col gap-5">
           <SlidesInput idPrefix="notes" onChange={(s) => { setSource(s); setError(null) }} />

@@ -16,7 +16,8 @@ describe('the Morph page answer says what the Morph matcher does', () => {
     expect(page).toContain('builds a custom Morph deck in fonts made for that script')
   })
   it('the numbers come from data, never typed in', () => {
-    expect(page).toContain('{MORPH_TEMPLATES.length} designed Morph templates in {MORPH_CATEGORIES.length} families')
+    // (the sentence is one template string, so the website translator gets it whole: the counts are ${…} values inside it)
+    expect(page).toContain('${MORPH_TEMPLATES.length} designed Morph templates in ${MORPH_CATEGORIES.length} families')
     expect(page).toContain('morphPlansPhrase(plans.plans)')
     expect(page).not.toMatch(/\(\d+ AI-built Morph decks/)
   })

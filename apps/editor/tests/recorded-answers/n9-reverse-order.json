@@ -1,0 +1,28 @@
+[
+ {
+  "key": "7e36c9d621e0c20815d502cd03f2ed7b334febb2fa20cbd1bd4cf5b29a37f308",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"request\":\"Change the order of slides 3, 4, 5, and 6 so that they appear in reverse order, making them 6, 5, 4, and 3.\",\"relation\":\"new\",\"assumptions\":[],\"parts\":[\"Change the order of slides 3, 4, 5, and 6 so that they appear in reverse order, making them 6, 5, 4, and 3.\"],\"remember\":[],\"forget\":[],\"language\":\"en\"}",
+  "usage": {
+   "inputTokens": 1452,
+   "cachedTokens": 0,
+   "outputTokens": 106,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ },
+ {
+  "key": "6e0e04a8446b17bca578e0e84a1a3bb23d986315975bf086e6bbe9846c4b4137",
+  "model": "gemini-3.1-flash-lite",
+  "text": "{\"kind\":\"edit\",\"help\":null,\"review\":null,\"tasks\":[{\"family\":\"move_slide\",\"targets\":[{\"by\":\"number\",\"n\":3},{\"by\":\"number\",\"n\":4},{\"by\":\"number\",\"n\":5},{\"by\":\"number\",\"n\":6}],\"values\":{\"where\":\"swap\"},\"phrase\":\"arrange slide 3 to 6 in reverse order\"}],\"clarity\":\"act\",\"question\":null,\"answer\":null,\"unsupported\":[]}",
+  "usage": {
+   "inputTokens": 5229,
+   "cachedTokens": 2009,
+   "outputTokens": 94,
+   "reasoningTokens": 0,
+   "imageCount": 0
+  },
+  "modelVersion": "gemini-3.1-flash-lite"
+ }
+]

@@ -5,7 +5,7 @@ import { DESIGNS } from '../templates/build'
 import { getTheme } from '../themes'
 import { validateSlide } from '../validate'
 import { composeSlide } from './index'
-import { itemAnchors, placeItemIcons } from './item-icons'
+import { itemAnchors, itemWords, placeItemIcons } from './item-icons'
 
 /** "An icon for each point" (docs/ICONS.md): one placement rule for every design, all or none on a slide, words never smaller, nothing covered, the numbers become icons. */
 const n = { speakerNotes: '', sources: [] }
@@ -124,5 +124,14 @@ describe('icons follow their points', () => {
     const c = withIcons(REAL[0]!, (i) => line(`i${i}`))
     expect(JSON.stringify(withoutIcons(c))).not.toContain('icons')
     expect(withoutIcons(REAL[0]!)).toBe(REAL[0])
+  })
+})
+
+describe('itemWords', () => {
+  it('gives each point its name and what the slide says about it (an icon is picked from both)', () => {
+    const c = { layout: 'process', title: 'A day', steps: [{ label: 'Open', detail: 'Start the day' }, { label: 'Snap', detail: 'Photograph receipts' }], speakerNotes: '', sources: [] } as unknown as SlideContent
+    expect(itemWords(c)).toEqual(['Open Start the day', 'Snap Photograph receipts'])
+    const cmp = { layout: 'comparison', title: 'Then and now', left: { heading: 'Paper', bullets: ['Slow'] }, right: { heading: 'App', bullets: ['Fast'] }, speakerNotes: '', sources: [] } as unknown as SlideContent
+    expect(itemWords(cmp)).toEqual(['Paper', 'App'])
   })
 })
